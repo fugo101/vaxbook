@@ -66,6 +66,10 @@ func catchUpVariant(rng *rand.Rand, s *ruleset.Snapshot) (*ruleset.Snapshot, boo
 //
 // With an imprecise birth date a step-4 ⚪ can list [BIRTH_DATE_IMPRECISE,
 // CATCH_UP_ASK_DOCTOR, OUT_OF_AGE] from two dates, so it is not checked.
+// Since S4d (issue #36) the candidates at k are those of the run whose
+// segment holds F (catchUpRun): today's run when F is before every later
+// run's boundary, else the later run at the largest boundary ≤ F
+// (ResultView.Later), since a dose on F falls under that segment's series.
 func TestPropertyCatchUp(t *testing.T) {
 	t.Parallel()
 	asked, clean := 0, 0
@@ -97,7 +101,6 @@ func TestPropertyCatchUp(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			snapOn := snapshotOn(snap, in.Today)
 			for _, a := range out.Assessments {
 				checkAssessmentShape(t, fx.name, a)
 				v, ok := views[a.Disease]
@@ -108,11 +111,7 @@ func TestPropertyCatchUp(t *testing.T) {
 					continue
 				}
 				f := slices.MaxFunc([]engine.Date{in.Today, v.Next.Earliest}, engine.Date.Compare)
-				trigger := slices.ContainsFunc(v.Walked, func(c engine.CandidateView) bool {
-					if c.Complete || c.K != v.Next.Number {
-						return false
-					}
-					sr := seriesByID(snapOn, c.Series)
+				trigger := slices.ContainsFunc(catchUpRun(snap, v, f), func(sr ruleset.Series) bool {
 					return sr.CatchUpAfterAge != nil && !f.Before(b.AddSpan(*sr.CatchUpAfterAge))
 				})
 				switch {
@@ -139,6 +138,27 @@ func TestPropertyCatchUp(t *testing.T) {
 	}
 }
 
+// catchUpRun returns the candidates at k of the run whose segment holds F
+// (issue #36): the later run at the largest boundary ≤ f, else today's run.
+// Series IDs are unique across the snapshot s, whatever their windows.
+func catchUpRun(s *ruleset.Snapshot, v engine.ResultView, f engine.Date) []ruleset.Series {
+	var out []ruleset.Series
+	for i := len(v.Later) - 1; i >= 0; i-- {
+		if lv := v.Later[i]; !lv.B.After(f) {
+			for _, id := range lv.AtK {
+				out = append(out, seriesByID(s, id))
+			}
+			return out
+		}
+	}
+	for _, c := range v.Walked {
+		if !c.Complete && c.K == v.Next.Number {
+			out = append(out, seriesByID(s, c.Series))
+		}
+	}
+	return out
+}
+
 // TestPropertyCatchUpBirthRange (Q108): with an imprecise birth date, a
 // shown next dose's F = max(today, earliest) never lies past the catch-up
 // age of a birth date in the range: F < b_old + catchUpAfterAge. Its due
@@ -149,40 +169,63 @@ func TestPropertyCatchUp(t *testing.T) {
 // The fixtures seldom put a minimum age near the catch-up age, so the
 // inputs come from an in-test family of cu-x: one dose with minAge 96 to
 // 111 weeks, due birth + 30m, catchUpAfterAge 2y, a random birth month and
-// today 600 to 799 days after its first day. Counters fail the test when
-// no input shows a next dose or none is guarded (⚪ BIRTH_DATE_IMPRECISE
-// without CATCH_UP_ASK_DOCTOR).
+// today 600 to 799 days after its first day. Since S4d (issue #36) half the
+// draws split it at a boundary B in (today, today + 60d] into cu-old (no
+// catch-up age, until B) and cu-new (catchUpAfterAge 2y, from B): a shown
+// next dose with F ≥ B must then have F < b_old + 2y, which only the
+// guard on the merged dates (in the segment that holds F) gives. Counters
+// fail the test when no input shows a next dose, none is guarded (⚪
+// BIRTH_DATE_IMPRECISE without CATCH_UP_ASK_DOCTOR or RULE_CHANGE_PENDING),
+// or no windowed input is guarded only by the merged check (its result
+// without the later runs shows a next dose).
 func TestPropertyCatchUpBirthRange(t *testing.T) {
 	t.Parallel()
 	rng := rand.New(rand.NewPCG(108, 0))
 	base := mustDate(t, "2020-01-01")
-	shown, guarded := 0, 0
-	for range propertyRuns {
+	shown, guarded, mergedOnly := 0, 0, 0
+	for i := range propertyRuns {
 		w := 96 + rng.IntN(16)
-		sr := qSeries(t, "cu-x", "", "", "", []ruleset.DoseRule{rule(t, fmt.Sprintf("P%dW", w), "", "", ruleset.FromBirth, "P30M")})
-		sr.CatchUpAfterAge = spanOf(t, "P2Y")
-		e := newEngine(t, oneDiseaseSnapshot(nil, sr))
+		series := func(id string, catchUp bool) ruleset.Series {
+			sr := qSeries(t, id, "", "", "", []ruleset.DoseRule{rule(t, fmt.Sprintf("P%dW", w), "", "", ruleset.FromBirth, "P30M")})
+			if catchUp {
+				sr.CatchUpAfterAge = spanOf(t, "P2Y")
+			}
+			return sr
+		}
 		y, m, _ := base.AddDays(rng.IntN(6 * 365)).YMD()
 		lo, err := engine.NewDate(y, m, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
 		today := lo.AddDays(600 + rng.IntN(200))
-		a := assessmentOf(t, e, "q", today.String(), monthDate(lo.String()[:7]))
+		e := newEngine(t, oneDiseaseSnapshot(nil, series("cu-x", true)))
+		var b engine.Date // the boundary of a windowed draw; zero otherwise
+		if i%2 == 1 {
+			b = today.AddDays(1 + rng.IntN(60))
+			e = newEngine(t, oneDiseaseSnapshot(nil,
+				ws(t, series("cu-old", false), "", b.String(), "", ""),
+				ws(t, series("cu-new", true), b.String(), "", "", "")))
+		}
+		birth := monthDate(lo.String()[:7])
+		a := assessmentOf(t, e, "q", today.String(), birth)
 		checkAssessmentShape(t, "cu-x", a)
 		switch {
 		case a.NextDose != nil:
 			shown++
 			f := slices.MaxFunc([]engine.Date{today, a.NextDose.Earliest}, engine.Date.Compare)
-			if limit := lo.AddSpan(ruleset.Span{N: 2, Unit: ruleset.Years}); !f.Before(limit) {
-				t.Fatalf("cu-x minAge %dw, birth %s, today %s: shown next dose with F %s at or past b_old + 2y = %s\n%+v", w, lo.String()[:7], today, f, limit, a)
+			if limit := lo.AddSpan(ruleset.Span{N: 2, Unit: ruleset.Years}); !f.Before(limit) && (b.IsZero() || !f.Before(b)) {
+				t.Fatalf("cu-x minAge %dw, birth %s, today %s, boundary %s: shown next dose with F %s at or past b_old + 2y = %s\n%+v",
+					w, lo.String()[:7], today, b, f, limit, a)
 			}
-		case hasCode(a, engine.ReasonBirthDateImprecise) && !hasCode(a, engine.ReasonCatchUpAskDoctor):
+		case hasCode(a, engine.ReasonBirthDateImprecise) && !hasCode(a, engine.ReasonCatchUpAskDoctor) && !hasCode(a, engine.ReasonRuleChangePending):
 			guarded++
+			if !b.IsZero() && assessmentWithout(t, e, "q", today.String(), birth).NextDose != nil {
+				mergedOnly++
+			}
 		}
 	}
-	t.Logf("%d shown next doses, %d guarded", shown, guarded)
-	if shown == 0 || guarded == 0 {
-		t.Fatal("the family reaches no shown next dose or no guarded result; the property is vacuous")
+	t.Logf("%d shown next doses, %d guarded, %d only by the guard on the merged dates", shown, guarded, mergedOnly)
+	if shown == 0 || guarded == 0 || mergedOnly == 0 {
+		t.Fatal("the family reaches no shown next dose, no guarded result or no result guarded only on the merged dates; the property is vacuous")
 	}
 }

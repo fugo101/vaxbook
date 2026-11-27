@@ -306,9 +306,13 @@ func historySpan(in engine.Input, disease string) (lower engine.Date, unbounded 
 // history's start (historySpan: the earliest dose date, today with no
 // dose; from birth when the disease has an undated record, with no lower
 // bound when there is no birth date either) to the latest overdue date the
-// windowless output shows (today with none). Every dose range and every
-// shown date then lies in one segment, so no version arises and the
-// envelope reads today's series only: the output must be byte-equal to the
+// windowless output shows (today with none) and, since S4d (issue #36),
+// the overdue date of every evaluated birth date whose today's run is a
+// clean next dose (engine.CleanOverdues): a step-4 ⚪ hides the dates it
+// compares, and a later boundary before one of them would start a later
+// run. Every dose range and every date a run reads then lies in one
+// segment, so no version arises, the envelope reads today's series only
+// and no later run takes place: the output must be byte-equal to the
 // windowless one. A counter fails the test when no window starts after the
 // birth date's earliest day, the case a lower bound at birth would miss.
 func TestPropertyWindowsCoveringHistoryChangeNothing(t *testing.T) {
@@ -326,6 +330,17 @@ func TestPropertyWindowsCoveringHistoryChangeNothing(t *testing.T) {
 			for _, a := range out.Assessments {
 				if a.NextDose != nil && a.NextDose.Overdue.After(upper) {
 					upper = a.NextDose.Overdue
+				}
+			}
+			overdues, err := engine.CleanOverdues(fx.engine, in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, ds := range overdues {
+				for _, d := range ds {
+					if d.After(upper) {
+						upper = d
+					}
 				}
 			}
 			v := cloneSnapshot(fx.snap)
@@ -419,21 +434,43 @@ func readCopyAsOriginal(a *engine.Assessment, copyID, origID string) {
 // dose range of a copied series with a maximum age. Any series is copied,
 // one of a bracketed group included, and a second counter fails the test
 // when no copied series has a start-age bracket.
+//
+// Since S4d (issue #36) a re-issue that takes effect after today changes
+// nothing either: half the cuts outside a dose range lie in (today, today +
+// 400d], where the boundary between the two identical segments gets no
+// later run. A fixture with start-age brackets also gets propertyRuns / 2
+// no-dose inputs whose child is 1 to 40 days below a bracket max today,
+// where a run at such a boundary would choose the next bracket. Counters
+// fail the test when no cut lies after today or no such input is drawn.
 func TestPropertyIdenticalCopiesChangeNothing(t *testing.T) {
 	t.Parallel()
-	compared, inside, bracketed := 0, 0, 0
+	compared, inside, bracketed, afterToday, belowMax := 0, 0, 0, 0, 0
 	for _, fx := range fixtures(t) {
 		if windowed(fx.snap) {
 			continue
 		}
 		rng := rand.New(rand.NewPCG(71, uint64(len(fx.name))))
-		limits := ageLimits(fx.snap)
-		for run := range propertyRuns/2 + len(limits)*propertyRuns/2 {
+		limits, maxes := ageLimits(fx.snap), bracketMaxes(fx.snap)
+		nearLimit, below := len(limits)*propertyRuns/2, 0
+		if len(maxes) > 0 {
+			below = propertyRuns / 2
+		}
+		for run := range propertyRuns/2 + nearLimit + below {
 			var in engine.Input
-			if run < propertyRuns/2 {
+			switch {
+			case run < propertyRuns/2:
 				in = randomInput(t, rng, fx.snap)
-			} else {
+			case run < propertyRuns/2+nearLimit:
 				in = nearLimitInput(t, rng, fx.snap, limits)
+			default:
+				in = randomDayInput(t, rng, fx.snap)
+				in.Doses = []engine.DoseRecord{}
+				birth := mustDate(t, in.Profile.Birth.Value)
+				in.Today = birth.AddSpan(maxes[rng.IntN(len(maxes))]).AddDays(-1 - rng.IntN(40))
+				if in.Today.Before(birth) {
+					continue
+				}
+				belowMax++
 			}
 			_, want := evaluate(t, fx.engine, in)
 			i := rng.IntN(len(fx.snap.Series))
@@ -449,9 +486,15 @@ func TestPropertyIdenticalCopiesChangeNothing(t *testing.T) {
 					ranges = append(ranges, [2]engine.Date{lo, hi})
 				}
 			}
-			if len(ranges) > 0 && rng.IntN(2) == 0 {
+			switch {
+			case len(ranges) > 0 && rng.IntN(2) == 0:
 				x := ranges[rng.IntN(len(ranges))]
 				cut = x[0].AddDays(1 + rng.IntN(daysBetween(x[0], x[1])))
+			case rng.IntN(2) == 0:
+				cut = in.Today.AddDays(1 + rng.IntN(400))
+			}
+			if cut.After(in.Today) {
+				afterToday++
 			}
 			if len(ageLimits(&ruleset.Snapshot{Series: []ruleset.Series{orig}})) > 0 &&
 				slices.ContainsFunc(ranges, func(x [2]engine.Date) bool { return x[0].Before(cut) && !cut.After(x[1]) }) {
@@ -476,8 +519,10 @@ func TestPropertyIdenticalCopiesChangeNothing(t *testing.T) {
 			compared++
 		}
 	}
-	t.Logf("%d inputs compared, %d cut inside a dose range of a series with a maximum age, %d copies of a bracketed series", compared, inside, bracketed)
-	if compared == 0 || inside == 0 || bracketed == 0 {
-		t.Fatalf("nothing compared (%d), no cut inside a dose range of a series with a maximum age (%d) or no bracketed series copied (%d)", compared, inside, bracketed)
+	t.Logf("%d inputs compared, %d cut inside a dose range of a series with a maximum age, %d copies of a bracketed series, %d cuts after today, %d no-dose inputs below a bracket max",
+		compared, inside, bracketed, afterToday, belowMax)
+	if compared == 0 || inside == 0 || bracketed == 0 || afterToday == 0 || belowMax == 0 {
+		t.Fatalf("nothing compared (%d), no cut inside a dose range of a series with a maximum age (%d), no bracketed series copied (%d), no cut after today (%d) or no no-dose input below a bracket max (%d)",
+			compared, inside, bracketed, afterToday, belowMax)
 	}
 }

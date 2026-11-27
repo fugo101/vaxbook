@@ -43,11 +43,45 @@ type CandidateView struct {
 // ResultView is the final result of steps 4–9 of one disease: its
 // candidates as walked, and the counted view (the same walks when no record
 // is questioned). For compared results it is the latest evaluated date's.
-// Next is the result's next dose, shown or masked (nil when it has none):
-// the catch-up property reads a ⚪'s masked earliest date (issue #29).
+// Next is the result's next dose, shown or masked (nil when it has none),
+// after S4d's merge across later runs: the catch-up property reads a ⚪'s
+// masked earliest date (issue #29). Later lists the later runs of that
+// evaluated date in date order (issue #36): the properties read the
+// candidates at k of the run whose segment holds F (catch-up) and of every
+// run (the cap).
 type ResultView struct {
 	Walked, Counted []CandidateView
 	Next            *NextDose
+	Later           []LaterView
+}
+
+// LaterView is one later run of an evaluated date (issue #36 In scope 1):
+// its boundary B and the IDs of its candidates at k, resolved on the model
+// of the segment that starts at B, in rule-set order.
+type LaterView struct {
+	B   Date
+	AtK []string
+}
+
+// EvaluateWithoutLaterRuns is Evaluate with S4d's later runs switched off
+// for this call only (issue #36: "Later runs only narrow the result"
+// compares the two). It is a per-call switch, not a package variable, so
+// that the parallel properties do not race under -race. Until the later
+// runs land it is Evaluate itself.
+func EvaluateWithoutLaterRuns(e *Engine, in Input) (Output, error) {
+	return e.Evaluate(in)
+}
+
+// CleanOverdues returns, for each disease of e, the overdue date of every
+// evaluated birth date whose today's run is a clean scheduled next dose,
+// before any later run (issue #36: the windows-covering property bounds
+// its windows by them, as a step-4 ⚪ hides the dates it compares). A
+// disease with none is absent. Until the later runs land it reports none.
+func CleanOverdues(e *Engine, in Input) (map[string][]Date, error) {
+	if _, _, err := e.prepare(in); err != nil {
+		return nil, err
+	}
+	return map[string][]Date{}, nil
 }
 
 // ResultViews returns the ResultView of each disease of e that reaches

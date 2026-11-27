@@ -203,8 +203,12 @@ func TestVersionUndatedDoseOne(t *testing.T) {
 // 15y): dose 2 at 5m. h-15-45 [15y, 45y): dose 2 at 4w, dose 3 at 12w (due
 // dose 1 + 6m). Both until 2026-01-01; h-2026 from then, as h-9-14 with no
 // bracket. Birth 2010-06-15, r1 2025-07-01 (15y), r2 2025-08-01.
-//   - Today 2025-12-01: h-15-45 → 🟡 {3, 2025-10-24, 2026-01-01,
-//     2026-01-08}. (S4d, #36, turns it ⚪ RULE_CHANGE_PENDING.)
+//   - Today 2025-12-01: h-15-45 gives {3, 2025-10-24, 2026-01-01,
+//     2026-01-08}, and the boundary 2026-01-01 lies in (today, O], so S4d
+//     (issue #36) runs segment 2026's rules at B: only h-2026 is in
+//     effect, h-9-14's reach [9y, 15y) cannot hold dose 1 at 15y + 16d,
+//     and Q96 excludes h-15-45, so r2 is DOSE_INVALID{minInterval} there
+//     → ⚪ [RULE_CHANGE_PENDING], no next dose. S4c showed the 🟡.
 //   - Today 2026-02-01: h-2026 needs 5m; h-15-45 accepts r2 but has 3 doses,
 //     so r2 would be its dose 2, not a last dose → ⚪ DOSE_INVALID. Without
 //     the rule: ✅ COMPLETE.
@@ -226,9 +230,7 @@ func TestVersionFinalDose(t *testing.T) {
 	))
 	birth := dayDate("2010-06-15")
 	doses := []engine.DoseRecord{qDose("r1", "2025-07-01"), qDose("r2", "2025-08-01")}
-	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-01", birth, doses...), engine.Assessment{
-		Disease: "q", Bucket: engine.BucketUpcoming, NextDose: nextDose(t, 3, "2025-10-24", "2026-01-01", "2026-01-08"), SeriesUsed: []string{"h-15-45"},
-	})
+	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-01", birth, doses...), unknownWith([]string{"h-15-45"}, false, rulePending))
 	checkAssessment(t, assessmentOf(t, e, "q", "2026-02-01", birth, doses...),
 		unknownWith([]string{"h-2026"}, false, invalidDose("r2", 2, engine.CheckMinInterval)))
 }

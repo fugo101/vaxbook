@@ -475,7 +475,7 @@ func TestPropertyDoseOneWideningAddsBrackets(t *testing.T) {
 			got, _ := evaluate(t, fx.engine, narrow)
 			for j, a := range wide.Assessments {
 				b := got.Assessments[j]
-				if !bracketed(fx.snap, a.Disease) || a.SeriesUsed == nil || b.SeriesUsed == nil ||
+				if !bracketed(snapshotOn(fx.snap, in.Today), a.Disease) || a.SeriesUsed == nil || b.SeriesUsed == nil ||
 					unplaced(a) || unplaced(b) || hasCode(a, engine.ReasonDosePossiblyInvalid) {
 					continue
 				}

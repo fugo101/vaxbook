@@ -251,7 +251,10 @@ func remainingFit(sr ruleset.Series, k int, d, late, first, last engine.Date) bo
 // the catch-up variants of fixtures). On a windowed fixture the oracle
 // reads the series in effect today (fixture.on), and checks a disease only
 // when its history lies in today's segment (issue #29 Property tests,
-// Amended).
+// Amended). Since S4d (issue #36) L_k and Lim are taken over the candidates
+// at k of today's run and of every later run (ResultView.Later), each from
+// the snapshot as of its boundary B, and the oracle (checkCapP1) also runs
+// on the near-today inputs (TestPropertyLaterRunsNearToday).
 func TestPropertyCapP1(t *testing.T) {
 	t.Parallel()
 	seen := map[engine.ReasonCode]int{}
@@ -263,8 +266,7 @@ func TestPropertyCapP1(t *testing.T) {
 		rng := rand.New(rand.NewPCG(83, uint64(len(fx.name))))
 		for range len(limits) * propertyRuns {
 			in := nearLimitInput(t, rng, fx.snap, limits)
-			lo, hi, ok := testPeriod(in.Profile.Birth, in.Today)
-			if !ok {
+			if _, _, ok := testPeriod(in.Profile.Birth, in.Today); !ok {
 				continue
 			}
 			out, _ := evaluate(t, fx.engine, in)
@@ -272,7 +274,7 @@ func TestPropertyCapP1(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			fxo, clean := fx.on(in)
+			_, clean := fx.on(in)
 			for _, a := range out.Assessments {
 				checkAssessmentShape(t, fx.name, a)
 				for _, c := range []engine.ReasonCode{engine.ReasonDueCappedByMaxAge, engine.ReasonSeriesMayNotComplete} {
@@ -286,87 +288,8 @@ func TestPropertyCapP1(t *testing.T) {
 						}
 					}
 				}
-				nd := a.NextDose
-				if nd == nil || !clean(a.Disease) {
-					continue
-				}
-				bs := lo
-				var dated []engine.DoseRecord
-				for _, r := range in.Doses {
-					if slices.Contains(r.Diseases, a.Disease) && r.Date.Precision != engine.Unknown {
-						dated = append(dated, r)
-					}
-				}
-				if !slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool { return slices.Contains(r.Diseases, a.Disease) }) {
-					bs = noDoseOracle{s: fxo.snap, disease: a.Disease, lo: lo, today: in.Today}.subStart(hi)
-				}
-				// Dose 1's R.Hi (step 7's first anchor): with no blocking
-				// reason every in-series record counts, so it is the
-				// earliest dated record in time.
-				var first, firstLo engine.Date
-				for i, r := range dated {
-					if rlo, rhi, _ := testPeriod(r.Date, in.Today); i == 0 || rlo.Before(firstLo) {
-						first, firstLo = rhi, rlo
-					}
-				}
-				f := maxOf(in.Today, nd.Earliest)
-				var lk, lim lastDayLimit
-				lkOK, any := true, false // lkOK: L_k ≥ F (else only L_k < F is known)
-				for _, cv := range views[a.Disease].Walked {
-					if cv.Complete || cv.K != nd.Number {
-						continue
-					}
-					sr := seriesByID(fxo.snap, cv.Series)
-					lc := spanLimit(lo, sr.MaxAgeComplete)
-					var sc lastDayLimit
-					if nd.Number == 1 {
-						sc = startLimitOf(fxo.snap, sr, lo, bs)
-					}
-					l := lc.min(sc)
-					if !l.ok {
-						continue
-					}
-					any = true
-					lim = lim.min(l)
-					ck := lc // C_c,n = L_c, and absent without L_c
-					if lc.ok && nd.Number < len(sr.Plans[0].Doses) {
-						ck.ok = false
-						for d := lc.day; !d.Before(f); d = d.AddDays(-1) {
-							if remainingFit(sr, nd.Number, d, hi, first, lc.day) {
-								ck = lastDayLimit{day: d, ok: true}
-								break
-							}
-						}
-						if !ck.ok {
-							lkOK = false // C_c,k < F
-						}
-					}
-					lk = lk.min(ck.min(sc))
-				}
-				if !any {
-					continue
-				}
-				fail := func(msg string) {
-					t.Helper()
-					t.Fatalf("%s %s: %s: F %s, L_k %+v (≥ F: %v), Lim %+v\nassessment %+v\ninput %+v", fx.name, a.Disease, msg, f, lk, lkOK, lim, a, in)
-				}
-				switch {
-				case lim.exceededBy(f):
-					fail("a next dose past Lim")
-				case lkOK && lk.ok && !lk.exceededBy(f):
-					if nd.Due.After(lk.day) || nd.Overdue.After(lk.day) {
-						fail("due or overdue after L_k")
-					}
-					for _, r := range reasonsWith(a, engine.ReasonDueCappedByMaxAge) {
-						if r.Params.LastDay != lk.day {
-							fail("DUE_CAPPED_BY_MAX_AGE's lastDay is not L_k")
-						}
-					}
-				default:
-					want := engine.Reason{Code: engine.ReasonSeriesMayNotComplete, Params: engine.ReasonParams{LastDay: lim.day}}
-					if !slices.ContainsFunc(a.Reasons, func(r engine.Reason) bool { return reflect.DeepEqual(r, want) }) {
-						fail("L_k < F ≤ Lim without SERIES_MAY_NOT_COMPLETE{Lim}")
-					}
+				if clean(a.Disease) {
+					checkCapP1(t, fx.name, fx.snap, in, a, views[a.Disease])
 				}
 			}
 		}
@@ -378,6 +301,111 @@ func TestPropertyCapP1(t *testing.T) {
 	}
 	if seen[engine.ReasonCatchUpAskDoctor] == 0 {
 		t.Error("near-limit inputs never reach CATCH_UP_ASK_DOCTOR with a cap reason (Q92): the catch-up variant misses the cap")
+	}
+}
+
+// checkCapP1 checks TestPropertyCapP1's clauses on assessment a of in, with
+// v its ResultView, when a has a next dose and the birth date is known. L_k
+// and Lim are the earliest over the candidates at k of today's run, read
+// from snap as of today, and of each later run, read from snap as of its
+// boundary (issue #36). With no dose given, S's bracket term reads today's
+// sub-range start at the later end, as a later run's added points do.
+func checkCapP1(t testing.TB, name string, snap *ruleset.Snapshot, in engine.Input, a engine.Assessment, v engine.ResultView) {
+	t.Helper()
+	nd := a.NextDose
+	lo, hi, ok := testPeriod(in.Profile.Birth, in.Today)
+	if nd == nil || !ok {
+		return
+	}
+	today := snapshotOn(snap, in.Today)
+	bs := lo
+	var dated []engine.DoseRecord
+	for _, r := range in.Doses {
+		if slices.Contains(r.Diseases, a.Disease) && r.Date.Precision != engine.Unknown {
+			dated = append(dated, r)
+		}
+	}
+	if !slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool { return slices.Contains(r.Diseases, a.Disease) }) {
+		bs = noDoseOracle{s: today, disease: a.Disease, lo: lo, today: in.Today}.subStart(hi)
+	}
+	// Dose 1's R.Hi (step 7's first anchor): with no blocking reason every
+	// in-series record counts, so it is the earliest dated record in time.
+	var first, firstLo engine.Date
+	for i, r := range dated {
+		if rlo, rhi, _ := testPeriod(r.Date, in.Today); i == 0 || rlo.Before(firstLo) {
+			first, firstLo = rhi, rlo
+		}
+	}
+	type candidate struct {
+		seg *ruleset.Snapshot
+		sr  ruleset.Series
+	}
+	var cands []candidate
+	for _, cv := range v.Walked {
+		if !cv.Complete && cv.K == nd.Number {
+			cands = append(cands, candidate{today, seriesByID(today, cv.Series)})
+		}
+	}
+	for _, lv := range v.Later {
+		seg := snapshotOn(snap, lv.B)
+		for _, id := range lv.AtK {
+			cands = append(cands, candidate{seg, seriesByID(seg, id)})
+		}
+	}
+	f := maxOf(in.Today, nd.Earliest)
+	var lk, lim lastDayLimit
+	lkOK, any := true, false // lkOK: L_k ≥ F (else only L_k < F is known)
+	for _, c := range cands {
+		lc := spanLimit(lo, c.sr.MaxAgeComplete)
+		var sc lastDayLimit
+		if nd.Number == 1 {
+			sc = startLimitOf(c.seg, c.sr, lo, bs)
+		}
+		l := lc.min(sc)
+		if !l.ok {
+			continue
+		}
+		any = true
+		lim = lim.min(l)
+		ck := lc // C_c,n = L_c, and absent without L_c
+		if lc.ok && nd.Number < len(c.sr.Plans[0].Doses) {
+			ck.ok = false
+			for d := lc.day; !d.Before(f); d = d.AddDays(-1) {
+				if remainingFit(c.sr, nd.Number, d, hi, first, lc.day) {
+					ck = lastDayLimit{day: d, ok: true}
+					break
+				}
+			}
+			if !ck.ok {
+				lkOK = false // C_c,k < F
+			}
+		}
+		lk = lk.min(ck.min(sc))
+	}
+	if !any {
+		return
+	}
+	fail := func(msg string) {
+		t.Helper()
+		t.Fatalf("%s %s: %s: F %s, L_k %+v (≥ F: %v), Lim %+v\nassessment %+v\nlater runs %+v\ninput %+v", name, a.Disease, msg, f, lk, lkOK, lim, a, v.Later, in)
+	}
+	switch {
+	case lim.exceededBy(f):
+		fail("a next dose past Lim")
+	case lkOK && lk.ok && !lk.exceededBy(f):
+		if nd.Due.After(lk.day) || nd.Overdue.After(lk.day) {
+			fail("due or overdue after L_k")
+		}
+		for _, r := range reasonsWith(a, engine.ReasonDueCappedByMaxAge) {
+			if r.Params.LastDay != lk.day {
+				fail("DUE_CAPPED_BY_MAX_AGE's lastDay is not L_k")
+			}
+		}
+	default:
+		want := engine.Reason{Code: engine.ReasonSeriesMayNotComplete, Params: engine.ReasonParams{LastDay: lim.day}}
+		if !slices.ContainsFunc(a.Reasons, func(r engine.Reason) bool { return reflect.DeepEqual(r, want) }) {
+			fail("L_k < F ≤ Lim without SERIES_MAY_NOT_COMPLETE{Lim}")
+		}
 	}
 }
 

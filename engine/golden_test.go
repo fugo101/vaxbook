@@ -364,6 +364,7 @@ var reasonParams = map[engine.ReasonCode][]string{
 	engine.ReasonOutOfAgeUncertain:         {"numbers"},
 	engine.ReasonNoSeriesInEffect:          nil,
 	engine.ReasonCatchUpAskDoctor:          nil,
+	engine.ReasonRuleChangePending:         nil,
 }
 
 // checkReasonParams fails when a reason of a carries params other than

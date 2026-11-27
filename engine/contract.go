@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The engine contract (SAD §5.1), S4c subset. It grows additively: each slice
+// The engine contract (SAD §5.1), S4d subset. It grows additively: each slice
 // adds only the members it uses. Struct field order is the JSON member order
 // of the encoded output.
 
@@ -221,7 +221,7 @@ const (
 // Block is a collapsed group outside the buckets.
 type Block string
 
-// Blocks (S4c subset).
+// Blocks (S4d subset).
 const (
 	// BlockNotYetScheduled is "Chưa tới lịch tiêm" ("Not yet scheduled"): no dose
 	// given and dose 1 due more than 6 months after today (EQ2, EQ18).
@@ -343,7 +343,7 @@ const (
 // never does so on its own.
 type ReasonCode string
 
-// Reason codes (S4c subset). Blocking unless the doc says informational.
+// Reason codes (S4d subset). Blocking unless the doc says informational.
 const (
 	// ReasonInvalidDate: a dose record of the disease has an unparseable
 	// date (A9). Params: dose.
@@ -508,4 +508,13 @@ const (
 	// any clean next dose; out of age wins over it, and the step-7 reasons
 	// stay as masked reasons. No params. Added in S4c.
 	ReasonCatchUpAskDoctor ReasonCode = "CATCH_UP_ASK_DOCTOR"
+	// ReasonRuleChangePending: blocking. A later validity segment of the
+	// disease starts on or before the next dose's overdue date, and its
+	// rules disagree with today's on that dose, so no date can be shown
+	// on which every day's rules accept the dose (SAD §5.3 step 7, EQ26,
+	// issue #36 Q97 (b)). Layer-7 data ⚪: S5's layers 1–4 and 6 win over
+	// it. Today's step-7 reasons stay as masked reasons; one evaluated
+	// date never lists it with CATCH_UP_ASK_DOCTOR. No params. Added in
+	// S4d.
+	ReasonRuleChangePending ReasonCode = "RULE_CHANGE_PENDING"
 )

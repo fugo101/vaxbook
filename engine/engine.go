@@ -649,7 +649,7 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose) (
 		// No dose given: each birth date chooses its brackets from its own
 		// age today (EQ10); a date with none left is outOfAge (Q24). Since
 		// S4b the candidates already out of age are removed (A3).
-		at = func(b birthEnd) endResult { return dz.noDoseResult(arr, b, today) }
+		at = func(b birthEnd) endResult { return dz.noDoseResult(arr, b, today, today) }
 	}
 
 	// Step 4: steps 5–9 at each end of the birth-date range, or once. With

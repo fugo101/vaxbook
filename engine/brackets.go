@@ -125,22 +125,26 @@ func (dz diseaseModel) noDoseSubRanges(r Range, today Date) []Range {
 // A candidate removed only from b_old's limits is still a candidate for
 // some birth date of the range, so catchUp reads its catch-up age too
 // (evaluation.doubt, Q108).
-func (dz diseaseModel) noDoseResult(arr placement, b birthEnd, today Date) endResult {
+//
+// today is the evaluation date (bracket openness, A3's filter, steps 7 and
+// 9) and facts the facts date of the walk; they differ only in a later run
+// at boundary B, where today is B (evaluation.facts, issue #36 Q104 (a)).
+func (dz diseaseModel) noDoseResult(arr placement, b birthEnd, facts, today Date) endResult {
 	primary, all := dz.openAt(dz.noDose, b.date, today), dz.openAt(dz.all, b.date, today)
 	cands := primary
 	if len(cands) == 0 {
 		cands = all
 	}
 	if len(cands) == 0 {
-		return dz.evaluate(arr, nil, today, nil, true).at(b)
+		return dz.evaluateAt(arr, nil, facts, today, nil, true).at(b)
 	}
-	kept, certain, doubt := dz.filterOutOfAge(arr, cands, b, today)
+	kept, certain, doubt := dz.filterOutOfAge(arr, cands, b, facts, today)
 	if len(kept) == 0 && len(primary) > 0 && !slices.Equal(primary, all) {
-		kept, certain, doubt = dz.filterOutOfAge(arr, all, b, today)
+		kept, certain, doubt = dz.filterOutOfAge(arr, all, b, facts, today)
 	}
 	switch {
 	case len(kept) > 0:
-		ev := dz.evaluate(arr, kept, today, nil, true)
+		ev := dz.evaluateAt(arr, kept, facts, today, nil, true)
 		ev.doubt = doubt
 		return ev.at(b)
 	case certain:
@@ -159,14 +163,15 @@ func (dz diseaseModel) noDoseResult(arr placement, b birthEnd, today Date) endRe
 // through the first rule. certain reports whether every candidate removed
 // by the first rule is past its limit at b itself (Limit^b), and doubt
 // lists the candidates removed by either rule that are not past Limit^b
-// there, so not out at b (Q108).
-func (dz diseaseModel) filterOutOfAge(arr placement, cands []int, b birthEnd, today Date) (kept []int, certain bool, doubt []removed) {
-	ev := dz.evaluate(arr, cands, today, nil, false)
+// there, so not out at b (Q108). The walk reads the facts date and the rest
+// the evaluation date today (noDoseResult).
+func (dz diseaseModel) filterOutOfAge(arr placement, cands []int, b birthEnd, facts, today Date) (kept []int, certain bool, doubt []removed) {
+	ev := dz.evaluateAt(arr, cands, facts, today, nil, false)
 	rs := make([]candidateResult, len(cands))
 	certain = true
 	var left []int // indexes into cands
 	for i, c := range cands {
-		rs[i] = dz.series[c].run(b, today, ev.pls[i])
+		rs[i] = dz.series[c].run(b, facts, ev.pls[i])
 		out, sure := rs[i].outOf(today)
 		if !out {
 			left = append(left, i)

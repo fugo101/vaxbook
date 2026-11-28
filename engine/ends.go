@@ -28,6 +28,13 @@ type endResult struct {
 	// counted are the candidate results of the counted view (issue #28 In
 	// scope 9, Q85), nil when no record is questioned (the view is cands).
 	counted []candidateResult
+	// atK are the indexes into cands of the candidates at k (asWalked), and
+	// doubt the evaluation's no-dose candidates removed only from b_old's
+	// limits (Q108); the later runs' merge reads both (issue #36).
+	atK   []int
+	doubt []removed
+	// caught marks the ⚪ that catchUp makes (issue #36 Q110 (a)).
+	caught bool
 }
 
 // class is the result as the user sees it: ⚪ whenever a reason blocks, and

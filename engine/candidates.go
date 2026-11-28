@@ -77,11 +77,18 @@ func (dz diseaseModel) productsFor(series []int) []string {
 // run at a birth date. With doses given both birth ends share one
 // evaluation; with no dose given each birth date step 4 evaluates has its
 // own, since the brackets can differ.
+//
+// today is the evaluation date: step 7's F, kept, outOf and catch-up, and
+// step 9's classify read it. facts is the date the input facts are taken
+// at: the walk (run, countedView) reads it. In today's run the two are the
+// real today; in a later run at boundary B (laterRuns) today is B and facts
+// stays the real today (SAD §5.3 step 7, issue #36 Q104 (a)).
 type evaluation struct {
 	dz    diseaseModel
 	cands []int       // the candidate series, in rule-set order
 	pls   []placement // the placement in each candidate
 	today Date
+	facts Date
 	// free are the IDs of the disease's records with an off-catalog
 	// product, by ID: PRODUCT_NOT_IN_CATALOG when complete (EQ14).
 	free []string
@@ -100,9 +107,16 @@ type evaluation struct {
 
 // evaluate prepares steps 5–9 over cands: each candidate's placement, and
 // with perEndSafest SAFEST_SERIES as a bucket reason when two or more
-// candidates remain (no dose given).
+// candidates remain (no dose given). today is both the facts date and the
+// evaluation date.
 func (dz diseaseModel) evaluate(arr placement, cands []int, today Date, free []string, perEndSafest bool) evaluation {
-	ev := evaluation{dz: dz, cands: cands, today: today, free: free}
+	return dz.evaluateAt(arr, cands, today, today, free, perEndSafest)
+}
+
+// evaluateAt is evaluate with the facts date and the evaluation date apart
+// (evaluation.facts and evaluation.today; issue #36 Q104 (a)).
+func (dz diseaseModel) evaluateAt(arr placement, cands []int, facts, today Date, free []string, perEndSafest bool) evaluation {
+	ev := evaluation{dz: dz, cands: cands, today: today, facts: facts, free: free}
 	for _, c := range cands {
 		ev.pls = append(ev.pls, arr.forLength(dz.series[c].length))
 	}
@@ -169,20 +183,23 @@ func (s seriesModel) run(b birthEnd, today Date, pl placement) candidateResult {
 // MIXED_PRODUCTS; COMPLETE and
 // PRODUCT_NOT_IN_CATALOG; or OUT_OF_AGE; or PREVIOUS_DOSE_DATE_UNKNOWN,
 // NO_BIRTH_DATE, FIRST_DOSE_DATE_ASSUMED, ALTERNATIVE_PLANS,
-// DUE_CAPPED_BY_MAX_AGE or SERIES_MAY_NOT_COMPLETE, CATCH_UP_ASK_DOCTOR and
-// ON_TRACK. For a single candidate this is the S2 result.
+// DUE_CAPPED_BY_MAX_AGE or SERIES_MAY_NOT_COMPLETE, CATCH_UP_ASK_DOCTOR,
+// RULE_CHANGE_PENDING and ON_TRACK. For a single candidate this is the S2
+// result. RULE_CHANGE_PENDING comes from the later runs, a post-step that
+// assess runs on this result (laterRuns, issue #36).
 func (ev evaluation) at(b birthEnd) endResult {
 	if len(ev.cands) == 0 {
 		return endResult{block: BlockOutOfAge, reasons: []Reason{{Code: ReasonOutOfAge}}}
 	}
 	rs := make([]candidateResult, len(ev.cands))
 	for i, c := range ev.cands {
-		rs[i] = ev.dz.series[c].run(b, ev.today, ev.pls[i])
+		rs[i] = ev.dz.series[c].run(b, ev.facts, ev.pls[i])
 	}
 	res, step7At, atK := ev.asWalked(rs)
 	if res.complete {
 		return res
 	}
+	res.atK, res.doubt = atK, ev.doubt
 	return ev.catchUp(b, atK, ev.conclude(b, rs, res, step7At, atK))
 }
 
@@ -221,38 +238,57 @@ func (ev evaluation) at(b birthEnd) endResult {
 // earliest date, is at or past b_old + catchUpAfterAge: for the birth
 // dates of the range where it is still a candidate, the result there could
 // be caught up. With an exact birth date nothing is removed that way.
+//
+// The ⚪ it makes is marked (endResult.caught): a later run whose only
+// blocking reason is its own catch-up joins the later runs' merge (issue
+// #36 Q110 (a)).
 func (ev evaluation) catchUp(b birthEnd, atK []int, res endResult) endResult {
 	if !b.known || !res.hasNext || res.block == BlockOutOfAge || blocking(res.reasons) {
 		return res
 	}
-	f := maxDate(ev.today, res.next.Earliest)
+	ask, ok := catchUpAsk(maxDate(ev.today, res.next.Earliest), b, ev.dz, ev.cands, atK, ev.doubt)
+	if !ok {
+		return res
+	}
+	res.bucket, res.block, res.caught = BucketUnknown, "", true
+	res.reasons = insertBeforeOnTrack(res.reasons, ask)
+	return res
+}
+
+// catchUpAsk is catchUp's test at F = f on the candidates at k of one run
+// (atK, indexes into series, the run's candidate series of model dz) and
+// its doubt list: CATCH_UP_ASK_DOCTOR when caught up at b, else
+// BIRTH_DATE_IMPRECISE{fullBirthDate} when caught up at b_old or through
+// doubt; false when neither. The later runs' merge runs it on the merged
+// dates with the run whose segment holds F (laterRuns).
+func catchUpAsk(f Date, b birthEnd, dz diseaseModel, series, atK []int, doubt []removed) (Reason, bool) {
 	caught := func(at Date) bool {
 		return slices.ContainsFunc(atK, func(i int) bool {
-			s := ev.dz.series[ev.cands[i]]
+			s := dz.series[series[i]]
 			return s.catchUp.ok && !f.Before(at.AddSpan(s.catchUp.span))
 		})
 	}
-	doubted := slices.ContainsFunc(ev.doubt, func(r removed) bool {
-		s := ev.dz.series[r.series]
+	doubted := slices.ContainsFunc(doubt, func(r removed) bool {
+		s := dz.series[r.series]
 		return s.catchUp.ok && !maxDate(f, r.earliest).Before(b.older().AddSpan(s.catchUp.span))
 	})
-	var ask Reason
 	switch {
 	case caught(b.date):
-		ask = Reason{Code: ReasonCatchUpAskDoctor}
+		return Reason{Code: ReasonCatchUpAskDoctor}, true
 	case caught(b.older()) || doubted:
-		ask = Reason{Code: ReasonBirthDateImprecise, Params: ReasonParams{Hint: HintFullBirthDate}}
-	default:
-		return res
+		return Reason{Code: ReasonBirthDateImprecise, Params: ReasonParams{Hint: HintFullBirthDate}}, true
 	}
-	res.bucket, res.block = BucketUnknown, ""
-	reasons := slices.Clip(res.reasons)
+	return Reason{}, false
+}
+
+// insertBeforeOnTrack returns reasons with x before a trailing ON_TRACK,
+// else last, leaving reasons itself unchanged.
+func insertBeforeOnTrack(reasons []Reason, x Reason) []Reason {
+	reasons = slices.Clip(reasons)
 	if n := len(reasons); n > 0 && reasons[n-1].Code == ReasonOnTrack {
-		res.reasons = append(reasons[:n-1:n-1], ask, reasons[n-1])
-	} else {
-		res.reasons = append(reasons, ask)
+		return append(reasons[:n-1:n-1], x, reasons[n-1])
 	}
-	return res
+	return append(reasons, x)
 }
 
 // asWalked is the S3a/S4a result of the walks (the as-walked view, issue
@@ -387,22 +423,11 @@ func (ev evaluation) merge(res *endResult, rs []candidateResult, atK []int, capp
 	res.reasons = append(res.reasons, alternatives...)
 	neverRed := false
 	if capped {
-		f := maxDate(ev.today, merged.Earliest)
-		var code ReasonCode
-		day := lk
-		switch {
-		case !lk.present():
-		case !lk.exceededBy(f):
-			code = ReasonDueCappedByMaxAge
-		case !lim.exceededBy(f):
-			code, day = ReasonSeriesMayNotComplete, lim
-		}
-		if code != "" {
-			due, overdue := minDate(merged.Due, day.day), minDate(merged.Overdue, day.day)
-			if code == ReasonSeriesMayNotComplete || due != merged.Due || overdue != merged.Overdue {
-				merged.Due, merged.Overdue, neverRed = due, overdue, true
-				res.reasons = append(res.reasons, Reason{Code: code, Params: ReasonParams{LastDay: day.day}})
-			}
+		var limit Reason
+		merged, limit, _ = capSwitch(maxDate(ev.today, merged.Earliest), merged, lk, lim)
+		if limit.Code != "" {
+			neverRed = true
+			res.reasons = append(res.reasons, limit)
 		}
 	}
 
@@ -418,6 +443,35 @@ func (ev evaluation) merge(res *endResult, rs []candidateResult, atK []int, capp
 		return
 	}
 	res.bucket, res.block = bucket, block
+}
+
+// capSwitch is merge's EQ15 switch on next-dose dates nd with F = f, L_k =
+// lk and Lim = lim: F ≤ L_k lowers due and overdue to L_k where later, with
+// DUE_CAPPED_BY_MAX_AGE{lastDay: L_k} when either is lowered; L_k < F ≤ Lim
+// lowers them to Lim, with SERIES_MAY_NOT_COMPLETE{lastDay: Lim}. It
+// returns the dates and the cap reason (Code "" for none, when L_k is
+// absent or nothing is lowered), and past when F is past Lim, where it
+// changes nothing: merge never meets that case (conclude's mergedOut), the
+// later runs' merge gives RULE_CHANGE_PENDING (laterRuns).
+func capSwitch(f Date, nd NextDose, lk, lim bound) (capped NextDose, limit Reason, past bool) {
+	var code ReasonCode
+	day := lk
+	switch {
+	case !lk.present():
+		return nd, Reason{}, false
+	case !lk.exceededBy(f):
+		code = ReasonDueCappedByMaxAge
+	case !lim.exceededBy(f):
+		code, day = ReasonSeriesMayNotComplete, lim
+	default:
+		return nd, Reason{}, true
+	}
+	due, overdue := minDate(nd.Due, day.day), minDate(nd.Overdue, day.day)
+	if code == ReasonSeriesMayNotComplete || due != nd.Due || overdue != nd.Overdue {
+		nd.Due, nd.Overdue = due, overdue
+		return nd, Reason{Code: code, Params: ReasonParams{LastDay: day.day}}, false
+	}
+	return nd, Reason{}, false
 }
 
 // productCode is the reason for candidates that disagree on a maximum age:
@@ -584,7 +638,7 @@ func (ev evaluation) countedView(b birthEnd) []candidateResult {
 	for i, c := range ev.cands {
 		pl := ev.pls[i]
 		pl.forceAll = true
-		cv[i] = ev.dz.series[c].run(b, ev.today, pl)
+		cv[i] = ev.dz.series[c].run(b, ev.facts, pl)
 	}
 	return cv
 }

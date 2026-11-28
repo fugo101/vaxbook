@@ -35,6 +35,11 @@ type endResult struct {
 	doubt []removed
 	// caught marks the ⚪ that catchUp makes (issue #36 Q110 (a)).
 	caught bool
+	// later are the later runs of this evaluated date that joined the merge
+	// (laterRuns), in date order, and ranAt the boundaries of every run it
+	// made, which step 4's split at B reads.
+	later []laterRun
+	ranAt []Date
 }
 
 // class is the result as the user sees it: ⚪ whenever a reason blocks, and

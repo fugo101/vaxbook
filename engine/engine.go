@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -486,9 +487,9 @@ func (e *Engine) Evaluate(in Input) (Output, error) {
 		return Output{}, err
 	}
 	out := Output{RuleSetVersion: e.version, Today: in.Today, Assessments: make([]Assessment, 0, len(e.diseases))}
-	for _, tl := range e.diseases {
-		dz := tl.at(in.Today)
-		a, _ := dz.assess(birth, in.Today, byDisease[dz.id])
+	for i := range e.diseases {
+		tl := &e.diseases[i]
+		a, _ := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], &laterCfg{tl: tl})
 		out.Assessments = append(out.Assessments, a)
 	}
 	return out, nil
@@ -543,9 +544,11 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 	return birth, byDisease, nil
 }
 
-// assess runs SAD §5.3 for one disease. It also returns the result of steps
-// 4–9 the assessment is built from (zero when step 1 or 2 stops).
-func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose) (Assessment, endResult) {
+// assess runs SAD §5.3 for one disease on dz, the model of the segment that
+// contains today. It also returns the result of steps 4–9 the assessment is
+// built from (zero when step 1 or 2 stops). later runs the later runs
+// (laterRuns) with the disease's timeline; nil runs none.
+func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, later *laterCfg) (Assessment, endResult) {
 	a := Assessment{Disease: dz.id}
 
 	// Step 1 (EQ20d): estimated when the birth date or a dose date of the
@@ -608,10 +611,17 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose) (
 	// no series length. S3a's tiers give a union of product groups; start-age
 	// brackets then choose within each group (Q39).
 	var at func(birthEnd) endResult
+	implied := len(doses) > 0 && len(arr.forLength(math.MaxInt).implied) > 0
+	var free []string
+	for _, g := range doses {
+		if g.free {
+			free = append(free, g.id)
+		}
+	}
+	slices.Sort(free)
 	if len(doses) > 0 {
 		// Doses given: the brackets are chosen once, from the age at dose 1,
 		// so both birth ends share the candidates.
-		implied := len(arr.forLength(math.MaxInt).implied) > 0
 		cands, uncertain := dz.byAgeAtDoseOne(arr, dz.candidates(doses, implied), birth, today)
 		// IMPLIED_EARLIER_DOSES once, capped at the longest candidate after
 		// the bracket choice (issue #23, Q48 (a)): for one series, the S2
@@ -631,13 +641,6 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose) (
 		if len(cands) > 1 {
 			a.Reasons = append(a.Reasons, Reason{Code: ReasonSafestSeries, Params: ReasonParams{Candidates: dz.refs(cands)}})
 		}
-		var free []string
-		for _, g := range doses {
-			if g.free {
-				free = append(free, g.id)
-			}
-		}
-		slices.Sort(free)
 		ev := dz.evaluate(arr, cands, today, free, false)
 		// Every implied dose counts as an unknown product (issue #15 In scope
 		// 6, Q30), as in the candidate rule above: one numbered above every
@@ -651,13 +654,23 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose) (
 		// S4b the candidates already out of age are removed (A3).
 		at = func(b birthEnd) endResult { return dz.noDoseResult(arr, b, today, today) }
 	}
+	// Step 7, later segments: each evaluated date's clean next dose is
+	// checked against the later segments that start by its overdue date
+	// (laterRuns, issue #36).
+	if later != nil {
+		runAt := later.runner(arr, birth, today, doses, implied, free)
+		todayRun := at
+		at = func(b birthEnd) endResult { return later.laterRuns(dz, today, b, todayRun(b), runAt) }
+	}
 
 	// Step 4: steps 5–9 at each end of the birth-date range, or once. With
 	// no dose given the range is also split where the start-age choice
 	// changes, and both ends of every sub-range are evaluated (PR #27).
 	// Every evaluated date also carries the whole range's ends, from which
 	// the maximum ages of the next dose are computed, and the older end of
-	// its sub-range (issue #28, Q65, Q73).
+	// its sub-range (issue #28, Q65, Q73). With no dose given the range is
+	// also split where segment B's choice changes, for each boundary B that
+	// some evaluated date ran (splitAtB, issue #36).
 	var res endResult
 	switch {
 	case !birth.known:
@@ -673,11 +686,19 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose) (
 		if len(doses) == 0 {
 			subs = dz.noDoseSubRanges(birth.r, today)
 		}
-		var rs []endResult
+		points := map[Date]endResult{}
 		for _, sub := range subs {
 			for _, p := range slices.Compact([]Date{sub.Lo, sub.Hi}) {
-				rs = append(rs, at(birthEnd{date: p, known: true, old: birth.r.Lo, late: birth.r.Hi, start: sub.Lo}))
+				points[p] = at(birthEnd{date: p, known: true, old: birth.r.Lo, late: birth.r.Hi, start: sub.Lo})
 			}
+		}
+		if len(doses) == 0 && later != nil {
+			later.splitAtB(points, subs, birth.r, at)
+		}
+		dates := slices.SortedFunc(maps.Keys(points), Date.Compare)
+		rs := make([]endResult, 0, len(dates))
+		for _, p := range dates {
+			rs = append(rs, points[p])
 		}
 		res = compareResults(rs, hint)
 	}

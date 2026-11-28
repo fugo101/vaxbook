@@ -12,10 +12,10 @@ func DisagreeingRecords(e *Engine, in Input) (map[string][]string, error) {
 		return nil, err
 	}
 	out := map[string][]string{}
-	for _, tl := range e.diseases {
-		dz := tl.at(in.Today)
-		if _, res := dz.assess(birth, in.Today, byDisease[dz.id]); len(res.disagreeing) > 0 {
-			out[dz.id] = res.disagreeing
+	for i := range e.diseases {
+		tl := &e.diseases[i]
+		if _, res := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], &laterCfg{tl: tl}); len(res.disagreeing) > 0 {
+			out[tl.id] = res.disagreeing
 		}
 	}
 	return out, nil
@@ -66,22 +66,40 @@ type LaterView struct {
 // EvaluateWithoutLaterRuns is Evaluate with S4d's later runs switched off
 // for this call only (issue #36: "Later runs only narrow the result"
 // compares the two). It is a per-call switch, not a package variable, so
-// that the parallel properties do not race under -race. Until the later
-// runs land it is Evaluate itself.
+// that the parallel properties do not race under -race.
 func EvaluateWithoutLaterRuns(e *Engine, in Input) (Output, error) {
-	return e.Evaluate(in)
+	birth, byDisease, err := e.prepare(in)
+	if err != nil {
+		return Output{}, err
+	}
+	out := Output{RuleSetVersion: e.version, Today: in.Today, Assessments: make([]Assessment, 0, len(e.diseases))}
+	for _, tl := range e.diseases {
+		a, _ := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], nil)
+		out.Assessments = append(out.Assessments, a)
+	}
+	return out, nil
 }
 
 // CleanOverdues returns, for each disease of e, the overdue date of every
 // evaluated birth date whose today's run is a clean scheduled next dose,
 // before any later run (issue #36: the windows-covering property bounds
 // its windows by them, as a step-4 ⚪ hides the dates it compares). A
-// disease with none is absent. Until the later runs land it reports none.
+// disease with none is absent.
 func CleanOverdues(e *Engine, in Input) (map[string][]Date, error) {
-	if _, _, err := e.prepare(in); err != nil {
+	birth, byDisease, err := e.prepare(in)
+	if err != nil {
 		return nil, err
 	}
-	return map[string][]Date{}, nil
+	out := map[string][]Date{}
+	for i := range e.diseases {
+		tl := &e.diseases[i]
+		var ds []Date
+		tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], &laterCfg{tl: tl, onClean: func(o Date) { ds = append(ds, o) }})
+		if len(ds) > 0 {
+			out[tl.id] = ds
+		}
+	}
+	return out, nil
 }
 
 // ResultViews returns the ResultView of each disease of e that reaches
@@ -116,13 +134,21 @@ func ResultViews(e *Engine, in Input) (map[string]ResultView, error) {
 		return out
 	}
 	out := map[string]ResultView{}
-	for _, tl := range e.diseases {
+	for i := range e.diseases {
+		tl := &e.diseases[i]
 		dz := tl.at(in.Today)
-		_, res := dz.assess(birth, in.Today, byDisease[dz.id])
+		_, res := dz.assess(birth, in.Today, byDisease[dz.id], &laterCfg{tl: tl})
 		if res.cands == nil {
 			continue
 		}
 		v := ResultView{Walked: view(dz, res.series, res.cands)}
+		for _, lr := range res.later {
+			lv := LaterView{B: lr.at}
+			for _, c := range lr.seriesAtK() {
+				lv.AtK = append(lv.AtK, lr.dz.series[c].id)
+			}
+			v.Later = append(v.Later, lv)
+		}
 		if res.hasNext {
 			nd := res.next
 			v.Next = &nd

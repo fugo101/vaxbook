@@ -1,0 +1,341 @@
+package engine
+
+import "slices"
+
+// The later runs (SAD §5.3 step 7, EQ26, P1; issue #36, Q97 (b), Q104 (a),
+// Q110 (a), Q112 (a)). Steps 3–9 run on the validity segment that contains
+// today, but a dose given on a shown date from a later boundary B on falls
+// under the series in effect that day. So a clean scheduled next dose is
+// checked again against every later segment that starts by its overdue
+// date: a run at each such B, with segment B's rules at the evaluation
+// date B and the input facts as of today. When every run agrees on the
+// next dose number, the result shows the dates that every day's rules
+// accept; otherwise it is ⚪ RULE_CHANGE_PENDING.
+
+// laterCfg turns the later runs on for one assess call: tl is the
+// disease's timeline. onClean, when set, sees the overdue date of every
+// evaluated birth date whose today's run is a clean scheduled next dose,
+// before any later run (a test hook). A nil *laterCfg runs none. It is a
+// per-call value, so that concurrent evaluations share no state.
+type laterCfg struct {
+	tl      *diseaseTimeline
+	onClean func(Date)
+}
+
+// laterRun is one run of an evaluated birth date: today's (at = today, on
+// today's model) or a later run at boundary at, on the model of the
+// segment that starts there. r is its result of steps 5–9.
+type laterRun struct {
+	at Date
+	dz diseaseModel
+	r  endResult
+}
+
+// cleanNext reports whether r is a clean scheduled next dose: a next dose,
+// not complete, no outOfAge block and no blocking reason (any bucket).
+func cleanNext(r endResult) bool {
+	return r.hasNext && !r.complete && r.block != BlockOutOfAge && r.bucket != BucketUnknown && !blocking(r.reasons)
+}
+
+// seriesAtK returns the run's candidate series at k, as indexes into its
+// model's series, in rule-set order.
+func (lr laterRun) seriesAtK() []int {
+	out := make([]int, 0, len(lr.r.atK))
+	for _, i := range lr.r.atK {
+		out = append(out, lr.r.series[i])
+	}
+	return out
+}
+
+// preCap returns the run's next-dose dates before any cap, as merge derives
+// them at the run's evaluation date: from each candidate at k's plans not
+// past its limit (kept) when some candidate at k has a limit (conclude's
+// capped path), with L_k and Lim the earliest over them; else the
+// as-walked dates, with no limit. Each date is the latest over the
+// candidates at k (F05.3).
+func (lr laterRun) preCap() (nd NextDose, lk, lim bound) {
+	limited := slices.ContainsFunc(lr.r.atK, func(i int) bool { return lr.r.cands[i].limits.lim.present() })
+	for j, i := range lr.r.atK {
+		c := lr.r.cands[i]
+		d := c.next.next
+		if limited {
+			d, _ = c.kept(lr.at)
+			lk, lim = lk.min(c.limits.lk), lim.min(c.limits.lim)
+		}
+		if j == 0 {
+			nd = d
+			continue
+		}
+		nd.Earliest = maxDate(nd.Earliest, d.Earliest)
+		nd.Due = maxDate(nd.Due, d.Due)
+		nd.Overdue = maxDate(nd.Overdue, d.Overdue)
+	}
+	return nd, lk, lim
+}
+
+// runner returns the run at boundary B for each evaluated birth date,
+// built once per B and kept for the assess call (issue #36 "The run at
+// B"): steps 3 and 5–9 of the segment that starts at B, with B the
+// evaluation date and today the facts date (Q104 (a)).
+//
+//   - A segment with no series gives ⚪ NO_SERIES_IN_EFFECT, as assess's
+//     step-3 test does.
+//   - With doses, segment B's bracket choice by the age at dose 1
+//     (byAgeAtDoseOne, with its strict and lenient walks for a dose with no
+//     product, Q119, Q120) and segment B's evaluation, so its versions and
+//     unknownProduct are segment B's (Q116). Its step-3 reasons are not
+//     kept.
+//   - With no dose, segment B's noDoseResult at the evaluation date B.
+func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses []givenDose, implied bool, free []string) func(Date) func(birthEnd) endResult {
+	memo := map[Date]func(birthEnd) endResult{}
+	return func(B Date) func(birthEnd) endResult {
+		if f, ok := memo[B]; ok {
+			return f
+		}
+		dzB := cfg.tl.at(B)
+		var f func(birthEnd) endResult
+		switch {
+		case len(dzB.series) == 0:
+			f = func(birthEnd) endResult {
+				return endResult{bucket: BucketUnknown, reasons: []Reason{{Code: ReasonNoSeriesInEffect}}}
+			}
+		case len(doses) > 0:
+			cands, _ := dzB.byAgeAtDoseOne(arr, dzB.candidates(doses, implied), birth, today)
+			ev := dzB.evaluateAt(arr, cands, today, B, free, false)
+			ev.unknownProduct = dzB.anyUnknownProduct(doses, implied)
+			f = ev.at
+		default:
+			f = func(b birthEnd) endResult { return dzB.noDoseResult(arr, b, today, B) }
+		}
+		memo[B] = f
+		return f
+	}
+}
+
+// laterRuns is the post-step of res, the result of steps 5–9 at birth date
+// b on dz, today's model (SAD §5.3 step 7 "Later segments", issue #36 In
+// scope 1). It runs after S4c's catch-up and only on a clean scheduled
+// next dose (cleanNext), with or without a birth date, so S4b's ⚪
+// conclusions, outOfAge, an as-walked blocking result and S4c's catch-up ⚪
+// stay as they are.
+//
+// Boundaries. A run is made at each boundary B of the disease with today <
+// B ≤ O, O being the result's overdue date after its cap, today's at first
+// and then the merged one: a run can move O later, so the loop repeats
+// until no boundary is left in (today, O]. A run already made is kept. A
+// boundary whose segments have the same rules (diseaseTimeline.same) gets
+// no run. Runs do not recurse.
+//
+// Merge. Every run must be a clean scheduled next dose, or a later run
+// whose only blocking reason is its own catch-up (endResult.caught, Q110
+// (a)), with today's next dose number k. Then:
+//   - the result keeps today's candidates, seriesUsed and reasons up to its
+//     cap reason (FIRST_DOSE_DATE_ASSUMED, ALTERNATIVE_PLANS);
+//   - due and overdue are each the latest over the runs before any cap
+//     (preCap), and the earliest date E* is the first day of the valid
+//     suffix (Q112 (a)): with the runs in date order, e is today's E for
+//     today's run and max(B, E_B) for the run at B; E* starts as the last
+//     run's e, and while it equals the B of the run it came from and the
+//     run before has e < B, it moves to that run's e;
+//   - L_k* and Lim* are the earliest over the runs, and S4b's switch runs on
+//     the merged dates with F* = max(today, E*) (capSwitch); today's own cap
+//     reason is replaced by the merged one;
+//   - the bucket is classify on the merged dates at today, neverRed when
+//     the merged cap applies, with its ON_TRACK;
+//   - the products are today's that every later run's candidates at k also
+//     offer on its segment's model (productsFor);
+//   - with a birth date, S4c's catch-up test runs at F* on the run whose
+//     segment holds F* (today's when F* is before every run's B, else the
+//     run at the largest B ≤ F*): ⚪ CATCH_UP_ASK_DOCTOR or
+//     BIRTH_DATE_IMPRECISE{fullBirthDate}, the merged dates and reasons
+//     kept as masked ones, cap reason included (Q92).
+//
+// Otherwise (a run that is ⚪ other than through its own catch-up, outOfAge,
+// complete or at another k; F* past Lim*; or no product left of a
+// non-empty list) the result is today's, ⚪ with its block cleared, its
+// dates masked and its reasons kept, and RULE_CHANGE_PENDING before a
+// trailing ON_TRACK, else last (pending). The later runs' own reasons are
+// never copied.
+//
+// Per evaluated date it makes at most one run per boundary in (today, O],
+// a constant of the snapshot, and runner builds each B's candidates once.
+func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endResult, runAt func(Date) func(birthEnd) endResult) endResult {
+	if !cleanNext(res) {
+		return res
+	}
+	if cfg.onClean != nil {
+		cfg.onClean(res.next.Overdue)
+	}
+	tl := cfg.tl
+	if len(tl.models) < 2 {
+		return res
+	}
+	runs := []laterRun{{at: today, dz: dz, r: res}}
+	var ran []Date
+	pending := func() endResult {
+		out := res
+		out.bucket, out.block = BucketUnknown, ""
+		out.reasons = insertBeforeOnTrack(res.reasons, Reason{Code: ReasonRuleChangePending})
+		out.later, out.ranAt = runs[1:], ran
+		return out
+	}
+	done := make([]bool, len(tl.starts))
+	merged := res
+	for o := res.next.Overdue; ; o = merged.next.Overdue {
+		added := false
+		for i := 1; i < len(tl.starts); i++ {
+			B := tl.starts[i]
+			if done[i] || !today.Before(B) || o.Before(B) {
+				continue
+			}
+			done[i] = true
+			if tl.same[i] {
+				continue
+			}
+			added = true
+			ran = append(ran, B)
+			r := runAt(B)(b)
+			if !cleanNext(r) && !r.caught || r.k != res.k {
+				return pending()
+			}
+			// Runs are added in date order: a later round only reaches
+			// boundaries past the previous O, which every earlier run is on
+			// or before.
+			runs = append(runs, laterRun{at: B, dz: tl.at(B), r: r})
+		}
+		if !added {
+			break
+		}
+		var ok bool
+		if merged, ok = mergeRuns(today, res, runs); !ok {
+			return pending()
+		}
+	}
+	if len(runs) == 1 {
+		return res
+	}
+	products := slices.Clone(res.products)
+	for _, lr := range runs[1:] {
+		offered := lr.dz.productsFor(lr.seriesAtK())
+		products = slices.DeleteFunc(products, func(p string) bool { return !slices.Contains(offered, p) })
+	}
+	if len(res.products) > 0 && len(products) == 0 {
+		return pending()
+	}
+	if len(products) == 0 {
+		products = nil
+	}
+	merged.products = products
+	merged.later, merged.ranAt = runs[1:], ran
+	if !b.known {
+		return merged
+	}
+	f := maxDate(today, merged.next.Earliest)
+	holder := runs[0]
+	for _, lr := range runs[1:] {
+		if !f.Before(lr.at) {
+			holder = lr
+		}
+	}
+	if ask, ok := catchUpAsk(f, b, holder.dz, holder.r.series, holder.r.atK, holder.r.doubt); ok {
+		merged.bucket, merged.block = BucketUnknown, ""
+		merged.reasons = insertBeforeOnTrack(merged.reasons, ask)
+	}
+	return merged
+}
+
+// mergeRuns merges the runs' dates into res, today's result (laterRuns
+// "Merge"): due and overdue the latest before any cap, E* by Q112 (a),
+// S4b's switch with the earliest L_k and Lim at F* = max(today, E*), and
+// the bucket at today. It reports false when F* is past Lim*. runs[0] is
+// today's run and the others are in date order.
+func mergeRuns(today Date, res endResult, runs []laterRun) (endResult, bool) {
+	var m NextDose
+	var lk, lim bound
+	e := make([]Date, len(runs)) // each run's own first day
+	for j, lr := range runs {
+		nd, l1, l2 := lr.preCap()
+		lk, lim = lk.min(l1), lim.min(l2)
+		e[j] = nd.Earliest
+		if j == 0 {
+			m = nd
+			continue
+		}
+		e[j] = maxDate(lr.at, nd.Earliest)
+		m.Due = maxDate(m.Due, nd.Due)
+		m.Overdue = maxDate(m.Overdue, nd.Overdue)
+	}
+	j := len(runs) - 1
+	m.Earliest = e[j]
+	for ; j > 0 && m.Earliest == runs[j].at && e[j-1].Before(runs[j].at); j-- {
+		m.Earliest = e[j-1]
+	}
+	m, limit, past := capSwitch(maxDate(today, m.Earliest), m, lk, lim)
+	if past {
+		return endResult{}, false
+	}
+	out := res
+	out.reasons = nil
+	for _, r := range res.reasons {
+		switch r.Code {
+		case ReasonDueCappedByMaxAge, ReasonSeriesMayNotComplete, ReasonOnTrack:
+			continue
+		}
+		out.reasons = append(out.reasons, r)
+	}
+	if limit.Code != "" {
+		out.reasons = append(out.reasons, limit)
+	}
+	bucket, block, reason := classify(today, m, res.k > 1, limit.Code != "")
+	if reason != "" {
+		out.reasons = append(out.reasons, Reason{Code: reason})
+	}
+	out.next, out.bucket, out.block = m, bucket, block
+	return out, true
+}
+
+// splitAtB is step 4's split at B, with no dose given and an imprecise
+// birth date (issue #36 "The run at B"): points holds the result at each
+// evaluated birth date, the ends of today's sub-ranges subs of r. For each
+// boundary B that some evaluated date ran (endResult.ranAt), it evaluates
+// the ends of segment B's sub-ranges (noDoseSubRanges at the evaluation
+// date B) not yet evaluated, repeated until no new B is run. At B the
+// choice can change inside one of today's sub-ranges, and the end c − 1 of
+// B's older piece can then give a run or a merged cap that neither end of
+// today's sub-range gives. An added point carries as b_s the start of
+// today's sub-range that holds it, so today's run there is the one S4b
+// would give it.
+func (cfg *laterCfg) splitAtB(points map[Date]endResult, subs []Range, r Range, at func(birthEnd) endResult) {
+	start := func(p Date) Date {
+		i, found := slices.BinarySearchFunc(subs, p, func(sub Range, p Date) int { return sub.Lo.Compare(p) })
+		if !found {
+			i--
+		}
+		return subs[i].Lo
+	}
+	split := map[Date]bool{}
+	for {
+		var bs []Date
+		for _, res := range points {
+			for _, B := range res.ranAt {
+				if !split[B] {
+					split[B] = true
+					bs = append(bs, B)
+				}
+			}
+		}
+		if len(bs) == 0 {
+			return
+		}
+		slices.SortFunc(bs, Date.Compare)
+		for _, B := range bs {
+			for _, sub := range cfg.tl.at(B).noDoseSubRanges(r, B) {
+				for _, p := range []Date{sub.Lo, sub.Hi} {
+					if _, ok := points[p]; !ok {
+						points[p] = at(birthEnd{date: p, known: true, old: r.Lo, late: r.Hi, start: start(p)})
+					}
+				}
+			}
+		}
+	}
+}

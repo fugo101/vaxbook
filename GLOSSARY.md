@@ -99,15 +99,15 @@ The age before which every dose of a series must be given (`maxAgeComplete`), an
 _Avoid_: Last allowed day (the day derived from it for one next dose)
 
 **Validity window** — *Thời gian hiệu lực*:
-The days a series is in effect: a half-open range [`validFrom`, `validTo`), either bound optional (unbounded when absent). A successor that replaces a series starts on the day the old one ends. The engine schedules the next dose with the series in effect today, and accepts a given dose that met the series in effect on its date (a version).
+The days a series is in effect: a half-open range [`validFrom`, `validTo`), either bound optional (unbounded when absent). A successor that replaces a series starts on the day the old one ends. The engine schedules the next dose with the series in effect today and checks its dates against each later segment that starts by its overdue date (engine S4d); it accepts a given dose that met the series in effect on its date (a version).
 _Avoid_: Effective period (ambiguous with a dose date range), Validity range
 
 **Validity segment**:
-A stretch of time in which the same series of a disease are in effect: the validity windows of its series cut time at their bounds. The engine compiles each segment once and evaluates on the one that contains today; a series of another segment that may count a given dose is a _version_ of today's series. A series re-issued unchanged and still in effect today (a twin) is not a version for a dose whose product tier holds it today.
+A stretch of time in which the same series of a disease are in effect: the validity windows of its series cut time at their bounds. The engine compiles each segment once and evaluates on the one that contains today, and checks its next-dose dates against each later segment that starts by its overdue date (engine S4d); a series of another segment that may count a given dose is a _version_ of today's series. A series re-issued unchanged and still in effect today (a twin) is not a version for a dose whose product tier holds it today.
 _Avoid_: Period, Era
 
 **Catch-up age** — *Tuổi tiêm bù*:
-The age of a series (`catchUpAfterAge`) from which a late next dose is handed to a doctor instead of being scheduled: when the earliest date the result would show is at or after birth + the catch-up age, the result is ⚪ `CATCH_UP_ASK_DOCTOR`. Not a late start of a series in a start-age bracket.
+The age of a series (`catchUpAfterAge`) from which a late next dose is handed to a doctor instead of being scheduled: when the earliest date the result would show is at or after birth + the catch-up age, the result is ⚪ `CATCH_UP_ASK_DOCTOR`. When that earliest date falls in a later validity segment, that segment's catch-up age is read (engine S4d). Not a late start of a series in a start-age bracket.
 _Avoid_: Catch-up series (a series kind not modelled yet), Maximum age (a dose past it is not counted; past the catch-up age it may still count)
 
 **Named product**:

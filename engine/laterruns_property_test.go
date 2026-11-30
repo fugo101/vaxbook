@@ -155,9 +155,11 @@ func TestPropertyLaterRunsOnlyNarrow(t *testing.T) {
 //     a catalog product (P1 of issue #39 across later runs).
 //
 // A counter fails the test when no later run took place (ResultView.Later).
+// The log counts the inputs, those with a later run, and the unknown-product
+// checks, of them those on an input with a later run.
 func TestPropertyLaterRunsNearToday(t *testing.T) {
 	t.Parallel()
-	inputs, ran := 0, 0
+	inputs, ran, unknownChecks, unknownLater := 0, 0, 0, 0
 	var seen laterRunsChecked
 	for _, fx := range fixtures(t) {
 		if windowed(fx.snap) {
@@ -210,10 +212,15 @@ func TestPropertyLaterRunsNearToday(t *testing.T) {
 			}
 			if len(v.Products) > 0 && len(known) > 0 {
 				checkUnknownNeverLessSafe(t, near.name, e, in, known[rng.IntN(len(known))])
+				unknownChecks++
+				if later {
+					unknownLater++
+				}
 			}
 		}
 	}
 	t.Logf("%d inputs, %d with a later run, %d results changed by later runs, %d of them RULE_CHANGE_PENDING", inputs, ran, seen.changed, seen.pending)
+	t.Logf("%d unknown-product checks, %d of them on an input with a later run", unknownChecks, unknownLater)
 	if ran == 0 {
 		t.Fatal("no near-today input had a later run: the later-run properties are vacuous")
 	}

@@ -185,8 +185,12 @@ type Assessment struct {
 	// Products are the non-retired catalog products for the next dose, in
 	// snapshot order: the product of each candidate product series at the
 	// next dose number, and for a generic candidate every non-retired
-	// product of the disease with no series of its own. Present only with
-	// NextDose and when not empty. Added in S3a.
+	// product of the disease with no series of its own. Since S4d, when
+	// later rule segments start by the overdue date (SAD §5.3 step 7,
+	// issue #36), only those that the candidates at the next dose number
+	// of every later run also offer, by the same rule on that segment's
+	// series, are kept. Present only with NextDose and when not empty.
+	// Added in S3a.
 	Products []string `json:"products,omitzero"`
 	// Estimated is true when the assessment rests on a birth date or a dose
 	// date that is not day-precise (or no birth date), on a level-4 dose or

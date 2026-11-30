@@ -1139,10 +1139,11 @@ func minDateOf(a, b engine.Date) engine.Date {
 // only narrow: a dose with no product would add every series of the
 // disease, and its earliest date can be before the minimums of a series
 // that was not a candidate (issue #14). A DOSE_AFTER_MAX_AGE, or a
-// DOSE_POSSIBLY_INVALID listing a maximum age, on the new dose fails too,
-// unless the result already had a maximum-age reason (maxAgeQuestioned): a
-// capped result is not exempt, as its shown days end at its lastDay, by
-// which the dose meets its maximum ages (issue #36 Guarantee).
+// DOSE_POSSIBLY_INVALID listing a maximum age, on the new dose always fails
+// too. No result is exempt: one with a next dose has no blocking reason, so
+// no maximum-age reason (maxAgeQuestioned), and a capped result's shown
+// days end at its lastDay, by which the dose meets its maximum ages (issue
+// #36 Guarantee).
 // When the disease had no dose, the new dose can select another start-age
 // bracket of the same product group (its age at dose 1 is that of the
 // day, which can be years before today), so only product groups are
@@ -1249,9 +1250,8 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 	if !reflect.DeepEqual(reasonsWith(b, engine.ReasonDoseInvalid), reasonsWith(a, engine.ReasonDoseInvalid)) {
 		fail("changed DOSE_INVALID")
 	}
-	hadMaxAge := maxAgeQuestioned(a)
 	for _, r := range reasonsWith(b, engine.ReasonDoseAfterMaxAge) {
-		if r.Params.Dose == rec.ID && !hadMaxAge {
+		if r.Params.Dose == rec.ID {
 			fail("is after a maximum age")
 		}
 	}
@@ -1264,9 +1264,7 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 			case engine.CheckMinAge, engine.CheckMinInterval, engine.CheckMinIntervalFromFirst:
 				fail("may fail a minimum")
 			case engine.CheckMaxAgeStart, engine.CheckMaxAgeComplete:
-				if !hadMaxAge {
-					fail("may be after a maximum age")
-				}
+				fail("may be after a maximum age")
 			}
 		}
 	}

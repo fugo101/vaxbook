@@ -437,26 +437,40 @@ func readCopyAsOriginal(a *engine.Assessment, copyID, origID string) {
 //
 // Since S4d (issue #36) a re-issue that takes effect after today changes
 // nothing either: half the cuts outside a dose range lie in (today, today +
-// 400d], where the boundary between the two identical segments gets no
-// later run. A fixture with start-age brackets also gets propertyRuns / 2
-// no-dose inputs whose child is 1 to 40 days below a bracket max today,
-// where a run at such a boundary would choose the next bracket. Counters
-// fail the test when no cut lies after today or no such input is drawn.
+// 400d], and within (today, O] when the copied disease has a clean next
+// dose whose overdue date O is after today (engine.CleanOverdues), the
+// range where the boundary would get a later run without the identical-
+// segment skip. The result must have no later run (engine.ResultViews'
+// Later), and a counter fails the test when no cut lies in (today, O] of
+// such a result. A fixture with start-age brackets also gets propertyRuns
+// / 2 no-dose inputs whose child is 1 to 40 days below a bracket max today,
+// with a series of that bracket's disease copied. The fixtures' brackets
+// give such a child no clean overdue date after today, so these draws
+// reach no later run (their count is logged, not required); the bracket
+// choice by the age at B is pinned by TestLaterRunIdenticalSegments.
 func TestPropertyIdenticalCopiesChangeNothing(t *testing.T) {
 	t.Parallel()
-	compared, inside, bracketed, afterToday, belowMax := 0, 0, 0, 0, 0
+	compared, inside, bracketed, skipped, belowSkipped := 0, 0, 0, 0, 0
 	for _, fx := range fixtures(t) {
 		if windowed(fx.snap) {
 			continue
 		}
 		rng := rand.New(rand.NewPCG(71, uint64(len(fx.name))))
-		limits, maxes := ageLimits(fx.snap), bracketMaxes(fx.snap)
+		limits := ageLimits(fx.snap)
+		var withMax []int // indexes of the series with a bracket max
+		for j, sr := range fx.snap.Series {
+			if sr.StartAge != nil && sr.StartAge.Max != nil {
+				withMax = append(withMax, j)
+			}
+		}
 		nearLimit, below := len(limits)*propertyRuns/2, 0
-		if len(maxes) > 0 {
+		if len(withMax) > 0 {
 			below = propertyRuns / 2
 		}
 		for run := range propertyRuns/2 + nearLimit + below {
 			var in engine.Input
+			i := rng.IntN(len(fx.snap.Series))
+			belowMax := false
 			switch {
 			case run < propertyRuns/2:
 				in = randomInput(t, rng, fx.snap)
@@ -466,14 +480,21 @@ func TestPropertyIdenticalCopiesChangeNothing(t *testing.T) {
 				in = randomDayInput(t, rng, fx.snap)
 				in.Doses = []engine.DoseRecord{}
 				birth := mustDate(t, in.Profile.Birth.Value)
-				in.Today = birth.AddSpan(maxes[rng.IntN(len(maxes))]).AddDays(-1 - rng.IntN(40))
+				br := fx.snap.Series[withMax[rng.IntN(len(withMax))]]
+				in.Today = birth.AddSpan(*br.StartAge.Max).AddDays(-1 - rng.IntN(40))
 				if in.Today.Before(birth) {
 					continue
 				}
-				belowMax++
+				belowMax = true
+				var same []int
+				for j, sr := range fx.snap.Series {
+					if sr.Disease == br.Disease {
+						same = append(same, j)
+					}
+				}
+				i = same[rng.IntN(len(same))]
 			}
 			_, want := evaluate(t, fx.engine, in)
-			i := rng.IntN(len(fx.snap.Series))
 			orig := fx.snap.Series[i]
 			lower, _ := historySpan(in, orig.Disease)
 			cut := lower.AddDays(1 + rng.IntN(daysBetween(lower, in.Today)+1))
@@ -486,15 +507,31 @@ func TestPropertyIdenticalCopiesChangeNothing(t *testing.T) {
 					ranges = append(ranges, [2]engine.Date{lo, hi})
 				}
 			}
+			// A cut after today gets a later run without the skip only up to
+			// the overdue date of a clean next dose (engine.CleanOverdues),
+			// so such a cut lies in (today, O] when O is after today.
+			overdues, err := engine.CleanOverdues(fx.engine, in)
+			if err != nil {
+				t.Fatalf("CleanOverdues(%+v): %v", in, err)
+			}
+			span := 400
+			for _, o := range overdues[orig.Disease] {
+				if o.After(in.Today) {
+					span = min(span, max(daysBetween(in.Today, o), 1))
+				}
+			}
 			switch {
 			case len(ranges) > 0 && rng.IntN(2) == 0:
 				x := ranges[rng.IntN(len(ranges))]
 				cut = x[0].AddDays(1 + rng.IntN(daysBetween(x[0], x[1])))
 			case rng.IntN(2) == 0:
-				cut = in.Today.AddDays(1 + rng.IntN(400))
+				cut = in.Today.AddDays(1 + rng.IntN(span))
 			}
-			if cut.After(in.Today) {
-				afterToday++
+			if cut.After(in.Today) && slices.ContainsFunc(overdues[orig.Disease], func(o engine.Date) bool { return !o.Before(cut) }) {
+				skipped++
+				if belowMax {
+					belowSkipped++
+				}
 			}
 			if len(ageLimits(&ruleset.Snapshot{Series: []ruleset.Series{orig}})) > 0 &&
 				slices.ContainsFunc(ranges, func(x [2]engine.Date) bool { return x[0].Before(cut) && !cut.After(x[1]) }) {
@@ -516,13 +553,22 @@ func TestPropertyIdenticalCopiesChangeNothing(t *testing.T) {
 			if !bytes.Equal(got, want) {
 				t.Fatalf("%s: an identical copy of %s from %s changed the output\nwindowless %s\nwith copy  %s\ninput %+v", fx.name, orig.ID, cut, want, got, in)
 			}
+			views, err := engine.ResultViews(e, in)
+			if err != nil {
+				t.Fatalf("ResultViews(%+v): %v", in, err)
+			}
+			for disease, v := range views {
+				if len(v.Later) > 0 {
+					t.Fatalf("%s %s: an identical copy of %s from %s made later runs %+v\ninput %+v", fx.name, disease, orig.ID, cut, v.Later, in)
+				}
+			}
 			compared++
 		}
 	}
-	t.Logf("%d inputs compared, %d cut inside a dose range of a series with a maximum age, %d copies of a bracketed series, %d cuts after today, %d no-dose inputs below a bracket max",
-		compared, inside, bracketed, afterToday, belowMax)
-	if compared == 0 || inside == 0 || bracketed == 0 || afterToday == 0 || belowMax == 0 {
-		t.Fatalf("nothing compared (%d), no cut inside a dose range of a series with a maximum age (%d), no bracketed series copied (%d), no cut after today (%d) or no no-dose input below a bracket max (%d)",
-			compared, inside, bracketed, afterToday, belowMax)
+	t.Logf("%d inputs compared, %d cut inside a dose range of a series with a maximum age, %d copies of a bracketed series, %d cuts in (today, O] of a clean next dose, %d of them for a no-dose child below a bracket max",
+		compared, inside, bracketed, skipped, belowSkipped)
+	if compared == 0 || inside == 0 || bracketed == 0 || skipped == 0 {
+		t.Fatalf("nothing compared (%d), no cut inside a dose range of a series with a maximum age (%d), no bracketed series copied (%d) or no cut in (today, O] of a clean next dose (%d)",
+			compared, inside, bracketed, skipped)
 	}
 }

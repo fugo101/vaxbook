@@ -268,7 +268,14 @@ func TestLaterRunProductGainsSeries(t *testing.T) {
 //   - A catch-up twin: k (dose 2 minInterval P4W due previous + P12W,
 //     catchUpAfterAge P2Y), copied as k-v2 from 2026-01-01. Birth
 //     2023-12-20, r1 2025-11-10, today 2025-11-20 → 🟡 {2, 2025-12-08,
-//     2026-02-02, 2026-02-09}, seriesUsed [k], as without the copy.
+//     2026-02-02, 2026-02-09}, seriesUsed [k], as without the copy. Under
+//     Q110 (a) a run at 01-01 would give the same output (it is caught at
+//     F_B = B and joins the merge, and F* = 12-08 is in k's segment), so
+//     the output alone does not pin the skip here.
+//
+// In every case the result also has no later run (engine.ResultViews'
+// Later), which is what the skip means and what pins it in the catch-up
+// case.
 func TestLaterRunIdenticalSegments(t *testing.T) {
 	t.Parallel()
 	one := func(id, due string) ruleset.Series {
@@ -284,7 +291,9 @@ func TestLaterRunIdenticalSegments(t *testing.T) {
 		oneDiseaseSnapshot(nil, ws(t, x, "", "", "P6W", "P2Y"), ws(t, y, "", "2026-01-03", "P2Y", ""), ws(t, yCopy, "2026-01-03", "", "P2Y", "")),
 		oneDiseaseSnapshot(nil, ws(t, x, "", "2026-01-03", "P6W", "P2Y"), ws(t, xCopy, "2026-01-03", "", "P6W", "P2Y"), ws(t, y, "", "", "P2Y", "")),
 	} {
-		checkAssessment(t, assessmentOf(t, newEngine(t, snap, warnCodes(snap)...), "q", "2025-12-29", birth), due)
+		e := newEngine(t, snap, warnCodes(snap)...)
+		checkAssessment(t, assessmentOf(t, e, "q", "2025-12-29", birth), due)
+		noLaterRun(t, e, "q", "2025-12-29", birth)
 	}
 
 	k := catchUpAt(t, prevTwo(t, "k", "P4W", "P12W", ""), "P2Y")
@@ -295,7 +304,26 @@ func TestLaterRunIdenticalSegments(t *testing.T) {
 		oneDiseaseSnapshot(nil, k),
 		oneDiseaseSnapshot(nil, ws(t, k, "", "2026-01-01", "", ""), ws(t, kv2, "2026-01-01", "", "", "")),
 	} {
-		checkAssessment(t, assessmentOf(t, newEngine(t, snap), "q", "2025-11-20", dayDate("2023-12-20"), qDose("r1", "2025-11-10")), want)
+		e := newEngine(t, snap)
+		checkAssessment(t, assessmentOf(t, e, "q", "2025-11-20", dayDate("2023-12-20"), qDose("r1", "2025-11-10")), want)
+		noLaterRun(t, e, "q", "2025-11-20", dayDate("2023-12-20"), qDose("r1", "2025-11-10"))
+	}
+}
+
+// noLaterRun fails unless disease's result for the profile has no later run
+// (engine.ResultViews' Later).
+func noLaterRun(t testing.TB, e *engine.Engine, disease, today string, birth engine.RecalledDate, doses ...engine.DoseRecord) {
+	t.Helper()
+	in := engine.Input{Today: mustDate(t, today), Profile: engine.Profile{Birth: birth}, Doses: doses}
+	if doses == nil {
+		in.Doses = []engine.DoseRecord{}
+	}
+	views, err := engine.ResultViews(e, in)
+	if err != nil {
+		t.Fatalf("ResultViews(%+v): %v", in, err)
+	}
+	if later := views[disease].Later; len(later) > 0 {
+		t.Fatalf("%s on %s: later runs %+v, want none", disease, today, later)
 	}
 }
 

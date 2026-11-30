@@ -301,6 +301,32 @@ func TestLaterRunPendingBeforeOnTrack(t *testing.T) {
 		NextDose: nextDose(t, 2, "2025-12-18", "2026-07-20", "2026-07-27"), SeriesUsed: used, Reasons: []engine.Reason{onTrack}})
 }
 
+// TestLaterRunCompletesSeries: a later run that completes the series makes
+// the result ⚪ RULE_CHANGE_PENDING (In scope 1 Otherwise: "complete, or
+// needs another dose number"; SAD §5.3 step 7). d-2025 (until 2026-01-01):
+// dose 2 minInterval P4W due previous + P8W. d-2026 (from then): one dose,
+// minAge P6W due birth + P2M. Birth 2025-01-01, r1 2025-11-20, today
+// 2025-12-01.
+//   - Today's run (d-2025): r1 at 10m counts as dose 1; E = r1 + 4w =
+//     12-18, Du = r1 + 8w = 2026-01-15, O = 01-22 → 🟡 {2, …}.
+//   - B = 2026-01-01 lies in (today, O]. The run at B (d-2026): r1 is past
+//     6w, so it completes the one-dose series. A dose 2 on any shown day
+//     from B on is one that segment does not schedule → ⚪
+//     [RULE_CHANGE_PENDING], seriesUsed [d-2025], no next dose.
+//
+// Without: 🟡 {2, 2025-12-18, 2026-01-15, 2026-01-22}.
+func TestLaterRunCompletesSeries(t *testing.T) {
+	t.Parallel()
+	e := newEngine(t, oneDiseaseSnapshot(nil,
+		ws(t, prevTwo(t, "d-2025", "P4W", "P8W", ""), "", "2026-01-01", "", ""),
+		ws(t, qSeries(t, "d-2026", "", "", "", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, "P2M")}), "2026-01-01", "", "", ""),
+	))
+	birth, r1, used := dayDate("2025-01-01"), qDose("r1", "2025-11-20"), []string{"d-2025"}
+	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-01", birth, r1), unknownWith(used, false, rulePending))
+	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-01", birth, r1),
+		upcoming(t, used, false, nextDose(t, 2, "2025-12-18", "2026-01-15", "2026-01-22")))
+}
+
 // TestLaterRunProductGainsSeries ("Product gains a series at B"; the
 // products rule, In scope 1 Merge).
 //   - Products prod-p and prod-q. Generic g (no window): dose 2 minInterval

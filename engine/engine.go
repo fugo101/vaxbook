@@ -658,6 +658,9 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, l
 	// checked against the later segments that start by its overdue date
 	// (laterRuns, issue #36).
 	if later != nil {
+		c := *later
+		c.noDose = len(doses) == 0
+		later = &c
 		runAt := later.runner(arr, birth, today, doses, implied, free)
 		todayRun := at
 		at = func(b birthEnd) endResult { return later.laterRuns(dz, today, b, todayRun(b), runAt) }

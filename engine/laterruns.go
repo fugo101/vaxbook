@@ -18,11 +18,15 @@ import (
 // laterCfg turns the later runs on for one assess call: tl is the
 // disease's timeline. onClean, when set, sees the overdue date of every
 // evaluated birth date whose today's run is a clean scheduled next dose,
-// before any later run (a test hook). A nil *laterCfg runs none. It is a
-// per-call value, so that concurrent evaluations share no state.
+// before any later run (a test hook). noDose is set by assess on its own
+// copy, per call: no dose of the disease is given, so the merged cap reads
+// only the candidates of the shown products (PR #45 Q124 (a), Q126 (a)). A
+// nil *laterCfg runs none. It is a per-call value, so that concurrent
+// evaluations share no state.
 type laterCfg struct {
 	tl      *diseaseTimeline
 	onClean func(Date)
+	noDose  bool
 }
 
 // laterRun is one run of an evaluated birth date: today's (at = today, on
@@ -53,17 +57,19 @@ func (lr laterRun) seriesAtK() []int {
 // preCap returns the run's next-dose dates before any cap, as merge derives
 // them at the run's evaluation date: from each candidate at k's plans not
 // past its limit (kept) when some candidate at k has a limit (conclude's
-// capped path), with L_k and Lim the earliest over them; else the
-// as-walked dates, with no limit. Each date is the latest over the
-// candidates at k (F05.3).
-func (lr laterRun) preCap() (nd NextDose, lk, lim bound) {
+// capped path), with L_k and Lim the earliest over the candidates at k that
+// count toward the cap (counts); else the as-walked dates, with no limit.
+// Each date is the latest over every candidate at k (F05.3).
+func (lr laterRun) preCap(products []string, narrowCap bool) (nd NextDose, lk, lim bound) {
 	limited := slices.ContainsFunc(lr.r.atK, func(i int) bool { return lr.r.cands[i].limits.lim.present() })
 	for j, i := range lr.r.atK {
 		c := lr.r.cands[i]
 		d := c.next.next
 		if limited {
 			d, _ = c.kept(lr.at)
-			lk, lim = lk.min(c.limits.lk), lim.min(c.limits.lim)
+			if lr.counts(i, products, narrowCap) {
+				lk, lim = lk.min(c.limits.lk), lim.min(c.limits.lim)
+			}
 		}
 		if j == 0 {
 			nd = d
@@ -74,6 +80,24 @@ func (lr laterRun) preCap() (nd NextDose, lk, lim bound) {
 		nd.Overdue = maxDate(nd.Overdue, d.Overdue)
 	}
 	return nd, lk, lim
+}
+
+// counts reports whether the run's candidate i (an index into r.cands)
+// counts toward the merged cap, products being the merged products
+// (narrow). With narrowCap (no dose of the disease given) it counts when no
+// product is shown, when it offers no product at all (a retired product's
+// series, or a generic series whose every product has a series of its own;
+// Q126 (a)), or when it offers a shown product (Q124 (a)): a dose of a shown
+// product falls under its own series or the generic series that offers it,
+// never under a candidate whose products were all dropped. With a dose
+// given every candidate at k counts, as in issue #36: the next dose may
+// follow any of them.
+func (lr laterRun) counts(i int, products []string, narrowCap bool) bool {
+	if !narrowCap || len(products) == 0 {
+		return true
+	}
+	own := lr.dz.productsFor([]int{lr.r.series[i]})
+	return len(own) == 0 || slices.ContainsFunc(own, func(p string) bool { return slices.Contains(products, p) })
 }
 
 // runner returns the run at boundary B for each evaluated birth date,
@@ -144,13 +168,16 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses [
 //     today's run and max(B, E_B) for the run at B; E* starts as the last
 //     run's e, and while it equals the B of the run it came from and the
 //     run before has e < B, it moves to that run's e;
-//   - L_k* and Lim* are the earliest over the runs, and S4b's switch runs on
-//     the merged dates with F* = max(today, E*) (capSwitch); today's own cap
-//     reason is replaced by the merged one;
+//   - the products are today's that every later run's candidates at k also
+//     offer on its segment's model (narrow), narrowed every round;
+//   - L_k* and Lim* are the earliest over the runs' candidates at k: with a
+//     dose of the disease given, over every one, as in issue #36; with none
+//     (laterCfg.noDose), only over those that offer a product left by the
+//     narrowing or no product at all (counts; Q124 (a), Q126 (a)). S4b's
+//     switch runs on the merged dates with F* = max(today, E*) (capSwitch);
+//     today's own cap reason is replaced by the merged one;
 //   - the bucket is classify on the merged dates at today, neverRed when
 //     the merged cap applies, with its ON_TRACK;
-//   - the products are today's that every later run's candidates at k also
-//     offer on its segment's model (narrow);
 //   - with a birth date, S4c's catch-up test runs at F* on the run whose
 //     segment holds F* (today's when F* is before every run's B, else the
 //     run at the largest B ≤ F*): ⚪ CATCH_UP_ASK_DOCTOR or
@@ -193,6 +220,7 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 	}
 	done := make([]bool, len(tl.starts))
 	merged := res
+	var products []string
 	for o := res.next.Overdue; ; o = merged.next.Overdue {
 		added := false
 		for i := 1; i < len(tl.starts); i++ {
@@ -220,17 +248,20 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 		if !added {
 			break
 		}
+		// The products are narrowed every round, before the merge: with no
+		// dose given they decide which candidates cap the dates, and the cap
+		// moves O (Q124 (a)). Both of narrow's triggers only grow with the
+		// runs, so failing in an earlier round gives the same result.
 		var ok bool
-		if merged, ok = mergeRuns(today, res, runs); !ok {
+		if products, ok = narrow(res.products, runs); !ok {
+			return pending()
+		}
+		if merged, ok = mergeRuns(today, res, runs, products, cfg.noDose); !ok {
 			return pending()
 		}
 	}
 	if len(runs) == 1 {
 		return res
-	}
-	products, ok := narrow(res.products, runs)
-	if !ok {
-		return pending()
 	}
 	merged.products = products
 	merged.later, merged.ranAt, merged.ranKey = runs[1:], ran, strings.Join(keys, ";")
@@ -289,14 +320,16 @@ func narrow(today []string, runs []laterRun) ([]string, bool) {
 // mergeRuns merges the runs' dates into res, today's result (laterRuns
 // "Merge"): due and overdue the latest before any cap, E* by Q112 (a),
 // S4b's switch with the earliest L_k and Lim at F* = max(today, E*), and
-// the bucket at today. It reports false when F* is past Lim*. runs[0] is
-// today's run and the others are in date order.
-func mergeRuns(today Date, res endResult, runs []laterRun) (endResult, bool) {
+// the bucket at today. L_k and Lim are read only from the candidates that
+// count toward the cap (laterRun.counts) for the merged products, narrowed
+// when narrowCap (no dose given; Q124 (a), Q126 (a)). It reports false when
+// F* is past Lim*. runs[0] is today's run and the others are in date order.
+func mergeRuns(today Date, res endResult, runs []laterRun, products []string, narrowCap bool) (endResult, bool) {
 	var m NextDose
 	var lk, lim bound
 	e := make([]Date, len(runs)) // each run's own first day
 	for j, lr := range runs {
-		nd, l1, l2 := lr.preCap()
+		nd, l1, l2 := lr.preCap(products, narrowCap)
 		lk, lim = lk.min(l1), lim.min(l2)
 		e[j] = nd.Earliest
 		if j == 0 {

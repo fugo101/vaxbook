@@ -679,6 +679,17 @@ func TestLaterRunCatchUpDoubtOnMergedDates(t *testing.T) {
 //     [nb-2025]. Without: 🟡 {2, 2026-01-07, 2026-02-04, 2026-02-11}, est.
 //   - E < B: r1 2025-11-20, today 2025-12-01 → ⚪ [RULE_CHANGE_PENDING],
 //     est. Without: 🟡 {2, 2025-12-18, 2026-01-15, 2026-01-22}, est.
+//
+// A run at B that needs no birth date merges as with one (In scope 1
+// When: "with or without a birth date"), with no catch-up test: nb-2026
+// from then with dose 2 minInterval P8W due previous + P8W and no
+// catchUpAfterAge. r1 2025-12-10, today 2025-12-20: today's run {2,
+// 2026-01-07, 2026-02-04, 2026-02-11}; the run at B gives E_B = Du_B = r1 +
+// 8w = 02-04, O_B = 02-11, clean at k = 2. e_B = max(B, 02-04) = 02-04 ≠
+// B, so E\* = 02-04; Du\* = 02-04, O\* = 02-11; today < E\*, Du\* > T30 =
+// 2026-01-19 and ≤ T6m → 🟡 upcoming {2, 2026-02-04, 2026-02-04,
+// 2026-02-11}, est, seriesUsed [nb-2025]. Without: 🟡 {2, 2026-01-07,
+// 2026-02-04, 2026-02-11}, est.
 func TestLaterRunNoBirthDate(t *testing.T) {
 	t.Parallel()
 	e := newEngine(t, oneDiseaseSnapshot(nil,
@@ -694,6 +705,16 @@ func TestLaterRunNoBirthDate(t *testing.T) {
 		checkAssessment(t, assessmentWithout(t, e, "q", c.today, none, qDose("r1", c.r1)),
 			upcoming(t, used, true, nextDose(t, 2, c.e, c.du, c.o)))
 	}
+
+	e = newEngine(t, oneDiseaseSnapshot(nil,
+		ws(t, prevTwo(t, "nb-2025", "P4W", "P8W", ""), "", "2026-01-01", "", ""),
+		ws(t, prevTwo(t, "nb-2026", "P8W", "P8W", ""), "2026-01-01", "", "", ""),
+	))
+	r1 := qDose("r1", "2025-12-10")
+	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-20", none, r1),
+		upcoming(t, used, true, nextDose(t, 2, "2026-02-04", "2026-02-04", "2026-02-11")))
+	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-20", none, r1),
+		upcoming(t, used, true, nextDose(t, 2, "2026-01-07", "2026-02-04", "2026-02-11")))
 }
 
 // TestLaterRunBirthEndsDisagree ("Birth ends disagree"): RULE_CHANGE_PENDING

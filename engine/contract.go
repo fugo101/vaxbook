@@ -517,10 +517,11 @@ const (
 	// ReasonRuleChangePending: blocking. A later validity segment of the
 	// disease starts on or before the next dose's overdue date, and its
 	// rules disagree with today's on that dose, so no date can be shown
-	// on which every day's rules accept the dose, or today's catch-up
-	// cannot be decided because that segment cannot be checked (SAD §5.3
-	// step 7, EQ26, issue #36 Q97 (b), PR #45 Q128 (c)). Layer-7 data ⚪:
-	// S5's layers 1–4 and 6 win over it. Today's step-7 reasons stay as
+	// on which every day's rules accept the dose; this also decides
+	// today's own catch-up ⚪ when today's earliest date is on or after the
+	// first later boundary checked (SAD §5.3 step 7, EQ26, issue #36 Q97
+	// (b), PR #45 Q128 (c)). Layer-7 data ⚪: S5's layers 1–4 and 6 win over
+	// it. Today's step-7 reasons stay as
 	// masked reasons; one evaluated date never lists it with
 	// CATCH_UP_ASK_DOCTOR. No params. Added in S4d.
 	ReasonRuleChangePending ReasonCode = "RULE_CHANGE_PENDING"

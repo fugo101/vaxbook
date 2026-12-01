@@ -1514,9 +1514,10 @@ func TestLaterRunCatchUpTodayAtMergedDate(t *testing.T) {
 
 // TestLaterRunCatchUpTodayMergeFails (Q128 (c)): when today is caught (as in
 // Q125) and the merge then fails, the segment that holds today's own F
-// decides: F_today before the first boundary run → today's ⚪
-// [CATCH_UP_ASK_DOCTOR] stands; otherwise ⚪ [RULE_CHANGE_PENDING], built
-// from the result before catch-up. Never both codes. k-2025 (until
+// decides: F_today before the first boundary run → today's catch-up ⚪
+// stands ([CATCH_UP_ASK_DOCTOR], or Q108's guard
+// [BIRTH_DATE_IMPRECISE{fullBirthDate}]); otherwise ⚪
+// [RULE_CHANGE_PENDING], built from the result before catch-up. Never both codes. k-2025 (until
 // 2026-01-01): dose 2 minInterval P4W due previous + P12W, catchUpAfterAge
 // P2Y; no series from then. Birth 2023-11-01 (threshold 2025-11-01).
 //   - r1 2025-11-20, today 2025-12-01: before catch-up {2, 12-18,
@@ -1576,6 +1577,26 @@ func TestLaterRunCatchUpTodayAtMergedDate(t *testing.T) {
 //     → ⚪ [DUE_CAPPED_BY_MAX_AGE{2026-01-19}, RULE_CHANGE_PENDING],
 //     seriesUsed [k-2025]. Without later runs: ⚪
 //     [DUE_CAPPED_BY_MAX_AGE{2026-01-19}, CATCH_UP_ASK_DOCTOR].
+//
+// Today caught by Q108's guard: today's catch-up ⚪ is then
+// BIRTH_DATE_IMPRECISE{fullBirthDate}, and it is what stands. cu-2025: one
+// dose, minAge P103W (721 days), due birth + P30M, catchUpAfterAge P2Y,
+// until B; nothing from B on. No dose, birth month 2024-01, today
+// 2025-12-15.
+//   - B = 2026-02-01. b_late 01-31: {1, 2026-01-21, 07-31, 08-07}, F =
+//     01-21 below its own threshold 2026-01-31 but at or after b_old + 2y =
+//     01-01, so the guard catches it; the run at B is ⚪
+//     NO_SERIES_IN_EFFECT, and F_today = 01-21 < B → its guard ⚪ stands.
+//     b_old 01-01: {1, 2025-12-22, 2026-07-01, 07-08}, not caught; the run
+//     at B fails → ⚪ [RULE_CHANGE_PENDING]. The ends disagree → ⚪
+//     [BIRTH_DATE_IMPRECISE{fullBirthDate}, RULE_CHANGE_PENDING], est,
+//     seriesUsed [cu-2025]. Without later runs: ⚪
+//     [BIRTH_DATE_IMPRECISE{fullBirthDate}].
+//   - B = 2026-01-01. b_late: guard caught at F = 01-21 ≥ B, the run at B
+//     fails → ⚪ [RULE_CHANGE_PENDING] from the result before catch-up.
+//     b_old: as above → ⚪ [RULE_CHANGE_PENDING]. Both ran B with no series,
+//     so they agree → ⚪ [RULE_CHANGE_PENDING], est, seriesUsed [cu-2025].
+//     Without later runs: ⚪ [BIRTH_DATE_IMPRECISE{fullBirthDate}].
 func TestLaterRunCatchUpTodayMergeFails(t *testing.T) {
 	t.Parallel()
 	k2025 := catchUpAt(t, prevTwo(t, "k-2025", "P4W", "P12W", ""), "P2Y")
@@ -1629,4 +1650,19 @@ func TestLaterRunCatchUpTodayMergeFails(t *testing.T) {
 	r1 = qDose("r1", "2025-12-10")
 	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-20", dayDate("2023-11-20"), r1), unknownWith(used, false, capped("2026-01-19"), rulePending))
 	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-20", dayDate("2023-11-20"), r1), unknownWith(used, false, capped("2026-01-19"), askDoctor))
+
+	// Today caught by Q108's guard.
+	cu := catchUpAt(t, qSeries(t, "cu-2025", "", "", "", []ruleset.DoseRule{rule(t, "P103W", "", "", ruleset.FromBirth, "P30M")}), "P2Y")
+	for _, c := range []struct {
+		until string
+		want  engine.Assessment
+	}{
+		{"2026-02-01", unknownWith([]string{"cu-2025"}, true, fullBirthDate, rulePending)},
+		{"2026-01-01", unknownWith([]string{"cu-2025"}, true, rulePending)},
+	} {
+		snap := oneDiseaseSnapshot(nil, ws(t, cu, "", c.until, "", ""))
+		e := newEngine(t, snap, warnCodes(snap)...)
+		checkAssessment(t, assessmentOf(t, e, "q", "2025-12-15", monthDate("2024-01")), c.want)
+		checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-15", monthDate("2024-01")), unknownWith([]string{"cu-2025"}, true, fullBirthDate))
+	}
 }

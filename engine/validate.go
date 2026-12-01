@@ -17,9 +17,10 @@ var (
 func inInputRange(d Date) bool { return !d.Before(minInputDate) && !d.After(maxInputDate) }
 
 // Validate reports every problem in an input, in traversal order: /today,
-// /profile/birth, then each dose record in index order. The server and guest
-// import run it before Evaluate, and saving a record (F04.4) is blocked by
-// any problem. Evaluate succeeds iff no problem has ScopeInput; a
+// /profile/birth, /profile/historyStatus and /profile/historyStatusAt, then
+// each dose record, each declaration and each suspension in index order.
+// The server and guest import run it before Evaluate, and saving a record
+// (F04.4) is blocked by any problem. Evaluate succeeds iff no problem has ScopeInput; a
 // ScopeRecord problem makes its record's diseases ⚪ instead.
 func (e *Engine) Validate(in Input) []Problem { return e.validate(in).problems }
 
@@ -49,6 +50,7 @@ func (e *Engine) validate(in Input) validation {
 		v.add(DateInFuture, "/profile/birth/value", ProblemParams{})
 		birthOK = false
 	}
+	v.history(in.Profile)
 	ids := make(map[string]bool, len(in.Doses))
 	for i, r := range in.Doses {
 		p := "/doses/" + strconv.Itoa(i)
@@ -111,7 +113,75 @@ func (e *Engine) validate(in Input) validation {
 			}
 		}
 	}
+	e.declarations(&v, in.Declarations)
+	for i, s := range in.Suspensions {
+		// The ID is never checked: one the snapshot does not have matches
+		// nothing, so that a rollback never blanks a profile (issue #16 In
+		// scope 2, F11.5).
+		switch s.Kind {
+		case SuspendDisease, SuspendSeries:
+		default:
+			v.add(InvalidValue, "/suspensions/"+strconv.Itoa(i)+"/kind", ProblemParams{Value: string(s.Kind)})
+		}
+	}
 	return v
+}
+
+// history checks the history status and its day (issue #16 In scope 2):
+// notFinished and forgotChildhood compare milestones with the day, so they
+// need it.
+func (v *validation) history(p Profile) {
+	if s := p.HistoryStatus; s != nil {
+		switch *s {
+		case HistoryNotFinished, HistoryForgotChildhood, HistoryNotVaccinated, HistoryFinished:
+		default:
+			v.add(InvalidValue, "/profile/historyStatus", ProblemParams{Value: string(*s)})
+		}
+	}
+	switch {
+	case !p.HistoryStatusAt.IsZero():
+		v.day("/profile/historyStatusAt", p.HistoryStatusAt, false)
+	case p.HistoryStatus != nil && (*p.HistoryStatus == HistoryNotFinished || *p.HistoryStatus == HistoryForgotChildhood):
+		v.add(Required, "/profile/historyStatusAt", ProblemParams{})
+	}
+}
+
+// declarations checks the disease declarations (issue #16 In scope 2): at
+// most one per disease of the snapshot (SAD §5.2 DiseaseDeclaration), a
+// kind in the enum, and the days checked like today, until being required
+// with postponedUntil.
+func (e *Engine) declarations(v *validation, ds []Declaration) {
+	seen := make(map[string]bool, len(ds))
+	for i, d := range ds {
+		p := "/declarations/" + strconv.Itoa(i)
+		switch {
+		case !e.known[d.Disease]:
+			v.add(UnknownDisease, p+"/disease", ProblemParams{Disease: d.Disease})
+		case seen[d.Disease]:
+			v.add(DuplicateValue, p+"/disease", ProblemParams{Disease: d.Disease})
+		}
+		seen[d.Disease] = true
+		switch d.Kind {
+		case DeclaredUnknown, DeclaredConfirmedNotVaccinated, DeclaredImmune, DeclaredDoctorAdvisedAgainst, DeclaredPostponedUntil, DeclaredDeclined:
+		default:
+			v.add(InvalidValue, p+"/kind", ProblemParams{Value: string(d.Kind)})
+		}
+		v.day(p+"/createdAt", d.CreatedAt, true)
+		v.day(p+"/until", d.Until, d.Kind == DeclaredPostponedUntil)
+	}
+}
+
+// day checks a calendar day as /today is checked: REQUIRED when it is the
+// zero Date and required, OUT_OF_RANGE outside the input range.
+func (v *validation) day(path string, d Date, required bool) {
+	switch {
+	case d.IsZero():
+		if required {
+			v.add(Required, path, ProblemParams{})
+		}
+	case !inInputRange(d):
+		v.add(OutOfRange, path, ProblemParams{})
+	}
 }
 
 // escapePointer escapes one reference token of a JSON pointer (RFC 6901).

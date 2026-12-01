@@ -12,11 +12,14 @@ type ProblemCode string
 // The input problem catalog (S3a).
 const (
 	// Required: a required value is missing, or an optional string member
-	// is present but empty (product, freeProduct).
+	// is present but empty (product, freeProduct). Since S5 also
+	// historyStatusAt with notFinished or forgotChildhood, and a
+	// declaration's createdAt, or until with postponedUntil (issue #16).
 	Required ProblemCode = "REQUIRED"
 	// InvalidValue: a value is outside its enum, including the level-4
 	// precision of the other field ("none" on a dose record, "unknown" on
-	// the birth date). Params: value.
+	// the birth date), and since S5 a history status, declaration kind or
+	// suspension kind (issue #16). Params: value.
 	InvalidValue ProblemCode = "INVALID_VALUE"
 	// UnsupportedPrecision: a date precision this engine version cannot
 	// evaluate yet. Params: precision. Every precision is evaluable since
@@ -43,12 +46,13 @@ const (
 	// UnknownReference: a doseNumbers key that is not one of the record's
 	// diseases. Params: disease.
 	UnknownReference ProblemCode = "UNKNOWN_REFERENCE"
-	// UnknownDisease: a dose record names a disease the rule set does not
-	// have. Params: disease.
+	// UnknownDisease: a dose record or, since S5, a declaration names a
+	// disease the rule set does not have. Params: disease.
 	UnknownDisease ProblemCode = "UNKNOWN_DISEASE"
 	// DuplicateID: two dose records share an ID. Params: id.
 	DuplicateID ProblemCode = "DUPLICATE_ID"
-	// DuplicateValue: a dose record lists a disease twice. Params: disease.
+	// DuplicateValue: a dose record lists a disease twice, or since S5 two
+	// declarations name one disease (issue #16). Params: disease.
 	DuplicateValue ProblemCode = "DUPLICATE_VALUE"
 	// UnknownProduct: a dose record names a product the rule set does not
 	// have. Record-scoped (issue #14, Q35). Params: product. Added in S3a.

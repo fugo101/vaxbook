@@ -33,8 +33,11 @@ type endResult struct {
 	// limits (Q108); the later runs' merge reads both (issue #36).
 	atK   []int
 	doubt []removed
-	// caught marks the ⚪ that catchUp makes (issue #36 Q110 (a)).
-	caught bool
+	// caught marks the ⚪ that catchUp makes (issue #36 Q110 (a)), and
+	// uncaught is the result before catchUp marked it, set only when
+	// caught: the later runs run on it (PR #45 Q125 (a)).
+	caught   bool
+	uncaught *endResult
 	// later are the later runs of this evaluated date that joined the merge
 	// (laterRuns), in date order, and ranAt the boundaries of every run it
 	// made, which step 4's split at B reads. ranKey encodes every run it made,

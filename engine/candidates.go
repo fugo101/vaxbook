@@ -241,7 +241,8 @@ func (ev evaluation) at(b birthEnd) endResult {
 //
 // The ⚪ it makes is marked (endResult.caught): a later run whose only
 // blocking reason is its own catch-up joins the later runs' merge (issue
-// #36 Q110 (a)).
+// #36 Q110 (a)), and it keeps the result before it (endResult.uncaught), on
+// which today's later runs run (PR #45 Q125 (a)).
 func (ev evaluation) catchUp(b birthEnd, atK []int, res endResult) endResult {
 	if !b.known || !res.hasNext || res.block == BlockOutOfAge || blocking(res.reasons) {
 		return res
@@ -250,8 +251,10 @@ func (ev evaluation) catchUp(b birthEnd, atK []int, res endResult) endResult {
 	if !ok {
 		return res
 	}
+	pre := res
 	res.bucket, res.block, res.caught = BucketUnknown, "", true
 	res.reasons = insertBeforeOnTrack(res.reasons, ask)
+	res.uncaught = &pre
 	return res
 }
 

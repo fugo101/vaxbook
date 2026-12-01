@@ -13,16 +13,18 @@ import (
 // date: a run at each such B, with segment B's rules at the evaluation
 // date B and the input facts as of today. When every run agrees on the
 // next dose number, the result shows the dates that every day's rules
-// accept; otherwise it is ⚪ RULE_CHANGE_PENDING.
+// accept; otherwise it is ⚪ RULE_CHANGE_PENDING. Today's own catch-up ⚪ is
+// checked the same way, on its result before catch-up, and decided at the
+// merged earliest date (PR #45 Q125 (a), Q128 (c)).
 
 // laterCfg turns the later runs on for one assess call: tl is the
 // disease's timeline. onClean, when set, sees the overdue date of every
-// evaluated birth date whose today's run is a clean scheduled next dose,
-// before any later run (a test hook). noDose is set by assess on its own
-// copy, per call: no dose of the disease is given, so the merged cap reads
-// only the candidates of the shown products (PR #45 Q124 (a), Q126 (a)). A
-// nil *laterCfg runs none. It is a per-call value, so that concurrent
-// evaluations share no state.
+// evaluated birth date whose today's run is a clean scheduled next dose
+// before catch-up, before any later run (a test hook). noDose is set by
+// assess on its own copy, per call: no dose of the disease is given, so the
+// merged cap reads only the candidates of the shown products (PR #45 Q124
+// (a), Q126 (a)). A nil *laterCfg runs none. It is a per-call value, so that
+// concurrent evaluations share no state.
 type laterCfg struct {
 	tl      *diseaseTimeline
 	onClean func(Date)
@@ -147,19 +149,22 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses [
 // b on dz, today's model (SAD §5.3 step 7 "Later segments", issue #36 In
 // scope 1). It runs after S4c's catch-up and only on a clean scheduled
 // next dose (cleanNext), with or without a birth date, so S4b's ⚪
-// conclusions, outOfAge, an as-walked blocking result and S4c's catch-up ⚪
-// stay as they are.
+// conclusions, outOfAge and an as-walked blocking result stay as they are.
+// Today's own catch-up ⚪ (endResult.caught) is checked on its result before
+// catch-up (endResult.uncaught) when that one is clean, and is then decided
+// at F* (PR #45 Q125 (a)); with no boundary run it stays as S4c gave it.
 //
 // Boundaries. A run is made at each boundary B of the disease with today <
-// B ≤ O, O being the result's overdue date after its cap, today's at first
-// and then the merged one: a run can move O later, so the loop repeats
-// until no boundary is left in (today, O]. A run already made is kept. A
-// boundary whose segments have the same rules (diseaseTimeline.same) gets
-// no run. Runs do not recurse.
+// B ≤ O, O being the overdue date after its cap of today's result before
+// catch-up at first and then of the merged one: a run can move O later, so
+// the loop repeats until no boundary is left in (today, O]. A run already
+// made is kept. A boundary whose segments have the same rules
+// (diseaseTimeline.same) gets no run. Runs do not recurse.
 //
 // Merge. Every run must be a clean scheduled next dose, or a later run
 // whose only blocking reason is its own catch-up (endResult.caught, Q110
-// (a)), with today's next dose number k. Then:
+// (a)), with today's next dose number k. Then, from today's result before
+// catch-up:
 //   - the result keeps today's candidates, seriesUsed and reasons up to its
 //     cap reason (FIRST_DOSE_DATE_ASSUMED, ALTERNATIVE_PLANS);
 //   - due and overdue are each the latest over the runs before any cap
@@ -182,46 +187,60 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses [
 //     segment holds F* (today's when F* is before every run's B, else the
 //     run at the largest B ≤ F*): ⚪ CATCH_UP_ASK_DOCTOR or
 //     BIRTH_DATE_IMPRECISE{fullBirthDate}, the merged dates and reasons
-//     kept as masked ones, cap reason included (Q92).
+//     kept as masked ones, cap reason included (Q92). This also decides
+//     today's own catch-up (Q125 (a)).
 //
 // Otherwise (a run that is ⚪ other than through its own catch-up, outOfAge,
 // complete or at another k; F* past Lim*; no product left of a non-empty
 // list; or an empty list today and a later run that offers a product, Q122
-// (b)) the result is today's, ⚪ with its block cleared, its dates masked
-// and its reasons kept, and RULE_CHANGE_PENDING before a trailing ON_TRACK,
-// else last (pending). The later runs' own reasons are never copied.
+// (b)) the result is today's before catch-up, ⚪ with its block cleared,
+// its dates masked and its reasons kept, and RULE_CHANGE_PENDING before a
+// trailing ON_TRACK, else last. The later runs' own reasons are never
+// copied. When today's result was caught and today's own F = max(today, E)
+// is before the first boundary run, today's catch-up ⚪ stands instead, as
+// S4c gave it (Q128 (c)). The two codes are never listed together.
 //
 // Every run made, its boundary and the candidate series it used, goes into
 // the result's ranKey, which step 4 compares across the evaluated birth
-// dates (Q123 (a)).
+// dates (Q123 (a)); a result whose catch-up ⚪ stands carries it too.
 //
 // Per evaluated date it makes at most one run per boundary in (today, O],
 // a constant of the snapshot, and runner builds each B's candidates once.
 func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endResult, runAt func(Date) func(birthEnd) endResult) endResult {
-	if !cleanNext(res) {
+	pre := res // today's result before its own catch-up (Q125 (a))
+	if res.caught {
+		pre = *res.uncaught
+	}
+	if !cleanNext(pre) {
 		return res
 	}
 	if cfg.onClean != nil {
-		cfg.onClean(res.next.Overdue)
+		cfg.onClean(pre.next.Overdue)
 	}
 	tl := cfg.tl
 	if len(tl.models) < 2 {
 		return res
 	}
-	runs := []laterRun{{at: today, dz: dz, r: res}}
+	runs := []laterRun{{at: today, dz: dz, r: pre}}
 	var ran []Date
 	var keys []string
-	pending := func() endResult {
+	fail := func() endResult {
 		out := res
-		out.bucket, out.block = BucketUnknown, ""
-		out.reasons = insertBeforeOnTrack(res.reasons, Reason{Code: ReasonRuleChangePending})
+		// Q128 (c): today's catch-up ⚪ stands when today's own F is before
+		// the first boundary run (runs are made in date order), so a dose on
+		// it falls under today's segment.
+		if !res.caught || !maxDate(today, pre.next.Earliest).Before(ran[0]) {
+			out = pre
+			out.bucket, out.block = BucketUnknown, ""
+			out.reasons = insertBeforeOnTrack(pre.reasons, Reason{Code: ReasonRuleChangePending})
+		}
 		out.later, out.ranAt, out.ranKey = runs[1:], ran, strings.Join(keys, ";")
 		return out
 	}
 	done := make([]bool, len(tl.starts))
-	merged := res
+	merged := pre
 	var products []string
-	for o := res.next.Overdue; ; o = merged.next.Overdue {
+	for o := pre.next.Overdue; ; o = merged.next.Overdue {
 		added := false
 		for i := 1; i < len(tl.starts); i++ {
 			B := tl.starts[i]
@@ -237,8 +256,8 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 			dzB := tl.at(B)
 			r := runAt(B)(b)
 			keys = append(keys, runKey(B, dzB, r.series))
-			if !cleanNext(r) && !r.caught || r.k != res.k {
-				return pending()
+			if !cleanNext(r) && !r.caught || r.k != pre.k {
+				return fail()
 			}
 			// Runs are added in date order: a later round only reaches
 			// boundaries past the previous O, which every earlier run is on
@@ -253,11 +272,11 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 		// moves O (Q124 (a)). Both of narrow's triggers only grow with the
 		// runs, so failing in an earlier round gives the same result.
 		var ok bool
-		if products, ok = narrow(res.products, runs); !ok {
-			return pending()
+		if products, ok = narrow(pre.products, runs); !ok {
+			return fail()
 		}
-		if merged, ok = mergeRuns(today, res, runs, products, cfg.noDose); !ok {
-			return pending()
+		if merged, ok = mergeRuns(today, pre, runs, products, cfg.noDose); !ok {
+			return fail()
 		}
 	}
 	if len(runs) == 1 {
@@ -324,6 +343,7 @@ func narrow(today []string, runs []laterRun) ([]string, bool) {
 // count toward the cap (laterRun.counts) for the merged products, narrowed
 // when narrowCap (no dose given; Q124 (a), Q126 (a)). It reports false when
 // F* is past Lim*. runs[0] is today's run and the others are in date order.
+// res is taken before today's own catch-up (Q125 (a)).
 func mergeRuns(today Date, res endResult, runs []laterRun, products []string, narrowCap bool) (endResult, bool) {
 	var m NextDose
 	var lk, lim bound

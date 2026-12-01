@@ -249,14 +249,15 @@ type Output struct {
 // Assessment is the result for one disease: exactly one of Bucket or Block.
 // NextDose is absent when the series is complete, whenever Bucket is
 // BucketUnknown (a ⚪ assessment never carries dates, SAD §5.1) and for
-// BlockOutOfAge.
+// BlockOutOfAge, BlockInfoOnly and BlockAcknowledged.
 //
 // Bucket BucketUnknown always comes with a blocking reason, and a blocking
 // reason makes Bucket BucketUnknown unless a block of a higher precedence
-// layer wins over it (SAD §5.3 step 10, layers 1–5; since S4b layer 5's
-// BlockOutOfAge from a maximum age); the reasons it masks then stay in
-// Reasons. Informational reasons never make
-// it ⚪ on their own.
+// layer wins over it (SAD §5.3 step 10: layer 5's BlockOutOfAge since S4b,
+// and since S5 layer 2's BlockAcknowledged and layer 1's BlockInfoOnly);
+// the reasons it masks then stay in Reasons. Layers 1–3 win on every path
+// and append their codes after every other reason, in layer order (issue
+// #16). Informational reasons never make it ⚪ on their own.
 type Assessment struct {
 	Disease  string    `json:"disease"`
 	Bucket   Bucket    `json:"bucket,omitempty"`
@@ -270,7 +271,9 @@ type Assessment struct {
 	// candidates across the birth-date range, it is the later end's list,
 	// in a ⚪ too (issue #23, Q40), and omitted when the later end has no
 	// candidate left (issue #28 In scope 6). It is also omitted for ⚪
-	// NO_SERIES_IN_EFFECT, where no series is in effect today (issue #29).
+	// NO_SERIES_IN_EFFECT, where no series is in effect today (issue #29),
+	// for BlockInfoOnly, and for a BlockOutOfAge over a step-1 or step-2 ⚪
+	// (issue #16 In scope 8). Layers 1–3 keep it as computed (issue #16).
 	// Added in S3a.
 	SeriesUsed []string `json:"seriesUsed,omitzero"`
 	// Products are the non-retired catalog products for the next dose, in
@@ -332,7 +335,10 @@ const (
 	// SeriesUsed; with doses given it keeps SeriesUsed and the reasons
 	// emitted before step 4 (IMPLIED_EARLIER_DOSES, AGE_AT_START_UNCERTAIN,
 	// SAFEST_SERIES), and may carry masked reasons, blocking ones included
-	// (Q74).
+	// (Q74). Since S5 it also wins over a step-1 or step-2 ⚪ when every
+	// series in effect is certainly incomplete past its maxAgeComplete: it
+	// then keeps those reasons before OUT_OF_AGE and has no SeriesUsed
+	// (issue #16 In scope 8).
 	BlockOutOfAge Block = "outOfAge"
 	// BlockInfoOnly is "Chỉ lưu trữ" ("Record only"): an information-only
 	// disease (layer 1). It has the reason INFO_ONLY and no SeriesUsed,
@@ -615,8 +621,9 @@ const (
 	// effect today (validity windows, or a disease with no series at all),
 	// so there is no rule to judge the history against; the disease is
 	// never dropped from the output (SAD §5.3 step 3, F05.1, EQ26, issue
-	// #29 Q82). It is the only reason of its assessment, after a step-1 or
-	// step-2 ⚪. No params. Added in S4c.
+	// #29 Q82). It is the only reason of the walk, after a step-1 or step-2
+	// ⚪; layers 1–3 append theirs after it, and an information-only disease
+	// never lists it (issue #16). No params. Added in S4c.
 	ReasonNoSeriesInEffect ReasonCode = "NO_SERIES_IN_EFFECT"
 	// ReasonCatchUpAskDoctor: blocking. The next dose's earliest date that
 	// the result would show is at or after birth + catchUpAfterAge of some
@@ -633,10 +640,10 @@ const (
 	// on which every day's rules accept the dose; this also decides
 	// today's own catch-up ⚪ when today's earliest date is on or after the
 	// first later boundary checked (SAD §5.3 step 7, EQ26, issue #36 Q97
-	// (b), PR #45 Q128 (c)). Layer-7 data ⚪: S5's layers 1–4 and 6 win over
-	// it. Today's step-7 reasons stay as
-	// masked reasons; one evaluated date never lists it with
-	// CATCH_UP_ASK_DOCTOR. No params. Added in S4d.
+	// (b), PR #45 Q128 (c)). Layer-7 data ⚪: S5's layers 1–3 and 6 win
+	// over it (issue #16). Today's step-7 reasons stay as masked reasons;
+	// one evaluated date never lists it with CATCH_UP_ASK_DOCTOR. No
+	// params. Added in S4d.
 	ReasonRuleChangePending ReasonCode = "RULE_CHANGE_PENDING"
 	// ReasonInfoOnly: informational. The reason of BlockInfoOnly, an
 	// information-only disease (layer 1). No params. Added in S5 (issue #16).

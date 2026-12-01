@@ -12,9 +12,10 @@ func DisagreeingRecords(e *Engine, in Input) (map[string][]string, error) {
 		return nil, err
 	}
 	out := map[string][]string{}
+	pc := profileOf(in, birth)
 	for i := range e.diseases {
 		tl := &e.diseases[i]
-		if _, res := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], &laterCfg{tl: tl}); len(res.disagreeing) > 0 {
+		if _, res := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], pc, &laterCfg{tl: tl}); len(res.disagreeing) > 0 {
 			out[tl.id] = res.disagreeing
 		}
 	}
@@ -73,9 +74,13 @@ func EvaluateWithoutLaterRuns(e *Engine, in Input) (Output, error) {
 		return Output{}, err
 	}
 	out := Output{RuleSetVersion: e.version, Today: in.Today, Assessments: make([]Assessment, 0, len(e.diseases))}
+	pc := profileOf(in, birth)
 	for _, tl := range e.diseases {
-		a, _ := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], nil)
+		a, _ := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], pc, nil)
 		out.Assessments = append(out.Assessments, a)
+		if pending(a) {
+			out.HistoryIncompletePending = append(out.HistoryIncompletePending, tl.id)
+		}
 	}
 	return out, nil
 }
@@ -92,10 +97,11 @@ func CleanOverdues(e *Engine, in Input) (map[string][]Date, error) {
 		return nil, err
 	}
 	out := map[string][]Date{}
+	pc := profileOf(in, birth)
 	for i := range e.diseases {
 		tl := &e.diseases[i]
 		var ds []Date
-		tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], &laterCfg{tl: tl, onClean: func(o Date) { ds = append(ds, o) }})
+		tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], pc, &laterCfg{tl: tl, onClean: func(o Date) { ds = append(ds, o) }})
 		if len(ds) > 0 {
 			out[tl.id] = ds
 		}
@@ -135,10 +141,11 @@ func ResultViews(e *Engine, in Input) (map[string]ResultView, error) {
 		return out
 	}
 	out := map[string]ResultView{}
+	pc := profileOf(in, birth)
 	for i := range e.diseases {
 		tl := &e.diseases[i]
 		dz := tl.at(in.Today)
-		_, res := dz.assess(birth, in.Today, byDisease[dz.id], &laterCfg{tl: tl})
+		_, res := dz.assess(birth, in.Today, byDisease[dz.id], pc, &laterCfg{tl: tl})
 		if res.cands == nil {
 			continue
 		}

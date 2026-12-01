@@ -1389,8 +1389,8 @@ func bracketFloor(seg *ruleset.Snapshot, sr ruleset.Series, b engine.Date) (floo
 	return *below.Max, true
 }
 
-// TestKnownGapQ121Scope pins knownGapQ121's scope (PR #45 Q121, verifier
-// corrections 7 and 9): a bracket's own maximum age of the failing kind,
+// TestKnownGapQ121Scope pins knownGapQ121's scope (PR #45 Q121, SAD §5.3
+// step 7 "Known gap"): a bracket's own maximum age of the failing kind,
 // read against its floor, not its min, at the evaluation date of the
 // segment that holds the dose day. Generic brackets of disease q, one dose
 // each (minAge P9Y due birth + P9Y), birth 2000-05-27, no dose, unless

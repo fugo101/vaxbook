@@ -326,7 +326,8 @@ var blockingCodes = map[engine.ReasonCode]bool{
 	engine.ReasonDosePossiblyInvalid: true, engine.ReasonPreviousDoseDateUnknown: true, engine.ReasonNoBirthDate: true,
 	engine.ReasonDoseAfterMaxAge: true, engine.ReasonCheckProductName: true, engine.ReasonMixedProducts: true,
 	engine.ReasonOutOfAgeUncertain: true, engine.ReasonNoSeriesInEffect: true, engine.ReasonCatchUpAskDoctor: true,
-	engine.ReasonRuleChangePending: true,
+	engine.ReasonRuleChangePending: true, engine.ReasonSuspended: true, engine.ReasonNotEntered: true,
+	engine.ReasonForgotChildhood: true, engine.ReasonDeclaredUnknown: true,
 }
 
 func reasonsWith(a engine.Assessment, code engine.ReasonCode) []engine.Reason {

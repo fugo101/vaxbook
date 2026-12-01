@@ -284,5 +284,5 @@ func sameReason(a, b Reason) bool { return reasonKey(a) == reasonKey(b) }
 // key iff they have the same code and params.
 func reasonKey(r Reason) string {
 	p := r.Params
-	return fmt.Sprintf("%q %q %q %d %q %q %q %v %q %d", r.Code, p.Dose, p.Hint, p.Number, p.Series, p.Checks, p.Doses, p.Numbers, candidateKey(p.Candidates), p.LastDay.days)
+	return fmt.Sprintf("%q %q %q %d %q %q %q %v %q %d %q", r.Code, p.Dose, p.Hint, p.Number, p.Series, p.Checks, p.Doses, p.Numbers, candidateKey(p.Candidates), p.LastDay.days, p.Variant)
 }

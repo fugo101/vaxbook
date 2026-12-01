@@ -52,6 +52,13 @@ var s1Required = map[string][]string{
 		"/doses/*/date/precision",
 		"/doses/*/diseases",
 		"/doses/*/id",
+		// Added in S5 inside the new optional declarations and suspensions
+		// members, which no stored document has yet (R5).
+		"/declarations/*/createdAt",
+		"/declarations/*/disease",
+		"/declarations/*/kind",
+		"/suspensions/*/id",
+		"/suspensions/*/kind",
 		"/profile",
 		"/profile/birth",
 		"/profile/birth/precision",

@@ -761,12 +761,14 @@ func TestReasonCodesClassified(t *testing.T) {
 	t.Parallel()
 	informational := []ReasonCode{ReasonImpliedEarlierDoses, ReasonSafestSeries, ReasonIntervalUnverifiable, ReasonFirstDoseDateAssumed,
 		ReasonAlternativePlans, ReasonComplete, ReasonProductNotInCatalog, ReasonOnTrack, ReasonAgeAtStartUncertain, ReasonOutOfAge,
-		ReasonDueCappedByMaxAge, ReasonSeriesMayNotComplete}
+		ReasonDueCappedByMaxAge, ReasonSeriesMayNotComplete,
+		ReasonInfoOnly, ReasonDeclaredImmune, ReasonDeclaredDoctorAdvisedAgainst, ReasonDeclaredPostponedUntil, ReasonDeclaredDeclined}
 	blockingCodes := []ReasonCode{ReasonInvalidDate, ReasonOutOfRange, ReasonDateInFuture, ReasonDateBeforeBirth,
 		ReasonUnexpectedValue, ReasonUnknownProduct, ReasonOverlappingEstimatedDates, ReasonNumberingConflict, ReasonBirthDateImprecise,
 		ReasonDoseInvalid, ReasonDosePossiblyInvalid, ReasonPreviousDoseDateUnknown, ReasonNoBirthDate,
 		ReasonDoseAfterMaxAge, ReasonCheckProductName, ReasonMixedProducts, ReasonOutOfAgeUncertain,
-		ReasonNoSeriesInEffect, ReasonCatchUpAskDoctor, ReasonRuleChangePending}
+		ReasonNoSeriesInEffect, ReasonCatchUpAskDoctor, ReasonRuleChangePending,
+		ReasonSuspended, ReasonNotEntered, ReasonForgotChildhood, ReasonDeclaredUnknown}
 	for _, c := range informational {
 		if c.blocks() {
 			t.Errorf("%s blocks, want informational", c)

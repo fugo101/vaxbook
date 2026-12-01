@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The engine contract (SAD §5.1), S4d subset. It grows additively: each slice
+// The engine contract (SAD §5.1), S5 subset. It grows additively: each slice
 // adds only the members it uses. Struct field order is the JSON member order
 // of the encoded output.
 
@@ -30,12 +30,99 @@ type Input struct {
 	Today   Date         `json:"today"`
 	Profile Profile      `json:"profile"`
 	Doses   []DoseRecord `json:"doses"`
+	// Declarations are the profile's disease declarations, at most one per
+	// disease (SAD §5.2 DiseaseDeclaration). Added in S5 (issue #16).
+	Declarations []Declaration `json:"declarations,omitzero"`
+	// Suspensions are the admin suspensions in force, kept outside the rule
+	// set so that they survive a rollback (F11.5, F11.8). An ID the snapshot
+	// does not have matches nothing. Added in S5 (issue #16).
+	Suspensions []Suspension `json:"suspensions,omitzero"`
 }
 
 // Profile holds the person's data the engine uses.
 type Profile struct {
 	Birth RecalledDate `json:"birth"`
+	// HistoryStatus is the profile's history status (GLOSSARY "History
+	// status", F03.6, F04.5); absent, no status applies. It is a pointer so
+	// that a present empty string, which is INVALID_VALUE, is told apart
+	// from an absent member. Added in S5 (issue #16).
+	HistoryStatus *HistoryStatus `json:"historyStatus,omitzero"`
+	// HistoryStatusAt is the calendar day in Asia/Ho_Chi_Minh on which the
+	// history status was chosen; required with HistoryNotFinished and
+	// HistoryForgotChildhood. Added in S5 (issue #16).
+	HistoryStatusAt Date `json:"historyStatusAt,omitzero"`
 }
+
+// HistoryStatus is the history status of a profile (issue #16).
+type HistoryStatus string
+
+// History statuses.
+const (
+	// HistoryNotFinished is option 1, "Đã có mũi tiêm, tôi sẽ nhập" ("I have
+	// had doses, I will enter them").
+	HistoryNotFinished HistoryStatus = "notFinished"
+	// HistoryForgotChildhood is option 2, "Không nhớ thời nhỏ" ("Don't
+	// remember childhood").
+	HistoryForgotChildhood HistoryStatus = "forgotChildhood"
+	// HistoryNotVaccinated is option 3: never vaccinated.
+	HistoryNotVaccinated HistoryStatus = "notVaccinated"
+	// HistoryFinished is the status after "Tôi đã nhập xong" ("I have
+	// finished entering").
+	HistoryFinished HistoryStatus = "finished"
+)
+
+// Declaration is a disease declaration of the profile (SAD §5.2
+// DiseaseDeclaration, F04.6, EQ23). Added in S5 (issue #16).
+type Declaration struct {
+	Disease string          `json:"disease"`
+	Kind    DeclarationKind `json:"kind"`
+	// CreatedAt is the calendar day the declaration was made.
+	CreatedAt Date `json:"createdAt"`
+	// Until is the day a DeclaredPostponedUntil declaration expires: it is
+	// active iff today < Until. Required with that kind.
+	Until Date `json:"until,omitzero"`
+}
+
+// DeclarationKind is the kind of a disease declaration (issue #16).
+type DeclarationKind string
+
+// Declaration kinds. The first two are history declarations (layer 7 and
+// the switch-off of layer 6); the others are acknowledged declarations
+// (layer 2, block acknowledged).
+const (
+	// DeclaredUnknown is "chưa rõ" ("unknown"), the level-5 history.
+	DeclaredUnknown DeclarationKind = "unknown"
+	// DeclaredConfirmedNotVaccinated is "đã xác nhận chưa tiêm" ("confirmed
+	// not vaccinated").
+	DeclaredConfirmedNotVaccinated DeclarationKind = "confirmedNotVaccinated"
+	// DeclaredImmune is "Đã có miễn dịch" ("Already immune").
+	DeclaredImmune DeclarationKind = "immune"
+	// DeclaredDoctorAdvisedAgainst: a doctor advised against the vaccine.
+	DeclaredDoctorAdvisedAgainst DeclarationKind = "doctorAdvisedAgainst"
+	// DeclaredPostponedUntil is "Hoãn đến [ngày]" ("Postpone until
+	// [date]"), with Until.
+	DeclaredPostponedUntil DeclarationKind = "postponedUntil"
+	// DeclaredDeclined: the user chose not to vaccinate now.
+	DeclaredDeclined DeclarationKind = "declined"
+)
+
+// Suspension is an admin suspension (SAD §5.6, F11.8). Added in S5 (issue
+// #16).
+type Suspension struct {
+	Kind SuspensionKind `json:"kind"`
+	// ID is the suspended disease or series. Validate never checks it.
+	ID string `json:"id"`
+}
+
+// SuspensionKind is what a suspension targets (issue #16). The rule kind
+// comes with Rule in S6.
+type SuspensionKind string
+
+// Suspension kinds.
+const (
+	SuspendDisease SuspensionKind = "disease"
+	SuspendSeries  SuspensionKind = "series"
+)
 
 // DoseRecord is one dose the person received. One record may protect against
 // several diseases (a combination vaccine).
@@ -153,6 +240,10 @@ type Output struct {
 	RuleSetVersion string       `json:"ruleSetVersion"`
 	Today          Date         `json:"today"`
 	Assessments    []Assessment `json:"assessments"`
+	// HistoryIncompletePending lists the diseases still pending under
+	// "Chưa nhập xong" ("Not finished entering"), in rule-set disease order
+	// (SAD §5.3 step 11); omitted when empty. Added in S5 (issue #16).
+	HistoryIncompletePending []string `json:"historyIncompletePending,omitzero"`
 }
 
 // Assessment is the result for one disease: exactly one of Bucket or Block.
@@ -225,7 +316,7 @@ const (
 // Block is a collapsed group outside the buckets.
 type Block string
 
-// Blocks (S4d subset).
+// Blocks (S5 subset).
 const (
 	// BlockNotYetScheduled is "Chưa tới lịch tiêm" ("Not yet scheduled"): no dose
 	// given and dose 1 due more than 6 months after today (EQ2, EQ18).
@@ -243,6 +334,15 @@ const (
 	// SAFEST_SERIES), and may carry masked reasons, blocking ones included
 	// (Q74).
 	BlockOutOfAge Block = "outOfAge"
+	// BlockInfoOnly is "Chỉ lưu trữ" ("Record only"): an information-only
+	// disease (layer 1). It has the reason INFO_ONLY and no SeriesUsed,
+	// NextDose or Products. Added in S5 (issue #16).
+	BlockInfoOnly Block = "infoOnly"
+	// BlockAcknowledged is "Đã ghi nhận" ("Recorded"): an active
+	// acknowledged declaration (layer 2). Its last reason is a DECLARED_*
+	// acknowledged code, and it has no NextDose or Products. Added in S5
+	// (issue #16).
+	BlockAcknowledged Block = "acknowledged"
 )
 
 // Reason explains an assessment. The wording is generated by the clients
@@ -300,6 +400,9 @@ type ReasonParams struct {
 	Numbers []int `json:"numbers,omitzero"`
 	// Series is a series ID: ALTERNATIVE_PLANS.
 	Series string `json:"series,omitzero"`
+	// Variant is the one optional param: NOT_ENTERED and FORGOT_CHILDHOOD
+	// carry it only for the adult quick button. Added in S5 (issue #16).
+	Variant Variant `json:"variant,omitzero"`
 }
 
 // SeriesRef names a candidate series and its product. Product is omitted
@@ -340,6 +443,16 @@ const (
 	HintFullBirthDate Hint = "fullBirthDate"
 )
 
+// Variant is the wording variant of NOT_ENTERED and FORGOT_CHILDHOOD.
+type Variant string
+
+// Variants.
+const (
+	// VariantEverVaccinated: "Bạn đã từng tiêm chưa?" ("Have you ever been
+	// vaccinated?"), the adult quick button. Added in S5 (issue #16).
+	VariantEverVaccinated Variant = "everVaccinated"
+)
+
 // ReasonCode is a code from the closed reason catalog (SAD §5.4).
 //
 // A code is blocking or informational (blocks). A blocking reason makes the
@@ -347,7 +460,7 @@ const (
 // never does so on its own.
 type ReasonCode string
 
-// Reason codes (S4d subset). Blocking unless the doc says informational.
+// Reason codes (S5 subset). Blocking unless the doc says informational.
 const (
 	// ReasonInvalidDate: a dose record of the disease has an unparseable
 	// date (A9). Params: dose.
@@ -525,4 +638,38 @@ const (
 	// masked reasons; one evaluated date never lists it with
 	// CATCH_UP_ASK_DOCTOR. No params. Added in S4d.
 	ReasonRuleChangePending ReasonCode = "RULE_CHANGE_PENDING"
+	// ReasonInfoOnly: informational. The reason of BlockInfoOnly, an
+	// information-only disease (layer 1). No params. Added in S5 (issue #16).
+	ReasonInfoOnly ReasonCode = "INFO_ONLY"
+	// ReasonDeclaredImmune: informational. A reason of BlockAcknowledged:
+	// an "immune" declaration (layer 2). No params. Added in S5 (issue #16).
+	ReasonDeclaredImmune ReasonCode = "DECLARED_IMMUNE"
+	// ReasonDeclaredDoctorAdvisedAgainst: informational. A reason of
+	// BlockAcknowledged: a "doctorAdvisedAgainst" declaration (layer 2). No
+	// params. Added in S5 (issue #16).
+	ReasonDeclaredDoctorAdvisedAgainst ReasonCode = "DECLARED_DOCTOR_ADVISED_AGAINST"
+	// ReasonDeclaredPostponedUntil: informational. A reason of
+	// BlockAcknowledged: a "postponedUntil" declaration still active (layer
+	// 2). No params; a client words "Hoãn đến [ngày]" ("Postpone until
+	// [date]") from the declaration it holds. Added in S5 (issue #16).
+	ReasonDeclaredPostponedUntil ReasonCode = "DECLARED_POSTPONED_UNTIL"
+	// ReasonDeclaredDeclined: informational. A reason of BlockAcknowledged:
+	// a "declined" declaration (layer 2). No params. Added in S5 (issue #16).
+	ReasonDeclaredDeclined ReasonCode = "DECLARED_DECLINED"
+	// ReasonSuspended: blocking. An admin suspension of the disease, or of a
+	// series in SeriesUsed (layer 3). No params. Added in S5 (issue #16).
+	ReasonSuspended ReasonCode = "SUSPENDED"
+	// ReasonNotEntered: blocking. Under history status notFinished, the
+	// next dose was due before HistoryStatusAt (layer 6). Params: variant,
+	// optional (the adult quick button). Added in S5 (issue #16).
+	ReasonNotEntered ReasonCode = "NOT_ENTERED"
+	// ReasonForgotChildhood: blocking. Under history status
+	// forgotChildhood, a childhood-stage milestone of a disease with no dose
+	// record was due before HistoryStatusAt (layer 6). Params: variant,
+	// optional (the adult quick button). Added in S5 (issue #16).
+	ReasonForgotChildhood ReasonCode = "FORGOT_CHILDHOOD"
+	// ReasonDeclaredUnknown: blocking, a layer-7 data ⚪. An "unknown"
+	// history declaration and no dose record: the next dose was due before
+	// the declaration's CreatedAt (EQ23). No params. Added in S5 (issue #16).
+	ReasonDeclaredUnknown ReasonCode = "DECLARED_UNKNOWN"
 )

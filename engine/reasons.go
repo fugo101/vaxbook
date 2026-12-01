@@ -14,11 +14,13 @@ func (c ReasonCode) blocks() bool {
 		ReasonUnknownProduct, ReasonOverlappingEstimatedDates, ReasonNumberingConflict, ReasonBirthDateImprecise,
 		ReasonDoseInvalid, ReasonDosePossiblyInvalid, ReasonPreviousDoseDateUnknown, ReasonNoBirthDate,
 		ReasonDoseAfterMaxAge, ReasonCheckProductName, ReasonMixedProducts, ReasonOutOfAgeUncertain,
-		ReasonNoSeriesInEffect, ReasonCatchUpAskDoctor, ReasonRuleChangePending:
+		ReasonNoSeriesInEffect, ReasonCatchUpAskDoctor, ReasonRuleChangePending,
+		ReasonSuspended, ReasonNotEntered, ReasonForgotChildhood, ReasonDeclaredUnknown:
 		return true
 	case ReasonImpliedEarlierDoses, ReasonSafestSeries, ReasonIntervalUnverifiable, ReasonFirstDoseDateAssumed,
 		ReasonAlternativePlans, ReasonComplete, ReasonProductNotInCatalog, ReasonOnTrack, ReasonAgeAtStartUncertain, ReasonOutOfAge,
-		ReasonDueCappedByMaxAge, ReasonSeriesMayNotComplete:
+		ReasonDueCappedByMaxAge, ReasonSeriesMayNotComplete,
+		ReasonInfoOnly, ReasonDeclaredImmune, ReasonDeclaredDoctorAdvisedAgainst, ReasonDeclaredPostponedUntil, ReasonDeclaredDeclined:
 		return false
 	}
 	panic(fmt.Sprintf("engine: reason code %q is not classified as blocking or informational", string(c)))

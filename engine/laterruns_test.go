@@ -1558,6 +1558,24 @@ func TestLaterRunCatchUpTodayAtMergedDate(t *testing.T) {
 //     01-15, past Lim\* = 01-04 (a dose is given, so k-2025 counts): the
 //     merge fails. F_today = 12-18 < B → ⚪ [DUE_CAPPED_BY_MAX_AGE{2026-01-04},
 //     CATCH_UP_ASK_DOCTOR], seriesUsed [k-2025], as without later runs.
+//
+// The same two triggers with F_today ≥ B give ⚪ [RULE_CHANGE_PENDING],
+// built from the result before catch-up:
+//   - The products shape, r1 of prod-a on 2025-12-10, today 2025-12-20:
+//     today's run [k-a], {2, 2026-01-07, 03-04, 03-11}, products [prod-a],
+//     caught at F = 01-07. The run at B ([k-b]) is clean and offers prod-b
+//     only, so no product is left. F_today = 01-07 ≥ B → ⚪
+//     [RULE_CHANGE_PENDING], seriesUsed [k-a]. Without later runs: ⚪
+//     [CATCH_UP_ASK_DOCTOR].
+//   - The F\* past Lim\* shape, birth 2023-11-20 (limit 2026-01-20, L =
+//     01-19, threshold 2025-11-20), r1 2025-12-10, today 2025-12-20: before
+//     catch-up {2, 01-07, 01-19, 01-19} with
+//     DUE_CAPPED_BY_MAX_AGE{2026-01-19}, caught at F = 01-07. O = 01-19 ≥
+//     B; the run at B is clean at E_B = r1 + 8w = 02-04, and e_B ≠ B, so
+//     E\* = 02-04, past Lim\* = 01-19: the merge fails. F_today = 01-07 ≥ B
+//     → ⚪ [DUE_CAPPED_BY_MAX_AGE{2026-01-19}, RULE_CHANGE_PENDING],
+//     seriesUsed [k-2025]. Without later runs: ⚪
+//     [DUE_CAPPED_BY_MAX_AGE{2026-01-19}, CATCH_UP_ASK_DOCTOR].
 func TestLaterRunCatchUpTodayMergeFails(t *testing.T) {
 	t.Parallel()
 	k2025 := catchUpAt(t, prevTwo(t, "k-2025", "P4W", "P12W", ""), "P2Y")
@@ -1594,6 +1612,9 @@ func TestLaterRunCatchUpTodayMergeFails(t *testing.T) {
 	for _, eval := range []func(testing.TB, *engine.Engine, string, string, engine.RecalledDate, ...engine.DoseRecord) engine.Assessment{assessmentOf, assessmentWithout} {
 		checkAssessment(t, eval(t, e, "q", "2025-12-01", birth, ra), unknownWith([]string{"k-a"}, false, askDoctor))
 	}
+	ra = pqDose("r1", "2025-12-10", "prod-a")
+	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-20", birth, ra), unknownWith([]string{"k-a"}, false, rulePending))
+	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-20", birth, ra), unknownWith([]string{"k-a"}, false, askDoctor))
 
 	// F* past Lim*.
 	snap = oneDiseaseSnapshot(nil,
@@ -1605,4 +1626,7 @@ func TestLaterRunCatchUpTodayMergeFails(t *testing.T) {
 	for _, eval := range []func(testing.TB, *engine.Engine, string, string, engine.RecalledDate, ...engine.DoseRecord) engine.Assessment{assessmentOf, assessmentWithout} {
 		checkAssessment(t, eval(t, e, "q", "2025-12-01", dayDate("2023-11-05"), r1), unknownWith(used, false, capped("2026-01-04"), askDoctor))
 	}
+	r1 = qDose("r1", "2025-12-10")
+	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-20", dayDate("2023-11-20"), r1), unknownWith(used, false, capped("2026-01-19"), rulePending))
+	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-20", dayDate("2023-11-20"), r1), unknownWith(used, false, capped("2026-01-19"), askDoctor))
 }

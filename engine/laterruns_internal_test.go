@@ -15,7 +15,8 @@ import (
 // 2026-01-15, 2026-01-22}, B = 2026-01-01 lies in (today, O], and the run
 // at B is the same result at number 3: the dates of one number cannot be
 // shown for a day that schedules another → ⚪ [RULE_CHANGE_PENDING], today's
-// dates masked, the boundary run.
+// dates masked, the boundary run and its step-4 key (the stub has no
+// series; Q123 (a)).
 func TestLaterRunsOtherNumber(t *testing.T) {
 	t.Parallel()
 	day := func(s string) Date {
@@ -42,7 +43,7 @@ func TestLaterRunsOtherNumber(t *testing.T) {
 	want := res
 	want.bucket = BucketUnknown
 	want.reasons = []Reason{{Code: ReasonRuleChangePending}}
-	want.later, want.ranAt = []laterRun{}, []Date{B}
+	want.later, want.ranAt, want.ranKey = []laterRun{}, []Date{B}, "2026-01-01 "
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("laterRuns with a run at another number:\n got  %+v\n want %+v", got, want)
 	}

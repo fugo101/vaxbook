@@ -37,9 +37,12 @@ type endResult struct {
 	caught bool
 	// later are the later runs of this evaluated date that joined the merge
 	// (laterRuns), in date order, and ranAt the boundaries of every run it
-	// made, which step 4's split at B reads.
-	later []laterRun
-	ranAt []Date
+	// made, which step 4's split at B reads. ranKey encodes every run it made,
+	// each boundary with the candidate series of the run there (runKey), for
+	// step 4's agreement key (Q123 (a)).
+	later  []laterRun
+	ranAt  []Date
+	ranKey string
 }
 
 // class is the result as the user sees it: ⚪ whenever a reason blocks, and
@@ -68,10 +71,11 @@ func distanceOnly(class string) bool {
 // choice is fixed (SAD §5.3 step 4, F05.5, EQ17, A8; noDosePoints).
 //
 // Two results agree when they have the same next dose number, the same
-// blocking reasons and the same cap reason (DUE_CAPPED_BY_MAX_AGE or
-// SERIES_MAY_NOT_COMPLETE, with its lastDay; issue #28 Q68), and
-// either the same class or two classes in {notYetScheduled, 🟡, ✅
-// ON_TRACK}. Two outOfAge results agree on the block alone: their masked
+// blocking reasons, the same cap reason (DUE_CAPPED_BY_MAX_AGE or
+// SERIES_MAY_NOT_COMPLETE, with its lastDay; issue #28 Q68) and the same
+// later runs (each boundary run and the candidate series the run there
+// used, endResult.ranKey; issue #36 Q123 (a)), and either the same class or
+// two classes in {notYetScheduled, 🟡, ✅ ON_TRACK}. Two outOfAge results agree on the block alone: their masked
 // reasons are not compared, and the merged reasons are put in the reason
 // order (reasonRank), which keeps the per-dose group latest-first. Dates
 // alone never make results differ: the dates driven by a minimum age or
@@ -95,7 +99,7 @@ func distanceOnly(class string) bool {
 // age-limit reason (ageLimit), the hint is fullBirthDate whatever the birth
 // precision (SAD §5.3 step 4: an end hits an age limit; issue #15 Q58). On
 // S3b's inputs this is "some result is outOfAge and another is not": two
-// outOfAge results agree.
+// outOfAge results agree. Later runs that differ give the hint as usual.
 func compareResults(rs []endResult, hint Hint) endResult {
 	later := rs[len(rs)-1]
 	agree, limit := true, ageLimit(later.reasons)
@@ -107,6 +111,7 @@ func compareResults(rs []endResult, hint Hint) endResult {
 		agree = agree && (bothOut || r.k == later.k &&
 			slices.EqualFunc(blockingOnly(r.reasons), blockingOnly(later.reasons), sameReason) &&
 			capKey(r.reasons) == capKey(later.reasons) &&
+			r.ranKey == later.ranKey &&
 			(co == cl || distanceOnly(co) && distanceOnly(cl)))
 		limit = limit || ageLimit(r.reasons)
 	}

@@ -455,6 +455,54 @@ func TestLaterRunProductsAtK(t *testing.T) {
 	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-20", birth, r1), want)
 }
 
+// TestLaterRunProductsEmptyToday (Q122 (b)): when today's products list is
+// empty and some later run's candidates at k offer products, the result is
+// as under Otherwise (In scope 1, Merge › Products). A dose with no product
+// is judged against every series in effect on its day, so a shown date
+// with no product named would go unchecked against the series a later
+// segment adds. Products prod-a (retired) and prod-b. a-old (prod-a, until
+// 2027-11-05): one dose, minAge P6W due birth + P10W; from 2027-11-05 a-new
+// (prod-a), the same with minAge P8W, and b (prod-b), the same as a-old.
+// Birth 2027-10-15 (6w = 11-26, 8w = 12-10, 10w = 12-24), no dose.
+//   - Today 2027-11-01 only a-old is in effect; its product is retired, so
+//     the no-dose choice falls back to every series (Q38): [a-old], no
+//     products → {1, 11-26, 12-24, 12-31}, 🟡 (Du > today + 30 days). B =
+//     11-05 ≤ O.
+//   - The run at B: the non-retired choice is [b], which offers prod-b: {1,
+//     11-26, 12-24, 12-31}, clean. Today's list is empty and the run offers
+//     a product → ⚪ [RULE_CHANGE_PENDING], seriesUsed [a-old], no next dose.
+//
+// Before Q122 and without later runs: 🟡 {1, 2027-11-26, 2027-12-24,
+// 2027-12-31}, seriesUsed [a-old], no products; a dose with no product on
+// 11-26 then meets a-new and is DOSE_INVALID{minAge}.
+//
+// With prod-b retired too, no later run offers a product, so nothing is
+// pending: at B every series is retired and the fallback gives [a-new, b],
+// E_B = 8w@b = 12-10 > B, so E\* = 12-10; Du\* = 12-24, O\* = 12-31 → 🟡
+// {1, 2027-12-10, 2027-12-24, 2027-12-31}, seriesUsed [a-old], no products.
+func TestLaterRunProductsEmptyToday(t *testing.T) {
+	t.Parallel()
+	one := func(id, product, minAge string) ruleset.Series {
+		return qSeries(t, id, product, "", "", []ruleset.DoseRule{rule(t, minAge, "", "", ruleset.FromBirth, "P10W")})
+	}
+	snap := oneDiseaseSnapshot([]string{"prod-a", "prod-b"},
+		ws(t, one("a-old", "prod-a", "P6W"), "", "2027-11-05", "", ""),
+		ws(t, one("a-new", "prod-a", "P8W"), "2027-11-05", "", "", ""),
+		ws(t, one("b", "prod-b", "P6W"), "2027-11-05", "", "", ""),
+	)
+	snap.Products[0].Retired = true
+	e := newEngine(t, snap, warnCodes(snap)...)
+	birth, used := dayDate("2027-10-15"), []string{"a-old"}
+	checkAssessment(t, assessmentOf(t, e, "q", "2027-11-01", birth), unknownWith(used, false, rulePending))
+	checkAssessment(t, assessmentWithout(t, e, "q", "2027-11-01", birth),
+		upcoming(t, used, false, nextDose(t, 1, "2027-11-26", "2027-12-24", "2027-12-31")))
+
+	snap.Products[1].Retired = true
+	e = newEngine(t, snap, warnCodes(snap)...)
+	checkAssessment(t, assessmentOf(t, e, "q", "2027-11-01", birth),
+		upcoming(t, used, false, nextDose(t, 1, "2027-12-10", "2027-12-24", "2027-12-31")))
+}
+
 // TestLaterRunIdenticalSegments ("Identical re-issue at B"): a boundary
 // whose two segments have the same rules (every series has a Q109 twin in
 // the other) gets no run.
@@ -879,4 +927,64 @@ func TestLaterRunSplitAtB(t *testing.T) {
 	checkAssessment(t, assessmentOf(t, e, "q", "2026-01-20", month), unknownWith(used, true, fullBirthDate, capped("2026-02-27")))
 	checkAssessment(t, assessmentWithout(t, e, "q", "2026-01-20", month),
 		upcoming(t, used, true, nextDose(t, 1, "2026-03-13", "2026-03-13", "2026-03-20")))
+}
+
+// TestLaterRunStepFourRuns (Q123 (a)): step 4's agreement key also holds
+// each evaluated birth date's later runs, the boundary of each run and the
+// candidate series it used, so dates whose later runs differ disagree and
+// give ⚪ BIRTH_DATE_IMPRECISE{fullBirthDate}; dates alone still never make
+// results differ. One dose each: w (until 2026-02-15, no bracket) minAge
+// P50W due birth + P50W; from 2026-02-15, x [6w, 1y) minAge P6W due birth
+// + P2M and y [1y, —) minAge P56W due birth + P56W. Birth month 2025-02,
+// no dose, today 2025-12-01. Today's choice is w alone, one sub-range.
+//   - 02-01: {1, 2026-01-17, 01-17, 01-24}, O < B, no run, 🟡.
+//   - 02-28: {1, 2026-02-13, 02-13, 02-20}, O ≥ B. The run at B chooses x
+//     (b + 1y = 2026-02-28 > B), whose dates lie in 2025, so e_B = B and
+//     today's e = 02-13 < B: E\* = 02-13, Du\* = 02-13, O\* = 02-20, 🟡.
+//   - The split at B (x open at B iff b + 1y > B, c = 02-16) adds 02-15
+//     ({1, 01-31, 01-31, 02-07}) and 02-16 ({1, 02-01, 02-01, 02-08}),
+//     both with O < B, no run, 🟡.
+//
+// Only 02-28 ran B → ⚪ [BIRTH_DATE_IMPRECISE{fullBirthDate}], est,
+// seriesUsed [w]. Before Q123 the dates agreed on the latest's: 🟡 {1,
+// 2026-02-13, 2026-02-13, 2026-02-20}, est; for a birth date of 2025-02-15
+// a dose on 2026-02-15 (age 1y, so y) is DOSE_INVALID{minAge}.
+//
+// Two dates that ran the same B with different series disagree too. w with
+// minAge P52W due birth + P52W, and the boundary on 2026-02-01 (x open at B
+// iff b + 1y > B, c = 02-02):
+//   - 02-01: {1, 2026-01-31, 01-31, 02-07}; the run at B chooses y (age 1y
+//     at B): E_B = Du_B = 56w@b = 02-28, O_B = 03-07, e_B = 02-28 → {1,
+//     2026-02-28, 02-28, 03-07}, 🟡.
+//   - 02-28: {1, 2026-02-27, 02-27, 03-06}; the run at B chooses x, e_B = B,
+//     today's e = 02-27 is not before B, so E\* = B → {1, 2026-02-01, 02-27,
+//     03-06}, 🟡. The split adds c = 02-02: {1, 02-01, 02-01, 02-08}, run
+//     at B with x, E\* = B → {1, 2026-02-01, 02-01, 02-08}, 🟡.
+//
+// → ⚪ [BIRTH_DATE_IMPRECISE{fullBirthDate}], est, seriesUsed [w]. Before
+// Q123: 🟡 {1, 2026-02-01, 2026-02-27, 2026-03-06}, est; for a birth date
+// of 2025-02-01 a dose on 2026-02-01 (age 1y, so y) is DOSE_INVALID{minAge}.
+// With the later runs switched off both cases show today's latest dates.
+func TestLaterRunStepFourRuns(t *testing.T) {
+	t.Parallel()
+	one := func(id, minAge, due string) ruleset.Series {
+		return qSeries(t, id, "", "", "", []ruleset.DoseRule{rule(t, minAge, "", "", ruleset.FromBirth, due)})
+	}
+	for _, c := range []struct {
+		w, b         string
+		e, due, over string
+	}{
+		{"P50W", "2026-02-15", "2026-02-13", "2026-02-13", "2026-02-20"},
+		{"P52W", "2026-02-01", "2026-02-27", "2026-02-27", "2026-03-06"},
+	} {
+		snap := oneDiseaseSnapshot(nil,
+			ws(t, one("w", c.w, c.w), "", c.b, "", ""),
+			ws(t, one("x", "P6W", "P2M"), c.b, "", "P6W", "P1Y"),
+			ws(t, one("y", "P56W", "P56W"), c.b, "", "P1Y", ""),
+		)
+		e := newEngine(t, snap, warnCodes(snap)...)
+		month, used := monthDate("2025-02"), []string{"w"}
+		checkAssessment(t, assessmentOf(t, e, "q", "2025-12-01", month), unknownWith(used, true, fullBirthDate))
+		checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-01", month), upcoming(t, used, true, nextDose(t, 1, c.e, c.due, c.over)))
+	}
 }

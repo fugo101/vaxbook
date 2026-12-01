@@ -1,6 +1,9 @@
 package engine
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // The later runs (SAD §5.3 step 7, EQ26, P1; issue #36, Q97 (b), Q104 (a),
 // Q110 (a), Q112 (a)). Steps 3–9 run on the validity segment that contains
@@ -143,7 +146,7 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses [
 //   - the bucket is classify on the merged dates at today, neverRed when
 //     the merged cap applies, with its ON_TRACK;
 //   - the products are today's that every later run's candidates at k also
-//     offer on its segment's model (productsFor);
+//     offer on its segment's model (narrow);
 //   - with a birth date, S4c's catch-up test runs at F* on the run whose
 //     segment holds F* (today's when F* is before every run's B, else the
 //     run at the largest B ≤ F*): ⚪ CATCH_UP_ASK_DOCTOR or
@@ -151,11 +154,15 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses [
 //     kept as masked ones, cap reason included (Q92).
 //
 // Otherwise (a run that is ⚪ other than through its own catch-up, outOfAge,
-// complete or at another k; F* past Lim*; or no product left of a
-// non-empty list) the result is today's, ⚪ with its block cleared, its
-// dates masked and its reasons kept, and RULE_CHANGE_PENDING before a
-// trailing ON_TRACK, else last (pending). The later runs' own reasons are
-// never copied.
+// complete or at another k; F* past Lim*; no product left of a non-empty
+// list; or an empty list today and a later run that offers a product, Q122
+// (b)) the result is today's, ⚪ with its block cleared, its dates masked
+// and its reasons kept, and RULE_CHANGE_PENDING before a trailing ON_TRACK,
+// else last (pending). The later runs' own reasons are never copied.
+//
+// Every run made, its boundary and the candidate series it used, goes into
+// the result's ranKey, which step 4 compares across the evaluated birth
+// dates (Q123 (a)).
 //
 // Per evaluated date it makes at most one run per boundary in (today, O],
 // a constant of the snapshot, and runner builds each B's candidates once.
@@ -172,11 +179,12 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 	}
 	runs := []laterRun{{at: today, dz: dz, r: res}}
 	var ran []Date
+	var keys []string
 	pending := func() endResult {
 		out := res
 		out.bucket, out.block = BucketUnknown, ""
 		out.reasons = insertBeforeOnTrack(res.reasons, Reason{Code: ReasonRuleChangePending})
-		out.later, out.ranAt = runs[1:], ran
+		out.later, out.ranAt, out.ranKey = runs[1:], ran, strings.Join(keys, ";")
 		return out
 	}
 	done := make([]bool, len(tl.starts))
@@ -194,14 +202,16 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 			}
 			added = true
 			ran = append(ran, B)
+			dzB := tl.at(B)
 			r := runAt(B)(b)
+			keys = append(keys, runKey(B, dzB, r.series))
 			if !cleanNext(r) && !r.caught || r.k != res.k {
 				return pending()
 			}
 			// Runs are added in date order: a later round only reaches
 			// boundaries past the previous O, which every earlier run is on
 			// or before.
-			runs = append(runs, laterRun{at: B, dz: tl.at(B), r: r})
+			runs = append(runs, laterRun{at: B, dz: dzB, r: r})
 		}
 		if !added {
 			break
@@ -214,19 +224,12 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 	if len(runs) == 1 {
 		return res
 	}
-	products := slices.Clone(res.products)
-	for _, lr := range runs[1:] {
-		offered := lr.dz.productsFor(lr.seriesAtK())
-		products = slices.DeleteFunc(products, func(p string) bool { return !slices.Contains(offered, p) })
-	}
-	if len(res.products) > 0 && len(products) == 0 {
+	products, ok := narrow(res.products, runs)
+	if !ok {
 		return pending()
 	}
-	if len(products) == 0 {
-		products = nil
-	}
 	merged.products = products
-	merged.later, merged.ranAt = runs[1:], ran
+	merged.later, merged.ranAt, merged.ranKey = runs[1:], ran, strings.Join(keys, ";")
 	if !b.known {
 		return merged
 	}
@@ -242,6 +245,41 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 		merged.reasons = insertBeforeOnTrack(merged.reasons, ask)
 	}
 	return merged
+}
+
+// runKey encodes one later run for step 4's agreement key (Q123 (a)): its
+// boundary B and the IDs of its candidate series on dzB, segment B's model.
+func runKey(B Date, dzB diseaseModel, series []int) string {
+	ids := make([]string, len(series))
+	for j, c := range series {
+		ids[j] = dzB.series[c].id
+	}
+	return B.String() + " " + strings.Join(ids, ",")
+}
+
+// narrow is the products rule of the merge (laterRuns "Merge"): today's
+// products that every later run's candidates at k also offer on its
+// segment's model (productsFor), nil when none. It reports false when the
+// result is as under Otherwise: today's list was not empty and none is
+// left, or it was empty and some later run offers a product (Q122 (b)). A
+// dose with no product is judged against every series in effect on its
+// day, so a date shown with no product named would go unchecked against the
+// series of that run's products.
+func narrow(today []string, runs []laterRun) ([]string, bool) {
+	products := slices.Clone(today)
+	laterOffers := false
+	for _, lr := range runs[1:] {
+		offered := lr.dz.productsFor(lr.seriesAtK())
+		laterOffers = laterOffers || len(offered) > 0
+		products = slices.DeleteFunc(products, func(p string) bool { return !slices.Contains(offered, p) })
+	}
+	switch {
+	case len(today) > 0 && len(products) == 0, len(today) == 0 && laterOffers:
+		return nil, false
+	case len(products) == 0:
+		return nil, true
+	}
+	return products, true
 }
 
 // mergeRuns merges the runs' dates into res, today's result (laterRuns

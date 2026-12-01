@@ -415,6 +415,46 @@ func TestLaterRunProductsNoneLeft(t *testing.T) {
 	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-01", birth), want)
 }
 
+// TestLaterRunProductsAtK: the products rule reads each later run's
+// candidates at k only (In scope 1, Merge › Products), not its candidates
+// that are complete. Products prod-p and prod-q. Generic g (until
+// 2026-01-01): dose 2 minInterval P4W due previous + P4W. From 2026-01-01,
+// ps (prod-p): one dose, minAge P6W due birth + P2M; qs (prod-q): as g.
+// Birth 2025-09-01, r1 with no product 2025-12-10, today 2025-12-20.
+//   - Today only g is in effect, generic, so it offers both products: r1 ≥
+//     6w@b = 10-13 is counted; dose 2: E = Du = r1 + 4w = 2026-01-07, O =
+//     01-14. B = 01-01 ≤ O.
+//   - The run at B: r1 has no product, so both ps and qs count it; ps is
+//     complete, qs is at k = 2 with the same dates. e_B = max(B, 01-07) =
+//     01-07 ≠ B, so E\* = 01-07; Du\* = 01-07, O\* = 01-14. Its candidates
+//     at k (qs) offer prod-q only → 🟡 {2, 2026-01-07, 2026-01-07,
+//     2026-01-14}, seriesUsed [g], products [prod-q]. Reading every
+//     candidate of the run would keep prod-p, though ps, the only prod-p
+//     series from B on, is complete.
+//
+// Without: the same dates, products [prod-p, prod-q].
+func TestLaterRunProductsAtK(t *testing.T) {
+	t.Parallel()
+	twoDoses := func(id, product string) ruleset.Series {
+		return qSeries(t, id, product, "", "", []ruleset.DoseRule{
+			rule(t, "P6W", "", "", ruleset.FromBirth, "P2M"),
+			rule(t, "", "P4W", "", ruleset.FromPreviousDose, "P4W"),
+		})
+	}
+	snap := oneDiseaseSnapshot([]string{"prod-p", "prod-q"},
+		ws(t, twoDoses("g", ""), "", "2026-01-01", "", ""),
+		ws(t, qSeries(t, "ps", "prod-p", "", "", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, "P2M")}), "2026-01-01", "", "", ""),
+		ws(t, twoDoses("qs", "prod-q"), "2026-01-01", "", "", ""),
+	)
+	e := newEngine(t, snap, warnCodes(snap)...)
+	birth, r1 := dayDate("2025-09-01"), qDose("r1", "2025-12-10")
+	want := upcoming(t, []string{"g"}, false, nextDose(t, 2, "2026-01-07", "2026-01-07", "2026-01-14"))
+	want.Products = []string{"prod-q"}
+	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-20", birth, r1), want)
+	want.Products = []string{"prod-p", "prod-q"}
+	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-20", birth, r1), want)
+}
+
 // TestLaterRunIdenticalSegments ("Identical re-issue at B"): a boundary
 // whose two segments have the same rules (every series has a Q109 twin in
 // the other) gets no run.

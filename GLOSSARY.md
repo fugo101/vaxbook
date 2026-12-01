@@ -25,7 +25,7 @@ The profile that the account's Membership marks as the user themselves; at most 
 _Avoid_: Main profile, Owner profile
 
 **History status** — *Tình trạng lịch sử tiêm*:
-How complete the vaccination history is that the user declared for a profile: "chưa nhập xong" ("not finished entering") / "không nhớ thời nhỏ" ("don't remember childhood") / "chưa tiêm mũi nào" ("no doses yet") / "đã nhập xong" ("finished entering"), with the time it was chosen.
+How complete the vaccination history is that the user declared for a profile: "chưa nhập xong" ("not finished entering") / "không nhớ thời nhỏ" ("don't remember childhood") / "chưa tiêm mũi nào" ("no doses yet") / "đã nhập xong" ("finished entering"), with the time it was chosen. In the engine input it is `historyStatus`, one of `notFinished`, `forgotChildhood`, `notVaccinated` or `finished`, with `historyStatusAt` (a calendar day; required for the first two).
 _Avoid_: Onboarding state, Completeness
 
 ## Vaccination history
@@ -51,7 +51,7 @@ A dose with no dose record that the engine counts because the user entered a hig
 _Avoid_: Missing dose, Assumed dose, Virtual dose
 
 **Disease declaration** — *Khai báo theo bệnh*:
-What the user states about one disease for a profile that is not a dose record: unknown, confirmed not vaccinated, already immune, doctor advised against vaccination, postponed until a date, chose not to vaccinate for now. The first two are *history* declarations, and a dose record for the disease takes precedence over them. The other four are *acknowledged* declarations: while active they move the disease into the acknowledged block, even when dose records exist.
+What the user states about one disease for a profile that is not a dose record: unknown, confirmed not vaccinated, already immune, doctor advised against vaccination, postponed until a date, chose not to vaccinate for now. The first two are *history* declarations, and a dose record for the disease takes precedence over them. The other four are *acknowledged* declarations: while active they move the disease into the acknowledged block, even when dose records exist. In the engine input the kinds are `unknown` and `confirmedNotVaccinated` (history) and `immune`, `doctorAdvisedAgainst`, `postponedUntil` and `declined` (acknowledged); there is at most one declaration per disease.
 _Avoid_: ProfileDiseaseStatus, Disease status, Acknowledgement
 
 **Pregnancy status** — *Tình trạng mang thai*:
@@ -145,7 +145,7 @@ _Avoid_: Free flag, EPI flag
 A link from a catalog item or rule to a specific location (article / clause / page) in a Source document.
 
 **Suspension** — *Tạm ngưng tính lịch*:
-An emergency admin order that makes every assessment based on one Series, one Rule or a whole Disease become "chưa rõ" ("unknown"), unless the disease is information-only or has an active acknowledged declaration; it persists across all versions until it is lifted. It does not apply to individual Dose rules.
+An emergency admin order that makes every assessment based on one Series, one Rule or a whole Disease become "chưa rõ" ("unknown"), unless the disease is information-only or has an active acknowledged declaration; it persists across all versions until it is lifted. It does not apply to individual Dose rules. It is an engine input (`Input.suspensions`, items `{kind, id}`) kept outside the rule set, which is why it survives a rollback; the targets are `disease` and `series` in engine S5, and `rule` from S6.
 _Avoid_: Disable, Kill switch
 
 ## Data editing

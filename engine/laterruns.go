@@ -88,7 +88,11 @@ func (lr laterRun) preCap() (nd NextDose, lk, lim bound) {
 //     product, Q119, Q120) and segment B's evaluation, so its versions and
 //     unknownProduct are segment B's (Q116). Its step-3 reasons are not
 //     kept.
-//   - With no dose, segment B's noDoseResult at the evaluation date B.
+//   - With no dose, segment B's noDoseResult at the evaluation date B. Its
+//     choice reads the brackets open at B, so the maximum ages of a bracket
+//     whose reach starts after B are not read, though a shown date can lie
+//     in that reach: a known gap that today's no-dose choice has too (PR
+//     #45 Q121, tracked separately; SAD §17 item 13).
 func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses []givenDose, implied bool, free []string) func(Date) func(birthEnd) endResult {
 	memo := map[Date]func(birthEnd) endResult{}
 	return func(B Date) func(birthEnd) endResult {

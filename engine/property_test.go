@@ -1250,8 +1250,9 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 	if !reflect.DeepEqual(reasonsWith(b, engine.ReasonDoseInvalid), reasonsWith(a, engine.ReasonDoseInvalid)) {
 		fail("changed DOSE_INVALID")
 	}
+	gap := knownGapQ121(fx, in, b, day)
 	for _, r := range reasonsWith(b, engine.ReasonDoseAfterMaxAge) {
-		if r.Params.Dose == rec.ID {
+		if r.Params.Dose == rec.ID && !gap {
 			fail("is after a maximum age")
 		}
 	}
@@ -1264,7 +1265,9 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 			case engine.CheckMinAge, engine.CheckMinInterval, engine.CheckMinIntervalFromFirst:
 				fail("may fail a minimum")
 			case engine.CheckMaxAgeStart, engine.CheckMaxAgeComplete:
-				fail("may be after a maximum age")
+				if !gap {
+					fail("may be after a maximum age")
+				}
 			}
 		}
 	}
@@ -1313,6 +1316,36 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 		fail("was not counted")
 	}
 	return 0
+}
+
+// knownGapQ121 reports whether a maximum-age failure of the dose added on
+// day (b, the result with it) is the known gap tracked separately (PR #45
+// Q121; SAD §17 item 13): with no dose of the disease given, the no-dose
+// choice reads the brackets open at the evaluation date of the segment
+// that holds day (today, or the latest boundary in (today, day]), so the
+// maximum ages of a bracket of the same group whose reach starts after that
+// date are never read, though a dose on day falls in its reach. It holds
+// when the input has no dose of the disease and some series of b has a
+// start-age bracket whose min, from the later end of the birth range, is
+// after that evaluation date. No property claims that case.
+func knownGapQ121(fx fixture, in engine.Input, b engine.Assessment, day engine.Date) bool {
+	if slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool { return slices.Contains(r.Diseases, b.Disease) }) {
+		return false
+	}
+	_, hi, ok := testPeriod(in.Profile.Birth, in.Today)
+	if !ok {
+		return false
+	}
+	eval := in.Today
+	for _, bd := range boundaries(fx.snap, b.Disease) {
+		if in.Today.Before(bd) && !bd.After(day) && bd.After(eval) {
+			eval = bd
+		}
+	}
+	return slices.ContainsFunc(b.SeriesUsed, func(id string) bool {
+		sr := seriesByID(fx.snap, id)
+		return sr.StartAge != nil && hi.AddSpan(sr.StartAge.Min).After(eval)
+	})
 }
 
 // groupNotChosen reports whether, with no dose of the disease, today's

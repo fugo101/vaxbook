@@ -1,6 +1,7 @@
 package ruleset
 
 import (
+	"slices"
 	"strconv"
 )
 
@@ -36,6 +37,7 @@ func Validate(s *Snapshot) []Problem {
 	}
 	products := v.products(s.Products, diseases)
 	series := make(map[string]bool, len(s.Series))
+	seriesDisease := make(map[string]string, len(s.Series)) // series ID → its disease, first one wins
 	f := startAgeFindings(s.Series)
 	for i, sr := range s.Series {
 		p := "/series/" + strconv.Itoa(i)
@@ -54,6 +56,9 @@ func Validate(s *Snapshot) []Problem {
 				v.reject(DuplicateID, p+"/id", ProblemParams{ID: sr.ID})
 			}
 			series[sr.ID] = true
+		}
+		if _, ok := seriesDisease[sr.ID]; !ok {
+			seriesDisease[sr.ID] = sr.Disease
 		}
 		switch {
 		case sr.Disease == "":
@@ -87,7 +92,102 @@ func Validate(s *Snapshot) []Problem {
 		v.date(p+"/validTo", sr.ValidTo)
 		v.plans(p, sr.Plans, f.warnings(sr, i))
 	}
+	v.rules(s.Rules, diseases, products, seriesDisease)
 	return v.problems
+}
+
+// rules checks the disease-level rules (issue #17 In scope 2). The common
+// members come first, then the members of the rule's kind; members of
+// another kind are not checked. A rule of an unknown kind gets only its
+// common checks.
+func (v *validator) rules(rules []Rule, diseases map[string]bool, products map[string]map[string]bool, seriesDisease map[string]string) {
+	ids := make(map[string]bool, len(rules))
+	for i, r := range rules {
+		p := "/rules/" + strconv.Itoa(i)
+		if from, to := usableDate(r.ValidFrom), usableDate(r.ValidTo); from != nil && to != nil && from.compare(*to) >= 0 {
+			v.reject(ValidityEmpty, p, ProblemParams{})
+		}
+		if v.id(p+"/id", r.ID) {
+			if ids[r.ID] {
+				v.reject(DuplicateID, p+"/id", ProblemParams{ID: r.ID})
+			}
+			ids[r.ID] = true
+		}
+		switch r.Kind {
+		case RuleBooster, RuleExtraDose, RuleSameProduct:
+		default:
+			v.reject(InvalidValue, p+"/kind", ProblemParams{Value: string(r.Kind)})
+		}
+		switch {
+		case r.Disease == "":
+			v.reject(Required, p+"/disease", ProblemParams{})
+		case !diseases[r.Disease]:
+			v.reject(UnknownReference, p+"/disease", ProblemParams{Disease: r.Disease})
+		case r.Kind == RuleBooster && slices.ContainsFunc(rules[:i], func(e Rule) bool {
+			return e.Kind == RuleBooster && e.Disease == r.Disease && boundsOverlap(e.ValidFrom, e.ValidTo, r.ValidFrom, r.ValidTo)
+		}):
+			// At most one booster rule of a disease is in effect on any
+			// day: step 8 follows "the rule's" onLastDoseUnknown (SAD §5.3).
+			v.reject(DuplicateValue, p+"/disease", ProblemParams{Disease: r.Disease})
+		}
+		v.date(p+"/validFrom", r.ValidFrom)
+		v.date(p+"/validTo", r.ValidTo)
+		switch r.Kind {
+		case RuleBooster:
+			v.booster(p, r, seriesDisease)
+		case RuleExtraDose:
+			v.extraDose(p, r, products)
+		}
+	}
+}
+
+// booster checks the members of a booster rule (issue #17 In scope 2).
+func (v *validator) booster(p string, r Rule, seriesDisease map[string]string) {
+	if r.AfterSeries == "" {
+		v.reject(Required, p+"/afterSeries", ProblemParams{})
+	} else if d, ok := seriesDisease[r.AfterSeries]; !ok || d != r.Disease {
+		v.reject(UnknownReference, p+"/afterSeries", ProblemParams{ID: r.AfterSeries})
+	}
+	if r.Every == nil && r.SeasonWindow == nil {
+		v.reject(Required, p+"/every", ProblemParams{})
+	}
+	v.maxAgeSpan(p+"/every", r.Every)
+	if sw := r.SeasonWindow; sw != nil {
+		if r.Every != nil {
+			v.reject(InvalidValue, p+"/seasonWindow", ProblemParams{})
+		}
+		// An empty window would leave the target window undefined.
+		if sw.From.valid() && sw.From == sw.To {
+			v.reject(ValidityEmpty, p+"/seasonWindow", ProblemParams{})
+		}
+		v.monthDay(p+"/seasonWindow/from", sw.From)
+		v.monthDay(p+"/seasonWindow/to", sw.To)
+	}
+	v.requiredSpan(p+"/minInterval", r.MinInterval)
+	v.optionalSpan(p+"/buffer", r.Buffer)
+	if o := r.OnLastDoseUnknown; o != nil && *o != TreatAsDue && *o != LastDoseUnknown {
+		v.reject(InvalidValue, p+"/onLastDoseUnknown", ProblemParams{Value: string(*o)})
+	}
+}
+
+// extraDose checks the members of an extraDose rule (issue #17 In scope 2).
+func (v *validator) extraDose(p string, r Rule, products map[string]map[string]bool) {
+	switch {
+	case r.Products == nil:
+		v.reject(Required, p+"/products", ProblemParams{})
+	case len(r.Products) == 0:
+		v.reject(Empty, p+"/products", ProblemParams{})
+	}
+	for j, id := range r.Products {
+		pp := p + "/products/" + strconv.Itoa(j)
+		switch {
+		case id == "":
+			v.reject(Required, pp, ProblemParams{})
+		case products[id] == nil:
+			v.reject(UnknownReference, pp, ProblemParams{Product: id})
+		}
+	}
+	v.requiredSpan(p+"/maxAgeAtDose", r.MaxAgeAtDose)
 }
 
 // startAge checks one start-age bracket: its spans, then START_AGE_EMPTY
@@ -220,16 +320,23 @@ func firstMinAge(sr Series) (Span, bool) {
 	return Span{}, false
 }
 
-// windowsOverlap reports whether two series' validity windows share a day:
-// a.validFrom < b.validTo and b.validFrom < a.validTo, an absent bound
-// being unbounded. A zero or invalid bound counts as absent too: it has its
-// own Reject, and an unbounded window only adds overlaps.
+// windowsOverlap reports whether two series' validity windows share a day
+// (boundsOverlap).
 func windowsOverlap(a, b Series) bool {
+	return boundsOverlap(a.ValidFrom, a.ValidTo, b.ValidFrom, b.ValidTo)
+}
+
+// boundsOverlap reports whether two validity windows [aFrom, aTo) and
+// [bFrom, bTo) share a day: aFrom < bTo and bFrom < aTo, an absent bound
+// being unbounded. A zero or invalid bound counts as absent too: it has its
+// own Reject, and an unbounded window only adds overlaps. Generalized from
+// series windows to rule windows in S6.
+func boundsOverlap(aFrom, aTo, bFrom, bTo *Date) bool {
 	before := func(from, to *Date) bool {
 		f, t := usableDate(from), usableDate(to)
 		return f == nil || t == nil || f.compare(*t) < 0
 	}
-	return before(a.ValidFrom, b.ValidTo) && before(b.ValidFrom, a.ValidTo)
+	return before(aFrom, bTo) && before(bFrom, aTo)
 }
 
 // usableDate returns d when it is present and a valid date, else nil.
@@ -479,6 +586,27 @@ func (v *validator) date(path string, d *Date) {
 		v.reject(Required, path, ProblemParams{})
 	case !d.valid():
 		v.reject(InvalidValue, path, ProblemParams{Value: d.String()})
+	}
+}
+
+// requiredSpan reports a missing or zero (Go-built only) span as REQUIRED
+// and an invalid one as INVALID_VALUE, as maxAgeSpan does for a present
+// one.
+func (v *validator) requiredSpan(path string, s *Span) {
+	if s == nil {
+		v.reject(Required, path, ProblemParams{})
+		return
+	}
+	v.maxAgeSpan(path, s)
+}
+
+// monthDay reports a zero (Go-built only) or invalid season window bound.
+func (v *validator) monthDay(path string, md MonthDay) {
+	switch {
+	case md == MonthDay{}:
+		v.reject(Required, path, ProblemParams{})
+	case !md.valid():
+		v.reject(InvalidValue, path, ProblemParams{Value: md.String()})
 	}
 }
 

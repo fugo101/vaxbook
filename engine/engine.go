@@ -19,6 +19,10 @@ type Engine struct {
 	diseases []diseaseTimeline // per validity segment (issue #29)
 	known    map[string]bool
 	products map[string]bool // every catalog product ID, retired ones included
+	// boosters are the diseases with a booster rule in the snapshot,
+	// whatever its window: an immune declaration on one is not selectable
+	// (issue #17 In scope 3).
+	boosters map[string]bool
 }
 
 type diseaseModel struct {
@@ -277,6 +281,14 @@ func New(s *ruleset.Snapshot) (*Engine, error) {
 	e := &Engine{version: s.Version, known: make(map[string]bool, len(s.Diseases)), products: make(map[string]bool, len(s.Products))}
 	for _, p := range s.Products {
 		e.products[p.ID] = true
+	}
+	for _, r := range s.Rules {
+		if r.Kind == ruleset.RuleBooster {
+			if e.boosters == nil {
+				e.boosters = map[string]bool{}
+			}
+			e.boosters[r.Disease] = true
+		}
 	}
 	for _, dz := range s.Diseases {
 		tl, err := compileTimeline(s, dz.ID)

@@ -20,7 +20,8 @@ func (c ReasonCode) blocks() bool {
 	case ReasonImpliedEarlierDoses, ReasonSafestSeries, ReasonIntervalUnverifiable, ReasonFirstDoseDateAssumed,
 		ReasonAlternativePlans, ReasonComplete, ReasonProductNotInCatalog, ReasonOnTrack, ReasonAgeAtStartUncertain, ReasonOutOfAge,
 		ReasonDueCappedByMaxAge, ReasonSeriesMayNotComplete,
-		ReasonInfoOnly, ReasonDeclaredImmune, ReasonDeclaredDoctorAdvisedAgainst, ReasonDeclaredPostponedUntil, ReasonDeclaredDeclined:
+		ReasonInfoOnly, ReasonDeclaredImmune, ReasonDeclaredDoctorAdvisedAgainst, ReasonDeclaredPostponedUntil, ReasonDeclaredDeclined,
+		ReasonBoosterDue, ReasonSwitchedProduct:
 		return false
 	}
 	panic(fmt.Sprintf("engine: reason code %q is not classified as blocking or informational", string(c)))

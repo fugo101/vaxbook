@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The engine contract (SAD §5.1), S5 subset. It grows additively: each slice
+// The engine contract (SAD §5.1), S6 subset. It grows additively: each slice
 // adds only the members it uses. Struct field order is the JSON member order
 // of the encoded output.
 
@@ -114,14 +114,17 @@ type Suspension struct {
 	ID string `json:"id"`
 }
 
-// SuspensionKind is what a suspension targets (issue #16). The rule kind
-// comes with Rule in S6.
+// SuspensionKind is what a suspension targets: a disease, a series (issue
+// #16) or a rule of the snapshot's rules (issue #17).
 type SuspensionKind string
 
 // Suspension kinds.
 const (
 	SuspendDisease SuspensionKind = "disease"
 	SuspendSeries  SuspensionKind = "series"
+	// SuspendRule suspends the results a rule produced (layer 3, F11.8).
+	// Added in S6.
+	SuspendRule SuspensionKind = "rule"
 )
 
 // DoseRecord is one dose the person received. One record may protect against
@@ -247,9 +250,10 @@ type Output struct {
 }
 
 // Assessment is the result for one disease: exactly one of Bucket or Block.
-// NextDose is absent when the series is complete, whenever Bucket is
-// BucketUnknown (a ⚪ assessment never carries dates, SAD §5.1) and for
-// BlockOutOfAge, BlockInfoOnly and BlockAcknowledged.
+// NextDose is absent when the series is complete, unless a booster follows
+// (BOOSTER_DUE), whenever Bucket is BucketUnknown (a ⚪ assessment never
+// carries dates, SAD §5.1) and for BlockOutOfAge, BlockInfoOnly and
+// BlockAcknowledged.
 //
 // Bucket BucketUnknown always comes with a blocking reason, and a blocking
 // reason makes Bucket BucketUnknown unless a block of a higher precedence
@@ -334,7 +338,7 @@ const (
 	// OUT_OF_AGE and no NextDose or Products. With no dose given it has no
 	// SeriesUsed; with doses given it keeps SeriesUsed and the reasons
 	// emitted before step 4 (IMPLIED_EARLIER_DOSES, AGE_AT_START_UNCERTAIN,
-	// SAFEST_SERIES), and may carry masked reasons, blocking ones included
+	// SAFEST_SERIES and, since S6, SWITCHED_PRODUCT), and may carry masked reasons, blocking ones included
 	// (Q74). Since S5 it also wins over a step-1 or step-2 ⚪ when every
 	// series in effect is certainly incomplete past its maxAgeComplete: it
 	// then keeps those reasons before OUT_OF_AGE and has no SeriesUsed
@@ -466,7 +470,7 @@ const (
 // never does so on its own.
 type ReasonCode string
 
-// Reason codes (S5 subset). Blocking unless the doc says informational.
+// Reason codes (S6 subset). Blocking unless the doc says informational.
 const (
 	// ReasonInvalidDate: a dose record of the disease has an unparseable
 	// date (A9). Params: dose.
@@ -679,4 +683,14 @@ const (
 	// history declaration and no dose record: the next dose was due before
 	// the declaration's CreatedAt (EQ23). No params. Added in S5 (issue #16).
 	ReasonDeclaredUnknown ReasonCode = "DECLARED_UNKNOWN"
+	// ReasonBoosterDue: informational, a bucket reason. The next dose is a
+	// periodic booster after a complete series (SAD §5.3 step 8). No
+	// params. Added in S6 (issue #17).
+	ReasonBoosterDue ReasonCode = "BOOSTER_DUE"
+	// ReasonSwitchedProduct: informational. The disease has a sameProduct
+	// rule in effect today, and its dose records that are not extra doses
+	// name two or more distinct known products (SAD §5.3 step 5). Emitted
+	// once before step 4; it never changes the bucket. No params. Added in
+	// S6 (issue #17).
+	ReasonSwitchedProduct ReasonCode = "SWITCHED_PRODUCT"
 )

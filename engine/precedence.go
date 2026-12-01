@@ -39,9 +39,10 @@ type profileContext struct {
 	// date, so certainly an adult; never with no birth date.
 	adult bool
 	decls map[string]Declaration // by disease; Validate allows one each
-	// diseases and series are the IDs that a disease or a series suspension
-	// names. An ID the snapshot does not have matches nothing.
-	diseases, series map[string]bool
+	// diseases, series and rules are the IDs that a disease, a series or
+	// (since S6) a rule suspension names. An ID the snapshot does not have
+	// matches nothing.
+	diseases, series, rules map[string]bool
 }
 
 // profileOf builds the profile context of a validated input with the birth
@@ -59,9 +60,16 @@ func profileOf(in Input, birth birthRange) profileContext {
 		}
 	}
 	for _, s := range in.Suspensions {
-		m := &pc.diseases
-		if s.Kind == SuspendSeries {
+		var m *map[string]bool
+		switch s.Kind {
+		case SuspendDisease:
+			m = &pc.diseases
+		case SuspendSeries:
 			m = &pc.series
+		case SuspendRule:
+			m = &pc.rules
+		default:
+			continue
 		}
 		if *m == nil {
 			*m = map[string]bool{}

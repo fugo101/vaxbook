@@ -31,6 +31,14 @@ var s1Required = map[string][]string{
 		"/products/*/id",
 		"/products/*/live",
 		"/products/*/name",
+		// Added in S6 inside the new optional rules member (and its
+		// optional seasonWindow member), which no stored document has yet
+		// (R5).
+		"/rules/*/disease",
+		"/rules/*/id",
+		"/rules/*/kind",
+		"/rules/*/seasonWindow/from",
+		"/rules/*/seasonWindow/to",
 		"/series",
 		"/series/*/disease",
 		"/series/*/id",
@@ -96,7 +104,7 @@ func TestRequiredMembersAreFrozen(t *testing.T) {
 // requiredMembers appends the pointer pattern of every required member
 // reachable from t. It walks the types the way contractjson's shape pass
 // walks documents: pointers are dereferenced, slices and map values are
-// walked, and types that decode themselves (Span, Date) are leaves.
+// walked, and types that decode themselves (Span, Date, MonthDay) are leaves.
 func requiredMembers(t reflect.Type, ptr string, out *[]string) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()

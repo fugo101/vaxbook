@@ -376,6 +376,8 @@ var reasonParams = map[engine.ReasonCode][]string{
 	engine.ReasonNotEntered:                   nil,
 	engine.ReasonForgotChildhood:              nil,
 	engine.ReasonDeclaredUnknown:              nil,
+	engine.ReasonBoosterDue:                   nil,
+	engine.ReasonSwitchedProduct:              nil,
 }
 
 // optionalParams lists, per code, the params member it may carry beyond its

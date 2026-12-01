@@ -762,7 +762,8 @@ func TestReasonCodesClassified(t *testing.T) {
 	informational := []ReasonCode{ReasonImpliedEarlierDoses, ReasonSafestSeries, ReasonIntervalUnverifiable, ReasonFirstDoseDateAssumed,
 		ReasonAlternativePlans, ReasonComplete, ReasonProductNotInCatalog, ReasonOnTrack, ReasonAgeAtStartUncertain, ReasonOutOfAge,
 		ReasonDueCappedByMaxAge, ReasonSeriesMayNotComplete,
-		ReasonInfoOnly, ReasonDeclaredImmune, ReasonDeclaredDoctorAdvisedAgainst, ReasonDeclaredPostponedUntil, ReasonDeclaredDeclined}
+		ReasonInfoOnly, ReasonDeclaredImmune, ReasonDeclaredDoctorAdvisedAgainst, ReasonDeclaredPostponedUntil, ReasonDeclaredDeclined,
+		ReasonBoosterDue, ReasonSwitchedProduct}
 	blockingCodes := []ReasonCode{ReasonInvalidDate, ReasonOutOfRange, ReasonDateInFuture, ReasonDateBeforeBirth,
 		ReasonUnexpectedValue, ReasonUnknownProduct, ReasonOverlappingEstimatedDates, ReasonNumberingConflict, ReasonBirthDateImprecise,
 		ReasonDoseInvalid, ReasonDosePossiblyInvalid, ReasonPreviousDoseDateUnknown, ReasonNoBirthDate,

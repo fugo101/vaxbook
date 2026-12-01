@@ -117,9 +117,10 @@ func (e *Engine) validate(in Input) validation {
 	for i, s := range in.Suspensions {
 		// The ID is never checked: one the snapshot does not have matches
 		// nothing, so that a rollback never blanks a profile (issue #16 In
-		// scope 2, F11.5).
+		// scope 2, F11.5). The same holds for a rule ID (issue #17 In
+		// scope 3).
 		switch s.Kind {
-		case SuspendDisease, SuspendSeries:
+		case SuspendDisease, SuspendSeries, SuspendRule:
 		default:
 			v.add(InvalidValue, "/suspensions/"+strconv.Itoa(i)+"/kind", ProblemParams{Value: string(s.Kind)})
 		}
@@ -149,7 +150,10 @@ func (v *validation) history(p Profile) {
 // declarations checks the disease declarations (issue #16 In scope 2): at
 // most one per disease of the snapshot (SAD §5.2 DiseaseDeclaration), a
 // kind in the enum, and the days checked like today, until being required
-// with postponedUntil.
+// with postponedUntil. "Đã có miễn dịch" ("Already immune") cannot be
+// selected for a disease with a periodic booster (spec F04.6, F13.2): an
+// immune declaration on a disease with any booster rule in the snapshot,
+// whatever its window, is INVALID_VALUE (issue #17 In scope 3).
 func (e *Engine) declarations(v *validation, ds []Declaration) {
 	seen := make(map[string]bool, len(ds))
 	for i, d := range ds {
@@ -162,7 +166,11 @@ func (e *Engine) declarations(v *validation, ds []Declaration) {
 		}
 		seen[d.Disease] = true
 		switch d.Kind {
-		case DeclaredUnknown, DeclaredConfirmedNotVaccinated, DeclaredImmune, DeclaredDoctorAdvisedAgainst, DeclaredPostponedUntil, DeclaredDeclined:
+		case DeclaredImmune:
+			if e.boosters[d.Disease] {
+				v.add(InvalidValue, p+"/kind", ProblemParams{Value: string(d.Kind)})
+			}
+		case DeclaredUnknown, DeclaredConfirmedNotVaccinated, DeclaredDoctorAdvisedAgainst, DeclaredPostponedUntil, DeclaredDeclined:
 		default:
 			v.add(InvalidValue, p+"/kind", ProblemParams{Value: string(d.Kind)})
 		}

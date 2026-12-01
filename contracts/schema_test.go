@@ -180,6 +180,20 @@ func TestSchemaRejects(t *testing.T) {
 		"start age bad span":        {"StartAge", `{"min": "9y"}`},
 		"start age unknown member":  {"StartAge", `{"min": "P9Y", "upTo": "P15Y"}`},
 		"series product not an id":  {"Series", `{"id": "s", "disease": "a", "product": "Bad", "stage": "childhood", "plans": [{"id": "p", "doses": [{"minAge": "P6W", "recommended": {"from": "birth", "offset": "P2M"}}]}]}`},
+		"month-day leap day":        {"MonthDay", `"02-29"`},
+		"month-day month thirteen":  {"MonthDay", `"13-01"`},
+		"month-day one-digit month": {"MonthDay", `"9-01"`},
+		"rule unknown member":       {"Rule", `{"id": "r", "kind": "sameProduct", "disease": "a", "zz": 1}`},
+		"rule without kind":         {"Rule", `{"id": "r", "disease": "a"}`},
+		"season window without to":  {"SeasonWindow", `{"from": "09-01"}`},
+		// A kind member's enum, minItems and Id pattern apply on a rule of
+		// its kind; its type applies on every rule, as in the decoder.
+		"booster after series not an id":     {"Rule", `{"id": "r", "kind": "booster", "disease": "a", "afterSeries": "Bad"}`},
+		"booster last dose unknown not enum": {"Rule", `{"id": "r", "kind": "booster", "disease": "a", "onLastDoseUnknown": "maybe"}`},
+		"extra dose products empty":          {"Rule", `{"id": "r", "kind": "extraDose", "disease": "a", "products": []}`},
+		"extra dose product not an id":       {"Rule", `{"id": "r", "kind": "extraDose", "disease": "a", "products": ["Bad"]}`},
+		"same product after series number":   {"Rule", `{"id": "r", "kind": "sameProduct", "disease": "a", "afterSeries": 1}`},
+		"same product products not array":    {"Rule", `{"id": "r", "kind": "sameProduct", "disease": "a", "products": "p"}`},
 	}
 	for name, c := range cases {
 		v, err := jsonschema.UnmarshalJSON(strings.NewReader(c.doc))
@@ -286,6 +300,32 @@ func TestSpanPatternMatchesParseSpan(t *testing.T) {
 	}
 }
 
+// TestMonthDayPatternMatchesParseMonthDay: $defs/MonthDay's pattern accepts
+// exactly the strings ruleset.ParseMonthDay accepts, over every month and day
+// pair, valid or not, and malformed forms (issue #17).
+func TestMonthDayPatternMatchesParseMonthDay(t *testing.T) {
+	t.Parallel()
+	pattern, _ := schemaDefs(t)["MonthDay"]["pattern"].(string)
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		t.Fatalf("$defs/MonthDay pattern %q: %v", pattern, err)
+	}
+	check := func(s string) {
+		_, perr := ruleset.ParseMonthDay(s)
+		if got, want := re.MatchString(s), perr == nil; got != want {
+			t.Errorf("%q: pattern match %v, ParseMonthDay ok %v", s, got, want)
+		}
+	}
+	for m := range 14 {
+		for d := range 33 {
+			check(fmt.Sprintf("%02d-%02d", m, d))
+		}
+	}
+	for _, s := range []string{"", "9-01", "09-1", "0901", "09/01", " 09-01", "09-01 ", "2026-09-01", "+9-01", "09-0a", "１２-０１"} {
+		check(s)
+	}
+}
+
 // TestSchemaMatchesStructs: for every object $def, the schema's members are
 // the Go struct's JSON members, and its required list is the members the
 // decoders require (contractjson.Members: no omitempty or omitzero).
@@ -297,6 +337,8 @@ func TestSchemaMatchesStructs(t *testing.T) {
 		"Product":      reflect.TypeFor[ruleset.Product](),
 		"Series":       reflect.TypeFor[ruleset.Series](),
 		"StartAge":     reflect.TypeFor[ruleset.StartAge](),
+		"Rule":         reflect.TypeFor[ruleset.Rule](),
+		"SeasonWindow": reflect.TypeFor[ruleset.SeasonWindow](),
 		"Plan":         reflect.TypeFor[ruleset.Plan](),
 		"DoseRule":     reflect.TypeFor[ruleset.DoseRule](),
 		"Milestone":    reflect.TypeFor[ruleset.Milestone](),
@@ -361,9 +403,18 @@ func TestSchemaMatchesStructs(t *testing.T) {
 func TestSchemaEnumsMatchConstants(t *testing.T) {
 	t.Parallel()
 	defs := schemaDefs(t)
+	// enum reads a member's enum from the def's properties or, for a Rule
+	// member of one kind, from the allOf branch of that kind.
 	enum := func(def, member string) []string {
 		props, _ := defs[def]["properties"].(map[string]any)
 		m, _ := props[member].(map[string]any)
+		for _, b := range asSlice(defs[def]["allOf"]) {
+			then, _ := b.(map[string]any)["then"].(map[string]any)
+			tprops, _ := then["properties"].(map[string]any)
+			if tm, ok := tprops[member].(map[string]any); ok && tm["enum"] != nil {
+				m = tm
+			}
+		}
 		if m["type"] == "array" {
 			m, _ = m["items"].(map[string]any)
 		}
@@ -402,7 +453,8 @@ func TestSchemaEnumsMatchConstants(t *testing.T) {
 			engine.ReasonNoSeriesInEffect, engine.ReasonCatchUpAskDoctor, engine.ReasonRuleChangePending,
 			engine.ReasonInfoOnly, engine.ReasonDeclaredImmune, engine.ReasonDeclaredDoctorAdvisedAgainst,
 			engine.ReasonDeclaredPostponedUntil, engine.ReasonDeclaredDeclined, engine.ReasonSuspended,
-			engine.ReasonNotEntered, engine.ReasonForgotChildhood, engine.ReasonDeclaredUnknown)},
+			engine.ReasonNotEntered, engine.ReasonForgotChildhood, engine.ReasonDeclaredUnknown,
+			engine.ReasonBoosterDue, engine.ReasonSwitchedProduct)},
 		{"ReasonParams", "checks", str(engine.CheckMinAge, engine.CheckMinInterval, engine.CheckMinIntervalFromFirst,
 			engine.CheckMaxAgeStart, engine.CheckMaxAgeComplete)},
 		{"ReasonParams", "hint", str(engine.HintBirthMonth, engine.HintFullBirthDate)},
@@ -412,7 +464,9 @@ func TestSchemaEnumsMatchConstants(t *testing.T) {
 			engine.HistoryNotVaccinated, engine.HistoryFinished)},
 		{"Declaration", "kind", str(engine.DeclaredUnknown, engine.DeclaredConfirmedNotVaccinated, engine.DeclaredImmune,
 			engine.DeclaredDoctorAdvisedAgainst, engine.DeclaredPostponedUntil, engine.DeclaredDeclined)},
-		{"Suspension", "kind", str(engine.SuspendDisease, engine.SuspendSeries)},
+		{"Suspension", "kind", str(engine.SuspendDisease, engine.SuspendSeries, engine.SuspendRule)},
+		{"Rule", "kind", str(ruleset.RuleBooster, ruleset.RuleExtraDose, ruleset.RuleSameProduct)},
+		{"Rule", "onLastDoseUnknown", str(ruleset.TreatAsDue, ruleset.LastDoseUnknown)},
 	}
 	for _, c := range cases {
 		if got := enum(c.def, c.member); !slices.Equal(got, c.want) {

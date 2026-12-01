@@ -1,6 +1,6 @@
 package ruleset
 
-// Snapshot is an immutable rule set version: the S5 subset of SAD §5.2.
+// Snapshot is an immutable rule set version: the S6 subset of SAD §5.2.
 // Fields are added additively by later slices.
 type Snapshot struct {
 	Version string `json:"version"`
@@ -12,6 +12,10 @@ type Snapshot struct {
 	// S3a.
 	Products []Product `json:"products,omitzero"`
 	Series   []Series  `json:"series"`
+	// Rules are the disease-level rules (SAD §5.2 Rule, §5.6 table C): one
+	// list of every kind, so that rule IDs share one space for the rule
+	// suspension (issue #17 In scope 1). Added in S6.
+	Rules []Rule `json:"rules,omitzero"`
 }
 
 // Disease is a disease the engine assesses, in display order.
@@ -159,4 +163,81 @@ const (
 type Milestone struct {
 	From   Anchor `json:"from"`
 	Offset Span   `json:"offset"`
+}
+
+// RuleKind is the kind of a disease-level rule (issue #17 In scope 1).
+type RuleKind string
+
+// Rule kinds.
+const (
+	// RuleBooster: periodic boosters after a complete series, every N
+	// months or by season (SAD §5.3 step 8).
+	RuleBooster RuleKind = "booster"
+	// RuleExtraDose: an allowed additional dose, which does not count
+	// toward the series (SAD §5.3 step 2).
+	RuleExtraDose RuleKind = "extraDose"
+	// RuleSameProduct: the series should use one product, so a switch
+	// gives SWITCHED_PRODUCT (SAD §5.3 step 5).
+	RuleSameProduct RuleKind = "sameProduct"
+)
+
+// OnLastDoseUnknown is what a booster rule does when the last dose date is
+// unknown (SAD §5.3 step 8).
+type OnLastDoseUnknown string
+
+// OnLastDoseUnknown values; absent means LastDoseUnknown.
+const (
+	// TreatAsDue: the booster is due today.
+	TreatAsDue OnLastDoseUnknown = "treatAsDue"
+	// LastDoseUnknown: the result is ⚪.
+	LastDoseUnknown OnLastDoseUnknown = "unknown"
+)
+
+// Rule is one disease-level rule (SAD §5.2, §5.6 table C). ID, Kind and
+// Disease are common to every kind; the other members belong to one kind
+// each and are optional in shape: Validate requires them per kind. Added in
+// S6 (issue #17).
+type Rule struct {
+	// ID is unique among rules; a rule suspension names it.
+	ID      string   `json:"id"`
+	Kind    RuleKind `json:"kind"`
+	Disease string   `json:"disease"`
+	// ValidFrom and ValidTo are the rule's validity window, half-open like
+	// a series' window: the rule is in effect on day d iff (ValidFrom
+	// absent or d ≥ ValidFrom) and (ValidTo absent or d < ValidTo).
+	ValidFrom *Date `json:"validFrom,omitzero"`
+	ValidTo   *Date `json:"validTo,omitzero"`
+
+	// AfterSeries (booster) is the series after whose completion the
+	// boosters follow; a series of the rule's disease.
+	AfterSeries string `json:"afterSeries,omitzero"`
+	// Every (booster) is the time from the last dose to the booster's due
+	// date. Exactly one of Every and SeasonWindow is present.
+	Every *Span `json:"every,omitzero"`
+	// SeasonWindow (booster) is the yearly window the booster is due in.
+	SeasonWindow *SeasonWindow `json:"seasonWindow,omitzero"`
+	// MinInterval (booster) is the minimum time since the last dose.
+	MinInterval *Span `json:"minInterval,omitzero"`
+	// Buffer (booster) only moves the overdue date of an every-N booster:
+	// overdue = due + max(buffer, 7 days); absent means 0.
+	Buffer *Span `json:"buffer,omitzero"`
+	// OnLastDoseUnknown (booster): absent means LastDoseUnknown. It is a
+	// pointer so that a present empty string, which Validate rejects, is
+	// told apart from an absent member.
+	OnLastDoseUnknown *OnLastDoseUnknown `json:"onLastDoseUnknown,omitzero"`
+
+	// Products (extraDose) are the catalog products whose doses are extra
+	// doses: at least one.
+	Products []string `json:"products,omitzero"`
+	// MaxAgeAtDose (extraDose) is the exclusive maximum age at the dose: a
+	// dose is extra only when given before birth + MaxAgeAtDose.
+	MaxAgeAtDose *Span `json:"maxAgeAtDose,omitzero"`
+}
+
+// SeasonWindow is the yearly window of a seasonal booster: the half-open
+// range [From, To) of every year; From after To wraps the year end
+// (issue #17 In scope 1). Added in S6.
+type SeasonWindow struct {
+	From MonthDay `json:"from"`
+	To   MonthDay `json:"to"`
 }

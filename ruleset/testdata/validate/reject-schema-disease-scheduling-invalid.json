@@ -1,0 +1,24 @@
+{
+  "snapshot": {
+    "version": "validate-reject-schema-disease-scheduling-invalid",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ",
+        "scheduling": "sometimes"
+      }
+    ],
+    "series": []
+  },
+  "problems": [
+    {
+      "code": "INVALID_VALUE",
+      "severity": "reject",
+      "path": "/diseases/0/scheduling",
+      "params": {
+        "value": "sometimes"
+      }
+    }
+  ]
+}

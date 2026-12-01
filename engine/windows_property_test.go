@@ -130,12 +130,19 @@ func (fx fixture) on(in engine.Input) (fixture, func(disease string) bool) {
 // checkSeriesInEffect checks one assessment of in on snapshot s (issue #29
 // In scope 4): NO_SERIES_IN_EFFECT appears iff no series of the disease is
 // in effect today, unless a step-1 or step-2 ⚪ wins; it is then the only
-// reason, with no seriesUsed, products or next dose. seriesUsed names only
-// series in effect today.
+// reason, with no seriesUsed, products or next dose. An information-only
+// disease never lists it: layer 1 stops before step 3 (issue #16 In scope
+// 4). seriesUsed names only series in effect today.
 func checkSeriesInEffect(t testing.TB, name string, s *ruleset.Snapshot, in engine.Input, a engine.Assessment) {
 	t.Helper()
 	none := !slices.ContainsFunc(s.Series, func(sr ruleset.Series) bool { return sr.Disease == a.Disease && inEffect(sr, in.Today) })
 	stepOneTwo := hasRecordProblem(a) || hasCode(a, engine.ReasonOverlappingEstimatedDates) || hasCode(a, engine.ReasonNumberingConflict)
+	if infoOnlyDisease(s, a.Disease) {
+		if hasCode(a, engine.ReasonNoSeriesInEffect) {
+			t.Fatalf("%s %s: an information-only disease lists NO_SERIES_IN_EFFECT\nassessment %+v", name, a.Disease, a)
+		}
+		return
+	}
 	if got := hasCode(a, engine.ReasonNoSeriesInEffect); !stepOneTwo && got != none {
 		t.Fatalf("%s %s: NO_SERIES_IN_EFFECT %v, no series in effect on %s %v\nassessment %+v\ninput %+v", name, a.Disease, got, in.Today, none, a, in)
 	}
@@ -148,6 +155,12 @@ func checkSeriesInEffect(t testing.TB, name string, s *ruleset.Snapshot, in engi
 			t.Fatalf("%s %s: seriesUsed names %s, not in effect on %s\ninput %+v", name, a.Disease, id, in.Today, in)
 		}
 	}
+}
+
+// infoOnlyDisease reports whether disease has scheduling infoOnly in s.
+func infoOnlyDisease(s *ruleset.Snapshot, disease string) bool {
+	i := slices.IndexFunc(s.Diseases, func(d ruleset.Disease) bool { return d.ID == disease })
+	return i >= 0 && s.Diseases[i].Scheduling != nil && *s.Diseases[i].Scheduling == ruleset.InfoOnly
 }
 
 // TestPropertySeriesInEffect runs checkSeriesInEffect on random inputs of

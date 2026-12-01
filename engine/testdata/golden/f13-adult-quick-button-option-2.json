@@ -1,0 +1,69 @@
+{
+  "ruleset": "illustrative-history",
+  "input": {
+    "today": "2026-06-15",
+    "profile": {
+      "birth": {
+        "value": "1981-06-15",
+        "precision": "day"
+      },
+      "historyStatus": "forgotChildhood",
+      "historyStatusAt": "2026-06-15"
+    },
+    "doses": []
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-history-s5",
+    "today": "2026-06-15",
+    "assessments": [
+      {
+        "disease": "pertussis",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "pertussis-primary"
+        ],
+        "reasons": [
+          {
+            "code": "FORGOT_CHILDHOOD",
+            "params": {
+              "variant": "everVaccinated"
+            }
+          }
+        ]
+      },
+      {
+        "disease": "hepb",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "hepb-primary"
+        ],
+        "reasons": [
+          {
+            "code": "FORGOT_CHILDHOOD",
+            "params": {
+              "variant": "everVaccinated"
+            }
+          }
+        ]
+      },
+      {
+        "disease": "rota",
+        "block": "outOfAge",
+        "reasons": [
+          {
+            "code": "OUT_OF_AGE"
+          }
+        ]
+      },
+      {
+        "disease": "rabies",
+        "block": "infoOnly",
+        "reasons": [
+          {
+            "code": "INFO_ONLY"
+          }
+        ]
+      }
+    ]
+  }
+}

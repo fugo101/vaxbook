@@ -1,0 +1,119 @@
+{
+  "version": "illustrative-history-s5",
+  "illustrative": true,
+  "diseases": [
+    {
+      "id": "pertussis",
+      "name": "Ho gà"
+    },
+    {
+      "id": "hepb",
+      "name": "Viêm gan B"
+    },
+    {
+      "id": "rota",
+      "name": "Tiêu chảy do rotavirus"
+    },
+    {
+      "id": "rabies",
+      "name": "Dại",
+      "scheduling": "infoOnly"
+    }
+  ],
+  "series": [
+    {
+      "id": "pertussis-primary",
+      "disease": "pertussis",
+      "stage": "childhood",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P6W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P2M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P3M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P4M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hepb-primary",
+      "disease": "hepb",
+      "stage": "childhood",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P1M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P2M"
+              }
+            },
+            {
+              "minInterval": "P8W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P6M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rota-primary",
+      "disease": "rota",
+      "stage": "childhood",
+      "maxAgeStart": "P15W",
+      "maxAgeComplete": "P8M",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P6W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P2M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P4M"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

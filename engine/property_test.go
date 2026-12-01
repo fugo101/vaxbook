@@ -256,7 +256,9 @@ func cloneInput(in engine.Input) engine.Input {
 // evaluate runs e on in and returns the output and its encoding. It also
 // checks the one shape rule that needs the input: an outOfAge
 // assessment has seriesUsed iff the disease has a dose record (issue #28,
-// Q74).
+// Q74), except that layer 5 over a step-1 or step-2 ⚪ gives an outOfAge
+// with dose records and no seriesUsed, since step 3 did not run (issue #16
+// In scope 8).
 func evaluate(t testing.TB, e *engine.Engine, in engine.Input) (engine.Output, []byte) {
 	t.Helper()
 	out, err := e.Evaluate(in)
@@ -265,7 +267,7 @@ func evaluate(t testing.TB, e *engine.Engine, in engine.Input) (engine.Output, [
 	}
 	for _, a := range out.Assessments {
 		dosed := slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool { return slices.Contains(r.Diseases, a.Disease) })
-		if a.Block == engine.BlockOutOfAge && dosed != (a.SeriesUsed != nil) {
+		if a.Block == engine.BlockOutOfAge && dosed != (a.SeriesUsed != nil) && (!dosed || !hasRecordProblem(a)) {
 			t.Fatalf("%s: outOfAge with seriesUsed %v, doses given %v (input %+v)", a.Disease, a.SeriesUsed, dosed, in)
 		}
 	}
@@ -330,6 +332,35 @@ var blockingCodes = map[engine.ReasonCode]bool{
 	engine.ReasonForgotChildhood: true, engine.ReasonDeclaredUnknown: true,
 }
 
+// acknowledgedCodes are the reasons of the acknowledged block (layer 2,
+// issue #16).
+var acknowledgedCodes = map[engine.ReasonCode]bool{
+	engine.ReasonDeclaredImmune: true, engine.ReasonDeclaredDoctorAdvisedAgainst: true,
+	engine.ReasonDeclaredPostponedUntil: true, engine.ReasonDeclaredDeclined: true,
+}
+
+// s5Masked reports whether a has a layer-2, 3, 6 or 7 code of S5, which
+// masks a next dose (issue #16 In scope 3).
+func s5Masked(a engine.Assessment) bool {
+	return slices.ContainsFunc(a.Reasons, func(r engine.Reason) bool {
+		switch r.Code {
+		case engine.ReasonSuspended, engine.ReasonNotEntered, engine.ReasonForgotChildhood, engine.ReasonDeclaredUnknown:
+			return true
+		}
+		return acknowledgedCodes[r.Code]
+	})
+}
+
+// onlyStepOneTwoThenOutOfAge reports whether reasons are OUT_OF_AGE alone,
+// or step-1 or step-2 reasons followed by OUT_OF_AGE (issue #16 In scope 8).
+func onlyStepOneTwoThenOutOfAge(reasons []engine.Reason) bool {
+	n := len(reasons)
+	if n == 0 || reasons[n-1].Code != engine.ReasonOutOfAge {
+		return false
+	}
+	return !slices.ContainsFunc(reasons[:n-1], func(r engine.Reason) bool { return !slices.Contains(recordProblemCodes, r.Code) })
+}
+
 func reasonsWith(a engine.Assessment, code engine.ReasonCode) []engine.Reason {
 	var out []engine.Reason
 	for _, r := range a.Reasons {
@@ -341,17 +372,24 @@ func reasonsWith(a engine.Assessment, code engine.ReasonCode) []engine.Reason {
 }
 
 // checkAssessmentShape checks what every assessment satisfies:
-//   - its reasons carry exactly their code's params;
+//   - its reasons carry exactly their code's params (variant, the one
+//     optional param, only on NOT_ENTERED and FORGOT_CHILDHOOD);
 //   - exactly one of bucket and block;
 //   - bucket ⚪ only with a blocking reason (informational reasons never
 //     make it ⚪ on their own), and a blocking reason makes it ⚪ (SAD §5.3
-//     step 10), except under the outOfAge block, which layer 5 puts over
-//     masked reasons (issue #28; notYetScheduled is layer 8);
+//     step 10), except under the outOfAge, acknowledged and infoOnly
+//     blocks, which layers 5, 2 and 1 put over masked reasons (issue #28,
+//     issue #16; notYetScheduled is layer 8);
 //   - a next dose unless the series is complete, the bucket is ⚪ (a ⚪
 //     assessment never carries a next dose, SAD §5.1) or the block is
-//     outOfAge;
+//     outOfAge, acknowledged or infoOnly;
+//   - infoOnly ends with INFO_ONLY and has no seriesUsed, next dose or
+//     products; acknowledged ends with an acknowledged DECLARED_* code and
+//     has no next dose or products (issue #16);
 //   - outOfAge has OUT_OF_AGE, no products, and with no seriesUsed (no dose
-//     given, Q74; evaluate checks that against the input) only OUT_OF_AGE;
+//     given, Q74; evaluate checks that against the input) only OUT_OF_AGE,
+//     or step-1 or step-2 reasons followed by OUT_OF_AGE (layer 5 over a
+//     step-1 or step-2 ⚪, issue #16 In scope 8);
 //   - due ≥ earliest, and overdue ≥ due + 7 days, unless a cap reason
 //     (DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE) lowered them: then
 //     due ≤ overdue ≤ its lastDay;
@@ -359,11 +397,13 @@ func reasonsWith(a engine.Assessment, code engine.ReasonCode) []engine.Reason {
 //     from step 4's comparison (with BIRTH_DATE_IMPRECISE), or in the ⚪ of
 //     CATCH_UP_ASK_DOCTOR or RULE_CHANGE_PENDING, the two ⚪ of one
 //     evaluated date that keep the capped result's reasons as masked
-//     reasons (issue #29 Q92, issue #36); never under outOfAge and never in
-//     another ⚪ from steps 5–7 alone;
-//   - OUT_OF_AGE_UNCERTAIN comes only in a ⚪ (so with no next dose), never
-//     under outOfAge, only in an estimated assessment (it rests on an
-//     imprecise or missing dose date), with its numbers strictly ascending.
+//     reasons (issue #29 Q92, issue #36), or with no next dose when a
+//     layer-2, 3, 6 or 7 S5 code masks it (issue #16); never under outOfAge
+//     and never in another ⚪ from steps 5–7 alone;
+//   - OUT_OF_AGE_UNCERTAIN comes only in a ⚪ or under acknowledged (so
+//     with no next dose), never under outOfAge, only in an estimated
+//     assessment (it rests on an imprecise or missing dose date), with its
+//     numbers strictly ascending.
 func checkAssessmentShape(t testing.TB, name string, a engine.Assessment) {
 	t.Helper()
 	checkReasonParams(t, a)
@@ -371,15 +411,24 @@ func checkAssessmentShape(t testing.TB, name string, a engine.Assessment) {
 		t.Fatalf("%s %s: bucket %q, block %q", name, a.Disease, a.Bucket, a.Block)
 	}
 	outOfAge := a.Block == engine.BlockOutOfAge
+	acknowledged, infoOnly := a.Block == engine.BlockAcknowledged, a.Block == engine.BlockInfoOnly
 	blocked := slices.ContainsFunc(a.Reasons, func(r engine.Reason) bool { return blockingCodes[r.Code] })
-	if a.Bucket == engine.BucketUnknown && !blocked || blocked && a.Bucket != engine.BucketUnknown && !outOfAge {
+	if a.Bucket == engine.BucketUnknown && !blocked || blocked && a.Bucket != engine.BucketUnknown && !outOfAge && !acknowledged && !infoOnly {
 		t.Fatalf("%s %s: bucket %q, block %q with reasons %v", name, a.Disease, a.Bucket, a.Block, a.Reasons)
 	}
+	var last engine.ReasonCode
+	if len(a.Reasons) > 0 {
+		last = a.Reasons[len(a.Reasons)-1].Code
+	}
+	if infoOnly && (last != engine.ReasonInfoOnly || a.SeriesUsed != nil || a.NextDose != nil || a.Products != nil) ||
+		acknowledged && (!acknowledgedCodes[last] || a.NextDose != nil || a.Products != nil) {
+		t.Fatalf("%s %s: block %q with seriesUsed %v, nextDose %v, products %v and reasons %v", name, a.Disease, a.Block, a.SeriesUsed, a.NextDose, a.Products, a.Reasons)
+	}
 	if outOfAge && (!hasCode(a, engine.ReasonOutOfAge) || a.Products != nil ||
-		a.SeriesUsed == nil && !reflect.DeepEqual(a.Reasons, []engine.Reason{{Code: engine.ReasonOutOfAge}})) {
+		a.SeriesUsed == nil && !onlyStepOneTwoThenOutOfAge(a.Reasons)) {
 		t.Fatalf("%s %s: outOfAge with seriesUsed %v, products %v and reasons %v", name, a.Disease, a.SeriesUsed, a.Products, a.Reasons)
 	}
-	noNext := len(reasonsWith(a, engine.ReasonComplete)) > 0 || a.Bucket == engine.BucketUnknown || outOfAge
+	noNext := len(reasonsWith(a, engine.ReasonComplete)) > 0 || a.Bucket == engine.BucketUnknown || outOfAge || acknowledged || infoOnly
 	if noNext != (a.NextDose == nil) {
 		t.Fatalf("%s %s: nextDose %v with bucket %q and reasons %v", name, a.Disease, a.NextDose, a.Bucket, a.Reasons)
 	}
@@ -388,12 +437,12 @@ func checkAssessmentShape(t testing.TB, name string, a engine.Assessment) {
 	case len(caps) == 0:
 	case outOfAge || a.Bucket == engine.BucketOverdue ||
 		a.NextDose == nil && !hasCode(a, engine.ReasonBirthDateImprecise) && !hasCode(a, engine.ReasonCatchUpAskDoctor) &&
-			!hasCode(a, engine.ReasonRuleChangePending) ||
+			!hasCode(a, engine.ReasonRuleChangePending) && !s5Masked(a) ||
 		a.NextDose != nil && len(caps) > 1:
 		t.Fatalf("%s %s: cap reasons %v with bucket %q, block %q, nextDose %v and reasons %v", name, a.Disease, caps, a.Bucket, a.Block, a.NextDose, a.Reasons)
 	}
 	for _, r := range reasonsWith(a, engine.ReasonOutOfAgeUncertain) {
-		if a.Bucket != engine.BucketUnknown || !a.Estimated || !slices.IsSorted(r.Params.Numbers) ||
+		if a.Bucket != engine.BucketUnknown && !acknowledged || !a.Estimated || !slices.IsSorted(r.Params.Numbers) ||
 			len(slices.Compact(slices.Clone(r.Params.Numbers))) != len(r.Params.Numbers) {
 			t.Fatalf("%s %s: %v with bucket %q, block %q, estimated %v", name, a.Disease, r, a.Bucket, a.Block, a.Estimated)
 		}

@@ -31,9 +31,12 @@ type laterRunsChecked struct{ changed, pending int }
 // checks each assessment pair:
 //   - "RULE_CHANGE_PENDING only with a boundary in (today, O]": a result
 //     with RULE_CHANGE_PENDING has a validity boundary of its disease in
-//     (today, O], O the switched-off result's overdue date, or any boundary
-//     after today when the switched-off result shows no date (a step-4 ⚪
-//     masks the dates it compares). This holds for every birth precision.
+//     (today, O], O the latest overdue date of a clean next dose over the
+//     evaluated birth dates before any later run (engine.CleanOverdues).
+//     With an exact birth date that is the switched-off result's overdue
+//     date; with an imprecise one an older end can have a later O than the
+//     end whose dates the switched-off result shows, and a step-4 ⚪ masks
+//     the dates it compares. This holds for every birth precision.
 //   - "Later runs only narrow the result", with an exact birth date (one
 //     evaluated date; with an imprecise one two ends can legitimately
 //     differ and give ⚪ BIRTH_DATE_IMPRECISE): a switched-off result with
@@ -51,6 +54,10 @@ func checkLaterRuns(t testing.TB, name string, s *ruleset.Snapshot, e *engine.En
 	if err != nil {
 		t.Fatalf("EvaluateWithoutLaterRuns(%+v): %v", in, err)
 	}
+	overdues, err := engine.CleanOverdues(e, in)
+	if err != nil {
+		t.Fatalf("CleanOverdues(%+v): %v", in, err)
+	}
 	for i, a := range out.Assessments {
 		o := off.Assessments[i]
 		fail := func(msg string) {
@@ -62,11 +69,11 @@ func checkLaterRuns(t testing.TB, name string, s *ruleset.Snapshot, e *engine.En
 		}
 		if hasCode(a, engine.ReasonRuleChangePending) {
 			seen.pending++
-			var overdue engine.Date
-			if o.NextDose != nil {
-				overdue = o.NextDose.Overdue
+			clean := overdues[a.Disease]
+			if len(clean) == 0 {
+				fail("RULE_CHANGE_PENDING with no clean next dose")
 			}
-			if !boundaryIn(s, a.Disease, in.Today, overdue) {
+			if !boundaryIn(s, a.Disease, in.Today, slices.MaxFunc(clean, engine.Date.Compare)) {
 				fail("RULE_CHANGE_PENDING with no validity boundary in (today, O]")
 			}
 		}
@@ -111,6 +118,40 @@ func capLastDay(a engine.Assessment) (engine.Date, bool) {
 		}
 	}
 	return engine.Date{}, false
+}
+
+// TestCheckLaterRunsOlderOverdue: with an imprecise birth date the
+// RULE_CHANGE_PENDING property bounds its boundary by the latest overdue
+// date of a clean next dose over the evaluated birth dates, not by the
+// switched-off result's. Bracketed x [6w, 2y), one dose minAge P6W due
+// birth + P26M, and y [2y, —), one dose minAge P6W due birth + P30M, both
+// until 2026-05-01; nothing is in effect from then. Birth month 2024-01, no
+// dose, today 2026-01-15, so x is closed today for b ≤ 01-15.
+//   - Switched off, every end is upcoming, so they agree, and the result
+//     shows b_hi 01-31's x dates {1, 2024-03-13, 2026-03-31, 2026-04-07}.
+//   - With later runs, x's ends have O ≤ 2026-04-07 < B = 05-01 and get no
+//     run; y's ends have O ≥ b_lo + 30m + 7d = 2026-07-08 ≥ B, and the run
+//     at B finds no series → RULE_CHANGE_PENDING. An age limit against 🟡 →
+//     ⚪ [BIRTH_DATE_IMPRECISE{fullBirthDate}, RULE_CHANGE_PENDING], est,
+//     seriesUsed [x] (b_hi's).
+//
+// B lies after the switched-off O, but within y's clean overdue dates.
+func TestCheckLaterRunsOlderOverdue(t *testing.T) {
+	t.Parallel()
+	one := func(id, due string) ruleset.Series {
+		return qSeries(t, id, "", "", "", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, due)})
+	}
+	snap := oneDiseaseSnapshot(nil,
+		ws(t, one("x", "P26M"), "", "2026-05-01", "P6W", "P2Y"),
+		ws(t, one("y", "P30M"), "", "2026-05-01", "P2Y", ""),
+	)
+	e := newEngine(t, snap, warnCodes(snap)...)
+	month := monthDate("2024-01")
+	checkAssessment(t, assessmentOf(t, e, "q", "2026-01-15", month), unknownWith([]string{"x"}, true, fullBirthDate, rulePending))
+	checkAssessment(t, assessmentWithout(t, e, "q", "2026-01-15", month),
+		upcoming(t, []string{"x"}, true, nextDose(t, 1, "2024-03-13", "2026-03-31", "2026-04-07")))
+	in := engine.Input{Today: mustDate(t, "2026-01-15"), Profile: engine.Profile{Birth: month}, Doses: []engine.DoseRecord{}}
+	checkLaterRuns(t, "older-overdue", snap, e, in)
 }
 
 // TestPropertyLaterRunsOnlyNarrow runs checkLaterRuns on random inputs of

@@ -508,17 +508,20 @@ const (
 	// ReasonCatchUpAskDoctor: blocking. The next dose's earliest date that
 	// the result would show is at or after birth + catchUpAfterAge of some
 	// candidate at k, so a doctor decides instead of a schedule (SAD §5.3
-	// step 7 "Catch-up", F05.2, EQ26, issue #29 Q78, Q91, Q92). It replaces
-	// any clean next dose; out of age wins over it, and the step-7 reasons
-	// stay as masked reasons. No params. Added in S4c.
+	// step 7 "Catch-up", F05.2, EQ26, issue #29 Q78, Q91, Q92). The
+	// catch-up ages read are those of the segment that holds that date
+	// (issue #36 Q110 (a), PR #45 Q125 (a)). It replaces any clean next
+	// dose; out of age wins over it, and the step-7 reasons stay as masked
+	// reasons. No params. Added in S4c.
 	ReasonCatchUpAskDoctor ReasonCode = "CATCH_UP_ASK_DOCTOR"
 	// ReasonRuleChangePending: blocking. A later validity segment of the
 	// disease starts on or before the next dose's overdue date, and its
 	// rules disagree with today's on that dose, so no date can be shown
-	// on which every day's rules accept the dose (SAD §5.3 step 7, EQ26,
-	// issue #36 Q97 (b)). Layer-7 data ⚪: S5's layers 1–4 and 6 win over
-	// it. Today's step-7 reasons stay as masked reasons; one evaluated
-	// date never lists it with CATCH_UP_ASK_DOCTOR. No params. Added in
-	// S4d.
+	// on which every day's rules accept the dose, or today's catch-up
+	// cannot be decided because that segment cannot be checked (SAD §5.3
+	// step 7, EQ26, issue #36 Q97 (b), PR #45 Q128 (c)). Layer-7 data ⚪:
+	// S5's layers 1–4 and 6 win over it. Today's step-7 reasons stay as
+	// masked reasons; one evaluated date never lists it with
+	// CATCH_UP_ASK_DOCTOR. No params. Added in S4d.
 	ReasonRuleChangePending ReasonCode = "RULE_CHANGE_PENDING"
 )

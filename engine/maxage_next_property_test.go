@@ -254,7 +254,10 @@ func remainingFit(sr ruleset.Series, k int, d, late, first, last engine.Date) bo
 // Amended). Since S4d (issue #36) L_k and Lim are taken over the candidates
 // at k of today's run and of every later run (ResultView.Later), each from
 // the snapshot as of its boundary B, and the oracle (checkCapP1) also runs
-// on the near-today inputs (TestPropertyLaterRunsNearToday).
+// on the near-today inputs (TestPropertyLaterRunsNearToday). With no dose
+// of the disease given, only the candidates at k that offer a shown product,
+// or no product at all, count (PR #45 Q124 (a), Q126 (a)); with a dose
+// given, every candidate at k counts.
 func TestPropertyCapP1(t *testing.T) {
 	t.Parallel()
 	seen := map[engine.ReasonCode]int{}
@@ -308,8 +311,14 @@ func TestPropertyCapP1(t *testing.T) {
 // v its ResultView, when a has a next dose and the birth date is known. L_k
 // and Lim are the earliest over the candidates at k of today's run, read
 // from snap as of today, and of each later run, read from snap as of its
-// boundary (issue #36). With no dose given, S's bracket term reads today's
-// sub-range start at the later end, as a later run's added points do.
+// boundary (issue #36). With no dose of the disease given and products
+// shown, a candidate counts only when it offers a shown product (offeredBy)
+// or none at all (Q124 (a), Q126 (a)): a dose of a shown product on a shown
+// date falls under its own series or the generic series that offers it.
+// With a dose given every candidate at k counts, since it can hold the
+// series whatever product comes next. With no dose given, S's bracket term
+// reads today's sub-range start at the later end, as a later run's added
+// points do.
 func checkCapP1(t testing.TB, name string, snap *ruleset.Snapshot, in engine.Input, a engine.Assessment, v engine.ResultView) {
 	t.Helper()
 	nd := a.NextDose
@@ -341,15 +350,22 @@ func checkCapP1(t testing.TB, name string, snap *ruleset.Snapshot, in engine.Inp
 		sr  ruleset.Series
 	}
 	var cands []candidate
+	noDose := !slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool { return slices.Contains(r.Diseases, a.Disease) })
+	add := func(seg *ruleset.Snapshot, sr ruleset.Series) {
+		own := offeredBy(seg, a.Disease, sr)
+		if !noDose || len(a.Products) == 0 || len(own) == 0 || slices.ContainsFunc(own, func(p string) bool { return slices.Contains(a.Products, p) }) {
+			cands = append(cands, candidate{seg, sr})
+		}
+	}
 	for _, cv := range v.Walked {
 		if !cv.Complete && cv.K == nd.Number {
-			cands = append(cands, candidate{today, seriesByID(today, cv.Series)})
+			add(today, seriesByID(today, cv.Series))
 		}
 	}
 	for _, lv := range v.Later {
 		seg := snapshotOn(snap, lv.B)
 		for _, id := range lv.AtK {
-			cands = append(cands, candidate{seg, seriesByID(seg, id)})
+			add(seg, seriesByID(seg, id))
 		}
 	}
 	f := maxOf(in.Today, nd.Earliest)
@@ -407,6 +423,29 @@ func checkCapP1(t testing.TB, name string, snap *ruleset.Snapshot, in engine.Inp
 			fail("L_k < F ≤ Lim without SERIES_MAY_NOT_COMPLETE{Lim}")
 		}
 	}
+}
+
+// offeredBy returns the non-retired catalog products of disease that sr
+// offers on seg, the snapshot of one segment: its own product, or for a
+// generic series every product with no series of its own there.
+func offeredBy(seg *ruleset.Snapshot, disease string, sr ruleset.Series) []string {
+	var out []string
+	for _, p := range seg.Products {
+		if p.Retired || !slices.Contains(p.Diseases, disease) {
+			continue
+		}
+		switch {
+		case sr.Product != nil:
+			if *sr.Product == p.ID {
+				out = append(out, p.ID)
+			}
+		case !slices.ContainsFunc(seg.Series, func(o ruleset.Series) bool {
+			return o.Disease == disease && o.Product != nil && *o.Product == p.ID
+		}):
+			out = append(out, p.ID)
+		}
+	}
+	return out
 }
 
 // s4bInputs draws the inputs of the S4b properties for one fixture: the

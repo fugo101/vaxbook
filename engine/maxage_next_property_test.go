@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"reflect"
 	"slices"
@@ -319,12 +320,31 @@ func TestPropertyCapP1(t *testing.T) {
 // series whatever product comes next. With no dose given, S's bracket term
 // reads today's sub-range start at the later end, as a later run's added
 // points do.
-func checkCapP1(t testing.TB, name string, snap *ruleset.Snapshot, in engine.Input, a engine.Assessment, v engine.ResultView) {
+//
+// It reports whether that filter decided: it left a candidate out, and the
+// same clauses over every candidate at k would reject a
+// (TestPropertyCapFromOfferedProducts counts these).
+func checkCapP1(t testing.TB, name string, snap *ruleset.Snapshot, in engine.Input, a engine.Assessment, v engine.ResultView) (decided bool) {
 	t.Helper()
+	msg, dropped := capP1Violation(snap, in, a, v, true)
+	if msg != "" {
+		t.Fatalf("%s %s: %s\nassessment %+v\nlater runs %+v\ninput %+v", name, a.Disease, msg, a, v.Later, in)
+	}
+	if !dropped {
+		return false
+	}
+	msg, _ = capP1Violation(snap, in, a, v, false)
+	return msg != ""
+}
+
+// capP1Violation returns the clause of checkCapP1 that a breaks ("" for
+// none), with the candidates filtered by Q124 (a) when filter is set, and
+// whether that filter left a candidate out.
+func capP1Violation(snap *ruleset.Snapshot, in engine.Input, a engine.Assessment, v engine.ResultView, filter bool) (msg string, dropped bool) {
 	nd := a.NextDose
 	lo, hi, ok := testPeriod(in.Profile.Birth, in.Today)
 	if nd == nil || !ok {
-		return
+		return "", false
 	}
 	today := snapshotOn(snap, in.Today)
 	bs := lo
@@ -354,6 +374,11 @@ func checkCapP1(t testing.TB, name string, snap *ruleset.Snapshot, in engine.Inp
 	add := func(seg *ruleset.Snapshot, sr ruleset.Series) {
 		own := offeredBy(seg, a.Disease, sr)
 		if !noDose || len(a.Products) == 0 || len(own) == 0 || slices.ContainsFunc(own, func(p string) bool { return slices.Contains(a.Products, p) }) {
+			cands = append(cands, candidate{seg, sr})
+			return
+		}
+		dropped = true
+		if !filter {
 			cands = append(cands, candidate{seg, sr})
 		}
 	}
@@ -399,30 +424,30 @@ func checkCapP1(t testing.TB, name string, snap *ruleset.Snapshot, in engine.Inp
 		lk = lk.min(ck.min(sc))
 	}
 	if !any {
-		return
+		return "", dropped
 	}
-	fail := func(msg string) {
-		t.Helper()
-		t.Fatalf("%s %s: %s: F %s, L_k %+v (≥ F: %v), Lim %+v\nassessment %+v\nlater runs %+v\ninput %+v", name, a.Disease, msg, f, lk, lkOK, lim, a, v.Later, in)
+	broken := func(clause string) string {
+		return fmt.Sprintf("%s: F %s, L_k %+v (≥ F: %v), Lim %+v", clause, f, lk, lkOK, lim)
 	}
 	switch {
 	case lim.exceededBy(f):
-		fail("a next dose past Lim")
+		return broken("a next dose past Lim"), dropped
 	case lkOK && lk.ok && !lk.exceededBy(f):
 		if nd.Due.After(lk.day) || nd.Overdue.After(lk.day) {
-			fail("due or overdue after L_k")
+			return broken("due or overdue after L_k"), dropped
 		}
 		for _, r := range reasonsWith(a, engine.ReasonDueCappedByMaxAge) {
 			if r.Params.LastDay != lk.day {
-				fail("DUE_CAPPED_BY_MAX_AGE's lastDay is not L_k")
+				return broken("DUE_CAPPED_BY_MAX_AGE's lastDay is not L_k"), dropped
 			}
 		}
 	default:
 		want := engine.Reason{Code: engine.ReasonSeriesMayNotComplete, Params: engine.ReasonParams{LastDay: lim.day}}
 		if !slices.ContainsFunc(a.Reasons, func(r engine.Reason) bool { return reflect.DeepEqual(r, want) }) {
-			fail("L_k < F ≤ Lim without SERIES_MAY_NOT_COMPLETE{Lim}")
+			return broken("L_k < F ≤ Lim without SERIES_MAY_NOT_COMPLETE{Lim}"), dropped
 		}
 	}
+	return "", dropped
 }
 
 // offeredBy returns the non-retired catalog products of disease that sr

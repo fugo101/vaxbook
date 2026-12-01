@@ -1250,9 +1250,9 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 	if !reflect.DeepEqual(reasonsWith(b, engine.ReasonDoseInvalid), reasonsWith(a, engine.ReasonDoseInvalid)) {
 		fail("changed DOSE_INVALID")
 	}
-	gap := knownGapQ121(fx, in, b, day)
+	gap := func(c engine.Check) bool { return knownGapQ121(fx, in, b, day, c) }
 	for _, r := range reasonsWith(b, engine.ReasonDoseAfterMaxAge) {
-		if r.Params.Dose == rec.ID && !gap {
+		if r.Params.Dose == rec.ID && (len(r.Params.Checks) == 0 || slices.ContainsFunc(r.Params.Checks, func(c engine.Check) bool { return !gap(c) })) {
 			fail("is after a maximum age")
 		}
 	}
@@ -1265,7 +1265,7 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 			case engine.CheckMinAge, engine.CheckMinInterval, engine.CheckMinIntervalFromFirst:
 				fail("may fail a minimum")
 			case engine.CheckMaxAgeStart, engine.CheckMaxAgeComplete:
-				if !gap {
+				if !gap(c) {
 					fail("may be after a maximum age")
 				}
 			}
@@ -1318,21 +1318,25 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 	return 0
 }
 
-// knownGapQ121 reports whether a maximum-age failure of the dose added on
-// day (b, the result with it) is the known gap tracked separately (PR #45
-// Q121; SAD §17 item 13): with no dose of the disease given, the no-dose
-// choice reads the brackets open at the evaluation date of the segment
-// that holds day (today, or the latest boundary in (today, day]), so the
-// maximum ages of a bracket of the same group whose reach starts after that
-// date are never read, though a dose on day falls in its reach. It holds
-// when the input has no dose of the disease and some series of b is a
-// bracket whose floor (bracketFloor: the previous bracket's max in its
-// group, among the series of that segment), from the later end of the birth
-// range, is after that evaluation date. The first bracket of a group has no
-// floor and is never exempt: A5 picks it while no bracket is open yet, and
-// a failure of its own maximum ages is a real cap regression. No property
-// claims the exempt case.
-func knownGapQ121(fx fixture, in engine.Input, b engine.Assessment, day engine.Date) bool {
+// knownGapQ121 reports whether check c, a maximum age that the dose added
+// on day fails or may fail (b, the result with it), is the known gap tracked
+// separately (PR #45 Q121; SAD §17 item 13): with no dose of the disease
+// given, the no-dose choice reads the brackets open at the evaluation date
+// of the segment that holds day (today, or the latest boundary in (today,
+// day], a boundary on day included), so the maximum ages of a bracket of
+// the same group whose reach starts after that date are never read, though
+// a dose on day falls in its reach. It holds when the input has no dose of
+// the disease and some series of b is a bracket that has a maximum age of
+// its own of c's kind (maxAgeStart or maxAgeComplete) and whose floor
+// (bracketFloor: the previous bracket's max in its group, among the series
+// of that segment), from the later end of the birth range, is after that
+// evaluation date. The group's last bracket max is no such maximum age:
+// every bracket of the group reads it as its start limit, the chosen one
+// included, so a failure of it is a real cap regression. The first bracket
+// of a group has no floor and is never exempt either: A5 picks it while no
+// bracket is open yet, and a failure of its own maximum ages is a real cap
+// regression. No property claims the exempt case.
+func knownGapQ121(fx fixture, in engine.Input, b engine.Assessment, day engine.Date, c engine.Check) bool {
 	if slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool { return slices.Contains(r.Diseases, b.Disease) }) {
 		return false
 	}
@@ -1348,8 +1352,10 @@ func knownGapQ121(fx fixture, in engine.Input, b engine.Assessment, day engine.D
 	}
 	seg := snapshotOn(fx.snap, eval)
 	return slices.ContainsFunc(b.SeriesUsed, func(id string) bool {
-		floor, ok := bracketFloor(seg, seriesByID(fx.snap, id), hi)
-		return ok && hi.AddSpan(floor).After(eval)
+		sr := seriesByID(fx.snap, id)
+		own := c == engine.CheckMaxAgeStart && sr.MaxAgeStart != nil || c == engine.CheckMaxAgeComplete && sr.MaxAgeComplete != nil
+		floor, ok := bracketFloor(seg, sr, hi)
+		return own && ok && hi.AddSpan(floor).After(eval)
 	})
 }
 
@@ -1383,43 +1389,81 @@ func bracketFloor(seg *ruleset.Snapshot, sr ruleset.Series, b engine.Date) (floo
 	return *below.Max, true
 }
 
-// TestKnownGapQ121Scope pins knownGapQ121's scope to a bracket's floor, not
-// its min (PR #45 Q121, verifier correction 9). Windowless generic brackets
-// of disease q, one dose each: a [9y, 15y) with maxAgeStart P14Y and b2
-// [15y, —) with maxAgeStart P186M. Birth 2000-05-27, no dose, today
-// 2003-01-23, the dose added on 2016-05-27.
-//   - b2's floor is a's max, 15y: 2015-05-27 is after today → exempt.
+// TestKnownGapQ121Scope pins knownGapQ121's scope (PR #45 Q121, verifier
+// corrections 7 and 9): a bracket's own maximum age of the failing kind,
+// read against its floor, not its min, at the evaluation date of the
+// segment that holds the dose day. Generic brackets of disease q, one dose
+// each (minAge P9Y due birth + P9Y), birth 2000-05-27, no dose, unless
+// stated.
+//
+// Fixture own, windowless: a [9y, 15y) with maxAgeStart P14Y and b2 [15y,
+// —) with maxAgeStart P186M. Today 2003-01-23, the dose added on 2016-05-27:
+//   - b2, maxAgeStart: its floor is a's max, 15y, and 2015-05-27 is after
+//     today → exempt. maxAgeComplete: b2 has none of its own → not exempt.
 //   - a is the first bracket, with no floor → not exempt, though its min
 //     (2009-05-27) is after today: a failure of a's own maximum ages is a
 //     real cap regression, not the gap.
 //   - b2 with today 2015-05-27: the floor is not after it → not exempt; with
 //     today 2015-05-26 → exempt.
 //   - b2 with a dose of q given → not exempt.
+//
+// Fixture group, windowless: a [9y, 15y) and b2 [15y, 20y), neither with a
+// maximum age of its own, so the group's last bracket max, 20y, is the only
+// one, and today's chosen bracket a reads it (S = 2020-05-26). A dose on
+// 2020-05-27 is DOSE_AFTER_MAX_AGE{maxAgeStart} under b2 (C3 picks the
+// bracket with the latest max) → not exempt: the failure is the group max,
+// a cap today's result already applies.
+//
+// Fixture windowed: a as in own; b2 until 2015-06-01 and b2v (the same
+// bracket with maxAgeStart P187M) from then. Today 2015-05-01:
+//   - b2v, dose on 2016-05-27: the segment that holds the day starts at
+//     2015-06-01, which is not before b2v's floor (2015-05-27), so the run at
+//     B chose and read b2v → not exempt. The same with the dose on B itself.
+//   - b2, dose on 2015-05-31: today's segment holds the day, and the floor
+//     is after today → exempt.
 func TestKnownGapQ121Scope(t *testing.T) {
 	t.Parallel()
 	one := func(id, maxStart string) ruleset.Series {
 		return qSeries(t, id, "", maxStart, "", []ruleset.DoseRule{rule(t, "P9Y", "", "", ruleset.FromBirth, "P9Y")})
 	}
-	fx := fixture{name: "q121-scope", snap: oneDiseaseSnapshot(nil,
-		ws(t, one("a", "P14Y"), "", "", "P9Y", "P15Y"),
-		ws(t, one("b2", "P186M"), "", "", "P15Y", ""),
-	)}
-	day := mustDate(t, "2016-05-27")
+	scope := map[string]fixture{
+		"own": {name: "q121-own", snap: oneDiseaseSnapshot(nil,
+			ws(t, one("a", "P14Y"), "", "", "P9Y", "P15Y"),
+			ws(t, one("b2", "P186M"), "", "", "P15Y", ""),
+		)},
+		"group": {name: "q121-group", snap: oneDiseaseSnapshot(nil,
+			ws(t, one("a", ""), "", "", "P9Y", "P15Y"),
+			ws(t, one("b2", ""), "", "", "P15Y", "P20Y"),
+		)},
+		"windowed": {name: "q121-windowed", snap: oneDiseaseSnapshot(nil,
+			ws(t, one("a", "P14Y"), "", "", "P9Y", "P15Y"),
+			ws(t, one("b2", "P186M"), "", "2015-06-01", "P15Y", ""),
+			ws(t, one("b2v", "P187M"), "2015-06-01", "", "P15Y", ""),
+		)},
+	}
+	start, complete := engine.CheckMaxAgeStart, engine.CheckMaxAgeComplete
 	for _, c := range []struct {
-		series, today string
-		doses         []engine.DoseRecord
-		want          bool
+		fixture, series, today, day string
+		check                       engine.Check
+		doses                       []engine.DoseRecord
+		want                        bool
 	}{
-		{"b2", "2003-01-23", nil, true},
-		{"a", "2003-01-23", nil, false},
-		{"b2", "2015-05-27", nil, false},
-		{"b2", "2015-05-26", nil, true},
-		{"b2", "2003-01-23", []engine.DoseRecord{qDose("r1", "2002-01-01")}, false},
+		{"own", "b2", "2003-01-23", "2016-05-27", start, nil, true},
+		{"own", "b2", "2003-01-23", "2016-05-27", complete, nil, false},
+		{"own", "a", "2003-01-23", "2016-05-27", start, nil, false},
+		{"own", "b2", "2015-05-27", "2016-05-27", start, nil, false},
+		{"own", "b2", "2015-05-26", "2016-05-27", start, nil, true},
+		{"own", "b2", "2003-01-23", "2016-05-27", start, []engine.DoseRecord{qDose("r1", "2002-01-01")}, false},
+		{"group", "b2", "2003-01-23", "2020-05-27", start, nil, false},
+		{"windowed", "b2v", "2015-05-01", "2016-05-27", start, nil, false},
+		{"windowed", "b2v", "2015-05-01", "2015-06-01", start, nil, false},
+		{"windowed", "b2", "2015-05-01", "2015-05-31", start, nil, true},
 	} {
 		in := engine.Input{Today: mustDate(t, c.today), Profile: engine.Profile{Birth: dayDate("2000-05-27")}, Doses: c.doses}
 		b := engine.Assessment{Disease: "q", SeriesUsed: []string{c.series}}
-		if got := knownGapQ121(fx, in, b, day); got != c.want {
-			t.Errorf("knownGapQ121 for %s, today %s, doses %v = %v, want %v", c.series, c.today, c.doses, got, c.want)
+		if got := knownGapQ121(scope[c.fixture], in, b, mustDate(t, c.day), c.check); got != c.want {
+			t.Errorf("knownGapQ121 on %s for %s %s, today %s, dose on %s, doses %v = %v, want %v",
+				c.fixture, c.series, c.check, c.today, c.day, c.doses, got, c.want)
 		}
 	}
 }

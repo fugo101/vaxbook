@@ -296,3 +296,68 @@ func TestPropertyLaterRunsNearToday(t *testing.T) {
 		t.Fatal("no near-today input had a later run: the later-run properties are vacuous")
 	}
 }
+
+// TestPropertyCapFromOfferedProducts (PR #45 Q124 (a), Q126 (a)): checkCapP1
+// on an in-test family where a later run drops a product whose series has
+// the earliest limit, so that the oracle's Q124 filter decides. Products
+// prod-p and prod-q, one dose each, minAge P6W, no dose given:
+//   - p-old (prod-p, until B): due birth + P2M, maxAgeComplete P7W, P8W or
+//     P2M, so that its limit is before the due date;
+//   - q (prod-q, no window): due birth + P2M, maxAgeComplete P9W, P10W or
+//     P3M, or none;
+//   - in one input of four, p-new (prod-p, from B): due birth + P9W, no
+//     maximum age, so that prod-p survives.
+//
+// Birth: a random day in 2020–2025, or in one input of three its month;
+// today 20–50 days after the earliest birth date, B 1–40 days after today.
+// The shipped fixtures and their near-today variants never make the filter
+// decide (no product loses its series while another keeps one), so a
+// counter fails the test when no result is one that the same clauses over
+// every candidate at k would reject.
+func TestPropertyCapFromOfferedProducts(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewPCG(124, 0))
+	base := mustDate(t, "2020-01-01")
+	one := func(id, product, due, maxComplete string) ruleset.Series {
+		return qSeries(t, id, product, "", maxComplete, []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, due)})
+	}
+	decided := 0
+	for i := range propertyRuns {
+		bOld := base.AddDays(rng.IntN(6 * 365))
+		birth := dayDate(bOld.String())
+		if i%3 == 0 {
+			y, m, _ := bOld.YMD()
+			lo, err := engine.NewDate(y, m, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bOld, birth = lo, monthDate(lo.String()[:7])
+		}
+		today := bOld.AddDays(20 + rng.IntN(31))
+		b := today.AddDays(1 + rng.IntN(40))
+		snap := oneDiseaseSnapshot([]string{"prod-p", "prod-q"},
+			ws(t, one("p-old", "prod-p", "P2M", []string{"P7W", "P8W", "P2M"}[rng.IntN(3)]), "", b.String(), "", ""),
+			one("q", "prod-q", "P2M", []string{"", "P9W", "P10W", "P3M"}[rng.IntN(4)]),
+		)
+		if i%4 == 3 {
+			snap.Series = append(snap.Series, ws(t, one("p-new", "prod-p", "P9W", ""), b.String(), "", "", ""))
+		}
+		e := newEngine(t, snap, warnCodes(snap)...)
+		in := engine.Input{Today: today, Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
+		out, _ := evaluate(t, e, in)
+		views, err := engine.ResultViews(e, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range out.Assessments {
+			checkAssessmentShape(t, "cap-offered", a)
+			if checkCapP1(t, "cap-offered", snap, in, a, views[a.Disease]) {
+				decided++
+			}
+		}
+	}
+	t.Logf("%d results decided by the Q124 filter", decided)
+	if decided == 0 {
+		t.Fatal("the Q124 filter never decides: the property is vacuous")
+	}
+}

@@ -1060,13 +1060,16 @@ func TestLaterRunStepFourRuns(t *testing.T) {
 // product has a series with that limit on any day. Without later runs: that
 // capped result with products [prod-p, prod-q].
 //
-// When every product survives the cap stays: p-new (prod-p, from
-// 2025-12-20; minAge P6W due birth + P9W, maxAgeComplete P2M, so not a
-// twin of p-old). The run at B is [p-new, q], {1, 12-13, 2026-01-03, 01-10}
-// with L = 12-31, and offers both products. p-old counts, so L_k\* = 12-31;
-// Du\* = 01-03, O\* = 01-10, F\* = 12-13 ≤ L_k\* → 🟡 {1, 2025-12-13,
-// 2025-12-31, 2025-12-31}, [SAFEST_SERIES{prod-p/p-old, prod-q/q},
-// DUE_CAPPED_BY_MAX_AGE{2025-12-31}], products [prod-p, prod-q].
+// When every product survives, today's candidates keep their limits: p-new
+// (prod-p, from 2025-12-20; minAge P6W due birth + P9W, no maximum age, so
+// not a twin of p-old). The run at B is [p-new, q], {1, 12-13, 2026-01-03,
+// 01-10} with no limit, and offers both products. p-old, today's
+// candidate, offers prod-p, which is shown, so it counts and gives the only
+// limit: L_k\* = 12-31; Du\* = 01-03, O\* = 01-10, F\* = 12-13 ≤ L_k\* → 🟡
+// {1, 2025-12-13, 2025-12-31, 2025-12-31}, [SAFEST_SERIES{prod-p/p-old,
+// prod-q/q}, DUE_CAPPED_BY_MAX_AGE{2025-12-31}], products [prod-p, prod-q].
+// Leaving today's candidates out of the cap would give {1, 2025-12-13,
+// 2026-01-03, 2026-01-10}.
 //
 // The narrowed cap decides which boundaries run, so the products are
 // narrowed in every round, before the merge: as the first snapshot, with q
@@ -1105,7 +1108,7 @@ func TestLaterRunCapFromOfferedProducts(t *testing.T) {
 
 	snap = oneDiseaseSnapshot([]string{"prod-p", "prod-q"},
 		ws(t, one("p-old", "prod-p", "P2M", "P2M"), "", "2025-12-20", "", ""),
-		ws(t, one("p-new", "prod-p", "P9W", "P2M"), "2025-12-20", "", "", ""),
+		ws(t, one("p-new", "prod-p", "P9W", ""), "2025-12-20", "", "", ""),
 		one("q", "prod-q", "P2M", ""),
 	)
 	e = newEngine(t, snap, warnCodes(snap)...)
@@ -1204,6 +1207,126 @@ func TestLaterRunCapWithDoses(t *testing.T) {
 	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-01", birth, r1), want)
 }
 
+// TestLaterRunCapPartlyShownCandidate (Q124 (a)): with no dose given, a
+// candidate at k that offers some shown product counts toward the cap,
+// though another product it offers is dropped: a dose of the shown product
+// falls under it. Products prod-p, prod-q and prod-r, one dose each, minAge
+// P6W due birth + P2M: g (generic, until 2025-12-20, maxAgeComplete P2M),
+// q-s (prod-q, no window) and p-s2 (prod-p, from 2025-12-20). Today prod-p
+// and prod-r have no series of their own, so g offers both. Birth
+// 2025-11-01 (L = 2025-12-31), no dose, today 2025-12-01.
+//   - Today's run: [g, q-s], {1, 12-13, 2026-01-01, 01-08}; g's L caps it
+//     → {1, 12-13, 12-31, 12-31}, products [prod-p, prod-q, prod-r]. B =
+//     12-20 ≤ O.
+//   - The run at B: [q-s, p-s2], the same dates, no limit. It offers prod-p
+//     and prod-q; prod-r has no series and no generic series there, so no
+//     candidate offers it.
+//   - Merge: products [prod-p, prod-q]. g offers prod-p, which is shown,
+//     so it counts: L_k\* = 12-31, F\* = 12-13 ≤ L_k\* → 🟡 {1, 2025-12-13,
+//     2025-12-31, 2025-12-31}, [SAFEST_SERIES{""/g, prod-q/q-s},
+//     DUE_CAPPED_BY_MAX_AGE{2025-12-31}], seriesUsed [g, q-s], products
+//     [prod-p, prod-q]. The same before Q124.
+//
+// Counting only a candidate whose every product is shown would drop g and
+// give {1, 2025-12-13, 2026-01-01, 2026-01-08} with no cap.
+func TestLaterRunCapPartlyShownCandidate(t *testing.T) {
+	t.Parallel()
+	one := func(id, product, maxComplete string) ruleset.Series {
+		return qSeries(t, id, product, "", maxComplete, []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, "P2M")})
+	}
+	snap := oneDiseaseSnapshot([]string{"prod-p", "prod-q", "prod-r"},
+		ws(t, one("g", "", "P2M"), "", "2025-12-20", "", ""),
+		one("q-s", "prod-q", ""),
+		ws(t, one("p-s2", "prod-p", ""), "2025-12-20", "", "", ""),
+	)
+	e := newEngine(t, snap, warnCodes(snap)...)
+	want := upcoming(t, []string{"g", "q-s"}, false, nextDose(t, 1, "2025-12-13", "2025-12-31", "2025-12-31"),
+		safest("", "g", "prod-q", "q-s"), capped("2025-12-31"))
+	want.Products = []string{"prod-p", "prod-q"}
+	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-01", dayDate("2025-11-01")), want)
+}
+
+// TestLaterRunMayNotCompleteFromOfferedProducts (Q124 (a)): with no dose
+// given, Lim\* too comes only from the candidates at k whose products
+// survive. Products prod-p and prod-q, no dose, birth 2024-11-01, today
+// 2026-10-01:
+//   - q (prod-q, no window): dose 1 minAge P2Y due birth + P2Y; dose 2
+//     minInterval P8W due previous + P8W; maxAgeComplete P25M, so L_q =
+//     2026-11-30 and C_q,1 = 11-30 − 8w = 10-05.
+//   - p-old (prod-p, until 2026-11-05): one dose minAge P2Y due birth + P2Y,
+//     maxAgeComplete P106W (742 days), so L_p = 2026-11-12.
+//
+// Today's run: [p-old, q], {1, 11-01, 11-01, 11-08}; L_k = 10-05 < F =
+// 11-01 ≤ Lim = 11-12 → SERIES_MAY_NOT_COMPLETE{2026-11-12}, products
+// [prod-p, prod-q]. B = 11-05 ≤ O. The run at B: [q], the same dates,
+// offering prod-q only. Merge: products [prod-q]; p-old leaves the cap, so
+// L_k\* = 10-05 and Lim\* = 11-30; e_B = B, so E\* = 11-01 and F\* = 11-01 →
+// 🟡 {1, 2026-11-01, 2026-11-01, 2026-11-08}, [SAFEST_SERIES{prod-p/p-old,
+// prod-q/q}, SERIES_MAY_NOT_COMPLETE{2026-11-30}], seriesUsed [p-old, q],
+// products [prod-q]. Taking Lim\* over every candidate would give
+// SERIES_MAY_NOT_COMPLETE{2026-11-12}, as without later runs (there with
+// products [prod-p, prod-q]).
+func TestLaterRunMayNotCompleteFromOfferedProducts(t *testing.T) {
+	t.Parallel()
+	q := qSeries(t, "q", "prod-q", "", "P25M", []ruleset.DoseRule{
+		rule(t, "P2Y", "", "", ruleset.FromBirth, "P2Y"),
+		rule(t, "", "P8W", "", ruleset.FromPreviousDose, "P8W"),
+	})
+	p := qSeries(t, "p-old", "prod-p", "", "P106W", []ruleset.DoseRule{rule(t, "P2Y", "", "", ruleset.FromBirth, "P2Y")})
+	snap := oneDiseaseSnapshot([]string{"prod-p", "prod-q"}, ws(t, p, "", "2026-11-05", "", ""), q)
+	e := newEngine(t, snap, warnCodes(snap)...)
+	birth, used, sameRule := dayDate("2024-11-01"), []string{"p-old", "q"}, safest("prod-p", "p-old", "prod-q", "q")
+	nd := nextDose(t, 1, "2026-11-01", "2026-11-01", "2026-11-08")
+	want := upcoming(t, used, false, nd, sameRule, mayNotComplete("2026-11-30"))
+	want.Products = []string{"prod-q"}
+	checkAssessment(t, assessmentOf(t, e, "q", "2026-10-01", birth), want)
+	want = upcoming(t, used, false, nd, sameRule, mayNotComplete("2026-11-12"))
+	want.Products = []string{"prod-p", "prod-q"}
+	checkAssessment(t, assessmentWithout(t, e, "q", "2026-10-01", birth), want)
+}
+
+// TestLaterRunCapDropsLaterRunCandidate (Q124 (a)): with no dose given, a
+// later run's candidate at k whose products were all dropped leaves the
+// cap too, not only today's. Products prod-p and prod-q, one dose each,
+// minAge P6W due birth + P2M: p (prod-p, until 2025-12-15), q (prod-q, no
+// window) and p1 (prod-p, 2025-12-15 to 2025-12-25, maxAgeComplete P2M).
+// Birth 2025-11-01, no dose, today 2025-12-01.
+//   - Today's run: [p, q], {1, 12-13, 2026-01-01, 01-08}, no limit,
+//     products [prod-p, prod-q]. 12-15 and 12-25 both lie in (today, O], so
+//     round 1 runs both.
+//   - The run at 12-15: [p1, q], the same dates, L = 12-31 (p1's); it
+//     offers both products. The run at 12-25: [q] (prod-p has no series
+//     there), the same dates, no limit; it offers prod-q only.
+//   - Merge: products [prod-q]; p and p1 offer only prod-p, so both leave
+//     the cap and no limit is left. E\* walks back to 12-13 (e = B at both
+//     boundaries, today's e = 12-13 < 12-15) → 🟡 {1, 2025-12-13,
+//     2026-01-01, 2026-01-08}, [SAFEST_SERIES{prod-p/p, prod-q/q}],
+//     seriesUsed [p, q], products [prod-q].
+//
+// Narrowing only today's run's candidates would keep p1 and give {1,
+// 2025-12-13, 2025-12-31, 2025-12-31} with DUE_CAPPED_BY_MAX_AGE{2025-12-31},
+// as before Q124. Without later runs: the uncapped dates, products [prod-p,
+// prod-q].
+func TestLaterRunCapDropsLaterRunCandidate(t *testing.T) {
+	t.Parallel()
+	one := func(id, product, maxComplete string) ruleset.Series {
+		return qSeries(t, id, product, "", maxComplete, []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, "P2M")})
+	}
+	snap := oneDiseaseSnapshot([]string{"prod-p", "prod-q"},
+		ws(t, one("p", "prod-p", ""), "", "2025-12-15", "", ""),
+		one("q", "prod-q", ""),
+		ws(t, one("p1", "prod-p", "P2M"), "2025-12-15", "2025-12-25", "", ""),
+	)
+	e := newEngine(t, snap, warnCodes(snap)...)
+	birth, used, sameRule := dayDate("2025-11-01"), []string{"p", "q"}, safest("prod-p", "p", "prod-q", "q")
+	nd := nextDose(t, 1, "2025-12-13", "2026-01-01", "2026-01-08")
+	want := upcoming(t, used, false, nd, sameRule)
+	want.Products = []string{"prod-q"}
+	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-01", birth), want)
+	want.Products = []string{"prod-p", "prod-q"}
+	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-01", birth), want)
+}
+
 // TestLaterRunCatchUpTodayAtMergedDate (Q125 (a)): when today's result is ⚪
 // only through its own S4c catch-up (endResult.caught: CATCH_UP_ASK_DOCTOR,
 // or Q108's guard BIRTH_DATE_IMPRECISE{fullBirthDate}) and a boundary B lies
@@ -1281,6 +1404,21 @@ func TestLaterRunCapWithDoses(t *testing.T) {
 // 2025-12-31, so F\* = today < B, held by today's run, whose doubt fires;
 // b_old is clean → ⚪ [BIRTH_DATE_IMPRECISE{fullBirthDate}], est, seriesUsed
 // [g], as without later runs.
+//
+// (9) Q108's guard kept on the merged dates, with b_old clean: as (5), with
+// the boundary on 2026-02-01; birth month 2024-01, today 2025-12-15.
+//   - b_late 01-31: {1, 2026-01-21, 07-31, 08-07}, caught by the guard as in
+//     (5). The run at B (cu-2026) is clean with e_B = B, so E\* = 01-21 < B,
+//     held by today's run, and the guard at b_old (2024-01-01 + 2y ≤ 01-21)
+//     still applies → ⚪ [BIRTH_DATE_IMPRECISE{fullBirthDate}].
+//   - b_old 01-01: {1, 2025-12-22, 2026-07-01, 07-08}; the run at B gives
+//     E\* = 12-22, held by today's run, below b_old + 2y → clean,
+//     notYetScheduled.
+//   - Both ran B with cu-2026, so their keys agree, but b_late is ⚪ → ⚪
+//     [BIRTH_DATE_IMPRECISE{fullBirthDate}], est, seriesUsed [cu-2025], as
+//     without later runs. Dropping the guard where today's run holds F\*
+//     would show notYetScheduled {1, 2026-01-21, 2026-07-31, 2026-08-07}.
+//     Case (6) cannot tell: its b_old is ⚪ CATCH_UP_ASK_DOCTOR on its own.
 //
 // TestLaterRunCatchUpInTodaysSegment is case (4).
 func TestLaterRunCatchUpTodayAtMergedDate(t *testing.T) {
@@ -1362,6 +1500,16 @@ func TestLaterRunCatchUpTodayAtMergedDate(t *testing.T) {
 		checkAssessment(t, assessmentOf(t, e, "q", "2026-01-10", monthDate("2024-01")), c.want)
 		checkAssessment(t, assessmentWithout(t, e, "q", "2026-01-10", monthDate("2024-01")), unknownWith([]string{"g"}, true, fullBirthDate))
 	}
+
+	// (9)
+	snap = oneDiseaseSnapshot(nil,
+		ws(t, catchUpAt(t, cu("cu-2025"), "P2Y"), "", "2026-02-01", "", ""),
+		ws(t, cu("cu-2026"), "2026-02-01", "", "", ""),
+	)
+	e = newEngine(t, snap, warnCodes(snap)...)
+	for _, eval := range []func(testing.TB, *engine.Engine, string, string, engine.RecalledDate, ...engine.DoseRecord) engine.Assessment{assessmentOf, assessmentWithout} {
+		checkAssessment(t, eval(t, e, "q", "2025-12-15", monthDate("2024-01")), unknownWith(cuUsed, true, fullBirthDate))
+	}
 }
 
 // TestLaterRunCatchUpTodayMergeFails (Q128 (c)): when today is caught (as in
@@ -1379,9 +1527,41 @@ func TestLaterRunCatchUpTodayAtMergedDate(t *testing.T) {
 //     03-04, 03-11}, caught at F = 01-07; the run at B fails, and F_today =
 //     01-07 ≥ B → ⚪ [RULE_CHANGE_PENDING], seriesUsed [k-2025]. Without
 //     later runs: ⚪ [CATCH_UP_ASK_DOCTOR].
+//
+// The first boundary run decides, not the one that fails: as above, plus
+// k-mid (the same doses, no catch-up age) from 2026-01-01 to 2026-02-01,
+// nothing from then. r1 2025-12-10, today 2025-12-20: before catch-up {2,
+// 2026-01-07, 03-04, 03-11}, caught at F = 01-07. 01-01 and 02-01 both lie
+// in (today, O], so round 1 runs both: the run at 01-01 (k-mid) is clean,
+// the run at 02-01 is ⚪ NO_SERIES_IN_EFFECT. F_today = 01-07 ≥ 01-01, the
+// first boundary run → ⚪ [RULE_CHANGE_PENDING], seriesUsed [k-2025]: a
+// dose on F_today falls under k-mid, which has no catch-up age. Comparing
+// F_today with the failing run's 02-01 would keep CATCH_UP_ASK_DOCTOR.
+//
+// Every merge failure Q128 lists decides the same way, not only a run that
+// is ⚪:
+//   - The products trigger. Products prod-a and prod-b: k-a (prod-a, the
+//     doses of k-2025, catchUpAfterAge P2Y, until 2026-01-01) and k-b
+//     (prod-b, the same doses, no catch-up age, from then). r1 of prod-a on
+//     2025-11-20, today 2025-12-01: today's run [k-a], {2, 12-18,
+//     2026-02-12, 02-19}, products [prod-a], caught at F = 12-18. At B
+//     prod-a has no series, so r1 falls through to every series: the run
+//     [k-b] is clean with the same dates and offers prod-b only, so no
+//     product is left. F_today = 12-18 < B → ⚪ [CATCH_UP_ASK_DOCTOR],
+//     seriesUsed [k-a], as without later runs.
+//   - F\* past Lim\*. k-2025 with maxAgeComplete P26M; k-2026 (from
+//     2026-01-01): dose 2 minInterval P8W due previous + P12W. Birth
+//     2023-11-05 (L = 2026-01-04, threshold 2025-11-05), r1 2025-11-20,
+//     today 2025-12-01: before catch-up {2, 12-18, 01-04, 01-04} with
+//     DUE_CAPPED_BY_MAX_AGE{2026-01-04}, caught at F = 12-18. O = 01-04 ≥ B;
+//     the run at B is clean at E_B = r1 + 8w = 01-15, and e_B ≠ B, so E\* =
+//     01-15, past Lim\* = 01-04 (a dose is given, so k-2025 counts): the
+//     merge fails. F_today = 12-18 < B → ⚪ [DUE_CAPPED_BY_MAX_AGE{2026-01-04},
+//     CATCH_UP_ASK_DOCTOR], seriesUsed [k-2025], as without later runs.
 func TestLaterRunCatchUpTodayMergeFails(t *testing.T) {
 	t.Parallel()
-	snap := oneDiseaseSnapshot(nil, ws(t, catchUpAt(t, prevTwo(t, "k-2025", "P4W", "P12W", ""), "P2Y"), "", "2026-01-01", "", ""))
+	k2025 := catchUpAt(t, prevTwo(t, "k-2025", "P4W", "P12W", ""), "P2Y")
+	snap := oneDiseaseSnapshot(nil, ws(t, k2025, "", "2026-01-01", "", ""))
 	e := newEngine(t, snap, warnCodes(snap)...)
 	birth, used := dayDate("2023-11-01"), []string{"k-2025"}
 	r1 := qDose("r1", "2025-11-20")
@@ -1390,4 +1570,39 @@ func TestLaterRunCatchUpTodayMergeFails(t *testing.T) {
 	r1 = qDose("r1", "2025-12-10")
 	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-20", birth, r1), unknownWith(used, false, rulePending))
 	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-20", birth, r1), unknownWith(used, false, askDoctor))
+
+	// The first boundary run decides.
+	snap = oneDiseaseSnapshot(nil,
+		ws(t, k2025, "", "2026-01-01", "", ""),
+		ws(t, prevTwo(t, "k-mid", "P4W", "P12W", ""), "2026-01-01", "2026-02-01", "", ""),
+	)
+	e = newEngine(t, snap, warnCodes(snap)...)
+	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-20", birth, r1), unknownWith(used, false, rulePending))
+	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-20", birth, r1), unknownWith(used, false, askDoctor))
+
+	// The products trigger.
+	product := func(sr ruleset.Series, p string) ruleset.Series {
+		sr.Product = new(p)
+		return sr
+	}
+	snap = oneDiseaseSnapshot([]string{"prod-a", "prod-b"},
+		ws(t, product(catchUpAt(t, prevTwo(t, "k-a", "P4W", "P12W", ""), "P2Y"), "prod-a"), "", "2026-01-01", "", ""),
+		ws(t, product(prevTwo(t, "k-b", "P4W", "P12W", ""), "prod-b"), "2026-01-01", "", "", ""),
+	)
+	e = newEngine(t, snap, warnCodes(snap)...)
+	ra := pqDose("r1", "2025-11-20", "prod-a")
+	for _, eval := range []func(testing.TB, *engine.Engine, string, string, engine.RecalledDate, ...engine.DoseRecord) engine.Assessment{assessmentOf, assessmentWithout} {
+		checkAssessment(t, eval(t, e, "q", "2025-12-01", birth, ra), unknownWith([]string{"k-a"}, false, askDoctor))
+	}
+
+	// F* past Lim*.
+	snap = oneDiseaseSnapshot(nil,
+		ws(t, catchUpAt(t, prevTwo(t, "k-2025", "P4W", "P12W", "P26M"), "P2Y"), "", "2026-01-01", "", ""),
+		ws(t, prevTwo(t, "k-2026", "P8W", "P12W", ""), "2026-01-01", "", "", ""),
+	)
+	e = newEngine(t, snap, warnCodes(snap)...)
+	r1 = qDose("r1", "2025-11-20")
+	for _, eval := range []func(testing.TB, *engine.Engine, string, string, engine.RecalledDate, ...engine.DoseRecord) engine.Assessment{assessmentOf, assessmentWithout} {
+		checkAssessment(t, eval(t, e, "q", "2025-12-01", dayDate("2023-11-05"), r1), unknownWith(used, false, capped("2026-01-04"), askDoctor))
+	}
 }

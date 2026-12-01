@@ -107,7 +107,7 @@ A stretch of time in which the same series of a disease are in effect: the valid
 _Avoid_: Period, Era
 
 **Catch-up age** — *Tuổi tiêm bù*:
-The age of a series (`catchUpAfterAge`) from which a late next dose is handed to a doctor instead of being scheduled: when the earliest date the result would show is at or after birth + the catch-up age, the result is ⚪ `CATCH_UP_ASK_DOCTOR`. When that earliest date falls in a later validity segment, that segment's catch-up age is read (engine S4d). Not a late start of a series in a start-age bracket.
+The age of a series (`catchUpAfterAge`) from which a late next dose is handed to a doctor instead of being scheduled: when the earliest date the result would show is at or after birth + the catch-up age, the result is ⚪ `CATCH_UP_ASK_DOCTOR`. When that earliest date falls in a later validity segment, that segment's catch-up age is read (engine S4d), also when today's segment alone would hand the dose to a doctor; if a later segment cannot be checked, the doctor prompt stays only when the earliest date falls before it. Not a late start of a series in a start-age bracket.
 _Avoid_: Catch-up series (a series kind not modelled yet), Maximum age (a dose past it is not counted; past the catch-up age it may still count)
 
 **Named product**:

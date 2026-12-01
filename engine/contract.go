@@ -61,8 +61,8 @@ const (
 	// HistoryNotFinished is option 1, "Đã có mũi tiêm, tôi sẽ nhập" ("I have
 	// had doses, I will enter them").
 	HistoryNotFinished HistoryStatus = "notFinished"
-	// HistoryForgotChildhood is option 2, "Không nhớ thời nhỏ" ("Don't
-	// remember childhood").
+	// HistoryForgotChildhood is option 2, "Không nhớ lịch sử thời nhỏ" ("I
+	// don't remember my childhood history").
 	HistoryForgotChildhood HistoryStatus = "forgotChildhood"
 	// HistoryNotVaccinated is option 3: never vaccinated.
 	HistoryNotVaccinated HistoryStatus = "notVaccinated"

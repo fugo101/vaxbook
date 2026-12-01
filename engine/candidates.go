@@ -515,8 +515,9 @@ func (ev evaluation) productCode() ReasonCode {
 //     a next dose is never drawn from the earliest ones (P1).
 //
 // evaluation.at then runs the catch-up post-step on the result (catchUp,
-// issue #29 In scope 5). S5 (issue #16) adds the other layers around this;
-// its layer 6 compares the capped due date with historyStatusAt.
+// issue #29 In scope 5). S5's layers 6 and 7 run on this result per
+// evaluated birth date (historyLayers), and layers 1–3 once in assess
+// (topLayers, issue #16).
 func (ev evaluation) conclude(b birthEnd, rs []candidateResult, res endResult, step7At int, atK []int) endResult {
 	cv := rs
 	if ev.questioned(rs) {

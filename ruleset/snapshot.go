@@ -1,6 +1,6 @@
 package ruleset
 
-// Snapshot is an immutable rule set version: the S4c subset of SAD §5.2.
+// Snapshot is an immutable rule set version: the S5 subset of SAD §5.2.
 // Fields are added additively by later slices.
 type Snapshot struct {
 	Version string `json:"version"`
@@ -18,7 +18,24 @@ type Snapshot struct {
 type Disease struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Scheduling is how the engine treats the disease; absent means
+	// Scheduled (R5). It is a pointer so that a present empty string, which
+	// Validate rejects, is told apart from an absent member. Added in S5
+	// (issue #16).
+	Scheduling *Scheduling `json:"scheduling,omitzero"`
 }
+
+// Scheduling is how the engine treats a disease (SAD §5.2).
+type Scheduling string
+
+// Scheduling values. S7 adds pregnancyInfoOnly.
+const (
+	// Scheduled: the disease is assessed against its series.
+	Scheduled Scheduling = "scheduled"
+	// InfoOnly: an information-only disease, block infoOnly "Chỉ lưu trữ"
+	// ("Record only"), layer 1; its dose records are kept in the history.
+	InfoOnly Scheduling = "infoOnly"
+)
 
 // Product is a vaccine product of the catalog (SAD §5.2, F11.3). Added in
 // S3a.

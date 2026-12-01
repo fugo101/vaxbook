@@ -1,0 +1,71 @@
+{
+  "ruleset": "illustrative-history",
+  "input": {
+    "today": "2026-03-10",
+    "profile": {
+      "birth": {
+        "value": "2026-01-01",
+        "precision": "day"
+      },
+      "historyStatus": "notFinished",
+      "historyStatusAt": "2026-02-15"
+    },
+    "doses": []
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-history-s5",
+    "today": "2026-03-10",
+    "assessments": [
+      {
+        "disease": "pertussis",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2026-02-12",
+          "due": "2026-03-01",
+          "overdue": "2026-03-08"
+        },
+        "seriesUsed": [
+          "pertussis-primary"
+        ]
+      },
+      {
+        "disease": "hepb",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "hepb-primary"
+        ],
+        "reasons": [
+          {
+            "code": "NOT_ENTERED"
+          }
+        ]
+      },
+      {
+        "disease": "rota",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2026-02-12",
+          "due": "2026-03-01",
+          "overdue": "2026-03-08"
+        },
+        "seriesUsed": [
+          "rota-primary"
+        ]
+      },
+      {
+        "disease": "rabies",
+        "block": "infoOnly",
+        "reasons": [
+          {
+            "code": "INFO_ONLY"
+          }
+        ]
+      }
+    ],
+    "historyIncompletePending": [
+      "hepb"
+    ]
+  }
+}

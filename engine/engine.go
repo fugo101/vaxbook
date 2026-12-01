@@ -22,9 +22,12 @@ type Engine struct {
 }
 
 type diseaseModel struct {
-	id     string
-	series []seriesModel // in rule-set order; candidates index it
-	all    []int         // every series
+	id string
+	// infoOnly: the disease's scheduling is infoOnly, so assess stops after
+	// steps 1–2 (layer 1, issue #16 In scope 4).
+	infoOnly bool
+	series   []seriesModel // in rule-set order; candidates index it
+	all      []int         // every series
 	// tier maps each non-retired catalog product that lists the disease to
 	// the candidates of a dose with it (SAD §5.3 step 3, A2): its own
 	// series, else the generic series, else every series. A dose with any
@@ -70,8 +73,11 @@ type seriesModel struct {
 	product string // "" for a generic series
 	retired bool   // the series' product is retired
 	length  int    // doses per plan; every plan has the same count (EQ5)
-	start   bracket
-	plans   []planModel
+	// childhood: the series is childhood-stage, whose milestones
+	// forgotChildhood masks (historyLayers, issue #16 In scope 7).
+	childhood bool
+	start     bracket
+	plans     []planModel
 	// maxStart and maxComplete are the series' maximum ages, absent for no
 	// limit (exclusive bounds; SAD §5.2, issue #15). groupMax is the max of
 	// the last bracket of the series' product group in bracket order, when
@@ -293,6 +299,10 @@ func compileDisease(s *ruleset.Snapshot, disease string, inEffect func(int) bool
 		retired[p.ID] = p.Retired
 	}
 	m := diseaseModel{id: disease, tier: map[string][]int{}, fallsThrough: map[string]bool{}, listing: map[string]bool{}}
+	if i := slices.IndexFunc(s.Diseases, func(d ruleset.Disease) bool { return d.ID == disease }); i >= 0 {
+		sc := s.Diseases[i].Scheduling
+		m.infoOnly = sc != nil && *sc == ruleset.InfoOnly
+	}
 	for _, p := range s.Products {
 		if slices.Contains(p.Diseases, disease) {
 			m.listing[p.ID] = true
@@ -374,7 +384,7 @@ func compileDisease(s *ruleset.Snapshot, disease string, inEffect func(int) bool
 
 func compileSeries(sr ruleset.Series) seriesModel {
 	m := seriesModel{id: sr.ID, length: len(sr.Plans[0].Doses), maxStart: optional(sr.MaxAgeStart), maxComplete: optional(sr.MaxAgeComplete),
-		catchUp: optional(sr.CatchUpAfterAge)}
+		catchUp: optional(sr.CatchUpAfterAge), childhood: sr.Stage == ruleset.Childhood}
 	if sr.Product != nil {
 		m.product = *sr.Product
 	}
@@ -487,10 +497,15 @@ func (e *Engine) Evaluate(in Input) (Output, error) {
 		return Output{}, err
 	}
 	out := Output{RuleSetVersion: e.version, Today: in.Today, Assessments: make([]Assessment, 0, len(e.diseases))}
+	pc := profileOf(in, birth)
 	for i := range e.diseases {
 		tl := &e.diseases[i]
-		a, _ := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], &laterCfg{tl: tl})
+		a, _ := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], pc, &laterCfg{tl: tl})
 		out.Assessments = append(out.Assessments, a)
+		// Step 11, in rule-set disease order (issue #16 In scope 9).
+		if pending(a) {
+			out.HistoryIncompletePending = append(out.HistoryIncompletePending, tl.id)
+		}
 	}
 	return out, nil
 }
@@ -545,10 +560,19 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 }
 
 // assess runs SAD §5.3 for one disease on dz, the model of the segment that
-// contains today. It also returns the result of steps 4–9 the assessment is
-// built from (zero when step 1 or 2 stops). later runs the later runs
-// (laterRuns) with the disease's timeline; nil runs none.
-func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, later *laterCfg) (Assessment, endResult) {
+// contains today, with the profile context pc. It also returns the result
+// of steps 4–9 the assessment is built from (zero when step 1 or 2 stops,
+// or for an information-only disease). later runs the later runs
+// (laterRuns) with the disease's timeline; nil runs none. Layers 1–3 of
+// step 10 run last, on every path (topLayers, issue #16 In scope 3).
+func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult) {
+	a, res := dz.assessBase(birth, today, doses, pc, later)
+	return dz.topLayers(a, pc, today), res
+}
+
+// assessBase is assess before layers 1–3: steps 1–9, step 4's comparison,
+// and layers 5–7 of step 10.
+func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult) {
 	a := Assessment{Disease: dz.id}
 
 	// Step 1 (EQ20d): estimated when the birth date or a dose date of the
@@ -560,10 +584,10 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, l
 	// today or before birth, a level-4 dose with a value, or a record with a
 	// product the rule set does not have, makes the disease ⚪ (A9, EQ27,
 	// Q35). Steps 2–9 are skipped. The ⚪ is a data ⚪ (step 10 layer 7)
-	// with the record reasons, sorted by record ID and then in path order;
-	// S3b has no higher layer, so it returns here. A slice that adds layers
-	// 1–5 must let them win over it and keep these reasons as masked
-	// reasons (SAD §5.3 steps 1 and 10).
+	// with the record reasons, sorted by record ID and then in path order.
+	// Layers 1–3 win over it in assess, and layer 5 here (stepOneTwo), each
+	// keeping these reasons as masked reasons (SAD §5.3 steps 1 and 10,
+	// issue #16 In scope 3 and 8).
 	var bad []givenDose
 	for _, g := range doses {
 		if len(g.problems) > 0 {
@@ -578,7 +602,7 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, l
 				a.Reasons = append(a.Reasons, Reason{Code: c, Params: ReasonParams{Dose: g.id}})
 			}
 		}
-		return a, endResult{}
+		return dz.stepOneTwo(a, birth, today, doses), endResult{}
 	}
 
 	// Step 2: positions. The blocking outcomes do not depend on the series,
@@ -587,14 +611,22 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, l
 	arr := arrange(doses)
 	if arr.blocked() {
 		a.Bucket, a.Reasons = BucketUnknown, arr.reasons
+		return dz.stepOneTwo(a, birth, today, doses), endResult{}
+	}
+	// Layer 1: an information-only disease has no series by design, so it
+	// stops here, before step 3's NO_SERIES_IN_EFFECT, and never walks;
+	// topLayers gives it its block (issue #16 In scope 4). Its dose records
+	// are kept in the history (F04.1).
+	if dz.infoOnly {
 		return a, endResult{}
 	}
 	// Step 3, effective dating: with no series in effect today the disease
 	// has no rule to judge the history against, even a history complete
 	// under a series that has ended (EQ26, issue #29 Q82). It is never
-	// dropped: ⚪ NO_SERIES_IN_EFFECT is its only reason, decided before the
-	// no-birth-date stop below, with no candidates, so no seriesUsed,
-	// products, next dose or IMPLIED_EARLIER_DOSES.
+	// dropped: ⚪ NO_SERIES_IN_EFFECT is the only reason of the walk,
+	// decided before the no-birth-date stop below, with no candidates, so
+	// no seriesUsed, products, next dose or IMPLIED_EARLIER_DOSES. Layers
+	// 1–3 still win over it (topLayers).
 	if len(dz.series) == 0 {
 		a.Bucket, a.Reasons = BucketUnknown, []Reason{{Code: ReasonNoSeriesInEffect}}
 		return a, endResult{}
@@ -665,6 +697,10 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, l
 		todayRun := at
 		at = func(b birthEnd) endResult { return later.laterRuns(dz, today, b, todayRun(b), runAt) }
 	}
+	// Step 10, layers 6 and 7 of the profile context, per evaluated date
+	// after the later runs, so that step 4 compares ends that carry them
+	// (historyLayers, issue #16 In scope 7).
+	at = dz.historyLayers(pc, len(doses) > 0, at)
 
 	// Step 4: steps 5–9 at each end of the birth-date range, or once. With
 	// no dose given the range is also split where the start-age choice
@@ -724,4 +760,18 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, l
 		a.Estimated = true
 	}
 	return a, res
+}
+
+// stepOneTwo finishes the ⚪ a of a step-1 or step-2 stop, which lists only
+// those steps' reasons. Layer 5 wins over it when the disease is certainly
+// out of age with no walk (certainlyOutNoWalk): outOfAge, with OUT_OF_AGE
+// after the masked reasons and no seriesUsed, since step 3 did not run
+// (issue #16 In scope 8). An information-only disease is left to
+// topLayers (layer 1).
+func (dz diseaseModel) stepOneTwo(a Assessment, birth birthRange, today Date, doses []givenDose) Assessment {
+	if !dz.infoOnly && dz.certainlyOutNoWalk(birth, today, doses) {
+		a.Bucket, a.Block = "", BlockOutOfAge
+		a.Reasons = append(a.Reasons, Reason{Code: ReasonOutOfAge})
+	}
+	return a
 }

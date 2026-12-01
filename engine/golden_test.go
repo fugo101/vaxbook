@@ -330,41 +330,59 @@ func TestCompareGolden(t *testing.T) {
 }
 
 // reasonParams lists the params members each reason code carries, all of
-// them required (SAD §5.4). The schema does not tie params to codes yet, so
-// this table checks every reason of the goldens and the property tests.
+// them required (SAD §5.4), except variant, the one optional member, which
+// NOT_ENTERED and FORGOT_CHILDHOOD carry only for the adult quick button
+// (optionalParams, issue #16). The schema does not tie params to codes yet,
+// so this table checks every reason of the goldens and the property tests.
 var reasonParams = map[engine.ReasonCode][]string{
-	engine.ReasonInvalidDate:               {"dose"},
-	engine.ReasonOutOfRange:                {"dose"},
-	engine.ReasonDateInFuture:              {"dose"},
-	engine.ReasonDateBeforeBirth:           {"dose"},
-	engine.ReasonUnexpectedValue:           {"dose"},
-	engine.ReasonUnknownProduct:            {"dose"},
-	engine.ReasonOverlappingEstimatedDates: {"doses"},
-	engine.ReasonNumberingConflict:         {"dose", "number"},
-	engine.ReasonImpliedEarlierDoses:       {"numbers"},
-	engine.ReasonSafestSeries:              {"candidates"},
-	engine.ReasonBirthDateImprecise:        {"hint"},
-	engine.ReasonDoseInvalid:               {"checks", "dose", "number"},
-	engine.ReasonDosePossiblyInvalid:       {"checks", "dose", "number"},
-	engine.ReasonIntervalUnverifiable:      {"dose", "number"},
-	engine.ReasonComplete:                  nil,
-	engine.ReasonProductNotInCatalog:       {"doses"},
-	engine.ReasonPreviousDoseDateUnknown:   {"dose"},
-	engine.ReasonNoBirthDate:               nil,
-	engine.ReasonFirstDoseDateAssumed:      {"dose"},
-	engine.ReasonAlternativePlans:          {"series"},
-	engine.ReasonOnTrack:                   nil,
-	engine.ReasonAgeAtStartUncertain:       {"candidates"},
-	engine.ReasonOutOfAge:                  nil,
-	engine.ReasonDoseAfterMaxAge:           {"checks", "dose", "number"},
-	engine.ReasonCheckProductName:          nil,
-	engine.ReasonMixedProducts:             nil,
-	engine.ReasonDueCappedByMaxAge:         {"lastDay"},
-	engine.ReasonSeriesMayNotComplete:      {"lastDay"},
-	engine.ReasonOutOfAgeUncertain:         {"numbers"},
-	engine.ReasonNoSeriesInEffect:          nil,
-	engine.ReasonCatchUpAskDoctor:          nil,
-	engine.ReasonRuleChangePending:         nil,
+	engine.ReasonInvalidDate:                  {"dose"},
+	engine.ReasonOutOfRange:                   {"dose"},
+	engine.ReasonDateInFuture:                 {"dose"},
+	engine.ReasonDateBeforeBirth:              {"dose"},
+	engine.ReasonUnexpectedValue:              {"dose"},
+	engine.ReasonUnknownProduct:               {"dose"},
+	engine.ReasonOverlappingEstimatedDates:    {"doses"},
+	engine.ReasonNumberingConflict:            {"dose", "number"},
+	engine.ReasonImpliedEarlierDoses:          {"numbers"},
+	engine.ReasonSafestSeries:                 {"candidates"},
+	engine.ReasonBirthDateImprecise:           {"hint"},
+	engine.ReasonDoseInvalid:                  {"checks", "dose", "number"},
+	engine.ReasonDosePossiblyInvalid:          {"checks", "dose", "number"},
+	engine.ReasonIntervalUnverifiable:         {"dose", "number"},
+	engine.ReasonComplete:                     nil,
+	engine.ReasonProductNotInCatalog:          {"doses"},
+	engine.ReasonPreviousDoseDateUnknown:      {"dose"},
+	engine.ReasonNoBirthDate:                  nil,
+	engine.ReasonFirstDoseDateAssumed:         {"dose"},
+	engine.ReasonAlternativePlans:             {"series"},
+	engine.ReasonOnTrack:                      nil,
+	engine.ReasonAgeAtStartUncertain:          {"candidates"},
+	engine.ReasonOutOfAge:                     nil,
+	engine.ReasonDoseAfterMaxAge:              {"checks", "dose", "number"},
+	engine.ReasonCheckProductName:             nil,
+	engine.ReasonMixedProducts:                nil,
+	engine.ReasonDueCappedByMaxAge:            {"lastDay"},
+	engine.ReasonSeriesMayNotComplete:         {"lastDay"},
+	engine.ReasonOutOfAgeUncertain:            {"numbers"},
+	engine.ReasonNoSeriesInEffect:             nil,
+	engine.ReasonCatchUpAskDoctor:             nil,
+	engine.ReasonRuleChangePending:            nil,
+	engine.ReasonInfoOnly:                     nil,
+	engine.ReasonDeclaredImmune:               nil,
+	engine.ReasonDeclaredDoctorAdvisedAgainst: nil,
+	engine.ReasonDeclaredPostponedUntil:       nil,
+	engine.ReasonDeclaredDeclined:             nil,
+	engine.ReasonSuspended:                    nil,
+	engine.ReasonNotEntered:                   nil,
+	engine.ReasonForgotChildhood:              nil,
+	engine.ReasonDeclaredUnknown:              nil,
+}
+
+// optionalParams lists, per code, the params member it may carry beyond its
+// reasonParams row (issue #16 In scope 1).
+var optionalParams = map[engine.ReasonCode]string{
+	engine.ReasonNotEntered:      "variant",
+	engine.ReasonForgotChildhood: "variant",
 }
 
 // checkReasonParams fails when a reason of a carries params other than
@@ -388,6 +406,9 @@ func checkReasonParams(t testing.TB, a engine.Assessment) {
 			if !v.Field(i).IsZero() {
 				got = append(got, m.Name)
 			}
+		}
+		if opt, ok := optionalParams[r.Code]; ok {
+			got = slices.DeleteFunc(got, func(m string) bool { return m == opt })
 		}
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: %s params %v, want exactly %v", a.Disease, r.Code, got, want)
@@ -416,6 +437,9 @@ func checkReasonParams(t testing.TB, a engine.Assessment) {
 		}
 		if h := r.Params.Hint; h != "" && h != engine.HintBirthMonth && h != engine.HintFullBirthDate {
 			t.Errorf("%s: %s has unknown hint %q", a.Disease, r.Code, h)
+		}
+		if v := r.Params.Variant; v != "" && v != engine.VariantEverVaccinated {
+			t.Errorf("%s: %s has unknown variant %q", a.Disease, r.Code, v)
 		}
 		for _, c := range r.Params.Candidates {
 			if c.Series == "" {

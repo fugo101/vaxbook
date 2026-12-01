@@ -28,6 +28,11 @@ func Validate(s *Snapshot) []Problem {
 		if d.Name == "" {
 			v.reject(Required, p+"/name", ProblemParams{})
 		}
+		// Absent means Scheduled (R5); a present value outside the enum,
+		// the empty string included, is rejected (issue #16).
+		if sc := d.Scheduling; sc != nil && *sc != Scheduled && *sc != InfoOnly {
+			v.reject(InvalidValue, p+"/scheduling", ProblemParams{Value: string(*sc)})
+		}
 	}
 	products := v.products(s.Products, diseases)
 	series := make(map[string]bool, len(s.Series))

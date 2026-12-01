@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "VaxBook rule set snapshot and engine contract",
-  "description": "Go structs in ruleset/ and engine/ are the source (SAD §3). This schema checks shape. null is never valid; an optional member is omitted; members added after S1 are optional. Content checks live in ruleset.Validate and engine.Validate. They include the keywords the Go decoders do not enforce (enums, minLength, minItems, uniqueItems, the Id pattern). The Input schema accepts every Input that Evaluate assesses, so ⚪ INVALID_DATE (A9) stays reachable for a client that validates against it. Documents are I-JSON texts (RFC 7493): unique member names and well-formed Unicode (no unpaired surrogate escapes, no invalid UTF-8). A schema cannot express this, so the Go decoders reject such a text as a decode error. The root is a rule set snapshot; $defs Input and Output are the engine's input and output (engine slice S4d subset).",
+  "description": "Go structs in ruleset/ and engine/ are the source (SAD §3). This schema checks shape. null is never valid; an optional member is omitted; members added after S1 are optional. Content checks live in ruleset.Validate and engine.Validate. They include the keywords the Go decoders do not enforce (enums, minLength, minItems, uniqueItems, the Id pattern). The Input schema accepts every Input that Evaluate assesses, so ⚪ INVALID_DATE (A9) stays reachable for a client that validates against it. Documents are I-JSON texts (RFC 7493): unique member names and well-formed Unicode (no unpaired surrogate escapes, no invalid UTF-8). A schema cannot express this, so the Go decoders reject such a text as a decode error. The root is a rule set snapshot; $defs Input and Output are the engine's input and output (engine slice S5 subset).",
   "$ref": "#/$defs/Snapshot",
   "$defs": {
     "Id": {
@@ -38,7 +38,8 @@
       "required": ["id", "name"],
       "properties": {
         "id": {"$ref": "#/$defs/Id"},
-        "name": {"type": "string", "minLength": 1}
+        "name": {"type": "string", "minLength": 1},
+        "scheduling": {"description": "How the engine treats the disease; absent means scheduled. infoOnly is an information-only disease (block infoOnly, layer 1). Added in engine slice S5.", "enum": ["scheduled", "infoOnly"]}
       }
     },
     "Product": {
@@ -120,7 +121,9 @@
       "properties": {
         "today": {"$ref": "#/$defs/Date"},
         "profile": {"$ref": "#/$defs/Profile"},
-        "doses": {"type": "array", "items": {"$ref": "#/$defs/DoseRecord"}}
+        "doses": {"type": "array", "items": {"$ref": "#/$defs/DoseRecord"}},
+        "declarations": {"description": "The profile's disease declarations; added in engine slice S5. engine.Validate reports an unknown disease as UNKNOWN_DISEASE and a second declaration of one disease as DUPLICATE_VALUE.", "type": "array", "items": {"$ref": "#/$defs/Declaration"}},
+        "suspensions": {"description": "The admin suspensions in force, kept outside the rule set; added in engine slice S5.", "type": "array", "items": {"$ref": "#/$defs/Suspension"}}
       }
     },
     "Profile": {
@@ -128,7 +131,31 @@
       "additionalProperties": false,
       "required": ["birth"],
       "properties": {
-        "birth": {"$ref": "#/$defs/RecalledDate"}
+        "birth": {"$ref": "#/$defs/RecalledDate"},
+        "historyStatus": {"description": "The history status; added in engine slice S5. engine.Validate requires historyStatusAt with notFinished and forgotChildhood.", "enum": ["notFinished", "forgotChildhood", "notVaccinated", "finished"]},
+        "historyStatusAt": {"description": "The calendar day in Asia/Ho_Chi_Minh on which the history status was chosen; added in engine slice S5.", "$ref": "#/$defs/Date"}
+      }
+    },
+    "Declaration": {
+      "description": "A disease declaration (SAD §5.2 DiseaseDeclaration); added in engine slice S5. engine.Validate requires until with postponedUntil.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["disease", "kind", "createdAt"],
+      "properties": {
+        "disease": {"$ref": "#/$defs/Id"},
+        "kind": {"enum": ["unknown", "confirmedNotVaccinated", "immune", "doctorAdvisedAgainst", "postponedUntil", "declined"]},
+        "createdAt": {"$ref": "#/$defs/Date"},
+        "until": {"$ref": "#/$defs/Date"}
+      }
+    },
+    "Suspension": {
+      "description": "An admin suspension; added in engine slice S5. Any string is accepted as id: engine.Validate never checks it, and an id the rule set does not have matches nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": {"enum": ["disease", "series"]},
+        "id": {"type": "string"}
       }
     },
     "RecalledDate": {
@@ -175,7 +202,8 @@
       "properties": {
         "ruleSetVersion": {"type": "string", "minLength": 1},
         "today": {"$ref": "#/$defs/Date"},
-        "assessments": {"type": "array", "items": {"$ref": "#/$defs/Assessment"}}
+        "assessments": {"type": "array", "items": {"$ref": "#/$defs/Assessment"}},
+        "historyIncompletePending": {"description": "The diseases still pending under the history status notFinished, in rule-set disease order (SAD §5.3 step 11); omitted when empty. Added in engine slice S5.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/Id"}}
       }
     },
     "Assessment": {
@@ -188,12 +216,12 @@
       ],
       "allOf": [
         {"if": {"required": ["bucket"], "properties": {"bucket": {"const": "unknown"}}}, "then": {"not": {"required": ["nextDose"]}}},
-        {"if": {"required": ["block"], "properties": {"block": {"const": "outOfAge"}}}, "then": {"not": {"required": ["nextDose"]}}}
+        {"if": {"required": ["block"], "properties": {"block": {"enum": ["outOfAge", "infoOnly", "acknowledged"]}}}, "then": {"not": {"required": ["nextDose"]}}}
       ],
       "properties": {
         "disease": {"$ref": "#/$defs/Id"},
         "bucket": {"enum": ["overdue", "due", "upcoming", "unknown", "complete"]},
-        "block": {"enum": ["notYetScheduled", "outOfAge"]},
+        "block": {"enum": ["notYetScheduled", "outOfAge", "infoOnly", "acknowledged"]},
         "nextDose": {"$ref": "#/$defs/NextDose"},
         "seriesUsed": {"description": "The candidate series after step 3 (SAD §5.3), in rule-set order, complete ones included; omitted when step 3 did not run, for an outOfAge block with no dose given and for NO_SERIES_IN_EFFECT (no series in effect today). With no dose given and different candidates at the two birth ends, the later end's list (omitted when the later end has no candidate left). Added in engine slice S3a, extended in S3b, S4b and S4c.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/Id"}},
         "products": {"description": "The non-retired catalog products for the next dose, in snapshot order; present only with nextDose and when not empty. Added in engine slice S3a; since engine slice S4d, narrowed to those that the rules of every later validity segment up to the overdue date also offer.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/Id"}},
@@ -217,7 +245,7 @@
       "additionalProperties": false,
       "required": ["code"],
       "properties": {
-        "code": {"enum": ["INVALID_DATE", "OUT_OF_RANGE", "DATE_IN_FUTURE", "DATE_BEFORE_BIRTH", "UNEXPECTED_VALUE", "UNKNOWN_PRODUCT", "OVERLAPPING_ESTIMATED_DATES", "NUMBERING_CONFLICT", "IMPLIED_EARLIER_DOSES", "SAFEST_SERIES", "BIRTH_DATE_IMPRECISE", "DOSE_INVALID", "DOSE_POSSIBLY_INVALID", "INTERVAL_UNVERIFIABLE", "COMPLETE", "PRODUCT_NOT_IN_CATALOG", "PREVIOUS_DOSE_DATE_UNKNOWN", "NO_BIRTH_DATE", "FIRST_DOSE_DATE_ASSUMED", "ALTERNATIVE_PLANS", "ON_TRACK", "AGE_AT_START_UNCERTAIN", "OUT_OF_AGE", "DOSE_AFTER_MAX_AGE", "CHECK_PRODUCT_NAME", "MIXED_PRODUCTS", "DUE_CAPPED_BY_MAX_AGE", "SERIES_MAY_NOT_COMPLETE", "OUT_OF_AGE_UNCERTAIN", "NO_SERIES_IN_EFFECT", "CATCH_UP_ASK_DOCTOR", "RULE_CHANGE_PENDING"]},
+        "code": {"enum": ["INVALID_DATE", "OUT_OF_RANGE", "DATE_IN_FUTURE", "DATE_BEFORE_BIRTH", "UNEXPECTED_VALUE", "UNKNOWN_PRODUCT", "OVERLAPPING_ESTIMATED_DATES", "NUMBERING_CONFLICT", "IMPLIED_EARLIER_DOSES", "SAFEST_SERIES", "BIRTH_DATE_IMPRECISE", "DOSE_INVALID", "DOSE_POSSIBLY_INVALID", "INTERVAL_UNVERIFIABLE", "COMPLETE", "PRODUCT_NOT_IN_CATALOG", "PREVIOUS_DOSE_DATE_UNKNOWN", "NO_BIRTH_DATE", "FIRST_DOSE_DATE_ASSUMED", "ALTERNATIVE_PLANS", "ON_TRACK", "AGE_AT_START_UNCERTAIN", "OUT_OF_AGE", "DOSE_AFTER_MAX_AGE", "CHECK_PRODUCT_NAME", "MIXED_PRODUCTS", "DUE_CAPPED_BY_MAX_AGE", "SERIES_MAY_NOT_COMPLETE", "OUT_OF_AGE_UNCERTAIN", "NO_SERIES_IN_EFFECT", "CATCH_UP_ASK_DOCTOR", "RULE_CHANGE_PENDING", "INFO_ONLY", "DECLARED_IMMUNE", "DECLARED_DOCTOR_ADVISED_AGAINST", "DECLARED_POSTPONED_UNTIL", "DECLARED_DECLINED", "SUSPENDED", "NOT_ENTERED", "FORGOT_CHILDHOOD", "DECLARED_UNKNOWN"]},
         "params": {"$ref": "#/$defs/ReasonParams"}
       }
     },
@@ -235,7 +263,8 @@
         "lastDay": {"description": "The last allowed day of the next dose: L_k for DUE_CAPPED_BY_MAX_AGE, Lim for SERIES_MAY_NOT_COMPLETE; added in engine slice S4b.", "$ref": "#/$defs/Date"},
         "number": {"type": "integer", "minimum": 1},
         "numbers": {"description": "Series positions, ascending: the implied doses for IMPLIED_EARLIER_DOSES; the doses whose exact date would decide for OUT_OF_AGE_UNCERTAIN (added in engine slice S4b).", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "integer", "minimum": 1}},
-        "series": {"$ref": "#/$defs/Id"}
+        "series": {"$ref": "#/$defs/Id"},
+        "variant": {"description": "The adult quick-button wording of NOT_ENTERED and FORGOT_CHILDHOOD, the one optional param; added in engine slice S5.", "enum": ["everVaccinated"]}
       }
     },
     "SeriesRef": {

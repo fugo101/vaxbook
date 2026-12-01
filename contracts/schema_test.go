@@ -397,7 +397,7 @@ func TestSchemaEnumsMatchConstants(t *testing.T) {
 			engine.ReasonAlternativePlans, engine.ReasonOnTrack, engine.ReasonAgeAtStartUncertain, engine.ReasonOutOfAge,
 			engine.ReasonDoseAfterMaxAge, engine.ReasonCheckProductName, engine.ReasonMixedProducts,
 			engine.ReasonDueCappedByMaxAge, engine.ReasonSeriesMayNotComplete, engine.ReasonOutOfAgeUncertain,
-			engine.ReasonNoSeriesInEffect, engine.ReasonCatchUpAskDoctor)},
+			engine.ReasonNoSeriesInEffect, engine.ReasonCatchUpAskDoctor, engine.ReasonRuleChangePending)},
 		{"ReasonParams", "checks", str(engine.CheckMinAge, engine.CheckMinInterval, engine.CheckMinIntervalFromFirst,
 			engine.CheckMaxAgeStart, engine.CheckMaxAgeComplete)},
 		{"ReasonParams", "hint", str(engine.HintBirthMonth, engine.HintFullBirthDate)},

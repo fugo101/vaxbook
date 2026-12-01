@@ -20,11 +20,14 @@ import (
 // diseaseTimeline is one disease's models per validity segment. Segment i
 // runs from starts[i] up to the day before starts[i+1]; starts[0] is the
 // zero Date and stands for no lower bound. A snapshot with no windows has
-// one segment, compiled exactly as before S4c.
+// one segment, compiled exactly as before S4c. same[i] reports, for i ≥ 1,
+// that segment i has the same rules as segment i − 1 (compileVersions), so
+// the later runs skip boundary starts[i] (issue #36); nil with one segment.
 type diseaseTimeline struct {
 	id     string
 	starts []Date
 	models []diseaseModel
+	same   []bool
 }
 
 // at returns the model of the segment that contains day.
@@ -74,7 +77,8 @@ func windowOf(sr ruleset.Series) (window, error) {
 // unique validFrom and validTo dates of its series are the segment starts,
 // and each segment's model is compileDisease over the series in effect on
 // its first day (the first segment: those with no validFrom). Then it
-// attaches each series' versions (compileVersions).
+// attaches each series' versions and finds the identical segments
+// (compileVersions).
 func compileTimeline(s *ruleset.Snapshot, disease string) (diseaseTimeline, error) {
 	windows := make([]window, len(s.Series))
 	var bounds []Date
@@ -109,7 +113,7 @@ func compileTimeline(s *ruleset.Snapshot, disease string) (diseaseTimeline, erro
 	for i, sr := range s.Series {
 		rank[sr.ID] = i
 	}
-	tl.compileVersions(rank)
+	tl.same = tl.compileVersions(rank)
 	return tl, nil
 }
 
@@ -254,9 +258,18 @@ func sameSegmentRules(a, b *seriesModel) bool {
 // all pairs and the catalog. The twin test reads one key per series and
 // segment, built once. Nothing in a walk reads another segment's model, so
 // a version carries what it needs.
-func (tl diseaseTimeline) compileVersions(rank map[string]int) {
+//
+// It returns same (diseaseTimeline.same): segment j has the same rules as
+// segment j − 1 when their series' twin keys are equal as multisets, so
+// every series of one has a twin in the other (the same product, compiled
+// rules, reach and lone flag; issue #36 "Identical segments"). The products
+// and their groups and tiers then follow alike from the series and the
+// snapshot-wide catalog, and a dose on any day from starts[j] on meets the
+// rules of the days before it. This costs one sort per segment and one
+// comparison per boundary.
+func (tl diseaseTimeline) compileVersions(rank map[string]int) []bool {
 	if len(tl.models) < 2 {
-		return
+		return nil
 	}
 	segs := make([]window, len(tl.models))
 	for j := range segs {
@@ -292,6 +305,7 @@ func (tl diseaseTimeline) compileVersions(rank map[string]int) {
 	twins := make([]map[string]tierSet, n)
 	kinds := make([][]tierKind, n)
 	spans := map[[2]int]tierSpan{}
+	keyset := make([][]string, n) // segment j's twin keys, sorted
 	intern := func(catalog []string, key []byte) tierSet {
 		if t, ok := sets[string(key)]; ok {
 			return t
@@ -341,6 +355,7 @@ func (tl diseaseTimeline) compileVersions(rank map[string]int) {
 			k := twinKey(&orig[j][d], len(m.groups[m.groupOf[d]].series) == 1)
 			twinKeys[j][d], twins[j][k] = k, inTier[j][d]
 		}
+		keyset[j] = slices.Sorted(slices.Values(twinKeys[j]))
 		kinds[j] = make([]tierKind, len(m.catalog))
 		generic := make(map[string]bool, len(m.genericProducts))
 		for _, p := range m.genericProducts {
@@ -436,6 +451,11 @@ func (tl diseaseTimeline) compileVersions(rank map[string]int) {
 			}
 		}
 	}
+	same := make([]bool, n)
+	for j := 1; j < n; j++ {
+		same[j] = slices.Equal(keyset[j], keyset[j-1])
+	}
+	return same
 }
 
 // tierKind is how a catalog product's tier is chosen in a segment

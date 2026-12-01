@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The engine contract (SAD §5.1), S4c subset. It grows additively: each slice
+// The engine contract (SAD §5.1), S4d subset. It grows additively: each slice
 // adds only the members it uses. Struct field order is the JSON member order
 // of the encoded output.
 
@@ -185,8 +185,12 @@ type Assessment struct {
 	// Products are the non-retired catalog products for the next dose, in
 	// snapshot order: the product of each candidate product series at the
 	// next dose number, and for a generic candidate every non-retired
-	// product of the disease with no series of its own. Present only with
-	// NextDose and when not empty. Added in S3a.
+	// product of the disease with no series of its own. Since S4d, when
+	// later rule segments start by the overdue date (SAD §5.3 step 7,
+	// issue #36), only those that the candidates at the next dose number
+	// of every later run also offer, by the same rule on that segment's
+	// series, are kept. Present only with NextDose and when not empty.
+	// Added in S3a.
 	Products []string `json:"products,omitzero"`
 	// Estimated is true when the assessment rests on a birth date or a dose
 	// date that is not day-precise (or no birth date), on a level-4 dose or
@@ -221,7 +225,7 @@ const (
 // Block is a collapsed group outside the buckets.
 type Block string
 
-// Blocks (S4c subset).
+// Blocks (S4d subset).
 const (
 	// BlockNotYetScheduled is "Chưa tới lịch tiêm" ("Not yet scheduled"): no dose
 	// given and dose 1 due more than 6 months after today (EQ2, EQ18).
@@ -343,7 +347,7 @@ const (
 // never does so on its own.
 type ReasonCode string
 
-// Reason codes (S4c subset). Blocking unless the doc says informational.
+// Reason codes (S4d subset). Blocking unless the doc says informational.
 const (
 	// ReasonInvalidDate: a dose record of the disease has an unparseable
 	// date (A9). Params: dose.
@@ -504,8 +508,21 @@ const (
 	// ReasonCatchUpAskDoctor: blocking. The next dose's earliest date that
 	// the result would show is at or after birth + catchUpAfterAge of some
 	// candidate at k, so a doctor decides instead of a schedule (SAD §5.3
-	// step 7 "Catch-up", F05.2, EQ26, issue #29 Q78, Q91, Q92). It replaces
-	// any clean next dose; out of age wins over it, and the step-7 reasons
-	// stay as masked reasons. No params. Added in S4c.
+	// step 7 "Catch-up", F05.2, EQ26, issue #29 Q78, Q91, Q92). The
+	// catch-up ages read are those of the segment that holds that date
+	// (issue #36 Q110 (a), PR #45 Q125 (a)). It replaces any clean next
+	// dose; out of age wins over it, and the step-7 reasons stay as masked
+	// reasons. No params. Added in S4c.
 	ReasonCatchUpAskDoctor ReasonCode = "CATCH_UP_ASK_DOCTOR"
+	// ReasonRuleChangePending: blocking. A later validity segment of the
+	// disease starts on or before the next dose's overdue date, and its
+	// rules disagree with today's on that dose, so no date can be shown
+	// on which every day's rules accept the dose; this also decides
+	// today's own catch-up ⚪ when today's earliest date is on or after the
+	// first later boundary checked (SAD §5.3 step 7, EQ26, issue #36 Q97
+	// (b), PR #45 Q128 (c)). Layer-7 data ⚪: S5's layers 1–4 and 6 win over
+	// it. Today's step-7 reasons stay as
+	// masked reasons; one evaluated date never lists it with
+	// CATCH_UP_ASK_DOCTOR. No params. Added in S4d.
+	ReasonRuleChangePending ReasonCode = "RULE_CHANGE_PENDING"
 )

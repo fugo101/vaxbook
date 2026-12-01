@@ -28,6 +28,24 @@ type endResult struct {
 	// counted are the candidate results of the counted view (issue #28 In
 	// scope 9, Q85), nil when no record is questioned (the view is cands).
 	counted []candidateResult
+	// atK are the indexes into cands of the candidates at k (asWalked), and
+	// doubt the evaluation's no-dose candidates removed only from b_old's
+	// limits (Q108); the later runs' merge reads both (issue #36).
+	atK   []int
+	doubt []removed
+	// caught marks the ⚪ that catchUp makes (issue #36 Q110 (a)), and
+	// uncaught is the result before catchUp marked it, set only when
+	// caught: the later runs run on it (PR #45 Q125 (a)).
+	caught   bool
+	uncaught *endResult
+	// later are the later runs of this evaluated date that joined the merge
+	// (laterRuns), in date order, and ranAt the boundaries of every run it
+	// made, which step 4's split at B reads. ranKey encodes every run it made,
+	// each boundary with the candidate series of the run there (runKey), for
+	// step 4's agreement key (Q123 (a)).
+	later  []laterRun
+	ranAt  []Date
+	ranKey string
 }
 
 // class is the result as the user sees it: ⚪ whenever a reason blocks, and
@@ -56,19 +74,20 @@ func distanceOnly(class string) bool {
 // choice is fixed (SAD §5.3 step 4, F05.5, EQ17, A8; noDosePoints).
 //
 // Two results agree when they have the same next dose number, the same
-// blocking reasons and the same cap reason (DUE_CAPPED_BY_MAX_AGE or
-// SERIES_MAY_NOT_COMPLETE, with its lastDay; issue #28 Q68), and
-// either the same class or two classes in {notYetScheduled, 🟡, ✅
-// ON_TRACK}. Two outOfAge results agree on the block alone: their masked
-// reasons are not compared, and the merged reasons are put in the reason
-// order (reasonRank), which keeps the per-dose group latest-first. Dates
-// alone never make results differ: the dates driven by a minimum age or
-// interval come from the latest birth date, and the capped dates from the
-// older end of the whole range at every date. The last day itself is
-// compared, since with no dose given the sub-ranges can have different
-// candidates and start-limit terms (b_s): an agreeing later result would
-// otherwise show a last day past an earlier birth date's (P1). With doses
-// given the ends share their limits, so only the code can differ.
+// blocking reasons, the same cap reason (DUE_CAPPED_BY_MAX_AGE or
+// SERIES_MAY_NOT_COMPLETE, with its lastDay; issue #28 Q68) and the same
+// later runs (each boundary run and the candidate series the run there used,
+// endResult.ranKey; issue #36 Q123 (a)), and either the same class or two
+// classes in {notYetScheduled, 🟡, ✅ ON_TRACK}. Two outOfAge results agree on
+// the block alone: their masked reasons are not compared, and the merged
+// reasons are put in the reason order (reasonRank), which keeps the per-dose
+// group latest-first. Dates alone never make results differ: the dates
+// driven by a minimum age or interval come from the latest birth date, and
+// the capped dates from the older end of the whole range at every date. The
+// last day itself is compared, since with no dose given the sub-ranges can
+// have different candidates and start-limit terms (b_s): an agreeing later
+// result would otherwise show a last day past an earlier birth date's (P1).
+// With doses given the ends share their limits, so only the code can differ.
 // Agreement is an equivalence, so the results all agree when each agrees
 // with the latest one. Then the latest result is used, with its series
 // (seriesUsed) and products (issue #23 Q40, amended in PR #27). A ⚪ result
@@ -83,7 +102,7 @@ func distanceOnly(class string) bool {
 // age-limit reason (ageLimit), the hint is fullBirthDate whatever the birth
 // precision (SAD §5.3 step 4: an end hits an age limit; issue #15 Q58). On
 // S3b's inputs this is "some result is outOfAge and another is not": two
-// outOfAge results agree.
+// outOfAge results agree. Later runs that differ give the hint as usual.
 func compareResults(rs []endResult, hint Hint) endResult {
 	later := rs[len(rs)-1]
 	agree, limit := true, ageLimit(later.reasons)
@@ -95,6 +114,7 @@ func compareResults(rs []endResult, hint Hint) endResult {
 		agree = agree && (bothOut || r.k == later.k &&
 			slices.EqualFunc(blockingOnly(r.reasons), blockingOnly(later.reasons), sameReason) &&
 			capKey(r.reasons) == capKey(later.reasons) &&
+			r.ranKey == later.ranKey &&
 			(co == cl || distanceOnly(co) && distanceOnly(cl)))
 		limit = limit || ageLimit(r.reasons)
 	}
@@ -152,7 +172,9 @@ func compareResults(rs []endResult, hint Hint) endResult {
 // In scope 6) DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE,
 // OUT_OF_AGE_UNCERTAIN and BIRTH_DATE_IMPRECISE{fullBirthDate}, and since
 // S4c CATCH_UP_ASK_DOCTOR (issue #29 In scope 5: an end at or past the
-// catch-up age). An end's own reasons hold
+// catch-up age), and since S4d RULE_CHANGE_PENDING (issue #36: a pending
+// end differs from the others only through a birth-anchored date crossing
+// a fixed boundary). An end's own reasons hold
 // BIRTH_DATE_IMPRECISE only when it is an age-limit ⚪ (not certainly out
 // of age at that date), so that result's reason then has the same key as
 // the comparison's and is listed once.
@@ -160,7 +182,8 @@ func ageLimit(reasons []Reason) bool {
 	for _, r := range reasons {
 		switch r.Code {
 		case ReasonOutOfAge, ReasonDoseAfterMaxAge, ReasonCheckProductName, ReasonMixedProducts,
-			ReasonDueCappedByMaxAge, ReasonSeriesMayNotComplete, ReasonOutOfAgeUncertain, ReasonCatchUpAskDoctor:
+			ReasonDueCappedByMaxAge, ReasonSeriesMayNotComplete, ReasonOutOfAgeUncertain, ReasonCatchUpAskDoctor,
+			ReasonRuleChangePending:
 			return true
 		case ReasonBirthDateImprecise:
 			if r.Params.Hint == HintFullBirthDate {
@@ -236,8 +259,10 @@ func reasonRank(c ReasonCode) int {
 		return 12
 	case ReasonCatchUpAskDoctor:
 		return 13
-	case ReasonOnTrack:
+	case ReasonRuleChangePending:
 		return 14
+	case ReasonOnTrack:
+		return 15
 	}
 	return 0
 }

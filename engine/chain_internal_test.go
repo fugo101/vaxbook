@@ -120,7 +120,7 @@ func TestPropertyUndatedDefiniteMinInterval(t *testing.T) {
 			for day := birthDay; !day.After(today); day = day.AddDays(1) {
 				ud := u
 				ud.date, ud.dated = Exact(day), true
-				a2, res2 := dz.assess(birth, today, append(slices.Clone(doses), ud))
+				a2, res2 := dz.assess(birth, today, append(slices.Clone(doses), ud), nil)
 				if res2.cands == nil || hasReason(a2.Reasons, ReasonCheckProductName) || hasReason(a2.Reasons, ReasonMixedProducts) {
 					continue
 				}
@@ -160,7 +160,7 @@ func TestPropertyUndatedDefiniteMinInterval(t *testing.T) {
 			if windowed && u.number == 0 {
 				u.number = 1 + rng.IntN(2)
 			}
-			a, res := tl.at(today).assess(birth, today, append(slices.Clone(doses), u))
+			a, res := tl.at(today).assess(birth, today, append(slices.Clone(doses), u), &laterCfg{tl: &tl})
 			if res.cands == nil {
 				continue
 			}

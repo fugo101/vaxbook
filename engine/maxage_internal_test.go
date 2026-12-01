@@ -333,7 +333,7 @@ func TestPropertyUndatedDefiniteMaxAge(t *testing.T) {
 				doses = append(doses, dose(fmt.Sprintf("d%d", i), &day, rng, 4))
 			}
 			u := dose("u", nil, rng, 3)
-			a, res := dz.assess(birth, today, append(slices.Clone(doses), u))
+			a, res := dz.assess(birth, today, append(slices.Clone(doses), u), nil)
 			if res.cands == nil || !slices.ContainsFunc(a.Reasons, func(r Reason) bool { return r.Code == ReasonDoseAfterMaxAge && r.Params.Dose == "u" }) {
 				continue
 			}
@@ -343,7 +343,7 @@ func TestPropertyUndatedDefiniteMaxAge(t *testing.T) {
 			for day := birthDay; !day.After(today); day = day.AddDays(1) {
 				ud := u
 				ud.date, ud.dated = Exact(day), true
-				a2, res2 := dz.assess(birth, today, append(slices.Clone(doses), ud))
+				a2, res2 := dz.assess(birth, today, append(slices.Clone(doses), ud), nil)
 				if res2.cands == nil || hasReason(a2.Reasons, ReasonCheckProductName) || hasReason(a2.Reasons, ReasonMixedProducts) {
 					continue
 				}

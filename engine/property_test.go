@@ -1139,11 +1139,15 @@ func minDateOf(a, b engine.Date) engine.Date {
 // only narrow: a dose with no product would add every series of the
 // disease, and its earliest date can be before the minimums of a series
 // that was not a candidate (issue #14). A DOSE_AFTER_MAX_AGE, or a
-// DOSE_POSSIBLY_INVALID listing a maximum age, on the new dose always fails
-// too. No result is exempt: one with a next dose has no blocking reason, so
-// no maximum-age reason (maxAgeQuestioned), and a capped result's shown
-// days end at its lastDay, by which the dose meets its maximum ages (issue
-// #36 Guarantee).
+// DOSE_POSSIBLY_INVALID listing a maximum age, on the new dose fails too: a
+// result with a next dose has no blocking reason, so no maximum-age reason
+// (maxAgeQuestioned), and a capped result's shown days end at its lastDay,
+// by which the dose meets its maximum ages (issue #36 Guarantee). The one
+// exemption is the known gap tracked separately (PR #45 Q121; SAD §5.7,
+// §17 item 13; knownGapQ121): with no dose of the disease given, a failure
+// that only the own maximum age of a later start-age bracket of the group,
+// whose floor is after the evaluation date, explains. S4d does not
+// guarantee that case, and no property claims it.
 // When the disease had no dose, the new dose can select another start-age
 // bracket of the same product group (its age at dose 1 is that of the
 // day, which can be years before today), so only product groups are

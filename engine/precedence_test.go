@@ -457,6 +457,139 @@ func TestLayerFiveOverStepOneKeepsUnknown(t *testing.T) {
 	checkAssessment(t, pick(t, historyOutput(t, e, in), "rota"), unknownAt("rota", nil, false, future))
 }
 
+// futureRota is the input of the golden layer-5-over-record-scoped with
+// birth date birth: rota r1 dated 2026-07-01, after today 2026-06-15.
+func futureRota(t testing.TB, birth engine.RecalledDate) engine.Input {
+	t.Helper()
+	return engine.Input{Today: mustDate(t, "2026-06-15"), Profile: engine.Profile{Birth: birth},
+		Doses: []engine.DoseRecord{rota("r1", dayDate("2026-07-01"), "")}}
+}
+
+// TestLayerFiveOverStepTwo (In scope 8): layer 5 wins over a step-2 ⚪ as
+// over a step-1 ⚪. In-test disease q with one generic series q-1
+// (maxAgeComplete 2y; dose 1 min age 6w at 2m, doses 2 and 3 min interval
+// 4w at 3m and 4m). Birth 1981-06-15, today 2026-06-15; q r1 and r2 both
+// dated month 1981-08 with no number, so their ranges overlap: step 2 gives
+// ⚪ [OVERLAPPING_ESTIMATED_DATES{doses: [r1, r2]}] (time order, then ID),
+// est. q-1 is the only series in effect, its last day at the latest birth
+// date is 1983-06-14 < today, and n = 2 < 3 → outOfAge with the step-2
+// reason masked before OUT_OF_AGE, est, no seriesUsed.
+func TestLayerFiveOverStepTwo(t *testing.T) {
+	t.Parallel()
+	e := newEngine(t, oneDiseaseSnapshot(nil, qSeries(t, "q-1", "", "", "P2Y", []ruleset.DoseRule{
+		rule(t, "P6W", "", "", ruleset.FromBirth, "P2M"),
+		rule(t, "", "P4W", "", ruleset.FromBirth, "P3M"),
+		rule(t, "", "P4W", "", ruleset.FromBirth, "P4M"),
+	})))
+	aug := engine.RecalledDate{Value: "1981-08", Precision: engine.Month}
+	in := engine.Input{Today: mustDate(t, "2026-06-15"), Profile: engine.Profile{Birth: dayDate("1981-06-15")},
+		Doses: []engine.DoseRecord{doseOf("q", "r1", aug, ""), doseOf("q", "r2", aug, "")}}
+	overlap := engine.Reason{Code: engine.ReasonOverlappingEstimatedDates, Params: engine.ReasonParams{Doses: []string{"r1", "r2"}}}
+	checkAssessment(t, pick(t, historyOutput(t, e, in), "q"),
+		engine.Assessment{Disease: "q", Block: engine.BlockOutOfAge, Estimated: true, Reasons: []engine.Reason{overlap, outOfAge}})
+}
+
+// TestLayerFiveEverySeriesInEffect (In scope 8): every series in effect
+// must be certainly out. illustrative-max-age, as futureRota with birth
+// 1981-06-15: step 1 gives ⚪ [DATE_IN_FUTURE{dose: r1}]. rota-rotarix
+// (maxAgeComplete 24w, 2 doses) and rota-rotateq (32w, 3 doses) are past
+// their last days with n = 1, but rota-rotavin has no maxAgeComplete →
+// the ⚪ stays.
+func TestLayerFiveEverySeriesInEffect(t *testing.T) {
+	t.Parallel()
+	e := loadEngine(t, "illustrative-max-age")
+	future := engine.Reason{Code: engine.ReasonDateInFuture, Params: engine.ReasonParams{Dose: "r1"}}
+	checkAssessment(t, pick(t, historyOutput(t, e, futureRota(t, dayDate("1981-06-15"))), "rota"), unknownAt("rota", nil, false, future))
+}
+
+// TestLayerFiveCountsDoseNumbers (In scope 8): n is the larger of the
+// number of records and their largest dose number. As the golden
+// layer-5-over-record-scoped with r1 numbered 2 for rota: one record, but
+// n = 2 is not below rota-primary's 2 doses → the ⚪ stays.
+func TestLayerFiveCountsDoseNumbers(t *testing.T) {
+	t.Parallel()
+	e := loadEngine(t, "illustrative-history")
+	in := futureRota(t, dayDate("1981-06-15"))
+	in.Doses[0].DoseNumbers = map[string]engine.DoseNumber{"rota": 2}
+	future := engine.Reason{Code: engine.ReasonDateInFuture, Params: engine.ReasonParams{Dose: "r1"}}
+	checkAssessment(t, pick(t, historyOutput(t, e, in), "rota"), unknownAt("rota", nil, false, future))
+}
+
+// TestLayerFiveNeedsLatestBirthDate (In scope 8): the birth date must be
+// known, and the last day of maxAgeComplete is taken at the latest birth
+// date. futureRota on illustrative-history, step 1 ⚪ [DATE_IN_FUTURE{dose:
+// r1}], est (birth not day-precise), with n = 1 < 2:
+//   - birth none: no birth date → the ⚪ stays;
+//   - birth year 2025: rota-primary's last day (b + 8m − 1d) is 2025-08-31
+//     at b_lo 2025-01-01, past today, but 2026-08-30 at b_hi 2025-12-31, not
+//     past today → the ⚪ stays.
+func TestLayerFiveNeedsLatestBirthDate(t *testing.T) {
+	t.Parallel()
+	e := loadEngine(t, "illustrative-history")
+	future := engine.Reason{Code: engine.ReasonDateInFuture, Params: engine.ReasonParams{Dose: "r1"}}
+	for _, birth := range []engine.RecalledDate{{Precision: engine.None}, {Value: "2025", Precision: engine.Year}} {
+		t.Run(string(birth.Precision), func(t *testing.T) {
+			t.Parallel()
+			checkAssessment(t, pick(t, historyOutput(t, e, futureRota(t, birth)), "rota"), unknownAt("rota", nil, true, future))
+		})
+	}
+}
+
+// TestHistoryLayersAfterLaterRuns (In scope 7): layer 6 reads the result of
+// the later runs. minimal-effective-dating, birth 2025-10-25, no dose,
+// today 2025-12-28, notFinished at today. gone: gone-1 is in effect today,
+// E = b + 6w = 12-06, Du = b + 2m = 12-25, O = 2026-01-01, a clean next
+// dose. B = 2026-01-01 ∈ (today, O]; segment B has no series of gone, so
+// the run at B is ⚪ NO_SERIES_IN_EFFECT → ⚪ [RULE_CHANGE_PENDING] with the
+// masked Du 12-25 (issue #36 Otherwise, as the golden rule-change-pending).
+// Du 12-25 < 12-28 → NOT_ENTERED appended, seriesUsed [gone-1]. ed (Du*
+// 12-25) is masked the same way, so pending is [ed, gone].
+func TestHistoryLayersAfterLaterRuns(t *testing.T) {
+	t.Parallel()
+	e := loadEngine(t, "minimal-effective-dating")
+	in := engine.Input{Today: mustDate(t, "2025-12-28"), Profile: engine.Profile{Birth: dayDate("2025-10-25")}, Doses: []engine.DoseRecord{}}
+	out := historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2025-12-28"))
+	checkAssessment(t, pick(t, out, "gone"),
+		unknownAt("gone", []string{"gone-1"}, false, engine.Reason{Code: engine.ReasonRuleChangePending}, notEntered))
+	checkPending(t, out, "ed", "gone")
+}
+
+// TestSeriesSuspensionScope (In scope 6 Default): a series suspension
+// covers only results whose seriesUsed names the series. b0 with a
+// rota-primary series suspension: rota is outOfAge with no dose given, so
+// no seriesUsed → [OUT_OF_AGE] unchanged.
+func TestSeriesSuspensionScope(t *testing.T) {
+	t.Parallel()
+	e := loadEngine(t, "illustrative-history")
+	in := b0(t)
+	in.Suspensions = []engine.Suspension{{Kind: engine.SuspendSeries, ID: "rota-primary"}}
+	checkAssessment(t, pick(t, historyOutput(t, e, in), "rota"),
+		engine.Assessment{Disease: "rota", Block: engine.BlockOutOfAge, Reasons: []engine.Reason{outOfAge}})
+}
+
+// TestOptionTwoMixedStages (In scope 7): with no dose record, a candidate
+// list counts as childhood when any member is. As TestOptionTwoAdultStage
+// with two series of that one-dose rule, in two product groups so both
+// stay candidates: late-adult (generic, stage adult), then late-child
+// (product pl, stage childhood). Both give E = Du = 2024-01-01, O =
+// 2024-01-08 → 🔴 with SAFEST_SERIES; Du < 2026-01-01 and late-child is
+// childhood-stage → ⚪ [SAFEST_SERIES{…}, FORGOT_CHILDHOOD], no variant.
+func TestOptionTwoMixedStages(t *testing.T) {
+	t.Parallel()
+	dose := []ruleset.DoseRule{rule(t, "P9Y", "", "", ruleset.FromBirth, "P9Y")}
+	s := &ruleset.Snapshot{Version: "in-test", Illustrative: true, Diseases: []ruleset.Disease{{ID: "late", Name: "Late"}},
+		Products: []ruleset.Product{{ID: "pl", Name: "pl", Diseases: []string{"late"}}},
+		Series: []ruleset.Series{
+			{ID: "late-adult", Disease: "late", Stage: ruleset.Adult, Plans: []ruleset.Plan{{ID: "main", Doses: dose}}},
+			{ID: "late-child", Disease: "late", Stage: ruleset.Childhood, Product: new("pl"), Plans: []ruleset.Plan{{ID: "main", Doses: dose}}},
+		}}
+	e := newEngine(t, s)
+	in := withStatus(t, engine.Input{Today: mustDate(t, "2026-01-01"), Profile: engine.Profile{Birth: dayDate("2015-01-01")},
+		Doses: []engine.DoseRecord{}}, engine.HistoryForgotChildhood, "2026-01-01")
+	checkAssessment(t, pick(t, historyOutput(t, e, in), "late"),
+		unknownAt("late", []string{"late-adult", "late-child"}, false, safest("", "late-adult", "pl", "late-child"), forgot))
+}
+
 // TestValidateHistoryInputs (In scope 2): each row is b0 with one fault and
 // Validate reports exactly that problem, as an input error; an unknown
 // suspension id is never a problem.

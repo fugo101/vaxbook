@@ -649,8 +649,8 @@ func TestValidateHistoryInputs(t *testing.T) {
 		{"until out of range", []func(*engine.Input){declare(decl("pertussis", engine.DeclaredPostponedUntil, "2026-07-01", "1899-12-31"))},
 			problem(engine.OutOfRange, "/declarations/0/until", engine.ProblemParams{})},
 		{"suspension kind not in the enum", []func(*engine.Input){func(in *engine.Input) {
-			in.Suspensions = []engine.Suspension{{Kind: "rule", ID: "pertussis"}}
-		}}, problem(engine.InvalidValue, "/suspensions/0/kind", engine.ProblemParams{Value: "rule"})},
+			in.Suspensions = []engine.Suspension{{Kind: "product", ID: "pertussis"}}
+		}}, problem(engine.InvalidValue, "/suspensions/0/kind", engine.ProblemParams{Value: "product"})},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

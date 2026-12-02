@@ -39,9 +39,10 @@ type profileContext struct {
 	// date, so certainly an adult; never with no birth date.
 	adult bool
 	decls map[string]Declaration // by disease; Validate allows one each
-	// diseases and series are the IDs that a disease or a series suspension
-	// names. An ID the snapshot does not have matches nothing.
-	diseases, series map[string]bool
+	// diseases, series and rules are the IDs that a disease, a series or
+	// (since S6) a rule suspension names. An ID the snapshot does not have
+	// matches nothing.
+	diseases, series, rules map[string]bool
 }
 
 // profileOf builds the profile context of a validated input with the birth
@@ -59,9 +60,16 @@ func profileOf(in Input, birth birthRange) profileContext {
 		}
 	}
 	for _, s := range in.Suspensions {
-		m := &pc.diseases
-		if s.Kind == SuspendSeries {
+		var m *map[string]bool
+		switch s.Kind {
+		case SuspendDisease:
+			m = &pc.diseases
+		case SuspendSeries:
 			m = &pc.series
+		case SuspendRule:
+			m = &pc.rules
+		default:
+			continue
 		}
 		if *m == nil {
 			*m = map[string]bool{}
@@ -103,15 +111,19 @@ func (pc profileContext) historyDeclaration(disease string) (Declaration, bool) 
 }
 
 // topLayers applies layers 3, 2 and 1 to the assessment a of dz, on every
-// path of assess (issue #16 In scope 3–6). A disease suspension of dz, or a
-// series suspension of a series in a.SeriesUsed, appends SUSPENDED (so an
-// outOfAge with no seriesUsed is not touched by a series suspension); an
+// path of assess (issue #16 In scope 3–6). A disease suspension of dz, a
+// series suspension of a series in a.SeriesUsed, or (since S6) a rule
+// suspension of a rule in applied, the rules assess applied to a, appends
+// SUSPENDED (so an outOfAge with no seriesUsed is not touched by a series
+// suspension, and a suspended rule that did not apply changes nothing:
+// F11.8 spec:525, sad:356, issue #17 In scope 9); an
 // active acknowledged declaration appends its DECLARED_* code; an
 // information-only disease appends INFO_ONLY. The highest that applies
 // decides: infoOnly, else acknowledged, else ⚪. When one decides, the next
 // dose and products are dropped, and seriesUsed and estimated stay.
-func (dz diseaseModel) topLayers(a Assessment, pc profileContext, today Date) Assessment {
-	suspended := pc.diseases[dz.id] || slices.ContainsFunc(a.SeriesUsed, func(id string) bool { return pc.series[id] })
+func (dz diseaseModel) topLayers(a Assessment, pc profileContext, today Date, applied []string) Assessment {
+	suspended := pc.diseases[dz.id] || slices.ContainsFunc(a.SeriesUsed, func(id string) bool { return pc.series[id] }) ||
+		slices.ContainsFunc(applied, func(id string) bool { return pc.rules[id] })
 	ack := pc.acknowledged(dz.id, today)
 	if suspended {
 		a.Reasons = append(a.Reasons, Reason{Code: ReasonSuspended})

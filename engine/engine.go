@@ -19,6 +19,10 @@ type Engine struct {
 	diseases []diseaseTimeline // per validity segment (issue #29)
 	known    map[string]bool
 	products map[string]bool // every catalog product ID, retired ones included
+	// boosters are the diseases with a booster rule in the snapshot,
+	// whatever its window: an immune declaration on one is not selectable
+	// (issue #17 In scope 3).
+	boosters map[string]bool
 }
 
 type diseaseModel struct {
@@ -57,6 +61,13 @@ type diseaseModel struct {
 	// unknown for CHECK_PRODUCT_NAME and MIXED_PRODUCTS (anyUnknownProduct),
 	// and is separate from the candidate tiers (issue #15, Q53).
 	listing map[string]bool
+	// booster, extra and sameProduct are the disease's rules in effect on
+	// the segment's first day (compileRules, issue #17 In scope 4): its
+	// booster rule (nil for none), its extraDose rules and the IDs of its
+	// sameProduct rules, in rule-set order.
+	booster     *boosterRule
+	extra       []extraRule
+	sameProduct []string
 }
 
 // groupModel is one product group. Its series are in bracket order: by
@@ -277,6 +288,14 @@ func New(s *ruleset.Snapshot) (*Engine, error) {
 	e := &Engine{version: s.Version, known: make(map[string]bool, len(s.Diseases)), products: make(map[string]bool, len(s.Products))}
 	for _, p := range s.Products {
 		e.products[p.ID] = true
+	}
+	for _, r := range s.Rules {
+		if r.Kind == ruleset.RuleBooster {
+			if e.boosters == nil {
+				e.boosters = map[string]bool{}
+			}
+			e.boosters[r.Disease] = true
+		}
 	}
 	for _, dz := range s.Diseases {
 		tl, err := compileTimeline(s, dz.ID)
@@ -566,13 +585,18 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 // (laterRuns) with the disease's timeline; nil runs none. Layers 1–3 of
 // step 10 run last, on every path (topLayers, issue #16 In scope 3).
 func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult) {
-	a, res := dz.assessBase(birth, today, doses, pc, later)
-	return dz.topLayers(a, pc, today), res
+	a, res, applied := dz.assessBase(birth, today, doses, pc, later)
+	return dz.topLayers(a, pc, today, applied), res
 }
 
 // assessBase is assess before layers 1–3: steps 1–9, step 4's comparison,
-// and layers 5–7 of step 10.
-func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult) {
+// and layers 5–7 of step 10. It also returns the IDs of the rules it
+// applied, which layer 3 reads (issue #17 In scope 9): the extraDose rules
+// that removed a record, the sameProduct rules when SWITCHED_PRODUCT is
+// emitted, and the booster rule of the final result (endResult.booster).
+// Step 4's ⚪ for disagreeing ends is step 4's result, not step 8's, so it
+// carries no booster rule.
+func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult, []string) {
 	a := Assessment{Disease: dz.id}
 
 	// Step 1 (EQ20d): estimated when the birth date or a dose date of the
@@ -602,8 +626,16 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 				a.Reasons = append(a.Reasons, Reason{Code: c, Params: ReasonParams{Dose: g.id}})
 			}
 		}
-		return dz.stepOneTwo(a, birth, today, doses), endResult{}
+		return dz.stepOneTwo(a, birth, today, doses), endResult{}, nil
 	}
+
+	// Step 2, allowed additional doses (issue #17 In scope 5): an extra dose
+	// passed step 1's record checks and set estimated above, and stays a
+	// dose record for layers 6 and 7 (all). From here on it is removed, so
+	// it never feeds positions, implied doses, candidates, SWITCHED_PRODUCT
+	// or a booster's last dose, and its dose number is ignored.
+	all := doses
+	doses, applied := dz.withoutExtra(birth, doses)
 
 	// Step 2: positions. The blocking outcomes do not depend on the series,
 	// so they are reported once; a step-2 ⚪ skips steps 3–9, like a step-1
@@ -611,14 +643,14 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	arr := arrange(doses)
 	if arr.blocked() {
 		a.Bucket, a.Reasons = BucketUnknown, arr.reasons
-		return dz.stepOneTwo(a, birth, today, doses), endResult{}
+		return dz.stepOneTwo(a, birth, today, doses), endResult{}, applied
 	}
 	// Layer 1: an information-only disease has no series by design, so it
 	// stops here, before step 3's NO_SERIES_IN_EFFECT, and never walks;
 	// topLayers gives it its block (issue #16 In scope 4). Its dose records
 	// are kept in the history (F04.1).
 	if dz.infoOnly {
-		return a, endResult{}
+		return a, endResult{}, applied
 	}
 	// Step 3, effective dating: with no series in effect today the disease
 	// has no rule to judge the history against, even a history complete
@@ -629,13 +661,13 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	// 1–3 still win over it (topLayers).
 	if len(dz.series) == 0 {
 		a.Bucket, a.Reasons = BucketUnknown, []Reason{{Code: ReasonNoSeriesInEffect}}
-		return a, endResult{}
+		return a, endResult{}, applied
 	}
 	// With no dose and no birth date, step 7 stops with NO_BIRTH_DATE
 	// whatever the series (EQ19), so no candidates are chosen.
 	if len(doses) == 0 && !birth.known {
 		a.Bucket, a.Reasons = BucketUnknown, []Reason{{Code: ReasonNoBirthDate}}
-		return a, endResult{}
+		return a, endResult{}, applied
 	}
 
 	// Step 3: the candidate series. Implied doses are unknown-product doses
@@ -673,13 +705,24 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 		if len(cands) > 1 {
 			a.Reasons = append(a.Reasons, Reason{Code: ReasonSafestSeries, Params: ReasonParams{Candidates: dz.refs(cands)}})
 		}
+		// SWITCHED_PRODUCT once, right after SAFEST_SERIES, so a pre-step-4
+		// reason that step 4 never sorts or merges and that never changes the
+		// bucket (issue #17 In scope 6). The step-1 and step-2 ⚪,
+		// NO_SERIES_IN_EFFECT and infoOnly returned above.
+		if len(dz.sameProduct) > 0 && dz.switched(doses) {
+			a.Reasons = append(a.Reasons, Reason{Code: ReasonSwitchedProduct})
+			applied = append(applied, dz.sameProduct...)
+		}
 		ev := dz.evaluate(arr, cands, today, free, false)
 		// Every implied dose counts as an unknown product (issue #15 In scope
 		// 6, Q30), as in the candidate rule above: one numbered above every
 		// candidate's length widens the candidates although
 		// IMPLIED_EARLIER_DOSES does not list it.
 		ev.unknownProduct = dz.anyUnknownProduct(doses, implied)
-		at = ev.at
+		// Step 8, periodic boosters, on today's run before the later runs
+		// (issue #17 In scope 7): n counts the records left after step 2
+		// and the implied doses, and the last dose is read at position n.
+		at = dz.boosterAt(today, doses, arr.forLength(math.MaxInt), ev.at)
 	} else {
 		// No dose given: each birth date chooses its brackets from its own
 		// age today (EQ10); a date with none left is outOfAge (Q24). Since
@@ -699,8 +742,11 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	}
 	// Step 10, layers 6 and 7 of the profile context, per evaluated date
 	// after the later runs, so that step 4 compares ends that carry them
-	// (historyLayers, issue #16 In scope 7).
-	at = dz.historyLayers(pc, len(doses) > 0, at)
+	// (historyLayers, issue #16 In scope 7). Step 8 then reads a series ⚪
+	// from the history as an unknown last dose (boosterOverHistory, issue
+	// #17 In scope 8).
+	dated := slices.ContainsFunc(all, func(g givenDose) bool { return g.dated })
+	at = dz.boosterOverHistory(pc, today, dated, dz.historyLayers(pc, len(all) > 0, at))
 
 	// Step 4: steps 5–9 at each end of the birth-date range, or once. With
 	// no dose given the range is also split where the start-age choice
@@ -743,6 +789,7 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	}
 	a.Reasons = append(a.Reasons, res.reasons...)
 	a.Bucket, a.Block = res.bucket, res.block
+	a.Estimated = a.Estimated || res.estimated
 	// seriesUsed is the final result's candidates: the latest birth date's
 	// when the results differ (Q40), none for an outOfAge with no dose given
 	// (with doses given the doses fixed the candidates, Q74).
@@ -759,7 +806,10 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	if slices.ContainsFunc(a.Reasons, func(r Reason) bool { return r.Code == ReasonProductNotInCatalog }) {
 		a.Estimated = true
 	}
-	return a, res
+	if res.booster != "" {
+		applied = append(applied, res.booster)
+	}
+	return a, res, applied
 }
 
 // stepOneTwo finishes the ⚪ a of a step-1 or step-2 stop, which lists only

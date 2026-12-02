@@ -16,13 +16,24 @@ import (
 // tiers, product groups, the no-dose list, the catalog and generic
 // products, bracket order, floors and groupMax all follow from which series
 // are in effect. Steps 3–9 run on the segment that contains today.
+//
+// Since S6 the disease-level rules (Snapshot.rules) have the same half-open
+// windows, and their bounds join the series bounds: each segment's model
+// also holds the rules in effect on its first day, and an assessment reads
+// the segment that contains today, so a rule applies iff its window
+// contains today (issue #17 In scope 4). same[i] compares series only, so a
+// segment cut only by a rule bound is "same" as the one before it: the
+// later runs skip it, and it adds no rule version, its series being twins
+// of today's. Rules are never judged on a dose date or a later segment.
 
 // diseaseTimeline is one disease's models per validity segment. Segment i
 // runs from starts[i] up to the day before starts[i+1]; starts[0] is the
 // zero Date and stands for no lower bound. A snapshot with no windows has
 // one segment, compiled exactly as before S4c. same[i] reports, for i ≥ 1,
-// that segment i has the same rules as segment i − 1 (compileVersions), so
-// the later runs skip boundary starts[i] (issue #36); nil with one segment.
+// that segment i has the same series rules as segment i − 1
+// (compileVersions; the disease-level rules are not compared, issue #17 In
+// scope 4), so the later runs skip boundary starts[i] (issue #36); nil
+// with one segment.
 type diseaseTimeline struct {
 	id     string
 	starts []Date
@@ -51,9 +62,10 @@ func (w window) contains(day Date) bool {
 	return (!w.hasFrom || !day.Before(w.from)) && (!w.hasTo || day.Before(w.to))
 }
 
-// windowOf converts a series' validity bounds. Validate has accepted them,
-// so a conversion error is an engine bug.
-func windowOf(sr ruleset.Series) (window, error) {
+// boundsWindow converts the validity bounds of a series or a rule (kind
+// and id name it in an error). Validate has accepted them, so a conversion
+// error is an engine bug.
+func boundsWindow(kind, id string, from, to *ruleset.Date) (window, error) {
 	var w window
 	conv := func(d *ruleset.Date) (Date, bool, error) {
 		if d == nil {
@@ -61,36 +73,29 @@ func windowOf(sr ruleset.Series) (window, error) {
 		}
 		v, err := NewDate(d.Year, d.Month, d.Day)
 		if err != nil {
-			return Date{}, false, fmt.Errorf("engine: series %q: validity bound passed validation but %w", sr.ID, err)
+			return Date{}, false, fmt.Errorf("engine: %s %q: validity bound passed validation but %w", kind, id, err)
 		}
 		return v, true, nil
 	}
 	var err error
-	if w.from, w.hasFrom, err = conv(sr.ValidFrom); err != nil {
+	if w.from, w.hasFrom, err = conv(from); err != nil {
 		return w, err
 	}
-	w.to, w.hasTo, err = conv(sr.ValidTo)
+	w.to, w.hasTo, err = conv(to)
 	return w, err
 }
 
 // compileTimeline compiles one disease per validity segment: the sorted,
-// unique validFrom and validTo dates of its series are the segment starts,
-// and each segment's model is compileDisease over the series in effect on
-// its first day (the first segment: those with no validFrom). Then it
-// attaches each series' versions and finds the identical segments
-// (compileVersions).
+// unique validFrom and validTo dates of its series and of its rules are
+// the segment starts, and each segment's model is compileDisease over the
+// series and the rules in effect on its first day (the first segment:
+// those with no validFrom). Then it attaches each series' versions and
+// finds the identical segments (compileVersions).
 func compileTimeline(s *ruleset.Snapshot, disease string) (diseaseTimeline, error) {
 	windows := make([]window, len(s.Series))
+	ruleWindows := make([]window, len(s.Rules))
 	var bounds []Date
-	for i, sr := range s.Series {
-		if sr.Disease != disease {
-			continue
-		}
-		w, err := windowOf(sr)
-		if err != nil {
-			return diseaseTimeline{}, err
-		}
-		windows[i] = w
+	add := func(w window) {
 		if w.hasFrom {
 			bounds = append(bounds, w.from)
 		}
@@ -98,16 +103,42 @@ func compileTimeline(s *ruleset.Snapshot, disease string) (diseaseTimeline, erro
 			bounds = append(bounds, w.to)
 		}
 	}
+	for i, sr := range s.Series {
+		if sr.Disease != disease {
+			continue
+		}
+		w, err := boundsWindow("series", sr.ID, sr.ValidFrom, sr.ValidTo)
+		if err != nil {
+			return diseaseTimeline{}, err
+		}
+		windows[i] = w
+		add(w)
+	}
+	for i, r := range s.Rules {
+		if r.Disease != disease {
+			continue
+		}
+		w, err := boundsWindow("rule", r.ID, r.ValidFrom, r.ValidTo)
+		if err != nil {
+			return diseaseTimeline{}, err
+		}
+		ruleWindows[i] = w
+		add(w)
+	}
 	slices.SortFunc(bounds, Date.Compare)
 	tl := diseaseTimeline{id: disease, starts: append([]Date{{}}, slices.Compact(bounds)...)}
 	for i, start := range tl.starts {
-		inEffect := func(j int) bool {
-			if i == 0 {
-				return !windows[j].hasFrom
+		inEffect := func(ws []window) func(int) bool {
+			return func(j int) bool {
+				if i == 0 {
+					return !ws[j].hasFrom
+				}
+				return ws[j].contains(start)
 			}
-			return windows[j].contains(start)
 		}
-		tl.models = append(tl.models, compileDisease(s, disease, inEffect))
+		m := compileDisease(s, disease, inEffect(windows))
+		m.compileRules(s, inEffect(ruleWindows))
+		tl.models = append(tl.models, m)
 	}
 	rank := map[string]int{}
 	for i, sr := range s.Series {

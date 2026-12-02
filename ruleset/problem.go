@@ -18,7 +18,8 @@ const (
 // ProblemCode is a code from the closed catalog of rule set problems.
 type ProblemCode string
 
-// The rule set problem catalog (S4c). Renaming a code is a contract change.
+// The rule set problem catalog (S4c; S6 adds rule cases to existing codes).
+// Renaming a code is a contract change.
 const (
 	// PlanDoseCountMismatch: a plan has a different number of doses from
 	// plan 0 of its series (EQ5). Path: the plan.
@@ -33,19 +34,28 @@ const (
 	FirstDoseHasInterval ProblemCode = "FIRST_DOSE_HAS_INTERVAL"
 	// FirstDoseAnchorNotBirth: dose 1's milestone counts from a dose.
 	FirstDoseAnchorNotBirth ProblemCode = "FIRST_DOSE_ANCHOR_NOT_BIRTH"
-	// Required: a required member is empty.
+	// Required: a required member is empty, or a member its rule kind
+	// requires is missing (S6).
 	Required ProblemCode = "REQUIRED"
 	// InvalidValue: a value is outside its enum or pattern. Params: value.
+	// Since S6 also on a booster rule's seasonWindow when every is present
+	// too, with no params.
 	InvalidValue ProblemCode = "INVALID_VALUE"
-	// DuplicateID: an ID is used twice in its scope. Params: id.
+	// DuplicateID: an ID is used twice in its scope (diseases, products,
+	// series, the plans of a series, and since S6 rules). Params: id.
 	DuplicateID ProblemCode = "DUPLICATE_ID"
-	// UnknownReference: a series or product names a disease, or a series
-	// names a product, that does not exist. Params: disease or product.
+	// UnknownReference: a series, product or rule names a disease, a series
+	// or an extraDose rule names a product, or a booster rule's afterSeries
+	// is not a series of its disease (S6), that does not exist. Params:
+	// disease, product, or id for afterSeries.
 	UnknownReference ProblemCode = "UNKNOWN_REFERENCE"
 	// Empty: a snapshot has no diseases, a series has no plans, a plan has
-	// no doses or a product has no diseases.
+	// no doses, a product has no diseases, or an extraDose rule has no
+	// products (S6).
 	Empty ProblemCode = "EMPTY"
-	// DuplicateValue: a product lists a disease twice. Params: disease.
+	// DuplicateValue: a product lists a disease twice, or (since S6) a
+	// booster rule's window shares a day with an earlier booster rule's of
+	// the same disease: path the later rule's disease. Params: disease.
 	// Added in S3a.
 	DuplicateValue ProblemCode = "DUPLICATE_VALUE"
 	// ProductDiseaseMismatch: a series names a product that does not list
@@ -109,8 +119,10 @@ const (
 	// ToleranceUnit: a dose rule's tolerance is not in days or weeks (Q80).
 	// Path: the tolerance. Params: value. Added in S4c.
 	ToleranceUnit ProblemCode = "TOLERANCE_UNIT"
-	// ValidityEmpty: a series' validFrom is not before its validTo, so the
-	// series is never in effect. Path: the series. Added in S4c.
+	// ValidityEmpty: a series' or (since S6) a rule's validFrom is not
+	// before its validTo, so it is never in effect; path the series or the
+	// rule. Since S6 also a booster rule's seasonWindow whose from equals
+	// its to; path the seasonWindow. No params. Added in S4c.
 	ValidityEmpty ProblemCode = "VALIDITY_EMPTY"
 	// CatchUpAfterMaxAge: Warn. catchUpAfterAge may be at or after
 	// maxAgeComplete (SAD §5.2 span comparison), so it may never apply.

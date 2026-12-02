@@ -1,0 +1,58 @@
+{
+  "ruleset": "illustrative-boosters",
+  "input": {
+    "today": "2026-06-15",
+    "profile": {
+      "birth": {
+        "value": "1981-06-15",
+        "precision": "day"
+      },
+      "historyStatus": "notFinished",
+      "historyStatusAt": "2026-06-15"
+    },
+    "doses": []
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-boosters-s6",
+    "today": "2026-06-15",
+    "assessments": [
+      {
+        "disease": "tetanus",
+        "bucket": "due",
+        "nextDose": {
+          "number": 4,
+          "earliest": "2026-06-15",
+          "due": "2026-06-15",
+          "overdue": "2026-06-22"
+        },
+        "seriesUsed": [
+          "tetanus-primary"
+        ],
+        "estimated": true,
+        "reasons": [
+          {
+            "code": "BOOSTER_DUE"
+          }
+        ]
+      },
+      {
+        "disease": "flu",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "flu-primary"
+        ],
+        "reasons": [
+          {
+            "code": "NOT_ENTERED",
+            "params": {
+              "variant": "everVaccinated"
+            }
+          }
+        ]
+      }
+    ],
+    "historyIncompletePending": [
+      "flu"
+    ]
+  }
+}

@@ -130,7 +130,7 @@ A sourced grace period of a dose rule, in days or weeks: a given dose meets the 
 _Avoid_: Grace period (ambiguous with the overdue grace), Buffer (moves only the overdue date)
 
 **Rule** — *Quy tắc đặc biệt*:
-A rule that does not belong to a specific dose: periodic booster, before pregnancy, allowed additional dose, same-product requirement, information-only.
+A disease-level rule that does not belong to a specific dose. Since engine S6 the rule set holds one `rules[]` list with three kinds: `booster` (periodic booster), `extraDose` (allowed additional dose) and `sameProduct` (same-product requirement), each with an `id` and a validity window; before-pregnancy comes with S7. Information-only is not a Rule: it is `Disease.scheduling` (SAD §5.2).
 _Avoid_: using "quy tắc" ("rule") loosely when you mean Series or Dose rule
 
 **Rule set version** — *Phiên bản bộ quy tắc*:
@@ -145,7 +145,7 @@ _Avoid_: Free flag, EPI flag
 A link from a catalog item or rule to a specific location (article / clause / page) in a Source document.
 
 **Suspension** — *Tạm ngưng tính lịch*:
-An emergency admin order that makes every assessment based on one Series, one Rule or a whole Disease become "chưa rõ" ("unknown"), unless the disease is information-only or has an active acknowledged declaration; it persists across all versions until it is lifted. It does not apply to individual Dose rules. It is an engine input (`Input.suspensions`, items `{kind, id}`) kept outside the rule set, which is why it survives a rollback; the targets are `disease` and `series` in engine S5, and `rule` from S6.
+An emergency admin order that makes every assessment based on one Series, one Rule or a whole Disease become "chưa rõ" ("unknown"), unless the disease is information-only or has an active acknowledged declaration; it persists across all versions until it is lifted. It does not apply to individual Dose rules. It is an engine input (`Input.suspensions`, items `{kind, id}`) kept outside the rule set, which is why it survives a rollback; the targets are `disease` and `series` in engine S5, and `rule` since S6. A `rule` suspension covers only the results that rule produced: a booster's next dose, an allowed additional dose it removed, or a `SWITCHED_PRODUCT` warning; a rule that did not apply is not touched.
 _Avoid_: Disable, Kill switch
 
 ## Data editing
@@ -197,7 +197,7 @@ Out of age at the young end of the birth-date range and from the earliest possib
 _Avoid_: Probably out of age, Past the last allowed day
 
 **Periodic booster** — *Nhắc lại định kỳ*:
-A dose repeated after a series is complete, either every fixed period or once per season; its dose numbers continue those of the series.
+A dose repeated after a series is complete, either every fixed period or once per season; its dose numbers continue those of the series. A seasonal booster is due in a yearly season window (it may wrap the year end): the target window is the first one that starts after the last dose and ends after today and the earliest allowed date, so the next season is shown once a window has ended, and it is never overdue 🔴. When the last dose is unknown (level 4, or a ⚪ series from the history status with no dated dose, for a certain adult), the rule's `onLastDoseUnknown` decides: `treatAsDue` gives 🟠 due today with the estimated label, `unknown` gives ⚪. A booster next dose has no products.
 _Avoid_: Revaccination, Annual dose
 
 **Bucket** — *Nhóm*:

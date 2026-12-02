@@ -1,0 +1,96 @@
+{
+  "snapshot": {
+    "version": "validate-reject-rule-booster-overlap",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ A"
+      },
+      {
+        "id": "b",
+        "name": "Bệnh minh hoạ B"
+      }
+    ],
+    "products": [
+      {
+        "id": "p",
+        "name": "Vắc xin minh hoạ",
+        "diseases": [
+          "a"
+        ],
+        "live": false
+      }
+    ],
+    "series": [
+      {
+        "id": "a-1",
+        "disease": "a",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b-1",
+        "disease": "b",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "x",
+        "kind": "booster",
+        "disease": "a",
+        "validTo": "2027-01-01",
+        "afterSeries": "a-1",
+        "every": "P10Y",
+        "minInterval": "P5Y"
+      },
+      {
+        "id": "y",
+        "kind": "booster",
+        "disease": "a",
+        "validFrom": "2026-06-01",
+        "afterSeries": "a-1",
+        "every": "P5Y",
+        "minInterval": "P5Y"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "code": "DUPLICATE_VALUE",
+      "severity": "reject",
+      "path": "/rules/1/disease",
+      "params": {
+        "disease": "a"
+      }
+    }
+  ]
+}

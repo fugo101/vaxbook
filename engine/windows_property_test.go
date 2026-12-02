@@ -395,13 +395,27 @@ func warnCodes(s *ruleset.Snapshot) []ruleset.ProblemCode {
 
 // identicalCopy returns a copy of s where series i ends on cut and an
 // identical copy "<id>-copy" starts that day, right after it in rule-set
-// order: a series re-issued with identical rules.
+// order: a series re-issued with identical rules. A booster rule whose
+// afterSeries is series i is re-issued with it, the same way ("<id>-copy",
+// afterSeries the copy): step 8 matches afterSeries against the end's
+// seriesUsed by ID (issue #17 In scope 7), so a re-issue that left the rule
+// on the ended series would be another rule set, not an identical one.
 func identicalCopy(s *ruleset.Snapshot, i int, cut engine.Date) *ruleset.Snapshot {
 	v := cloneSnapshot(s)
 	cp := v.Series[i]
 	cp.ID += "-copy"
 	v.Series[i].ValidTo, cp.ValidFrom = rdate(cut), rdate(cut)
 	v.Series = slices.Insert(v.Series, i+1, cp)
+	v.Rules = slices.Clone(s.Rules)
+	for j := len(v.Rules) - 1; j >= 0; j-- {
+		if r := v.Rules[j]; r.Kind == ruleset.RuleBooster && r.AfterSeries == s.Series[i].ID {
+			rc := r
+			rc.ID += "-copy"
+			rc.AfterSeries = cp.ID
+			v.Rules[j].ValidTo, rc.ValidFrom = rdate(cut), rdate(cut)
+			v.Rules = slices.Insert(v.Rules, j+1, rc)
+		}
+	}
 	return v
 }
 

@@ -46,6 +46,14 @@ type endResult struct {
 	later  []laterRun
 	ranAt  []Date
 	ranKey string
+	// booster is the ID of the booster rule that step 8 applied to this
+	// result (withBooster), "" for none; layer 3 reads it (issue #17 In
+	// scope 9).
+	booster string
+	// estimated marks a result that step 8 built from the history with no
+	// dated dose (boosterOverHistory), which assessBase reports as
+	// estimated (issue #17 In scope 8).
+	estimated bool
 }
 
 // class is the result as the user sees it: ⚪ whenever a reason blocks, and
@@ -200,14 +208,15 @@ func ageLimit(reasons []Reason) bool {
 
 // bucketReason reports whether a reason describes one end's bucket: COMPLETE,
 // ON_TRACK, ALTERNATIVE_PLANS, PRODUCT_NOT_IN_CATALOG, SAFEST_SERIES,
-// OUT_OF_AGE, DUE_CAPPED_BY_MAX_AGE and SERIES_MAY_NOT_COMPLETE. With doses given, SAFEST_SERIES is emitted once before step 4
+// OUT_OF_AGE, DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE and (since S6)
+// BOOSTER_DUE. With doses given, SAFEST_SERIES is emitted once before step 4
 // and is never in an end's reasons; with no dose given the sub-ranges of the
 // birth range can choose different brackets, so each one's SAFEST_SERIES and
 // OUT_OF_AGE can differ.
 func bucketReason(c ReasonCode) bool {
 	switch c {
 	case ReasonComplete, ReasonOnTrack, ReasonAlternativePlans, ReasonProductNotInCatalog, ReasonSafestSeries, ReasonOutOfAge,
-		ReasonDueCappedByMaxAge, ReasonSeriesMayNotComplete:
+		ReasonDueCappedByMaxAge, ReasonSeriesMayNotComplete, ReasonBoosterDue:
 		return true
 	}
 	return false

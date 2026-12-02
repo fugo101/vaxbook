@@ -1,0 +1,102 @@
+{
+  "snapshot": {
+    "version": "validate-reject-rule-booster-after-series",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ A"
+      },
+      {
+        "id": "b",
+        "name": "Bệnh minh hoạ B"
+      }
+    ],
+    "products": [
+      {
+        "id": "p",
+        "name": "Vắc xin minh hoạ",
+        "diseases": [
+          "a"
+        ],
+        "live": false
+      }
+    ],
+    "series": [
+      {
+        "id": "a-1",
+        "disease": "a",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b-1",
+        "disease": "b",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "x",
+        "kind": "booster",
+        "disease": "a",
+        "afterSeries": "b-1",
+        "every": "P1Y",
+        "minInterval": "P1Y"
+      },
+      {
+        "id": "y",
+        "kind": "booster",
+        "disease": "b",
+        "afterSeries": "nope",
+        "every": "P1Y",
+        "minInterval": "P1Y"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "code": "UNKNOWN_REFERENCE",
+      "severity": "reject",
+      "path": "/rules/0/afterSeries",
+      "params": {
+        "id": "b-1"
+      }
+    },
+    {
+      "code": "UNKNOWN_REFERENCE",
+      "severity": "reject",
+      "path": "/rules/1/afterSeries",
+      "params": {
+        "id": "nope"
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "VaxBook rule set snapshot and engine contract",
-  "description": "Go structs in ruleset/ and engine/ are the source (SAD §3). This schema checks shape. null is never valid; an optional member is omitted; members added after S1 are optional. Content checks live in ruleset.Validate and engine.Validate. They include the keywords the Go decoders do not enforce (enums, minLength, minItems, uniqueItems, the Id pattern). The Input schema accepts every Input that Evaluate assesses, so ⚪ INVALID_DATE (A9) stays reachable for a client that validates against it. Documents are I-JSON texts (RFC 7493): unique member names and well-formed Unicode (no unpaired surrogate escapes, no invalid UTF-8). A schema cannot express this, so the Go decoders reject such a text as a decode error. The root is a rule set snapshot; $defs Input and Output are the engine's input and output (engine slice S5 subset).",
+  "description": "Go structs in ruleset/ and engine/ are the source (SAD §3). This schema checks shape. null is never valid; an optional member is omitted; members added after S1 are optional. Content checks live in ruleset.Validate and engine.Validate. They include the keywords the Go decoders do not enforce (enums, minLength, minItems, uniqueItems, the Id pattern). The Input schema accepts every Input that Evaluate assesses, so ⚪ INVALID_DATE (A9) stays reachable for a client that validates against it. Documents are I-JSON texts (RFC 7493): unique member names and well-formed Unicode (no unpaired surrogate escapes, no invalid UTF-8). A schema cannot express this, so the Go decoders reject such a text as a decode error. The root is a rule set snapshot; $defs Input and Output are the engine's input and output (engine slice S6 subset).",
   "$ref": "#/$defs/Snapshot",
   "$defs": {
     "Id": {
@@ -29,7 +29,8 @@
         "illustrative": {"description": "A fixture or demo rule set, not medically verified; the publish path never sets it.", "type": "boolean"},
         "diseases": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/Disease"}},
         "products": {"description": "The vaccine product catalog; added in engine slice S3a.", "type": "array", "items": {"$ref": "#/$defs/Product"}},
-        "series": {"type": "array", "items": {"$ref": "#/$defs/Series"}}
+        "series": {"type": "array", "items": {"$ref": "#/$defs/Series"}},
+        "rules": {"description": "The disease-level rules (booster, extraDose, sameProduct), one list for every kind; added in engine slice S6.", "type": "array", "items": {"$ref": "#/$defs/Rule"}}
       }
     },
     "Disease": {
@@ -105,6 +106,46 @@
         "tolerance": {"description": "A sourced grace period in days or weeks (ruleset.Validate): a given dose meets this rule's minimums when it is at most this early. Used only to validate given doses, never for a next-dose date or limit (F05.10, EQ27); P0D means no tolerance. Added in engine slice S4c.", "$ref": "#/$defs/Span"}
       }
     },
+    "MonthDay": {
+      "description": "A day of the year that recurs every year, MM-DD: a month and day of a non-leap year (02-29 is rejected). Added in engine slice S6.",
+      "type": "string",
+      "pattern": "^((0[1-9]|1[0-2])-(0[1-9]|1[0-9]|2[0-8])|(0[13-9]|1[0-2])-(29|30)|(0[13578]|1[02])-31)$"
+    },
+    "Rule": {
+      "description": "A disease-level rule (SAD §5.2, §5.6 table C); added in engine slice S6. The kind members are optional in shape: ruleset.Validate requires afterSeries, exactly one of every and seasonWindow, and minInterval for booster, and products and maxAgeAtDose for extraDose; it also checks that id is unique among rules and the references. Like ruleset.Validate, the schema checks a kind member's enum, minItems and Id pattern only on a rule of that kind (allOf below); on a rule of another kind the member is checked only in type.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "disease"],
+      "properties": {
+        "id": {"$ref": "#/$defs/Id"},
+        "kind": {"enum": ["booster", "extraDose", "sameProduct"]},
+        "disease": {"$ref": "#/$defs/Id"},
+        "validFrom": {"description": "The first day the rule is in effect (inclusive); absent: in effect from the start. The window [validFrom, validTo) is half-open and not empty (ruleset.Validate).", "$ref": "#/$defs/Date"},
+        "validTo": {"description": "The first day the rule is no longer in effect (exclusive); absent: in effect with no end.", "$ref": "#/$defs/Date"},
+        "afterSeries": {"description": "booster: the series of the rule's disease after whose completion the boosters follow.", "type": "string"},
+        "every": {"description": "booster: the time from the last dose to the booster's due date; not with seasonWindow.", "$ref": "#/$defs/Span"},
+        "seasonWindow": {"description": "booster: the yearly window the booster is due in; not with every.", "$ref": "#/$defs/SeasonWindow"},
+        "minInterval": {"description": "booster: the minimum time since the last dose.", "$ref": "#/$defs/Span"},
+        "buffer": {"description": "booster: moves only the overdue date of an every booster, overdue = due + max(buffer, 7 days); absent means 0.", "$ref": "#/$defs/Span"},
+        "onLastDoseUnknown": {"description": "booster: what the engine does when the last dose date is unknown; absent means unknown.", "type": "string"},
+        "products": {"description": "extraDose: the catalog products whose doses are extra doses.", "type": "array", "items": {"type": "string"}},
+        "maxAgeAtDose": {"description": "extraDose: the exclusive maximum age at the dose.", "$ref": "#/$defs/Span"}
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"const": "booster"}}}, "then": {"properties": {"afterSeries": {"$ref": "#/$defs/Id"}, "onLastDoseUnknown": {"enum": ["treatAsDue", "unknown"]}}}},
+        {"if": {"properties": {"kind": {"const": "extraDose"}}}, "then": {"properties": {"products": {"minItems": 1, "items": {"$ref": "#/$defs/Id"}}}}}
+      ]
+    },
+    "SeasonWindow": {
+      "description": "The yearly window [from, to) of a seasonal booster; from after to wraps the year end, and from equal to to is empty (ruleset.Validate). Added in engine slice S6.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to"],
+      "properties": {
+        "from": {"$ref": "#/$defs/MonthDay"},
+        "to": {"$ref": "#/$defs/MonthDay"}
+      }
+    },
     "Milestone": {
       "type": "object",
       "additionalProperties": false,
@@ -149,12 +190,12 @@
       }
     },
     "Suspension": {
-      "description": "An admin suspension; added in engine slice S5. Any string is accepted as id: engine.Validate never checks it, and an id the rule set does not have matches nothing.",
+      "description": "An admin suspension; added in engine slice S5, the rule kind in engine slice S6. Any string is accepted as id: engine.Validate never checks it, and an id the rule set does not have matches nothing.",
       "type": "object",
       "additionalProperties": false,
       "required": ["kind", "id"],
       "properties": {
-        "kind": {"enum": ["disease", "series"]},
+        "kind": {"enum": ["disease", "series", "rule"]},
         "id": {"type": "string"}
       }
     },
@@ -245,7 +286,7 @@
       "additionalProperties": false,
       "required": ["code"],
       "properties": {
-        "code": {"enum": ["INVALID_DATE", "OUT_OF_RANGE", "DATE_IN_FUTURE", "DATE_BEFORE_BIRTH", "UNEXPECTED_VALUE", "UNKNOWN_PRODUCT", "OVERLAPPING_ESTIMATED_DATES", "NUMBERING_CONFLICT", "IMPLIED_EARLIER_DOSES", "SAFEST_SERIES", "BIRTH_DATE_IMPRECISE", "DOSE_INVALID", "DOSE_POSSIBLY_INVALID", "INTERVAL_UNVERIFIABLE", "COMPLETE", "PRODUCT_NOT_IN_CATALOG", "PREVIOUS_DOSE_DATE_UNKNOWN", "NO_BIRTH_DATE", "FIRST_DOSE_DATE_ASSUMED", "ALTERNATIVE_PLANS", "ON_TRACK", "AGE_AT_START_UNCERTAIN", "OUT_OF_AGE", "DOSE_AFTER_MAX_AGE", "CHECK_PRODUCT_NAME", "MIXED_PRODUCTS", "DUE_CAPPED_BY_MAX_AGE", "SERIES_MAY_NOT_COMPLETE", "OUT_OF_AGE_UNCERTAIN", "NO_SERIES_IN_EFFECT", "CATCH_UP_ASK_DOCTOR", "RULE_CHANGE_PENDING", "INFO_ONLY", "DECLARED_IMMUNE", "DECLARED_DOCTOR_ADVISED_AGAINST", "DECLARED_POSTPONED_UNTIL", "DECLARED_DECLINED", "SUSPENDED", "NOT_ENTERED", "FORGOT_CHILDHOOD", "DECLARED_UNKNOWN"]},
+        "code": {"enum": ["INVALID_DATE", "OUT_OF_RANGE", "DATE_IN_FUTURE", "DATE_BEFORE_BIRTH", "UNEXPECTED_VALUE", "UNKNOWN_PRODUCT", "OVERLAPPING_ESTIMATED_DATES", "NUMBERING_CONFLICT", "IMPLIED_EARLIER_DOSES", "SAFEST_SERIES", "BIRTH_DATE_IMPRECISE", "DOSE_INVALID", "DOSE_POSSIBLY_INVALID", "INTERVAL_UNVERIFIABLE", "COMPLETE", "PRODUCT_NOT_IN_CATALOG", "PREVIOUS_DOSE_DATE_UNKNOWN", "NO_BIRTH_DATE", "FIRST_DOSE_DATE_ASSUMED", "ALTERNATIVE_PLANS", "ON_TRACK", "AGE_AT_START_UNCERTAIN", "OUT_OF_AGE", "DOSE_AFTER_MAX_AGE", "CHECK_PRODUCT_NAME", "MIXED_PRODUCTS", "DUE_CAPPED_BY_MAX_AGE", "SERIES_MAY_NOT_COMPLETE", "OUT_OF_AGE_UNCERTAIN", "NO_SERIES_IN_EFFECT", "CATCH_UP_ASK_DOCTOR", "RULE_CHANGE_PENDING", "INFO_ONLY", "DECLARED_IMMUNE", "DECLARED_DOCTOR_ADVISED_AGAINST", "DECLARED_POSTPONED_UNTIL", "DECLARED_DECLINED", "SUSPENDED", "NOT_ENTERED", "FORGOT_CHILDHOOD", "DECLARED_UNKNOWN", "BOOSTER_DUE", "SWITCHED_PRODUCT"]},
         "params": {"$ref": "#/$defs/ReasonParams"}
       }
     },

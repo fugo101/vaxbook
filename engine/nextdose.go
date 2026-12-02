@@ -2,7 +2,6 @@ package engine
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/fugo101/vaxbook/ruleset"
 )
@@ -55,6 +54,30 @@ type planTerms struct {
 	hasLatest, hasFirst bool
 }
 
+// undatedLatest returns the records of walk w that are undated and may be
+// the latest dose (F04.2), sorted by ID without repeats: every floating
+// level-4 dose, and the counted dose at the highest position up to length
+// when it is an undated record. Step 7 stops on them with
+// PREVIOUS_DOSE_DATE_UNKNOWN; step 8 applies the same rule at the booster
+// position (placement.undatedLast, issue #17 In scope 7).
+func (w walkResult) undatedLatest(length int) []string {
+	var prev *item
+	for i := range w.seq {
+		if it := &w.seq[i]; it.counted && it.pos <= length && (prev == nil || it.pos > prev.pos) {
+			prev = it
+		}
+	}
+	var out []string
+	for _, g := range w.floating {
+		out = append(out, g.id)
+	}
+	if prev != nil && !prev.dose.dated && prev.dose.id != "" {
+		out = append(out, prev.dose.id)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // next computes next dose k for every plan and merges the plans (SAD §5.3
 // step 7, EQ6 merge 1): the earliest and due dates come from the plan with
 // the earliest due date (A7), the overdue date from the latest plan. Plans
@@ -96,17 +119,9 @@ func (s seriesModel) next(b birthEnd, w walkResult) nextResult {
 		}
 	}
 
-	var unknown []string
-	for _, g := range w.floating {
-		unknown = append(unknown, g.id)
-	}
-	if prevSlot != nil && !prevSlot.dose.dated && prevSlot.dose.id != "" {
-		unknown = append(unknown, prevSlot.dose.id)
-	}
-	if len(unknown) > 0 {
-		slices.SortFunc(unknown, strings.Compare)
+	if unknown := w.undatedLatest(s.length); len(unknown) > 0 {
 		var r nextResult
-		for _, id := range slices.Compact(unknown) {
+		for _, id := range unknown {
 			r.reasons = append(r.reasons, Reason{Code: ReasonPreviousDoseDateUnknown, Params: ReasonParams{Dose: id}})
 		}
 		r.stop = true

@@ -1,0 +1,95 @@
+{
+  "ruleset": "illustrative-switch",
+  "input": {
+    "today": "2026-06-01",
+    "profile": {
+      "birth": {
+        "value": "2026-01-01",
+        "precision": "day"
+      }
+    },
+    "doses": [
+      {
+        "id": "r1",
+        "diseases": [
+          "rota"
+        ],
+        "product": "rotarix",
+        "date": {
+          "value": "2026-03-01",
+          "precision": "day"
+        }
+      },
+      {
+        "id": "r2",
+        "diseases": [
+          "rota"
+        ],
+        "product": "rotateq",
+        "date": {
+          "value": "2026-05-01",
+          "precision": "day"
+        }
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-switch-s6",
+    "today": "2026-06-01",
+    "assessments": [
+      {
+        "disease": "hepb",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2026-02-12",
+          "due": "2026-03-01",
+          "overdue": "2026-03-08"
+        },
+        "seriesUsed": [
+          "hepb-hexa"
+        ],
+        "products": [
+          "hexa"
+        ]
+      },
+      {
+        "disease": "rota",
+        "bucket": "due",
+        "nextDose": {
+          "number": 3,
+          "earliest": "2026-05-29",
+          "due": "2026-07-01",
+          "overdue": "2026-07-08"
+        },
+        "seriesUsed": [
+          "rota-rotarix",
+          "rota-rotateq"
+        ],
+        "products": [
+          "rotateq"
+        ],
+        "reasons": [
+          {
+            "code": "SAFEST_SERIES",
+            "params": {
+              "candidates": [
+                {
+                  "product": "rotarix",
+                  "series": "rota-rotarix"
+                },
+                {
+                  "product": "rotateq",
+                  "series": "rota-rotateq"
+                }
+              ]
+            }
+          },
+          {
+            "code": "SWITCHED_PRODUCT"
+          }
+        ]
+      }
+    ]
+  }
+}

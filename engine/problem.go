@@ -19,7 +19,9 @@ const (
 	// InvalidValue: a value is outside its enum, including the level-4
 	// precision of the other field ("none" on a dose record, "unknown" on
 	// the birth date), and since S5 a history status, declaration kind or
-	// suspension kind (issue #16). Params: value.
+	// suspension kind (issue #16). Since S6 also an immune declaration on a
+	// disease with a booster rule, which cannot be selected (issue #17).
+	// Params: value.
 	InvalidValue ProblemCode = "INVALID_VALUE"
 	// UnsupportedPrecision: a date precision this engine version cannot
 	// evaluate yet. Params: precision. Every precision is evaluable since

@@ -174,6 +174,10 @@ var mutations = []mutation{
 	stringMutation("2026-03"),
 	stringMutation("2026-13"),
 	stringMutation("2026"),
+	// MonthDay (S6): a day of a non-leap year, never 02-29 or month 13.
+	stringMutation("02-29"),
+	stringMutation("13-01"),
+	stringMutation("12-31"),
 	// JSON Schema's "integer" is a mathematical integer, so 1.0 and 1e0
 	// are schema-valid dose numbers that the decoder must accept (I1).
 	numberMutation("1.0"),

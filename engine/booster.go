@@ -64,8 +64,10 @@ func (pl placement) undatedLast() []string {
 //     7's convention). It is unknown when unknown is not empty: an undated
 //     record may be the latest dose by step 7's rule at k = n + 1
 //     (undatedLast).
-//   - Every N: E = last + minInterval, Du = last + every, O = Du +
-//     max(buffer, 7 days); it can be 🔴.
+//   - Every N: E = last + minInterval, Du = max(E, last + every), O =
+//     Du + max(buffer, 7 days); it can be 🔴. The max keeps the due date
+//     from falling before E when minInterval > every (or every is P0D),
+//     where a dose on it would fail the minimum interval (P1).
 //   - By season: E = last + minInterval; W is the first yearly window that
 //     starts after the last dose and ends after max(today, E)
 //     (seasonTarget); Du = max(E, W's start), O = W's end with no grace,
@@ -107,7 +109,7 @@ func (dz diseaseModel) withBooster(today Date, doses []givenDose, n int, unknown
 	}
 	earliest := last.AddSpan(rule.minInterval)
 	if rule.season == nil {
-		due := last.AddSpan(rule.every.span)
+		due := maxDate(earliest, last.AddSpan(rule.every.span))
 		return r.boosterDue(today, NextDose{Number: n + 1, Earliest: earliest, Due: due, Overdue: rule.overdue(due)}, false)
 	}
 	start, end := seasonTarget(*rule.season, last, maxDate(today, earliest))

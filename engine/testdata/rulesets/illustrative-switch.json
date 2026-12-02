@@ -1,0 +1,166 @@
+{
+  "version": "illustrative-switch-s6",
+  "illustrative": true,
+  "diseases": [
+    {
+      "id": "hepb",
+      "name": "Viêm gan B"
+    },
+    {
+      "id": "rota",
+      "name": "Tiêu chảy do rotavirus"
+    }
+  ],
+  "products": [
+    {
+      "id": "hepb-mono",
+      "name": "Vắc xin viêm gan B đơn",
+      "diseases": [
+        "hepb"
+      ],
+      "live": false
+    },
+    {
+      "id": "hexa",
+      "name": "Vắc xin 6 trong 1 minh hoạ",
+      "diseases": [
+        "hepb"
+      ],
+      "live": false
+    },
+    {
+      "id": "rotarix",
+      "name": "Rotarix",
+      "diseases": [
+        "rota"
+      ],
+      "live": true
+    },
+    {
+      "id": "rotateq",
+      "name": "RotaTeq",
+      "diseases": [
+        "rota"
+      ],
+      "live": true
+    }
+  ],
+  "series": [
+    {
+      "id": "hepb-hexa",
+      "disease": "hepb",
+      "product": "hexa",
+      "stage": "childhood",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P6W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P2M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P3M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P4M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rota-rotarix",
+      "disease": "rota",
+      "product": "rotarix",
+      "stage": "childhood",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P6W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P2M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P4M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rota-rotateq",
+      "disease": "rota",
+      "product": "rotateq",
+      "stage": "childhood",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P6W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P10W"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P4M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P6M"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "hepb-birth-dose",
+      "kind": "extraDose",
+      "disease": "hepb",
+      "products": [
+        "hepb-mono"
+      ],
+      "maxAgeAtDose": "P1M"
+    },
+    {
+      "id": "hepb-same-product",
+      "kind": "sameProduct",
+      "disease": "hepb"
+    },
+    {
+      "id": "rota-same-product",
+      "kind": "sameProduct",
+      "disease": "rota"
+    }
+  ]
+}

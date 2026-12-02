@@ -1,0 +1,90 @@
+{
+  "version": "illustrative-boosters-s6",
+  "illustrative": true,
+  "diseases": [
+    {
+      "id": "tetanus",
+      "name": "Uốn ván"
+    },
+    {
+      "id": "flu",
+      "name": "Cúm"
+    }
+  ],
+  "series": [
+    {
+      "id": "tetanus-primary",
+      "disease": "tetanus",
+      "stage": "childhood",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P6W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P2M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P3M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P4M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flu-primary",
+      "disease": "flu",
+      "stage": "childhood",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P6M",
+              "recommended": {
+                "from": "birth",
+                "offset": "P6M"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "tetanus-booster",
+      "kind": "booster",
+      "disease": "tetanus",
+      "afterSeries": "tetanus-primary",
+      "every": "P10Y",
+      "minInterval": "P5Y",
+      "onLastDoseUnknown": "treatAsDue"
+    },
+    {
+      "id": "flu-season",
+      "kind": "booster",
+      "disease": "flu",
+      "afterSeries": "flu-primary",
+      "seasonWindow": {
+        "from": "09-01",
+        "to": "12-01"
+      },
+      "minInterval": "P4W"
+    }
+  ]
+}

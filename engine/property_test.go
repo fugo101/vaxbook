@@ -380,9 +380,11 @@ func reasonsWith(a engine.Assessment, code engine.ReasonCode) []engine.Reason {
 //     step 10), except under the outOfAge, acknowledged and infoOnly
 //     blocks, which layers 5, 2 and 1 put over masked reasons (issue #28,
 //     issue #16; notYetScheduled is layer 8);
-//   - a next dose unless the series is complete, the bucket is ⚪ (a ⚪
-//     assessment never carries a next dose, SAD §5.1) or the block is
-//     outOfAge, acknowledged or infoOnly;
+//   - a next dose unless the series is complete with no booster (COMPLETE
+//     without BOOSTER_DUE), the bucket is ⚪ (a ⚪ assessment never carries
+//     a next dose, SAD §5.1) or the block is outOfAge, acknowledged or
+//     infoOnly; so BOOSTER_DUE comes with a next dose unless the result is
+//     ⚪ or a block (issue #17);
 //   - infoOnly ends with INFO_ONLY and has no seriesUsed, next dose or
 //     products; acknowledged ends with an acknowledged DECLARED_* code and
 //     has no next dose or products (issue #16);
@@ -392,7 +394,8 @@ func reasonsWith(a engine.Assessment, code engine.ReasonCode) []engine.Reason {
 //     step-1 or step-2 ⚪, issue #16 In scope 8);
 //   - due ≥ earliest, and overdue ≥ due + 7 days, unless a cap reason
 //     (DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE) lowered them: then
-//     due ≤ overdue ≤ its lastDay;
+//     due ≤ overdue ≤ its lastDay; with BOOSTER_DUE, overdue > due instead
+//     (a seasonal booster has no 7-day grace, issue #17);
 //   - a cap reason comes with a next dose that is never 🔴 (P3), or in a ⚪
 //     from step 4's comparison (with BIRTH_DATE_IMPRECISE), or in the ⚪ of
 //     CATCH_UP_ASK_DOCTOR or RULE_CHANGE_PENDING, the two ⚪ of one
@@ -428,7 +431,8 @@ func checkAssessmentShape(t testing.TB, name string, a engine.Assessment) {
 		a.SeriesUsed == nil && !onlyStepOneTwoThenOutOfAge(a.Reasons)) {
 		t.Fatalf("%s %s: outOfAge with seriesUsed %v, products %v and reasons %v", name, a.Disease, a.SeriesUsed, a.Products, a.Reasons)
 	}
-	noNext := len(reasonsWith(a, engine.ReasonComplete)) > 0 || a.Bucket == engine.BucketUnknown || outOfAge || acknowledged || infoOnly
+	booster := hasCode(a, engine.ReasonBoosterDue)
+	noNext := hasCode(a, engine.ReasonComplete) && !booster || a.Bucket == engine.BucketUnknown || outOfAge || acknowledged || infoOnly
 	if noNext != (a.NextDose == nil) {
 		t.Fatalf("%s %s: nextDose %v with bucket %q and reasons %v", name, a.Disease, a.NextDose, a.Bucket, a.Reasons)
 	}
@@ -455,6 +459,10 @@ func checkAssessmentShape(t testing.TB, name string, a engine.Assessment) {
 		case len(caps) > 0:
 			if nd.Overdue.Before(nd.Due) || nd.Overdue.After(caps[0].Params.LastDay) {
 				t.Fatalf("%s %s: capped due %s and overdue %s, last day %s", name, a.Disease, nd.Due, nd.Overdue, caps[0].Params.LastDay)
+			}
+		case booster:
+			if !nd.Overdue.After(nd.Due) {
+				t.Fatalf("%s %s: booster overdue %s not after due %s", name, a.Disease, nd.Overdue, nd.Due)
 			}
 		case nd.Overdue.Before(nd.Due.AddDays(engine.OverdueGraceDays)):
 			t.Fatalf("%s %s: overdue %s before due %s + 7 days", name, a.Disease, nd.Overdue, nd.Due)

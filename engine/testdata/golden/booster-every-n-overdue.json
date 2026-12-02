@@ -1,0 +1,94 @@
+{
+  "ruleset": "illustrative-boosters",
+  "input": {
+    "today": "2026-06-01",
+    "profile": {
+      "birth": {
+        "value": "2000-01-01",
+        "precision": "day"
+      }
+    },
+    "doses": [
+      {
+        "id": "t1",
+        "diseases": [
+          "tetanus"
+        ],
+        "date": {
+          "value": "2000-03-01",
+          "precision": "day"
+        }
+      },
+      {
+        "id": "t2",
+        "diseases": [
+          "tetanus"
+        ],
+        "date": {
+          "value": "2000-04-01",
+          "precision": "day"
+        }
+      },
+      {
+        "id": "t3",
+        "diseases": [
+          "tetanus"
+        ],
+        "date": {
+          "value": "2000-05-01",
+          "precision": "day"
+        }
+      },
+      {
+        "id": "t4",
+        "diseases": [
+          "tetanus"
+        ],
+        "date": {
+          "value": "2015-06-01",
+          "precision": "day"
+        }
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-boosters-s6",
+    "today": "2026-06-01",
+    "assessments": [
+      {
+        "disease": "tetanus",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 5,
+          "earliest": "2020-06-01",
+          "due": "2025-06-01",
+          "overdue": "2025-06-08"
+        },
+        "seriesUsed": [
+          "tetanus-primary"
+        ],
+        "reasons": [
+          {
+            "code": "COMPLETE"
+          },
+          {
+            "code": "BOOSTER_DUE"
+          }
+        ]
+      },
+      {
+        "disease": "flu",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2000-07-01",
+          "due": "2000-07-01",
+          "overdue": "2000-07-08"
+        },
+        "seriesUsed": [
+          "flu-primary"
+        ]
+      }
+    ]
+  }
+}

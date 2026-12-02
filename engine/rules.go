@@ -102,3 +102,23 @@ func (dz diseaseModel) withoutExtra(birth birthRange, doses []givenDose) (kept [
 	}
 	return kept, applied
 }
+
+// switched reports whether the records doses, extra doses removed, name
+// two or more distinct known products of the disease (SAD §5.3 step 5,
+// spec F05.12, EQ27; issue #17 In scope 6). A known product is a catalog
+// product that lists the disease, retired included (listing, Q36): a
+// freeProduct record, a record with no product and an implied dose never
+// count.
+func (dz diseaseModel) switched(doses []givenDose) bool {
+	first := ""
+	for _, g := range doses {
+		switch {
+		case !dz.listing[g.product]:
+		case first == "":
+			first = g.product
+		case g.product != first:
+			return true
+		}
+	}
+	return false
+}

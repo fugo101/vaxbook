@@ -700,6 +700,13 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 		if len(cands) > 1 {
 			a.Reasons = append(a.Reasons, Reason{Code: ReasonSafestSeries, Params: ReasonParams{Candidates: dz.refs(cands)}})
 		}
+		// SWITCHED_PRODUCT once, right after SAFEST_SERIES, so a pre-step-4
+		// reason that step 4 never sorts or merges and that never changes the
+		// bucket (issue #17 In scope 6). The step-1 and step-2 ⚪,
+		// NO_SERIES_IN_EFFECT and infoOnly returned above.
+		if len(dz.sameProduct) > 0 && dz.switched(doses) {
+			a.Reasons = append(a.Reasons, Reason{Code: ReasonSwitchedProduct})
+		}
 		ev := dz.evaluate(arr, cands, today, free, false)
 		// Every implied dose counts as an unknown product (issue #15 In scope
 		// 6, Q30), as in the candidate rule above: one numbered above every

@@ -61,6 +61,13 @@ type diseaseModel struct {
 	// unknown for CHECK_PRODUCT_NAME and MIXED_PRODUCTS (anyUnknownProduct),
 	// and is separate from the candidate tiers (issue #15, Q53).
 	listing map[string]bool
+	// booster, extra and sameProduct are the disease's rules in effect on
+	// the segment's first day (compileRules, issue #17 In scope 4): its
+	// booster rule (nil for none), its extraDose rules and the IDs of its
+	// sameProduct rules, in rule-set order.
+	booster     *boosterRule
+	extra       []extraRule
+	sameProduct []string
 }
 
 // groupModel is one product group. Its series are in bracket order: by

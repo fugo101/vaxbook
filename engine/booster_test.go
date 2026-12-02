@@ -191,12 +191,14 @@ func TestRuleSuspension(t *testing.T) {
 }
 
 // TestRuleWindows (In scope 4): a rule applies iff its window contains
-// today, and a segment cut only by a rule bound adds no later run or rule
-// version. Each row expects main's output (no rule applied). Pins the
-// window filter of the rules (rows 1–2: a booster or warning from a rule
-// not in effect today) and same[i] comparing series only (row 3: the
-// boundary 06-15 lies in (today, O = 07-08], so a later run that reacted to
-// it would give RULE_CHANGE_PENDING or a SWITCHED_PRODUCT).
+// today. Each row expects main's output (no rule applied). Pins the window
+// filter of the rules (rows 1–3: a booster or warning from a rule not in
+// effect today). Row 3's rule bound 06-15 lies in (today, O = 07-08] and
+// the output stays main's, but the row does not pin same[i] comparing
+// series only: a later run on a segment cut only by a rule bound has twins
+// of today's series and so gives today's dates, and the rules are judged
+// on today only (In scope 4 Default). Skipping that segment has no effect
+// on the output today.
 func TestRuleWindows(t *testing.T) {
 	t.Parallel()
 	g2, g4 := goldenInput(t, "f13-rotarix-rotateq-switched-product"), goldenInput(t, "booster-every-n-overdue")
@@ -226,13 +228,13 @@ func TestRuleWindows(t *testing.T) {
 
 // TestExtraDoseOnlyWhenCertain (In scope 5): on g1's input, a record is an
 // extra dose only when it is certainly before birth + maxAgeAtDose for
-// every possible birth and dose date. Rows 1–3 are counted, so hepb is
-// main's output with SWITCHED_PRODUCT in its pre-step-4 slot (hepb-mono
-// and hexa are two known products); row 4's off-catalog product is not
-// known. rota is main's in every row. Pins the "certainly extra" test
-// (dose not before b + 1m; the earliest birth date of a month; a missing
-// birth date) and, with SWITCHED_PRODUCT, that a counted record keeps
-// feeding step 5.
+// every possible birth and dose date. Rows 1–3 and 5–6 are counted, so
+// hepb is main's output with SWITCHED_PRODUCT in its pre-step-4 slot
+// (hepb-mono and hexa are two known products); row 4's off-catalog product
+// is not known. rota is main's in every row. Pins the "certainly extra"
+// test (dose not before b + 1m; the earliest birth date of a month; a
+// missing birth date; an undated record; R.Hi, not R.Lo, before b + 1m)
+// and, with SWITCHED_PRODUCT, that a counted record keeps feeding step 5.
 func TestExtraDoseOnlyWhenCertain(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-switch")
@@ -262,6 +264,19 @@ func TestExtraDoseOnlyWhenCertain(t *testing.T) {
 			at(t, "hepb", engine.BucketComplete, nil, hexaUsed, true, switched, completeR)},
 		{"off-catalog m1", func(in *engine.Input) { in.Doses[0].Product, in.Doses[0].FreeProduct = nil, &free },
 			unknownAt("hepb", hexaUsed, true, m1Invalid, completeR, notInCatalog)},
+		// An undated record is never extra: m1 at level 4 floats, h1–h3
+		// complete the series, and m1 still feeds step 5.
+		{"m1 undated", func(in *engine.Input) { in.Doses[0].Date = unknownDate },
+			at(t, "hepb", engine.BucketComplete, nil, hexaUsed, true, switched, completeR)},
+		// R = [01-01, 01-31] straddles b + 1m = 01-15: R.Lo is before it but
+		// R.Hi is not, so m1 is counted. b + 6w = 01-26 lies in R, so m1 is
+		// possibly too young as dose 1 (⚪); h1 is dose 2 and h3 lies beyond
+		// the series.
+		{"birth 2025-12-15, m1 in 2026-01", func(in *engine.Input) {
+			in.Profile.Birth = dayDate("2025-12-15")
+			in.Doses[0].Date = monthDate("2026-01")
+		}, unknownAt("hepb", hexaUsed, true, switched,
+			engine.Reason{Code: engine.ReasonDosePossiblyInvalid, Params: engine.ReasonParams{Checks: []engine.Check{engine.CheckMinAge}, Dose: "m1", Number: 1}}, completeR)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -283,8 +298,9 @@ func TestExtraDoseOnlyWhenCertain(t *testing.T) {
 
 // TestSwitchScope (In scope 6): SWITCHED_PRODUCT needs two distinct known
 // products among the records, and step 5 to run. Each row is main's
-// output. Pins the known-product set (a freeProduct or a repeated product
-// is not a switch) and the step-1 return before step 5.
+// output. Pins the known-product set (a freeProduct, a repeated product or
+// a catalog product that does not list the disease is not a switch) and
+// the step-1 return before step 5.
 func TestSwitchScope(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-switch")
@@ -312,6 +328,16 @@ func TestSwitchScope(t *testing.T) {
 			checkAssessment(t, pick(t, historyOutput(t, e, in), "rota"), c.want)
 		})
 	}
+	// A known product lists the disease: g1's m1 on 02-01 (invalid, b + 6w =
+	// 02-12) naming rotarix, which does not list hepb, next to hexa is one
+	// known product → no SWITCHED_PRODUCT.
+	t.Run("hepb record naming a product of another disease", func(t *testing.T) {
+		t.Parallel()
+		in := goldenInput(t, "f13-hepb-birth-dose-6in1-complete")
+		in.Doses[0].Product, in.Doses[0].Date = &rotarix, dayDate("2026-02-01")
+		m1Invalid := engine.Reason{Code: engine.ReasonDoseInvalid, Params: engine.ReasonParams{Checks: []engine.Check{engine.CheckMinAge}, Dose: "m1", Number: 1}}
+		checkAssessment(t, pick(t, historyOutput(t, e, in), "hepb"), unknownAt("hepb", hexaUsed, false, m1Invalid, completeR))
+	})
 	// No rules: g2's input on illustrative-products is g2's rota without
 	// SWITCHED_PRODUCT.
 	t.Run("no same-product rule", func(t *testing.T) {
@@ -405,4 +431,91 @@ func TestBoosterHistoryCases(t *testing.T) {
 	checkAssessment(t, pick(t, out, "tetanus"), unknownAt("tetanus", tetUsed, false, notEntered))
 	checkAssessment(t, pick(t, out, "flu"), unknownAt("flu", fluUsed, false, notEnteredV))
 	checkPending(t, out, "tetanus", "flu")
+}
+
+// TestBoosterBuffer (In scope 7 and 8): O = Du + max(buffer, 7 d) for an
+// every-N booster and O = today + max(buffer, 7 d) for treatAsDue. With
+// buffer P1M: g4 → 🔴 {5, 2020-06-01, 2025-06-01, 2025-07-01}; g5 → 🟠
+// {4, 2026-06-01, 2026-06-01, 2026-07-01}. With buffer P3D, 7 days wins:
+// g4 → O = 2025-06-08. Pins the buffer term of the booster's overdue date
+// and its max with the 7-day grace.
+func TestBoosterBuffer(t *testing.T) {
+	t.Parallel()
+	buffer := func(s string) *engine.Engine {
+		sp, err := ruleset.ParseSpan(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ruleVariant(t, "illustrative-boosters", func(s *ruleset.Snapshot) { ruleIn(t, s, "tetanus-booster").Buffer = &sp })
+	}
+	month, days := buffer("P1M"), buffer("P3D")
+	g4, g5 := goldenInput(t, "booster-every-n-overdue"), goldenInput(t, "booster-treat-as-due-level-4")
+	checkAssessment(t, pick(t, historyOutput(t, month, g4), "tetanus"),
+		at(t, "tetanus", engine.BucketOverdue, nextDose(t, 5, "2020-06-01", "2025-06-01", "2025-07-01"), tetUsed, false, completeR, boosterDue))
+	checkAssessment(t, pick(t, historyOutput(t, month, g5), "tetanus"),
+		at(t, "tetanus", engine.BucketDue, nextDose(t, 4, "2026-06-01", "2026-06-01", "2026-07-01"), tetUsed, true, completeR, boosterDue))
+	checkAssessment(t, pick(t, historyOutput(t, days, g4), "tetanus"),
+		at(t, "tetanus", engine.BucketOverdue, nextDose(t, 5, "2020-06-01", "2025-06-01", "2025-06-08"), tetUsed, false, completeR, boosterDue))
+}
+
+// TestBoosterNumberCountsImplied (In scope 7 "Number"): n counts the
+// implied doses. g4 without t1, with t2 numbered 2 and t3 numbered 3: dose
+// 1 is implied (IMPLIED_EARLIER_DOSES{[1]}, estimated), t2's interval is
+// waived behind it (INTERVAL_UNVERIFIABLE{t2, 2}), t4 takes position 4, so
+// n = 3 records + 1 implied = 4 and the booster is number 5 from t4: E =
+// 2020-06-01, Du = 2025-06-01, O = 06-08 → 🔴. Pins the implied-dose term
+// of n.
+func TestBoosterNumberCountsImplied(t *testing.T) {
+	t.Parallel()
+	in := goldenInput(t, "booster-every-n-overdue")
+	in.Doses = []engine.DoseRecord{numbered(in.Doses[1], 2), numbered(in.Doses[2], 3), in.Doses[3]}
+	checkAssessment(t, pick(t, historyOutput(t, loadEngine(t, "illustrative-boosters"), in), "tetanus"),
+		at(t, "tetanus", engine.BucketOverdue, nextDose(t, 5, "2020-06-01", "2025-06-01", "2025-06-08"), tetUsed, true,
+			engine.Reason{Code: engine.ReasonImpliedEarlierDoses, Params: engine.ReasonParams{Numbers: []int{1}}},
+			engine.Reason{Code: engine.ReasonIntervalUnverifiable, Params: engine.ReasonParams{Dose: "t2", Number: 2}},
+			completeR, boosterDue))
+}
+
+// TestBoosterAfterSeries (In scope 7 "When", In scope 8 hook): the booster
+// needs its afterSeries among the end's candidate series. The variant
+// splits tetanus into start-age brackets: tetanus-primary for dose 1 from
+// 6 weeks (its minimum age) to 18 years and tetanus-adult (the same plan)
+// from 18 years.
+//   - g4 (dose 1 at 2 months → tetanus-primary): with afterSeries
+//     tetanus-adult → ✅ [COMPLETE] as on main; with tetanus-primary → g4's
+//     🔴 booster.
+//   - g6 (birth 1981-06-15, no dose, notFinished at today 2026-06-15; 45
+//     years old today → tetanus-adult, dose 1 Du before the status day):
+//     with afterSeries tetanus-primary → S5's ⚪ [NOT_ENTERED
+//     {everVaccinated}] (a certain adult with no dose record); with
+//     tetanus-adult → 🟠 {adult length 3 + 1 = 4, 06-15, 06-15, 06-22}
+//     [BOOSTER_DUE], estimated.
+//
+// Pins the afterSeries condition of step 8 and of the history hook.
+func TestBoosterAfterSeries(t *testing.T) {
+	t.Parallel()
+	variant := func(after string) *engine.Engine {
+		return ruleVariant(t, "illustrative-boosters", func(s *ruleset.Snapshot) {
+			i := slices.IndexFunc(s.Series, func(x ruleset.Series) bool { return x.ID == "tetanus-primary" })
+			eighteen := ruleset.Span{N: 18, Unit: ruleset.Years}
+			adult := s.Series[i]
+			adult.ID, adult.Stage, adult.StartAge = "tetanus-adult", ruleset.Adult, &ruleset.StartAge{Min: eighteen}
+			s.Series[i].StartAge = &ruleset.StartAge{Min: ruleset.Span{N: 6, Unit: ruleset.Weeks}, Max: &eighteen}
+			s.Series = append(s.Series, adult)
+			ruleIn(t, s, "tetanus-booster").AfterSeries = after
+		})
+	}
+	primary, adult := variant("tetanus-primary"), variant("tetanus-adult")
+	adultUsed := []string{"tetanus-adult"}
+
+	g4 := goldenInput(t, "booster-every-n-overdue")
+	checkAssessment(t, pick(t, historyOutput(t, adult, g4), "tetanus"),
+		at(t, "tetanus", engine.BucketComplete, nil, tetUsed, false, completeR))
+	checkAssessment(t, pick(t, historyOutput(t, primary, g4), "tetanus"),
+		at(t, "tetanus", engine.BucketOverdue, nextDose(t, 5, "2020-06-01", "2025-06-01", "2025-06-08"), tetUsed, false, completeR, boosterDue))
+
+	g6 := goldenInput(t, "booster-treat-as-due-adult-not-entered")
+	checkAssessment(t, pick(t, historyOutput(t, primary, g6), "tetanus"), unknownAt("tetanus", adultUsed, false, notEnteredV))
+	checkAssessment(t, pick(t, historyOutput(t, adult, g6), "tetanus"),
+		at(t, "tetanus", engine.BucketDue, nextDose(t, 4, "2026-06-15", "2026-06-15", "2026-06-22"), adultUsed, true, boosterDue))
 }

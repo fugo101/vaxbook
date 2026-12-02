@@ -8,15 +8,49 @@ import (
 
 // boosterAt wraps the per-birth-date result at of today's run with step 8's
 // periodic booster (SAD §5.3 step 8, spec F05.2, EQ24; issue #17 In scope 7
-// and 8). doses are the disease's records without the extra doses, and n
-// its dose positions after step 2: those records plus the implied doses.
-// assessBase installs it before the later runs, so a booster is judged on
-// today's segment only (In scope 4).
-func (dz diseaseModel) boosterAt(today Date, doses []givenDose, n int, at func(birthEnd) endResult) func(birthEnd) endResult {
+// and 8). doses are the disease's records without the extra doses, and
+// full their placement with every gap filled (forLength(math.MaxInt)). The
+// dose positions after step 2 are n = those records plus the implied
+// doses, and the records that make the last dose unknown are full's
+// (undatedLast). assessBase installs it before the later runs, so a
+// booster is judged on today's segment only (In scope 4).
+func (dz diseaseModel) boosterAt(today Date, doses []givenDose, full placement, at func(birthEnd) endResult) func(birthEnd) endResult {
 	if dz.booster == nil {
 		return at
 	}
-	return func(b birthEnd) endResult { return dz.withBooster(today, doses, n, at(b)) }
+	n, unknown := len(doses)+len(full.implied), full.undatedLast()
+	return func(b birthEnd) endResult { return dz.withBooster(today, doses, n, unknown, at(b)) }
+}
+
+// undatedLast returns the records that make a booster's last dose unknown,
+// by step 7's rule for PREVIOUS_DOSE_DATE_UNKNOWN at the booster position
+// k = n + 1 (issue #17 In scope 7), sorted by ID: every floating level-4
+// dose, and the record at position n when it is undated. pl is the
+// placement with every gap filled (forLength(math.MaxInt)), so a level-4
+// record numbered beyond the series holds its number, and position n is
+// the highest position taken when no dose floats. A dated record there
+// makes the last dose known even when an undated one sits below it.
+func (pl placement) undatedLast() []string {
+	top, holder := 0, givenDose{}
+	for i, g := range pl.dated {
+		if pl.steps[i] > top {
+			top, holder = pl.steps[i], g
+		}
+	}
+	for q, g := range pl.fixed {
+		if q > top {
+			top, holder = q, g
+		}
+	}
+	var out []string
+	for _, g := range pl.floating {
+		out = append(out, g.id)
+	}
+	if top > 0 && !holder.dated && holder.id != "" {
+		out = append(out, holder.id)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // withBooster is step 8 on one end result r. It applies when r is step 6's
@@ -27,8 +61,9 @@ func (dz diseaseModel) boosterAt(today Date, doses []givenDose, n int, at func(b
 //   - Number n + 1: the booster continues the series and every booster
 //     already given, which are counted, not checked (sad:299).
 //   - Last dose: the latest dated record at its today-capped R.Hi (step
-//     7's convention). It is unknown when an undated record may be the
-//     latest dose by step 7's rule (undatedLatest) on some candidate.
+//     7's convention). It is unknown when unknown is not empty: an undated
+//     record may be the latest dose by step 7's rule at k = n + 1
+//     (undatedLast).
 //   - Every N: E = last + minInterval, Du = last + every, O = Du +
 //     max(buffer, 7 days); it can be 🔴.
 //   - By season: E = last + minInterval; W is the first yearly window that
@@ -46,41 +81,29 @@ func (dz diseaseModel) boosterAt(today Date, doses []givenDose, n int, at func(b
 // later runs return at once, and no maximum-age conclusion or
 // catchUpAfterAge applies (In scope 7, bypass Default). The result records
 // the rule for layer 3 (endResult.booster).
-func (dz diseaseModel) withBooster(today Date, doses []givenDose, n int, r endResult) endResult {
+func (dz diseaseModel) withBooster(today Date, doses []givenDose, n int, unknown []string, r endResult) endResult {
 	rule := dz.booster
 	if !r.complete || blocking(r.reasons) || !slices.ContainsFunc(r.series, func(c int) bool { return dz.series[c].id == rule.afterSeries }) {
 		return r
 	}
 	r.k, r.products, r.booster = n+1, nil, rule.id
-	var unknown []string
-	for i, c := range r.series {
-		unknown = append(unknown, r.cands[i].walk.undatedLatest(dz.series[c].length)...)
+	if len(unknown) > 0 {
+		if rule.treatAsDue {
+			return r.boosterDue(today, NextDose{Number: n + 1, Earliest: today, Due: today, Overdue: rule.overdue(today)}, true)
+		}
+		r.bucket, r.reasons = BucketUnknown, slices.Clip(r.reasons)
+		for _, id := range unknown {
+			r.reasons = append(r.reasons, Reason{Code: ReasonPreviousDoseDateUnknown, Params: ReasonParams{Dose: id}})
+		}
+		return r
 	}
+	// unknown is empty, so the record at position n is dated.
 	var last Date
 	dated := false
 	for _, g := range doses {
 		if g.dated && (!dated || g.date.Hi.After(last)) {
 			last, dated = g.date.Hi, true
 		}
-	}
-	if !dated && len(unknown) == 0 {
-		// Step 7's rule found no undated latest dose, yet no record is
-		// dated: only level-4 records numbered beyond the series are left
-		// (the counted positions are implied), and each may be the latest.
-		for _, g := range doses {
-			unknown = append(unknown, g.id)
-		}
-	}
-	if len(unknown) > 0 {
-		if rule.treatAsDue {
-			return r.boosterDue(today, NextDose{Number: n + 1, Earliest: today, Due: today, Overdue: rule.overdue(today)}, true)
-		}
-		slices.Sort(unknown)
-		r.bucket, r.reasons = BucketUnknown, slices.Clip(r.reasons)
-		for _, id := range slices.Compact(unknown) {
-			r.reasons = append(r.reasons, Reason{Code: ReasonPreviousDoseDateUnknown, Params: ReasonParams{Dose: id}})
-		}
-		return r
 	}
 	earliest := last.AddSpan(rule.minInterval)
 	if rule.season == nil {

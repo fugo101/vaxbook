@@ -721,8 +721,8 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 		ev.unknownProduct = dz.anyUnknownProduct(doses, implied)
 		// Step 8, periodic boosters, on today's run before the later runs
 		// (issue #17 In scope 7): n counts the records left after step 2
-		// and the implied doses.
-		at = dz.boosterAt(today, doses, len(doses)+len(arr.forLength(math.MaxInt).implied), ev.at)
+		// and the implied doses, and the last dose is read at position n.
+		at = dz.boosterAt(today, doses, arr.forLength(math.MaxInt), ev.at)
 	} else {
 		// No dose given: each birth date chooses its brackets from its own
 		// age today (EQ10); a date with none left is outOfAge (Q24). Since

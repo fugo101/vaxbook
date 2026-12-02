@@ -58,8 +58,8 @@ type planTerms struct {
 // the latest dose (F04.2), sorted by ID without repeats: every floating
 // level-4 dose, and the counted dose at the highest position up to length
 // when it is an undated record. Step 7 stops on them with
-// PREVIOUS_DOSE_DATE_UNKNOWN, and step 8 then finds a booster's last dose
-// unknown (issue #17 In scope 7).
+// PREVIOUS_DOSE_DATE_UNKNOWN; step 8 applies the same rule at the booster
+// position (placement.undatedLast, issue #17 In scope 7).
 func (w walkResult) undatedLatest(length int) []string {
 	var prev *item
 	for i := range w.seq {

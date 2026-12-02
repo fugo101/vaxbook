@@ -433,6 +433,72 @@ func TestBoosterHistoryCases(t *testing.T) {
 	checkPending(t, out, "tetanus", "flu")
 }
 
+// TestBoosterLastDoseAtBoosterPosition (In scope 7 "Last dose", In scope
+// 8): step 7's rule for PREVIOUS_DOSE_DATE_UNKNOWN is applied at the
+// booster position k = n + 1, so its previous slot is position n, which a
+// record numbered beyond the series can hold. On g4's t1–t3 (2000-03-01,
+// 04-01, 05-01; today 2026-06-01):
+//  1. t4 level 4 numbered 4: n = 4, position 4 is undated → the last dose
+//     is unknown → treatAsDue: E = Du = today, O = today + 7d → 🟠
+//     {5, 06-01, 06-01, 06-08}, estimated (level 4);
+//  2. the same with onLastDoseUnknown unknown or absent → ⚪ [COMPLETE,
+//     PREVIOUS_DOSE_DATE_UNKNOWN{t4}], no next dose;
+//  3. t4 dated 2015-06-01 and t5 level 4 numbered 5: n = 5, position 5 is
+//     undated → 🟠 {6, 06-01, 06-01, 06-08};
+//  4. t3 level 4 numbered 3 and t4 dated 2015-06-01 numbered 4: position
+//     4 is dated, so the last dose is t4 although t3 is undated: E = t4 +
+//     5y = 2020-06-01, Du = t4 + 10y = 2025-06-01, O = Du + 7d = 06-08 <
+//     today → 🔴 {5}; t4 lies beyond the series, so it is not checked and
+//     has no INTERVAL_UNVERIFIABLE;
+//  5. flu f1 2025-09-10 and f2 level 4 numbered 2 (today 2025-10-01): the
+//     seasonal rule has no onLastDoseUnknown → ⚪ [COMPLETE,
+//     PREVIOUS_DOSE_DATE_UNKNOWN{f2}].
+//
+// Pins that the booster's last dose reads the record at position n,
+// including one numbered beyond the series length, and not the highest
+// position up to the length.
+func TestBoosterLastDoseAtBoosterPosition(t *testing.T) {
+	t.Parallel()
+	e := loadEngine(t, "illustrative-boosters")
+	unknown := ruleset.LastDoseUnknown
+	g4 := goldenInput(t, "booster-every-n-overdue")
+	tet := func(doses ...engine.DoseRecord) engine.Input {
+		in := g4
+		in.Doses = append(slices.Clone(g4.Doses[:3]), doses...)
+		return in
+	}
+	t4Level4 := numbered(doseOf("tetanus", "t4", unknownDate, ""), 4)
+	dueToday := func(n int) engine.Assessment {
+		return at(t, "tetanus", engine.BucketDue, nextDose(t, n, "2026-06-01", "2026-06-01", "2026-06-08"), tetUsed, true, completeR, boosterDue)
+	}
+	prevUnknown := func(id string) engine.Reason {
+		return engine.Reason{Code: engine.ReasonPreviousDoseDateUnknown, Params: engine.ReasonParams{Dose: id}}
+	}
+
+	checkAssessment(t, pick(t, historyOutput(t, e, tet(t4Level4)), "tetanus"), dueToday(5))
+	for _, c := range []struct {
+		name string
+		o    *ruleset.OnLastDoseUnknown
+	}{{"absent", nil}, {"unknown", &unknown}} {
+		v := ruleVariant(t, "illustrative-boosters", func(s *ruleset.Snapshot) { ruleIn(t, s, "tetanus-booster").OnLastDoseUnknown = c.o })
+		got := pick(t, historyOutput(t, v, tet(t4Level4)), "tetanus")
+		if want := unknownAt("tetanus", tetUsed, true, completeR, prevUnknown("t4")); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: tetanus\n  %+v\nwant\n  %+v", c.name, got, want)
+		}
+	}
+	checkAssessment(t, pick(t, historyOutput(t, e, tet(g4.Doses[3], numbered(doseOf("tetanus", "t5", unknownDate, ""), 5))), "tetanus"),
+		dueToday(6))
+
+	in := tet(numbered(doseOf("tetanus", "t4", dayDate("2015-06-01"), ""), 4))
+	in.Doses[2] = numbered(doseOf("tetanus", "t3", unknownDate, ""), 3)
+	checkAssessment(t, pick(t, historyOutput(t, e, in), "tetanus"),
+		at(t, "tetanus", engine.BucketOverdue, nextDose(t, 5, "2020-06-01", "2025-06-01", "2025-06-08"), tetUsed, true, completeR, boosterDue))
+
+	flu := engine.Input{Today: mustDate(t, "2025-10-01"), Profile: engine.Profile{Birth: dayDate("2000-01-01")},
+		Doses: []engine.DoseRecord{doseOf("flu", "f1", dayDate("2025-09-10"), ""), numbered(doseOf("flu", "f2", unknownDate, ""), 2)}}
+	checkAssessment(t, pick(t, historyOutput(t, e, flu), "flu"), unknownAt("flu", fluUsed, true, completeR, prevUnknown("f2")))
+}
+
 // TestBoosterBuffer (In scope 7 and 8): O = Du + max(buffer, 7 d) for an
 // every-N booster and O = today + max(buffer, 7 d) for treatAsDue. With
 // buffer P1M: g4 → 🔴 {5, 2020-06-01, 2025-06-01, 2025-07-01}; g5 → 🟠

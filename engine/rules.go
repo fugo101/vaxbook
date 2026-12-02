@@ -67,3 +67,38 @@ func (dz *diseaseModel) compileRules(s *ruleset.Snapshot, inEffect func(int) boo
 	}
 	dz.extra, dz.sameProduct = slices.Clip(dz.extra), slices.Clip(dz.sameProduct)
 }
+
+// withoutExtra returns doses without the extra doses (SAD §5.3 step 2,
+// spec F04.3; issue #17 In scope 5), in their order, and the IDs of the
+// extraDose rules that removed at least one record, in rule-set order. A
+// record is an extra dose iff an extraDose rule in effect today lists its
+// product, the birth date is known, the record is dated, and its later end
+// R.Hi is before the earliest birth date + maxAgeAtDose: so it is extra
+// for every possible birth date and dose date. "Certainly" is how the
+// engine judges ages (P1): a record that is not certainly extra goes
+// through the ordinary checks. A record that several rules list marks each
+// of them, the more cautious reading for a rule suspension (In scope 9).
+func (dz diseaseModel) withoutExtra(birth birthRange, doses []givenDose) (kept []givenDose, applied []string) {
+	if len(dz.extra) == 0 || !birth.known {
+		return doses, nil
+	}
+	used := make([]bool, len(dz.extra))
+	kept = make([]givenDose, 0, len(doses))
+	for _, g := range doses {
+		extra := false
+		for i, x := range dz.extra {
+			if g.dated && x.products[g.product] && g.date.Hi.Before(birth.r.Lo.AddSpan(x.maxAge)) {
+				used[i], extra = true, true
+			}
+		}
+		if !extra {
+			kept = append(kept, g)
+		}
+	}
+	for i, x := range dz.extra {
+		if used[i] {
+			applied = append(applied, x.id)
+		}
+	}
+	return kept, applied
+}

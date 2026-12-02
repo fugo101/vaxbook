@@ -624,6 +624,14 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 		return dz.stepOneTwo(a, birth, today, doses), endResult{}
 	}
 
+	// Step 2, allowed additional doses (issue #17 In scope 5): an extra dose
+	// passed step 1's record checks and set estimated above, and stays a
+	// dose record for layers 6 and 7 (all). From here on it is removed, so
+	// it never feeds positions, implied doses, candidates, SWITCHED_PRODUCT
+	// or a booster's last dose, and its dose number is ignored.
+	all := doses
+	doses, _ = dz.withoutExtra(birth, doses)
+
 	// Step 2: positions. The blocking outcomes do not depend on the series,
 	// so they are reported once; a step-2 ⚪ skips steps 3–9, like a step-1
 	// ⚪.
@@ -719,7 +727,7 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	// Step 10, layers 6 and 7 of the profile context, per evaluated date
 	// after the later runs, so that step 4 compares ends that carry them
 	// (historyLayers, issue #16 In scope 7).
-	at = dz.historyLayers(pc, len(doses) > 0, at)
+	at = dz.historyLayers(pc, len(all) > 0, at)
 
 	// Step 4: steps 5–9 at each end of the birth-date range, or once. With
 	// no dose given the range is also split where the start-age choice

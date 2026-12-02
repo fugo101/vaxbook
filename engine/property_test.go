@@ -705,6 +705,35 @@ func uncountedKeys(a engine.Assessment, in engine.Input) []string {
 	return out
 }
 
+// extraDoseIDs returns the IDs of in's records that are extra doses of
+// disease on s (SAD §5.3 step 2; issue #17 In scope 5): an extraDose rule of
+// the disease in effect on in.Today lists the record's product, the birth
+// date is known, the record is dated, and its later, today-capped end is
+// before the earliest birth date + maxAgeAtDose. An extra dose does not
+// count toward the series, so it is uncounted although no reason names it.
+func extraDoseIDs(s *ruleset.Snapshot, in engine.Input, disease string) map[string]bool {
+	birthLo, _, ok := testPeriod(in.Profile.Birth, in.Today)
+	if !ok {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, rl := range s.Rules {
+		if rl.Kind != ruleset.RuleExtraDose || rl.Disease != disease || rl.MaxAgeAtDose == nil ||
+			!inEffect(ruleset.Series{ValidFrom: rl.ValidFrom, ValidTo: rl.ValidTo}, in.Today) {
+			continue
+		}
+		for _, r := range in.Doses {
+			if r.Product == nil || !slices.Contains(r.Diseases, disease) || !slices.Contains(rl.Products, *r.Product) {
+				continue
+			}
+			if _, hi, ok := testPeriod(r.Date, in.Today); ok && hi.Before(birthLo.AddSpan(*rl.MaxAgeAtDose)) {
+				out[r.ID] = true
+			}
+		}
+	}
+	return out
+}
+
 // productDisagreement reports whether a has CHECK_PRODUCT_NAME or
 // MIXED_PRODUCTS, which name no dose.
 func productDisagreement(a engine.Assessment) bool {
@@ -760,6 +789,11 @@ func visible(a engine.Assessment) string { return string(a.Bucket) + string(a.Bl
 // a version from making a dose definitely invalid when some birth date of
 // the range counts it, and a counter fails the test when no windowed input
 // reaches the clause.
+//
+// Since S6 (issue #17 In scope 5) a narrower birth date can make a record
+// certainly an extra dose, which step 2 removes: it is then not counted
+// either, though no reason names it, so a wide entry whose record is an
+// extra dose of the narrowed input (extraDoseIDs) passes the clause.
 func TestPropertyNarrowingBirthDate(t *testing.T) {
 	t.Parallel()
 	calm := map[string]bool{string(engine.BucketComplete): true, string(engine.BucketUpcoming): true, string(engine.BlockNotYetScheduled): true}
@@ -806,8 +840,9 @@ func TestPropertyNarrowingBirthDate(t *testing.T) {
 						validity++
 					}
 					wideKeys, narrowKeys := uncountedKeys(a, in), uncountedKeys(b, narrow)
+					extra := extraDoseIDs(fx.snap, narrow, a.Disease)
 					for _, k := range wideKeys {
-						if !slices.Contains(narrowKeys, k) {
+						if id, _, _ := strings.Cut(k, "#"); !slices.Contains(narrowKeys, k) && !extra[id] {
 							t.Fatalf("%s %s: birth %v does not count %s, narrowed to %s counts it\nwide   %+v\nnarrow %+v\ninput  %+v",
 								fx.name, a.Disease, in.Profile.Birth, k, narrow.Profile.Birth.Value, a, b, in)
 						}
@@ -1225,6 +1260,10 @@ func minDateOf(a, b engine.Date) engine.Date {
 // caught up (CATCH_UP_ASK_DOCTOR its only blocking reason) counts it, and
 // since S4d so does one whose only blocking reason is RULE_CHANGE_PENDING
 // (a later segment the new dose's own history crosses).
+// Since S6 (issue #17) a booster next dose (BOOSTER_DUE) is judged on
+// today's segment only, with no later run (In scope 4 and 7), so the
+// "counted" clause skips a booster day with a boundary in (today, day]:
+// the after-result comes from the later segment, which may have no series.
 func TestPropertyDoseOnEarliestDateCounts(t *testing.T) {
 	t.Parallel()
 	atMaxAge := 0 // results that reach a maximum age, from the near-limit inputs
@@ -1374,7 +1413,11 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 			return blockingCodes[r.Code] && r.Code != engine.ReasonCatchUpAskDoctor && r.Code != engine.ReasonRuleChangePending
 		})
 	completed := len(reasonsWith(b, engine.ReasonComplete)) > 0
-	if !completed && !pending && (b.NextDose == nil || b.NextDose.Number != a.NextDose.Number+1) {
+	// A booster next dose is judged on today's segment only: no later run
+	// applies to it (issue #17 In scope 4 and 7, bypass Default), so a day
+	// past a boundary can lie in a segment with no series in effect.
+	booster := crosses && hasCode(a, engine.ReasonBoosterDue)
+	if !completed && !pending && !booster && (b.NextDose == nil || b.NextDose.Number != a.NextDose.Number+1) {
 		fail("was not counted")
 	}
 	return 0

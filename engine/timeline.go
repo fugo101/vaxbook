@@ -30,8 +30,10 @@ import (
 // runs from starts[i] up to the day before starts[i+1]; starts[0] is the
 // zero Date and stands for no lower bound. A snapshot with no windows has
 // one segment, compiled exactly as before S4c. same[i] reports, for i ≥ 1,
-// that segment i has the same rules as segment i − 1 (compileVersions), so
-// the later runs skip boundary starts[i] (issue #36); nil with one segment.
+// that segment i has the same series rules as segment i − 1
+// (compileVersions; the disease-level rules are not compared, issue #17 In
+// scope 4), so the later runs skip boundary starts[i] (issue #36); nil
+// with one segment.
 type diseaseTimeline struct {
 	id     string
 	starts []Date

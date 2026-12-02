@@ -45,6 +45,7 @@ Each file is `{ "snapshot": Snapshot, "problems": [Problem] }` and is decoded st
 | `reject-rule-extra-dose-required.json` | an `extraDose` rule has `products` and `maxAgeAtDose` (S6) | neither → `REQUIRED` at `/rules/0/products` and `/rules/0/maxAgeAtDose` |
 | `reject-schema-rule-extra-dose-products-empty.json` | an `extraDose` rule's `products` is not empty (S6) | `"products": []` → one `EMPTY` at `/rules/0/products` |
 | `reject-rule-extra-dose-product-unknown.json` | an `extraDose` rule's products are in the catalog (S6) | `"products": ["q"]` → one `UNKNOWN_REFERENCE{product: q}` at `/rules/0/products/0` |
+| `accept-rule-other-kind-members.json` | a rule's kind members are checked only on a rule of their kind, by `ruleset.Validate` and the schema alike (S6) | a `sameProduct` rule with `afterSeries` `Bad`, `onLastDoseUnknown` `maybe` and `products` `["Bad"]`, a booster with `"products": []`, and an `extraDose` rule with `afterSeries` `Bad` and `onLastDoseUnknown` `maybe` → accepted with no Problem |
 
 Every snapshot here is shape-valid, so only `ruleset.Validate` rejects it (and the schema accepts every `warn-*` file), except the files named `reject-schema-*`: they break a schema keyword that `ruleset.Validate` mirrors (`uniqueItems`, `minLength`, `minItems`, an enum, the `Id` pattern), and `contracts` checks that the schema rejects them too.
 

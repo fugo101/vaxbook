@@ -130,3 +130,49 @@ func seasonTarget(sw ruleset.SeasonWindow, last, after Date) (start, end Date) {
 		}
 	}
 }
+
+// boosterOverHistory wraps the per-birth-date result at, after layers 6
+// and 7 (historyLayers), with step 8's unknown last dose for a series ⚪
+// from the history (SAD §5.3 step 8, sad:346, spec:433; issue #17 In
+// scope 8). It applies to an end that layer 6 or 7 just masked (its last
+// reason is NOT_ENTERED, FORGOT_CHILDHOOD or DECLARED_UNKNOWN) when the
+// disease has no dated dose record (dated; an extra dose counts), its
+// booster rule in effect today has treatAsDue with afterSeries among the
+// end's series, and the person is certainly an adult (pc.adult). The adult
+// condition narrows the literal sad:346 and spec:433 (In scope 8 Default):
+// the booster follows a complete primary series, and an infant's diseases
+// stay in historyIncompletePending (EQ22); it only keeps S5's ⚪ where the
+// literal text would show 🟠.
+//
+// The end then becomes the booster due today: number = afterSeries' dose
+// count + 1, E = Du = today, O = today + max(buffer, 7 days), never 🔴, so
+// 🟠, estimated, with reasons exactly [BOOSTER_DUE]. The masked reasons and
+// the history code are dropped: the history ⚪ is what triggers step 8
+// here, and a blocking code on a 🟠 would break "a blocking reason makes
+// the result ⚪". The disease then leaves historyIncompletePending. It
+// keeps the end's series and later runs. With unknown or no
+// onLastDoseUnknown the S5 ⚪ stays.
+func (dz diseaseModel) boosterOverHistory(pc profileContext, today Date, dated bool, at func(birthEnd) endResult) func(birthEnd) endResult {
+	rule := dz.booster
+	if rule == nil || !rule.treatAsDue || dated || !pc.adult {
+		return at
+	}
+	return func(b birthEnd) endResult {
+		r := at(b)
+		if n := len(r.reasons); r.bucket != BucketUnknown || n == 0 || !historyCode(r.reasons[n-1].Code) {
+			return r
+		}
+		i := slices.IndexFunc(r.series, func(c int) bool { return dz.series[c].id == rule.afterSeries })
+		if i < 0 {
+			return r
+		}
+		number := dz.series[r.series[i]].length + 1
+		r.k, r.products, r.reasons, r.booster, r.estimated = number, nil, nil, rule.id, true
+		return r.boosterDue(today, NextDose{Number: number, Earliest: today, Due: today, Overdue: rule.overdue(today)}, true)
+	}
+}
+
+// historyCode reports whether c is a code that layer 6 or 7 appends.
+func historyCode(c ReasonCode) bool {
+	return c == ReasonNotEntered || c == ReasonForgotChildhood || c == ReasonDeclaredUnknown
+}

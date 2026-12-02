@@ -50,6 +50,10 @@ type endResult struct {
 	// result (withBooster), "" for none; layer 3 reads it (issue #17 In
 	// scope 9).
 	booster string
+	// estimated marks a result that step 8 built from the history with no
+	// dated dose (boosterOverHistory), which assessBase reports as
+	// estimated (issue #17 In scope 8).
+	estimated bool
 }
 
 // class is the result as the user sees it: ⚪ whenever a reason blocks, and

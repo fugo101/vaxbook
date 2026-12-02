@@ -736,8 +736,11 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	}
 	// Step 10, layers 6 and 7 of the profile context, per evaluated date
 	// after the later runs, so that step 4 compares ends that carry them
-	// (historyLayers, issue #16 In scope 7).
-	at = dz.historyLayers(pc, len(all) > 0, at)
+	// (historyLayers, issue #16 In scope 7). Step 8 then reads a series ⚪
+	// from the history as an unknown last dose (boosterOverHistory, issue
+	// #17 In scope 8).
+	dated := slices.ContainsFunc(all, func(g givenDose) bool { return g.dated })
+	at = dz.boosterOverHistory(pc, today, dated, dz.historyLayers(pc, len(all) > 0, at))
 
 	// Step 4: steps 5–9 at each end of the birth-date range, or once. With
 	// no dose given the range is also split where the start-age choice
@@ -780,6 +783,7 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	}
 	a.Reasons = append(a.Reasons, res.reasons...)
 	a.Bucket, a.Block = res.bucket, res.block
+	a.Estimated = a.Estimated || res.estimated
 	// seriesUsed is the final result's candidates: the latest birth date's
 	// when the results differ (Q40), none for an outOfAge with no dose given
 	// (with doses given the doses fixed the candidates, Q74).

@@ -524,6 +524,61 @@ func TestBoosterBuffer(t *testing.T) {
 		at(t, "tetanus", engine.BucketOverdue, nextDose(t, 5, "2020-06-01", "2025-06-01", "2025-06-08"), tetUsed, false, completeR, boosterDue))
 }
 
+// TestBoosterEveryNeverDueBeforeEarliest (In scope 7 "Every N", P1): an
+// every-N booster's due date is max(E, last + every), so a dose given on
+// the shown due date never fails the minimum interval. g4's last dose is
+// t4 2015-06-01, so E = last + P5Y = 2020-06-01, and with every < P5Y
+// Du = E:
+//   - every P2Y (last + every = 2017-06-01), today 2026-06-01 → 🔴 {5,
+//     2020-06-01, 2020-06-01, 2020-06-08};
+//   - the same rule, today 2020-06-03 → 🟠 with the same dates (E ≤ today
+//     < O);
+//   - every P0D with buffer P1M, today 2026-06-01 → 🔴 {5, 2020-06-01,
+//     2020-06-01, 2020-07-01}: O = Du + max(P1M, 7 d).
+//
+// Pins the max with E in the every-N due date.
+func TestBoosterEveryNeverDueBeforeEarliest(t *testing.T) {
+	t.Parallel()
+	variant := func(every, buffer string) *engine.Engine {
+		return ruleVariant(t, "illustrative-boosters", func(s *ruleset.Snapshot) {
+			r := ruleIn(t, s, "tetanus-booster")
+			sp, err := ruleset.ParseSpan(every)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Every = &sp
+			if buffer != "" {
+				b, err := ruleset.ParseSpan(buffer)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.Buffer = &b
+			}
+		})
+	}
+	g4 := goldenInput(t, "booster-every-n-overdue")
+	early := g4
+	early.Today = mustDate(t, "2020-06-03")
+	for _, c := range []struct {
+		name string
+		e    *engine.Engine
+		in   engine.Input
+		want engine.Assessment
+	}{
+		{"every P2Y, today 2026-06-01", variant("P2Y", ""), g4,
+			at(t, "tetanus", engine.BucketOverdue, nextDose(t, 5, "2020-06-01", "2020-06-01", "2020-06-08"), tetUsed, false, completeR, boosterDue)},
+		{"every P2Y, today 2020-06-03", variant("P2Y", ""), early,
+			at(t, "tetanus", engine.BucketDue, nextDose(t, 5, "2020-06-01", "2020-06-01", "2020-06-08"), tetUsed, false, completeR, boosterDue)},
+		{"every P0D, buffer P1M", variant("P0D", "P1M"), g4,
+			at(t, "tetanus", engine.BucketOverdue, nextDose(t, 5, "2020-06-01", "2020-06-01", "2020-07-01"), tetUsed, false, completeR, boosterDue)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			checkAssessment(t, pick(t, historyOutput(t, c.e, c.in), "tetanus"), c.want)
+		})
+	}
+}
+
 // TestBoosterNumberCountsImplied (In scope 7 "Number"): n counts the
 // implied doses. g4 without t1, with t2 numbered 2 and t3 numbered 3: dose
 // 1 is implied (IMPLIED_EARLIER_DOSES{[1]}, estimated), t2's interval is

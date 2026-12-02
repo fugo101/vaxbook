@@ -46,6 +46,10 @@ type endResult struct {
 	later  []laterRun
 	ranAt  []Date
 	ranKey string
+	// booster is the ID of the booster rule that step 8 applied to this
+	// result (withBooster), "" for none; layer 3 reads it (issue #17 In
+	// scope 9).
+	booster string
 }
 
 // class is the result as the user sees it: ⚪ whenever a reason blocks, and

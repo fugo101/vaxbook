@@ -113,3 +113,57 @@ func (dz diseaseModel) pregnancyNotes(a Assessment, doses []givenDose, pc profil
 	}
 	return a, applied
 }
+
+// afterLayerEight applies the pregnancy block after layer 8 to the
+// assessment a of dz (SAD §5.3 step 10, EQ18, EQ25; issue #18 In scope 7).
+// It runs only when layer 8 decided, that is when a still has a next dose:
+// layers 1–5 and every ⚪ have none. doses are every record of the disease.
+// A live item is one whose products, as layer 8 listed them before any
+// removal, are non-empty and all live; an item with no products is never
+// one.
+//
+//   - Pregnant: the live products are removed, and products is omitted
+//     when none is left; the dates, the cap and the bucket stay. A live
+//     item in 🔴, 🟠 or 🟡 becomes pregnancyDeferred, with
+//     PREGNANCY_DEFERRED last and no next dose; a live item in
+//     notYetScheduled, or in ✅ with ON_TRACK, gets POSTPARTUM_ASK_DOCTOR
+//     when the month of its due date is on or before the month of dueDate.
+//   - Postpartum: a live item gets POSTPARTUM_ASK_DOCTOR, products kept,
+//     until the disease has a record certainly after the delivery date
+//     (R.Lo > dueDate).
+func (dz diseaseModel) afterLayerEight(a Assessment, doses []givenDose, pc profileContext) Assessment {
+	if a.NextDose == nil {
+		return a
+	}
+	liveItem := len(a.Products) > 0 && !slices.ContainsFunc(a.Products, func(p string) bool { return !dz.live[p] })
+	switch pc.preg.state {
+	case statePregnant:
+		a.Products = slices.DeleteFunc(slices.Clone(a.Products), func(p string) bool { return dz.live[p] })
+		if len(a.Products) == 0 {
+			a.Products = nil
+		}
+		switch {
+		case !liveItem:
+		case a.Bucket == BucketOverdue || a.Bucket == BucketDue || a.Bucket == BucketUpcoming:
+			a.Bucket, a.Block = "", BlockPregnancyDeferred
+			a.NextDose, a.Products = nil, nil
+			a.Reasons = append(a.Reasons, Reason{Code: ReasonPregnancyDeferred})
+		case a.Block == BlockNotYetScheduled || a.Bucket == BucketComplete && hasReason(a.Reasons, ReasonOnTrack):
+			if monthIndex(a.NextDose.Due) <= monthIndex(pc.preg.dueDate) {
+				a.Reasons = append(a.Reasons, Reason{Code: ReasonPostpartumAskDoctor})
+			}
+		}
+	case statePostpartum:
+		ended := slices.ContainsFunc(doses, func(g givenDose) bool { return g.dated && g.date.Lo.After(pc.preg.dueDate) })
+		if liveItem && !ended {
+			a.Reasons = append(a.Reasons, Reason{Code: ReasonPostpartumAskDoctor})
+		}
+	}
+	return a
+}
+
+// monthIndex is d's calendar month as one number, for comparing months.
+func monthIndex(d Date) int {
+	y, m, _ := d.YMD()
+	return y*12 + m
+}

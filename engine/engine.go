@@ -605,12 +605,13 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 // or for an information-only disease). later runs the later runs
 // (laterRuns) with the disease's timeline; nil runs none. The pregnancy
 // notes decided before layers 1–4 (pregnancyNotes, issue #18 In scope 6)
-// and layers 1–4 of step 10 run last, on every path (topLayers, issue #16
-// In scope 3).
+// and layers 1–4 of step 10 run on every path (topLayers, issue #16 In
+// scope 3), then the pregnancy block after layer 8 (afterLayerEight, issue
+// #18 In scope 7).
 func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult) {
 	a, res, applied := dz.assessBase(birth, today, doses, pc, later)
 	a, applied = dz.pregnancyNotes(a, doses, pc, applied)
-	return dz.topLayers(a, pc, today, applied), res
+	return dz.afterLayerEight(dz.topLayers(a, pc, today, applied), doses, pc), res
 }
 
 // assessBase is assess before the pregnancy notes and layers 1–4: steps

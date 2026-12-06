@@ -465,3 +465,86 @@ func TestValidatePregnancy(t *testing.T) {
 		})
 	}
 }
+
+// jeVariant is illustrative-pregnancy with je's one series replaced by a
+// series of its own for each je product, je-adult-inactivated and
+// je-adult-live (the same doses as je-adult), with the generic je-adult
+// kept before them when generic is true. With no record main gives je 🔴
+// {1, 2014-03-10, 2014-03-10, 2014-03-17} with every series as candidates,
+// merged as the safest series: seriesUsed lists them, products [je-inactivated,
+// je-live], and SAFEST_SERIES lists each candidate.
+func jeVariant(t testing.TB, generic bool) *engine.Engine {
+	t.Helper()
+	return ruleVariant(t, "illustrative-pregnancy", func(s *ruleset.Snapshot) {
+		i := slices.IndexFunc(s.Series, func(sr ruleset.Series) bool { return sr.ID == "je-adult" })
+		own := func(id, product string) ruleset.Series {
+			sr := s.Series[i]
+			sr.ID, sr.Product = id, &product
+			return sr
+		}
+		series := []ruleset.Series{own("je-adult-inactivated", "je-inactivated"), own("je-adult-live", "je-live")}
+		if generic {
+			series = slices.Insert(series, 0, s.Series[i])
+		}
+		s.Series = slices.Concat(s.Series[:i], series, s.Series[i+1:])
+	})
+}
+
+// TestNoLiveCandidateWhilePregnant (owner decision 2026-12-06, PR #51) on
+// jeVariant and g1's input: while pregnant, every SAFEST_SERIES reason,
+// masked ones included, drops each candidate whose product is a live
+// catalog product, a generic candidate (no product) staying, and is dropped
+// itself when fewer than two candidates are left. seriesUsed, the dates
+// and the bucket stay; je-live is removed from products as before (a mixed
+// item, so not deferred). Not pregnant (no flag, or postpartum on g3's
+// input) SAFEST_SERIES lists every candidate. A disease suspension of je
+// gives ⚪ with SAFEST_SERIES masked before SUSPENDED. Pins the candidate
+// filter on every path of assess and its pregnant condition.
+func TestNoLiveCandidateWhilePregnant(t *testing.T) {
+	t.Parallel()
+	generic := engine.SeriesRef{Series: "je-adult"}
+	inactivated := engine.SeriesRef{Product: "je-inactivated", Series: "je-adult-inactivated"}
+	live := engine.SeriesRef{Product: "je-live", Series: "je-adult-live"}
+	safest := func(cands ...engine.SeriesRef) []engine.Reason {
+		return []engine.Reason{{Code: engine.ReasonSafestSeries, Params: engine.ReasonParams{Candidates: cands}}}
+	}
+	notPregnant := func(t *testing.T) []engine.Input {
+		in := goldenInput(t, g1Name)
+		in.Profile.Pregnancy = nil
+		return []engine.Input{in, goldenInput(t, g3Name)}
+	}
+	for _, c := range []struct {
+		name               string
+		generic            bool
+		used               []string
+		mainSafest, safest []engine.Reason
+	}{
+		{"generic, inactivated and live", true, []string{"je-adult", "je-adult-inactivated", "je-adult-live"},
+			safest(generic, inactivated, live), safest(generic, inactivated)},
+		{"inactivated and live", false, []string{"je-adult-inactivated", "je-adult-live"},
+			safest(inactivated, live), nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := loadSnapshot(t, "illustrative-pregnancy")
+			e := jeVariant(t, c.generic)
+			suspend := func(in engine.Input) engine.Input {
+				in.Suspensions = []engine.Suspension{{Kind: engine.SuspendDisease, ID: "je"}}
+				return in
+			}
+
+			out := historyOutput(t, e, goldenInput(t, g1Name))
+			noLiveListed(t, s, out)
+			checkAssessment(t, pick(t, out, "je"), overdueNoDose(t, "je", c.used, []string{"je-inactivated"}, c.safest...))
+			checkAssessment(t, pick(t, historyOutput(t, e, suspend(goldenInput(t, g1Name))), "je"),
+				unknownAt("je", c.used, false, append(slices.Clone(c.safest), suspended)...))
+
+			for _, in := range notPregnant(t) {
+				checkAssessment(t, pick(t, historyOutput(t, e, in), "je"),
+					overdueNoDose(t, "je", c.used, []string{"je-inactivated", "je-live"}, c.mainSafest...))
+				checkAssessment(t, pick(t, historyOutput(t, e, suspend(in)), "je"),
+					unknownAt("je", c.used, false, append(slices.Clone(c.mainSafest), suspended)...))
+			}
+		})
+	}
+}

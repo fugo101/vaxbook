@@ -1,0 +1,97 @@
+{
+  "ruleset": "illustrative-pregnancy",
+  "input": {
+    "today": "2026-06-01",
+    "profile": {
+      "birth": {
+        "value": "1996-03-10",
+        "precision": "day"
+      },
+      "pregnancy": {
+        "status": "pregnant",
+        "dueDate": "2027-01-20",
+        "setAt": "2026-05-15"
+      }
+    },
+    "doses": [
+      {
+        "id": "m1",
+        "diseases": [
+          "measles"
+        ],
+        "product": "mmr",
+        "date": {
+          "value": "2026-03-01",
+          "precision": "day"
+        }
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-pregnancy-s7",
+    "today": "2026-06-01",
+    "assessments": [
+      {
+        "disease": "measles",
+        "bucket": "complete",
+        "nextDose": {
+          "number": 2,
+          "earliest": "2026-03-29",
+          "due": "2027-01-01",
+          "overdue": "2027-01-08"
+        },
+        "seriesUsed": [
+          "measles-adult"
+        ],
+        "reasons": [
+          {
+            "code": "ON_TRACK"
+          },
+          {
+            "code": "LIVE_VACCINE_BEFORE_PREGNANCY"
+          },
+          {
+            "code": "POSTPARTUM_ASK_DOCTOR"
+          }
+        ]
+      },
+      {
+        "disease": "je",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2014-03-10",
+          "due": "2014-03-10",
+          "overdue": "2014-03-17"
+        },
+        "seriesUsed": [
+          "je-adult"
+        ],
+        "products": [
+          "je-inactivated"
+        ]
+      },
+      {
+        "disease": "pertussis",
+        "block": "inPregnancy",
+        "seriesUsed": [
+          "pertussis-adult"
+        ],
+        "reasons": [
+          {
+            "code": "IN_PREGNANCY"
+          }
+        ]
+      },
+      {
+        "disease": "rsv",
+        "block": "inPregnancy",
+        "reasons": [
+          {
+            "code": "IN_PREGNANCY"
+          }
+        ]
+      }
+    ]
+  }
+}

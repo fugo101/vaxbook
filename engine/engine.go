@@ -28,10 +28,15 @@ type Engine struct {
 type diseaseModel struct {
 	id string
 	// infoOnly: the disease's scheduling is infoOnly, so assess stops after
-	// steps 1–2 (layer 1, issue #16 In scope 4).
-	infoOnly bool
-	series   []seriesModel // in rule-set order; candidates index it
-	all      []int         // every series
+	// steps 1–2 (layer 1, issue #16 In scope 4). pregnancyInfoOnly: its
+	// scheduling is pregnancyInfoOnly, which stops there too, and is layer 1
+	// when the profile is not pregnant, layer 4 when it is (recordOnly,
+	// issue #18 In scope 5). pregnancyConsider: the disease is considered
+	// during pregnancy, so layer 4 applies to it while pregnant.
+	infoOnly, pregnancyInfoOnly, pregnancyConsider bool
+
+	series []seriesModel // in rule-set order; candidates index it
+	all    []int         // every series
 	// tier maps each non-retired catalog product that lists the disease to
 	// the candidates of a dose with it (SAD §5.3 step 3, A2): its own
 	// series, else the generic series, else every series. A dose with any
@@ -61,13 +66,22 @@ type diseaseModel struct {
 	// unknown for CHECK_PRODUCT_NAME and MIXED_PRODUCTS (anyUnknownProduct),
 	// and is separate from the candidate tiers (issue #15, Q53).
 	listing map[string]bool
-	// booster, extra and sameProduct are the disease's rules in effect on
-	// the segment's first day (compileRules, issue #17 In scope 4): its
-	// booster rule (nil for none), its extraDose rules and the IDs of its
-	// sameProduct rules, in rule-set order.
-	booster     *boosterRule
-	extra       []extraRule
-	sameProduct []string
+	// live holds every catalog product with live: true, retired ones
+	// included, whatever diseases it lists; hasLive reports that some
+	// catalog product that lists the disease, retired included, is live.
+	// The pregnancy notes and the pregnancy block after layer 8 read them
+	// (issue #18 In scope 6 and 7).
+	live    map[string]bool
+	hasLive bool
+	// booster, extra, sameProduct and prePregnancy are the disease's rules
+	// in effect on the segment's first day (compileRules, issue #17 In
+	// scope 4, issue #18 In scope 6): its booster rule (nil for none), its
+	// extraDose rules and the IDs of its sameProduct and prePregnancy rules,
+	// in rule-set order.
+	booster      *boosterRule
+	extra        []extraRule
+	sameProduct  []string
+	prePregnancy []string
 }
 
 // groupModel is one product group. Its series are in bracket order: by
@@ -317,14 +331,21 @@ func compileDisease(s *ruleset.Snapshot, disease string, inEffect func(int) bool
 	for _, p := range s.Products {
 		retired[p.ID] = p.Retired
 	}
-	m := diseaseModel{id: disease, tier: map[string][]int{}, fallsThrough: map[string]bool{}, listing: map[string]bool{}}
+	m := diseaseModel{id: disease, tier: map[string][]int{}, fallsThrough: map[string]bool{}, listing: map[string]bool{}, live: map[string]bool{}}
 	if i := slices.IndexFunc(s.Diseases, func(d ruleset.Disease) bool { return d.ID == disease }); i >= 0 {
 		sc := s.Diseases[i].Scheduling
 		m.infoOnly = sc != nil && *sc == ruleset.InfoOnly
+		m.pregnancyInfoOnly = sc != nil && *sc == ruleset.PregnancyInfoOnly
+		m.pregnancyConsider = s.Diseases[i].PregnancyConsider
 	}
 	for _, p := range s.Products {
-		if slices.Contains(p.Diseases, disease) {
+		lists := slices.Contains(p.Diseases, disease)
+		if lists {
 			m.listing[p.ID] = true
+		}
+		if p.Live {
+			m.live[p.ID] = true
+			m.hasLive = m.hasLive || lists
 		}
 	}
 	own := map[string][]int{} // product → its series for the disease
@@ -582,20 +603,27 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 // contains today, with the profile context pc. It also returns the result
 // of steps 4–9 the assessment is built from (zero when step 1 or 2 stops,
 // or for an information-only disease). later runs the later runs
-// (laterRuns) with the disease's timeline; nil runs none. Layers 1–3 of
-// step 10 run last, on every path (topLayers, issue #16 In scope 3).
+// (laterRuns) with the disease's timeline; nil runs none. The pregnancy
+// notes decided before layers 1–4 (pregnancyNotes, issue #18 In scope 6)
+// and layers 1–4 of step 10 run on every path (topLayers, issue #16 In
+// scope 3), then the pregnancy block after layer 8 (afterLayerEight, issue
+// #18 In scope 7), and last, on every path, the removal of the live
+// candidates of SAFEST_SERIES while pregnant (noLiveCandidates, owner
+// decision 2026-12-06).
 func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult) {
 	a, res, applied := dz.assessBase(birth, today, doses, pc, later)
-	return dz.topLayers(a, pc, today, applied), res
+	a, applied = dz.pregnancyNotes(a, doses, pc, applied)
+	return dz.noLiveCandidates(dz.afterLayerEight(dz.topLayers(a, pc, today, applied), doses, pc), pc), res
 }
 
-// assessBase is assess before layers 1–3: steps 1–9, step 4's comparison,
-// and layers 5–7 of step 10. It also returns the IDs of the rules it
-// applied, which layer 3 reads (issue #17 In scope 9): the extraDose rules
-// that removed a record, the sameProduct rules when SWITCHED_PRODUCT is
-// emitted, and the booster rule of the final result (endResult.booster).
-// Step 4's ⚪ for disagreeing ends is step 4's result, not step 8's, so it
-// carries no booster rule.
+// assessBase is assess before the pregnancy notes and layers 1–4: steps
+// 1–9, step 4's comparison, and layers 5–7 of step 10. It also returns the
+// IDs of the rules it applied, which layer 3 reads (issue #17 In scope 9):
+// the extraDose rules that removed a record, the sameProduct rules when
+// SWITCHED_PRODUCT is emitted, and the booster rule of the final result
+// (endResult.booster). Step 4's ⚪ for disagreeing ends is step 4's result,
+// not step 8's, so it carries no booster rule. pregnancyNotes adds the
+// prePregnancy rules (issue #18 In scope 6).
 func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult, []string) {
 	a := Assessment{Disease: dz.id}
 
@@ -609,9 +637,9 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	// product the rule set does not have, makes the disease ⚪ (A9, EQ27,
 	// Q35). Steps 2–9 are skipped. The ⚪ is a data ⚪ (step 10 layer 7)
 	// with the record reasons, sorted by record ID and then in path order.
-	// Layers 1–3 win over it in assess, and layer 5 here (stepOneTwo), each
+	// Layers 1–4 win over it in assess, and layer 5 here (stepOneTwo), each
 	// keeping these reasons as masked reasons (SAD §5.3 steps 1 and 10,
-	// issue #16 In scope 3 and 8).
+	// issue #16 In scope 3 and 8, issue #18 In scope 5).
 	var bad []givenDose
 	for _, g := range doses {
 		if len(g.problems) > 0 {
@@ -647,9 +675,12 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	}
 	// Layer 1: an information-only disease has no series by design, so it
 	// stops here, before step 3's NO_SERIES_IN_EFFECT, and never walks;
-	// topLayers gives it its block (issue #16 In scope 4). Its dose records
-	// are kept in the history (F04.1).
-	if dz.infoOnly {
+	// topLayers gives it its block (issue #16 In scope 4). A
+	// pregnancyInfoOnly disease stops here too, pregnant or not, so it never
+	// gets NO_SERIES_IN_EFFECT or seriesUsed; topLayers gives it infoOnly or
+	// inPregnancy (issue #18 In scope 5). Its dose records are kept in the
+	// history (F04.1).
+	if dz.recordOnly() {
 		return a, endResult{}, applied
 	}
 	// Step 3, effective dating: with no series in effect today the disease
@@ -658,7 +689,7 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	// dropped: ⚪ NO_SERIES_IN_EFFECT is the only reason of the walk,
 	// decided before the no-birth-date stop below, with no candidates, so
 	// no seriesUsed, products, next dose or IMPLIED_EARLIER_DOSES. Layers
-	// 1–3 still win over it (topLayers).
+	// 1–4 still win over it (topLayers).
 	if len(dz.series) == 0 {
 		a.Bucket, a.Reasons = BucketUnknown, []Reason{{Code: ReasonNoSeriesInEffect}}
 		return a, endResult{}, applied
@@ -816,10 +847,10 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 // those steps' reasons. Layer 5 wins over it when the disease is certainly
 // out of age with no walk (certainlyOutNoWalk): outOfAge, with OUT_OF_AGE
 // after the masked reasons and no seriesUsed, since step 3 did not run
-// (issue #16 In scope 8). An information-only disease is left to
-// topLayers (layer 1).
+// (issue #16 In scope 8). An information-only disease (recordOnly) is left
+// to topLayers (layer 1 or 4).
 func (dz diseaseModel) stepOneTwo(a Assessment, birth birthRange, today Date, doses []givenDose) Assessment {
-	if !dz.infoOnly && dz.certainlyOutNoWalk(birth, today, doses) {
+	if !dz.recordOnly() && dz.certainlyOutNoWalk(birth, today, doses) {
 		a.Bucket, a.Block = "", BlockOutOfAge
 		a.Reasons = append(a.Reasons, Reason{Code: ReasonOutOfAge})
 	}

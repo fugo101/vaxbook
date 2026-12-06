@@ -1,0 +1,57 @@
+{
+  "snapshot": {
+    "version": "validate-reject-rule-pre-pregnancy-lead-time",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ A"
+      }
+    ],
+    "products": [
+      {
+        "id": "p",
+        "name": "Vắc xin minh hoạ",
+        "diseases": [
+          "a"
+        ],
+        "live": true
+      }
+    ],
+    "series": [
+      {
+        "id": "a-1",
+        "disease": "a",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "x",
+        "kind": "prePregnancy",
+        "disease": "a"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "code": "REQUIRED",
+      "severity": "reject",
+      "path": "/rules/0/leadTime"
+    }
+  ]
+}

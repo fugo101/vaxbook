@@ -63,9 +63,11 @@ func (dz *diseaseModel) compileRules(s *ruleset.Snapshot, inEffect func(int) boo
 			dz.extra = append(dz.extra, x)
 		case ruleset.RuleSameProduct:
 			dz.sameProduct = append(dz.sameProduct, r.ID)
+		case ruleset.RulePrePregnancy:
+			dz.prePregnancy = append(dz.prePregnancy, r.ID)
 		}
 	}
-	dz.extra, dz.sameProduct = slices.Clip(dz.extra), slices.Clip(dz.sameProduct)
+	dz.extra, dz.sameProduct, dz.prePregnancy = slices.Clip(dz.extra), slices.Clip(dz.sameProduct), slices.Clip(dz.prePregnancy)
 }
 
 // withoutExtra returns doses without the extra doses (SAD §5.3 step 2,

@@ -30,8 +30,8 @@ func Validate(s *Snapshot) []Problem {
 			v.reject(Required, p+"/name", ProblemParams{})
 		}
 		// Absent means Scheduled (R5); a present value outside the enum,
-		// the empty string included, is rejected (issue #16).
-		if sc := d.Scheduling; sc != nil && *sc != Scheduled && *sc != InfoOnly {
+		// the empty string included, is rejected (issues #16, #18).
+		if sc := d.Scheduling; sc != nil && *sc != Scheduled && *sc != InfoOnly && *sc != PregnancyInfoOnly {
 			v.reject(InvalidValue, p+"/scheduling", ProblemParams{Value: string(*sc)})
 		}
 	}
@@ -96,7 +96,8 @@ func Validate(s *Snapshot) []Problem {
 	return v.problems
 }
 
-// rules checks the disease-level rules (issue #17 In scope 2). The common
+// rules checks the disease-level rules (issue #17 In scope 2; the
+// prePregnancy kind, issue #18 In scope 2). The common
 // members come first, then the members of the rule's kind; members of
 // another kind are not checked. A rule of an unknown kind gets only its
 // common checks.
@@ -114,7 +115,7 @@ func (v *validator) rules(rules []Rule, diseases map[string]bool, products map[s
 			ids[r.ID] = true
 		}
 		switch r.Kind {
-		case RuleBooster, RuleExtraDose, RuleSameProduct:
+		case RuleBooster, RuleExtraDose, RuleSameProduct, RulePrePregnancy:
 		default:
 			v.reject(InvalidValue, p+"/kind", ProblemParams{Value: string(r.Kind)})
 		}
@@ -137,6 +138,8 @@ func (v *validator) rules(rules []Rule, diseases map[string]bool, products map[s
 			v.booster(p, r, seriesDisease)
 		case RuleExtraDose:
 			v.extraDose(p, r, products)
+		case RulePrePregnancy:
+			v.requiredSpan(p+"/leadTime", r.LeadTime)
 		}
 	}
 }

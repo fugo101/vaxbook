@@ -1,0 +1,201 @@
+package engine
+
+import "slices"
+
+// The pregnancy part of the engine (SAD §5.3 step 10 layers 1, 3 and 4 and
+// the pregnancy block after layer 8; spec F05.6, F05.7, F05.8, F05.11;
+// issue #18).
+
+// postpartumMonths is how long after the delivery date the profile is
+// postpartum (spec F05.7, SAD §5.1 display constants): the "sau sinh — hỏi
+// bác sĩ" ("after delivery — ask a doctor") note's window. It is an engine
+// constant, not a rule field (issue #18 In scope 4).
+const postpartumMonths = 3
+
+// pregnancyState is the pregnancy state of a profile at today (issue #18
+// In scope 4). Its zero value is no pregnancy state: the behaviour of main
+// before S7.
+type pregnancyState uint8
+
+const (
+	_ pregnancyState = iota // the zero value, no pregnancy state
+	// statePregnant: status pregnant and today ≤ dueDate. The flag turns off
+	// after the estimated delivery date (spec:382), so the engine decides it
+	// from today.
+	statePregnant
+	// statePostpartum: status pregnant and dueDate < today ≤ dueDate +
+	// postpartumMonths.
+	statePostpartum
+	// statePlanning: status planning, which never expires (spec:383).
+	statePlanning
+)
+
+// pregnancyContext is the pregnancy flag of a validated input as the engine
+// reads it: the state at today, and the flag's dates (zero unless the
+// status is pregnant).
+type pregnancyContext struct {
+	state          pregnancyState
+	dueDate, setAt Date
+}
+
+// pregnancyOf decides the pregnancy state of the flag p at today (issue #18
+// In scope 4). Validate requires dueDate and setAt with status pregnant.
+func pregnancyOf(p *Pregnancy, today Date) pregnancyContext {
+	if p == nil {
+		return pregnancyContext{}
+	}
+	switch p.Status {
+	case PregnancyPlanning:
+		return pregnancyContext{state: statePlanning}
+	case PregnancyPregnant:
+		pg := pregnancyContext{dueDate: p.DueDate, setAt: p.SetAt}
+		switch {
+		case !today.After(p.DueDate):
+			pg.state = statePregnant
+		case !today.After(p.DueDate.AddMonths(postpartumMonths)):
+			pg.state = statePostpartum
+		}
+		return pg
+	}
+	return pregnancyContext{}
+}
+
+// recordOnly reports whether the disease is information only at today's
+// segment, infoOnly or pregnancyInfoOnly: it never walks, so assess stops
+// after steps 1–2, before step 3's NO_SERIES_IN_EFFECT, with no seriesUsed
+// (issue #16 In scope 4, issue #18 In scope 5). topLayers then gives it
+// layer 1's infoOnly, or, for pregnancyInfoOnly while pregnant, layer 4's
+// inPregnancy.
+func (dz diseaseModel) recordOnly() bool {
+	return dz.infoOnly || dz.pregnancyInfoOnly
+}
+
+// liveLookBackMonths is how long before setAt a live dose is in the window
+// of LIVE_VACCINE_BEFORE_PREGNANCY: [setAt − 3 months, setAt] (spec F05.7,
+// SAD §5.1 display constants). It is an engine constant next to
+// postpartumMonths, not a rule field (issue #18 In scope 6).
+const liveLookBackMonths = 3
+
+// pregnancyNotes appends the notes decided before layers 1–4 to the
+// assessment a of dz (SAD §5.3 step 10, issue #18 In scope 6), on every
+// path of assess, so that a higher layer keeps them as masked reasons.
+// doses are every record of the disease, extra doses and records with a
+// step-1 problem included. It returns a and applied, the rules applied to
+// a, with the prePregnancy rules added when PRE_PREGNANCY is emitted, so
+// that a rule suspension of one gives ⚪ (layer 3). Neither note changes the
+// bucket, the block or the dates.
+//
+//   - LIVE_VACCINE_BEFORE_PREGNANCY, once: the profile is pregnant at today
+//     and some record with no step-1 problem is possibly live and possibly
+//     in the window [setAt − liveLookBackMonths, setAt]. Possibly live: its
+//     product is a live catalog product (any disease, retired included), or
+//     it has no catalog product (none, or a freeProduct) while some catalog
+//     product that lists the disease is live. Possibly in the window: its
+//     date range overlaps it, or it is a level-4 record. An unknown product
+//     or date is never read as safer than a known one (P1).
+//   - PRE_PREGNANCY, once: the profile is planning, a prePregnancy rule of
+//     the disease is in effect today, and a has a next dose.
+func (dz diseaseModel) pregnancyNotes(a Assessment, doses []givenDose, pc profileContext, applied []string) (Assessment, []string) {
+	switch pc.preg.state {
+	case statePregnant:
+		window := Range{Lo: pc.preg.setAt.AddMonths(-liveLookBackMonths), Hi: pc.preg.setAt}
+		if slices.ContainsFunc(doses, func(g givenDose) bool {
+			live := dz.live[g.product] || g.product == "" && dz.hasLive
+			return len(g.problems) == 0 && live && (!g.dated || g.date.Intersects(window))
+		}) {
+			a.Reasons = append(a.Reasons, Reason{Code: ReasonLiveVaccineBeforePregnancy})
+		}
+	case statePlanning:
+		if len(dz.prePregnancy) > 0 && a.NextDose != nil {
+			a.Reasons = append(a.Reasons, Reason{Code: ReasonPrePregnancy})
+			applied = append(applied, dz.prePregnancy...)
+		}
+	}
+	return a, applied
+}
+
+// afterLayerEight applies the pregnancy block after layer 8 to the
+// assessment a of dz (SAD §5.3 step 10, EQ18, EQ25; issue #18 In scope 7).
+// It runs only when layer 8 decided, that is when a still has a next dose:
+// layers 1–5 and every ⚪ have none. doses are every record of the disease.
+// A live item is one whose products, as layer 8 listed them before any
+// removal, are non-empty and all live; an item with no products is never
+// one.
+//
+//   - Pregnant: the live products are removed, and products is omitted
+//     when none is left; the dates, the cap and the bucket stay. A live
+//     item in 🔴, 🟠 or 🟡 becomes pregnancyDeferred, with
+//     PREGNANCY_DEFERRED last and no next dose; a live item in
+//     notYetScheduled, or in ✅ with ON_TRACK, gets POSTPARTUM_ASK_DOCTOR
+//     when the month of its due date is on or before the month of dueDate.
+//   - Postpartum: a live item gets POSTPARTUM_ASK_DOCTOR, products kept,
+//     until the disease has a record certainly after the delivery date
+//     (R.Lo > dueDate).
+func (dz diseaseModel) afterLayerEight(a Assessment, doses []givenDose, pc profileContext) Assessment {
+	if a.NextDose == nil {
+		return a
+	}
+	liveItem := len(a.Products) > 0 && !slices.ContainsFunc(a.Products, func(p string) bool { return !dz.live[p] })
+	switch pc.preg.state {
+	case statePregnant:
+		a.Products = slices.DeleteFunc(slices.Clone(a.Products), func(p string) bool { return dz.live[p] })
+		if len(a.Products) == 0 {
+			a.Products = nil
+		}
+		switch {
+		case !liveItem:
+		case a.Bucket == BucketOverdue || a.Bucket == BucketDue || a.Bucket == BucketUpcoming:
+			a.Bucket, a.Block = "", BlockPregnancyDeferred
+			a.NextDose, a.Products = nil, nil
+			a.Reasons = append(a.Reasons, Reason{Code: ReasonPregnancyDeferred})
+		case a.Block == BlockNotYetScheduled || a.Bucket == BucketComplete && hasReason(a.Reasons, ReasonOnTrack):
+			if monthIndex(a.NextDose.Due) <= monthIndex(pc.preg.dueDate) {
+				a.Reasons = append(a.Reasons, Reason{Code: ReasonPostpartumAskDoctor})
+			}
+		}
+	case statePostpartum:
+		ended := slices.ContainsFunc(doses, func(g givenDose) bool { return g.dated && g.date.Lo.After(pc.preg.dueDate) })
+		if liveItem && !ended {
+			a.Reasons = append(a.Reasons, Reason{Code: ReasonPostpartumAskDoctor})
+		}
+	}
+	return a
+}
+
+// noLiveCandidates removes, while the profile is pregnant at today, each
+// candidate whose product is a live catalog product from every
+// SAFEST_SERIES reason of the assessment a of dz, masked reasons included,
+// so that no reason names a live product the profile cannot be given now
+// (owner decision 2026-12-06, PR #51; SAD §5.3 step 10, the pregnancy block
+// after layer 8). A generic candidate (no product) stays. A SAFEST_SERIES
+// left with fewer than two candidates is dropped. It runs on every path of
+// assess and changes nothing else: seriesUsed, the dates, the cap and the
+// bucket stay as layer 8 and layers 1–4 decided them (issue #50).
+func (dz diseaseModel) noLiveCandidates(a Assessment, pc profileContext) Assessment {
+	if pc.preg.state != statePregnant || !slices.ContainsFunc(a.Reasons, func(r Reason) bool {
+		return r.Code == ReasonSafestSeries && slices.ContainsFunc(r.Params.Candidates, func(c SeriesRef) bool { return dz.live[c.Product] })
+	}) {
+		return a
+	}
+	reasons := make([]Reason, 0, len(a.Reasons))
+	for _, r := range a.Reasons {
+		if r.Code == ReasonSafestSeries {
+			r.Params.Candidates = slices.DeleteFunc(slices.Clone(r.Params.Candidates), func(c SeriesRef) bool { return dz.live[c.Product] })
+			if len(r.Params.Candidates) < 2 {
+				continue
+			}
+		}
+		reasons = append(reasons, r)
+	}
+	if len(reasons) == 0 {
+		reasons = nil
+	}
+	a.Reasons = reasons
+	return a
+}
+
+// monthIndex is d's calendar month as one number, for comparing months.
+func monthIndex(d Date) int {
+	y, m, _ := d.YMD()
+	return y*12 + m
+}

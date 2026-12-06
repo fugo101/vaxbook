@@ -1,0 +1,73 @@
+{
+  "ruleset": "illustrative-pregnancy",
+  "input": {
+    "today": "2026-06-01",
+    "profile": {
+      "birth": {
+        "value": "1996-03-10",
+        "precision": "day"
+      },
+      "pregnancy": {
+        "status": "pregnant",
+        "dueDate": "2026-11-20",
+        "setAt": "2026-04-15"
+      }
+    },
+    "doses": []
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-pregnancy-s7",
+    "today": "2026-06-01",
+    "assessments": [
+      {
+        "disease": "measles",
+        "block": "pregnancyDeferred",
+        "seriesUsed": [
+          "measles-adult"
+        ],
+        "reasons": [
+          {
+            "code": "PREGNANCY_DEFERRED"
+          }
+        ]
+      },
+      {
+        "disease": "je",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2014-03-10",
+          "due": "2014-03-10",
+          "overdue": "2014-03-17"
+        },
+        "seriesUsed": [
+          "je-adult"
+        ],
+        "products": [
+          "je-inactivated"
+        ]
+      },
+      {
+        "disease": "pertussis",
+        "block": "inPregnancy",
+        "seriesUsed": [
+          "pertussis-adult"
+        ],
+        "reasons": [
+          {
+            "code": "IN_PREGNANCY"
+          }
+        ]
+      },
+      {
+        "disease": "rsv",
+        "block": "inPregnancy",
+        "reasons": [
+          {
+            "code": "IN_PREGNANCY"
+          }
+        ]
+      }
+    ]
+  }
+}

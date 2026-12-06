@@ -1,0 +1,88 @@
+{
+  "ruleset": "illustrative-pregnancy",
+  "input": {
+    "today": "2026-06-01",
+    "profile": {
+      "birth": {
+        "value": "1996-03-10",
+        "precision": "day"
+      },
+      "historyStatus": "notFinished",
+      "historyStatusAt": "2026-06-01",
+      "pregnancy": {
+        "status": "pregnant",
+        "dueDate": "2026-11-20",
+        "setAt": "2026-04-15"
+      }
+    },
+    "doses": []
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-pregnancy-s7",
+    "today": "2026-06-01",
+    "assessments": [
+      {
+        "disease": "measles",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "measles-adult"
+        ],
+        "reasons": [
+          {
+            "code": "NOT_ENTERED",
+            "params": {
+              "variant": "everVaccinated"
+            }
+          }
+        ]
+      },
+      {
+        "disease": "je",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "je-adult"
+        ],
+        "reasons": [
+          {
+            "code": "NOT_ENTERED",
+            "params": {
+              "variant": "everVaccinated"
+            }
+          }
+        ]
+      },
+      {
+        "disease": "pertussis",
+        "block": "inPregnancy",
+        "seriesUsed": [
+          "pertussis-adult"
+        ],
+        "reasons": [
+          {
+            "code": "NOT_ENTERED",
+            "params": {
+              "variant": "everVaccinated"
+            }
+          },
+          {
+            "code": "IN_PREGNANCY"
+          }
+        ]
+      },
+      {
+        "disease": "rsv",
+        "block": "inPregnancy",
+        "reasons": [
+          {
+            "code": "IN_PREGNANCY"
+          }
+        ]
+      }
+    ],
+    "historyIncompletePending": [
+      "measles",
+      "je",
+      "pertussis"
+    ]
+  }
+}

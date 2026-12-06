@@ -17,8 +17,8 @@ var (
 func inInputRange(d Date) bool { return !d.Before(minInputDate) && !d.After(maxInputDate) }
 
 // Validate reports every problem in an input, in traversal order: /today,
-// /profile/birth, /profile/historyStatus and /profile/historyStatusAt, then
-// each dose record, each declaration and each suspension in index order.
+// /profile/birth, /profile/sex, /profile/historyStatus,
+// /profile/historyStatusAt and /profile/pregnancy, then each dose record, each declaration and each suspension in index order.
 // The server and guest import run it before Evaluate, and saving a record
 // (F04.4) is blocked by any problem. Evaluate succeeds iff no problem has ScopeInput; a
 // ScopeRecord problem makes its record's diseases ⚪ instead.
@@ -50,7 +50,11 @@ func (e *Engine) validate(in Input) validation {
 		v.add(DateInFuture, "/profile/birth/value", ProblemParams{})
 		birthOK = false
 	}
+	if s := in.Profile.Sex; s != nil && *s != SexMale && *s != SexFemale {
+		v.add(InvalidValue, "/profile/sex", ProblemParams{Value: string(*s)})
+	}
 	v.history(in.Profile)
+	v.pregnancy(in.Profile.Pregnancy)
 	ids := make(map[string]bool, len(in.Doses))
 	for i, r := range in.Doses {
 		p := "/doses/" + strconv.Itoa(i)
@@ -145,6 +149,24 @@ func (v *validation) history(p Profile) {
 	case p.HistoryStatus != nil && (*p.HistoryStatus == HistoryNotFinished || *p.HistoryStatus == HistoryForgotChildhood):
 		v.add(Required, "/profile/historyStatusAt", ProblemParams{})
 	}
+}
+
+// pregnancy checks the pregnancy flag (issue #18 In scope 3): a status in
+// the enum, and its days checked like today, both required with pregnant.
+// Nothing else: the entry window of the due date is a write-side check, a
+// pregnant flag with sex male is honoured, and the days of a planning flag
+// are ignored.
+func (v *validation) pregnancy(p *Pregnancy) {
+	if p == nil {
+		return
+	}
+	switch p.Status {
+	case PregnancyPregnant, PregnancyPlanning:
+	default:
+		v.add(InvalidValue, "/profile/pregnancy/status", ProblemParams{Value: string(p.Status)})
+	}
+	v.day("/profile/pregnancy/dueDate", p.DueDate, p.Status == PregnancyPregnant)
+	v.day("/profile/pregnancy/setAt", p.SetAt, p.Status == PregnancyPregnant)
 }
 
 // declarations checks the disease declarations (issue #16 In scope 2): at

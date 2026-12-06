@@ -18,7 +18,8 @@ const (
 // ProblemCode is a code from the closed catalog of rule set problems.
 type ProblemCode string
 
-// The rule set problem catalog (S4c; S6 adds rule cases to existing codes).
+// The rule set problem catalog (S4c; S6 and S7 add rule cases to existing
+// codes).
 // Renaming a code is a contract change.
 const (
 	// PlanDoseCountMismatch: a plan has a different number of doses from
@@ -35,11 +36,13 @@ const (
 	// FirstDoseAnchorNotBirth: dose 1's milestone counts from a dose.
 	FirstDoseAnchorNotBirth ProblemCode = "FIRST_DOSE_ANCHOR_NOT_BIRTH"
 	// Required: a required member is empty, or a member its rule kind
-	// requires is missing (S6).
+	// requires is missing (S6), such as a prePregnancy rule's leadTime
+	// (S7).
 	Required ProblemCode = "REQUIRED"
-	// InvalidValue: a value is outside its enum or pattern. Params: value.
-	// Since S6 also on a booster rule's seasonWindow when every is present
-	// too, with no params.
+	// InvalidValue: a value is outside its enum or pattern, such as an
+	// invalid span of a rule (since S6; a prePregnancy rule's leadTime since
+	// S7). Params: value. Since S6 also on a booster rule's seasonWindow
+	// when every is present too, with no params.
 	InvalidValue ProblemCode = "INVALID_VALUE"
 	// DuplicateID: an ID is used twice in its scope (diseases, products,
 	// series, the plans of a series, and since S6 rules). Params: id.

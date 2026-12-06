@@ -7,18 +7,25 @@ import (
 )
 
 // The precedence over the profile context (SAD §5.3 steps 10 and 11, EQ21,
-// EQ23; issue #16). Layers are applied lowest first, and every layer that
-// applies appends its code after the reasons it masks, so the highest layer
-// that applies decides the bucket or block and its code comes last:
-// reasons[] is the walk's reasons (or the step-1 and step-2 reasons), then
-// the S5 codes in layer order 7 (DECLARED_UNKNOWN), 6 (NOT_ENTERED,
-// FORGOT_CHILDHOOD), 3 (SUSPENDED), 2 (DECLARED_*), 1 (INFO_ONLY).
+// EQ23; issues #16 and #18). Layers are applied lowest first, and every
+// layer that applies appends its code after the reasons it masks, so the
+// highest layer that applies decides the bucket or block and its code comes
+// last: reasons[] is the walk's reasons (or the step-1 and step-2 reasons),
+// then the codes in layer order 7 (DECLARED_UNKNOWN), 6 (NOT_ENTERED,
+// FORGOT_CHILDHOOD), the S7 notes decided before layers 1–4
+// (LIVE_VACCINE_BEFORE_PREGNANCY, PRE_PREGNANCY), 4 (IN_PREGNANCY), 3
+// (SUSPENDED), 2 (DECLARED_*), 1 (INFO_ONLY), and last the codes of the
+// pregnancy block after layer 8 (PREGNANCY_DEFERRED, POSTPARTUM_ASK_DOCTOR;
+// issue #18 Acceptance criterion 8).
 //
 //   - Layer 1 (information only) stops assess after steps 1–2, before step
-//     3's NO_SERIES_IN_EFFECT; topLayers gives it its block.
-//   - Layers 2 and 3 depend on neither birth end, so topLayers runs them
+//     3's NO_SERIES_IN_EFFECT; topLayers gives it its block. A
+//     pregnancyInfoOnly disease stops there too, and is layer 1 only when
+//     the profile is not pregnant (issue #18 In scope 5).
+//   - Layers 2, 3 and 4 depend on neither birth end, so topLayers runs them
 //     once, on every path of assess, the early returns included.
-//   - Layer 4 (pregnancy) is an empty slot for S7.
+//   - Layer 4 (pregnancy) is inPregnancy: the profile is pregnant at today
+//     and the disease is pregnancyConsider or pregnancyInfoOnly.
 //   - Layer 5 is conclude's outOfAge on a walk (candidates.go), and
 //     certainlyOutNoWalk over a step-1 or step-2 ⚪.
 //   - Layers 6 and 7 of the profile context run per evaluated birth date
@@ -43,12 +50,14 @@ type profileContext struct {
 	// (since S6) a rule suspension names. An ID the snapshot does not have
 	// matches nothing.
 	diseases, series, rules map[string]bool
+	// preg is the pregnancy flag at today (since S7, issue #18 In scope 4).
+	preg pregnancyContext
 }
 
 // profileOf builds the profile context of a validated input with the birth
 // range prepare made from it.
 func profileOf(in Input, birth birthRange) profileContext {
-	pc := profileContext{at: in.Profile.HistoryStatusAt}
+	pc := profileContext{at: in.Profile.HistoryStatusAt, preg: pregnancyOf(in.Profile.Pregnancy, in.Today)}
 	if s := in.Profile.HistoryStatus; s != nil {
 		pc.status = *s
 	}
@@ -110,21 +119,29 @@ func (pc profileContext) historyDeclaration(disease string) (Declaration, bool) 
 	return d, ok && (d.Kind == DeclaredUnknown || d.Kind == DeclaredConfirmedNotVaccinated)
 }
 
-// topLayers applies layers 3, 2 and 1 to the assessment a of dz, on every
-// path of assess (issue #16 In scope 3–6). A disease suspension of dz, a
-// series suspension of a series in a.SeriesUsed, or (since S6) a rule
-// suspension of a rule in applied, the rules assess applied to a, appends
-// SUSPENDED (so an outOfAge with no seriesUsed is not touched by a series
+// topLayers applies layers 4, 3, 2 and 1 to the assessment a of dz, on
+// every path of assess (issue #16 In scope 3–6, issue #18 In scope 5). A
+// profile pregnant at today appends IN_PREGNANCY for a pregnancyConsider or
+// pregnancyInfoOnly disease; a disease suspension of dz, a series
+// suspension of a series in a.SeriesUsed, or (since S6) a rule suspension
+// of a rule in applied, the rules assess applied to a, appends SUSPENDED
+// (so an outOfAge with no seriesUsed is not touched by a series
 // suspension, and a suspended rule that did not apply changes nothing:
-// F11.8 spec:525, sad:356, issue #17 In scope 9); an
-// active acknowledged declaration appends its DECLARED_* code; an
-// information-only disease appends INFO_ONLY. The highest that applies
-// decides: infoOnly, else acknowledged, else ⚪. When one decides, the next
-// dose and products are dropped, and seriesUsed and estimated stay.
+// F11.8 spec:525, sad:356, issue #17 In scope 9); an active acknowledged
+// declaration appends its DECLARED_* code; an information-only disease
+// (infoOnly, or pregnancyInfoOnly when not pregnant) appends INFO_ONLY.
+// The highest that applies decides: infoOnly, else acknowledged, else ⚪,
+// else inPregnancy. When one decides, the next dose and products are
+// dropped, and seriesUsed and estimated stay.
 func (dz diseaseModel) topLayers(a Assessment, pc profileContext, today Date, applied []string) Assessment {
+	pregnant := pc.preg.state == statePregnant
+	inPregnancy := pregnant && (dz.pregnancyConsider || dz.pregnancyInfoOnly)
 	suspended := pc.diseases[dz.id] || slices.ContainsFunc(a.SeriesUsed, func(id string) bool { return pc.series[id] }) ||
 		slices.ContainsFunc(applied, func(id string) bool { return pc.rules[id] })
 	ack := pc.acknowledged(dz.id, today)
+	if inPregnancy {
+		a.Reasons = append(a.Reasons, Reason{Code: ReasonInPregnancy})
+	}
 	if suspended {
 		a.Reasons = append(a.Reasons, Reason{Code: ReasonSuspended})
 	}
@@ -132,13 +149,15 @@ func (dz diseaseModel) topLayers(a Assessment, pc profileContext, today Date, ap
 		a.Reasons = append(a.Reasons, Reason{Code: ack})
 	}
 	switch {
-	case dz.infoOnly:
+	case dz.infoOnly || dz.pregnancyInfoOnly && !pregnant:
 		a.Reasons = append(a.Reasons, Reason{Code: ReasonInfoOnly})
 		a.Bucket, a.Block = "", BlockInfoOnly
 	case ack != "":
 		a.Bucket, a.Block = "", BlockAcknowledged
 	case suspended:
 		a.Bucket, a.Block = BucketUnknown, ""
+	case inPregnancy:
+		a.Bucket, a.Block = "", BlockInPregnancy
 	default:
 		return a
 	}
@@ -149,9 +168,10 @@ func (dz diseaseModel) topLayers(a Assessment, pc profileContext, today Date, ap
 // pending reports whether an assessment puts its disease in
 // historyIncompletePending (SAD §5.3 step 11, EQ12, EQ22; issue #16 In
 // scope 9): its step-4 result lists NOT_ENTERED and it has no active
-// acknowledged declaration. Layers 1–3 only append, so the step-4 result's
-// NOT_ENTERED is still listed; layer 2 is the only one that gives the
-// acknowledged block. A suspension neither keeps nor releases a disease,
+// acknowledged declaration. Layers 1–4 only append, so the step-4 result's
+// NOT_ENTERED is still listed (an inPregnancy over it stays pending, issue
+// #18 In scope 8); layer 2 is the only one that gives the acknowledged
+// block. A suspension neither keeps nor releases a disease,
 // and an outOfAge end never gets NOT_ENTERED.
 func pending(a Assessment) bool {
 	return a.Block != BlockAcknowledged && hasReason(a.Reasons, ReasonNotEntered)

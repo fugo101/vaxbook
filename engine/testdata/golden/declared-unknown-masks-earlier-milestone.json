@@ -1,0 +1,74 @@
+{
+  "ruleset": "illustrative-history",
+  "input": {
+    "today": "2026-07-01",
+    "profile": {
+      "birth": {
+        "value": "2026-01-01",
+        "precision": "day"
+      }
+    },
+    "doses": [],
+    "declarations": [
+      {
+        "disease": "pertussis",
+        "kind": "unknown",
+        "createdAt": "2026-03-01"
+      },
+      {
+        "disease": "hepb",
+        "kind": "unknown",
+        "createdAt": "2026-02-02"
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-history-s5",
+    "today": "2026-07-01",
+    "assessments": [
+      {
+        "disease": "pertussis",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2026-02-12",
+          "due": "2026-03-01",
+          "overdue": "2026-03-08"
+        },
+        "seriesUsed": [
+          "pertussis-primary"
+        ]
+      },
+      {
+        "disease": "hepb",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "hepb-primary"
+        ],
+        "reasons": [
+          {
+            "code": "DECLARED_UNKNOWN"
+          }
+        ]
+      },
+      {
+        "disease": "rota",
+        "block": "outOfAge",
+        "reasons": [
+          {
+            "code": "OUT_OF_AGE"
+          }
+        ]
+      },
+      {
+        "disease": "rabies",
+        "block": "infoOnly",
+        "reasons": [
+          {
+            "code": "INFO_ONLY"
+          }
+        ]
+      }
+    ]
+  }
+}

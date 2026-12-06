@@ -28,10 +28,15 @@ type Engine struct {
 type diseaseModel struct {
 	id string
 	// infoOnly: the disease's scheduling is infoOnly, so assess stops after
-	// steps 1–2 (layer 1, issue #16 In scope 4).
-	infoOnly bool
-	series   []seriesModel // in rule-set order; candidates index it
-	all      []int         // every series
+	// steps 1–2 (layer 1, issue #16 In scope 4). pregnancyInfoOnly: its
+	// scheduling is pregnancyInfoOnly, which stops there too, and is layer 1
+	// when the profile is not pregnant, layer 4 when it is (recordOnly,
+	// issue #18 In scope 5). pregnancyConsider: the disease is considered
+	// during pregnancy, so layer 4 applies to it while pregnant.
+	infoOnly, pregnancyInfoOnly, pregnancyConsider bool
+
+	series []seriesModel // in rule-set order; candidates index it
+	all    []int         // every series
 	// tier maps each non-retired catalog product that lists the disease to
 	// the candidates of a dose with it (SAD §5.3 step 3, A2): its own
 	// series, else the generic series, else every series. A dose with any
@@ -321,6 +326,8 @@ func compileDisease(s *ruleset.Snapshot, disease string, inEffect func(int) bool
 	if i := slices.IndexFunc(s.Diseases, func(d ruleset.Disease) bool { return d.ID == disease }); i >= 0 {
 		sc := s.Diseases[i].Scheduling
 		m.infoOnly = sc != nil && *sc == ruleset.InfoOnly
+		m.pregnancyInfoOnly = sc != nil && *sc == ruleset.PregnancyInfoOnly
+		m.pregnancyConsider = s.Diseases[i].PregnancyConsider
 	}
 	for _, p := range s.Products {
 		if slices.Contains(p.Diseases, disease) {
@@ -647,9 +654,12 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	}
 	// Layer 1: an information-only disease has no series by design, so it
 	// stops here, before step 3's NO_SERIES_IN_EFFECT, and never walks;
-	// topLayers gives it its block (issue #16 In scope 4). Its dose records
-	// are kept in the history (F04.1).
-	if dz.infoOnly {
+	// topLayers gives it its block (issue #16 In scope 4). A
+	// pregnancyInfoOnly disease stops here too, pregnant or not, so it never
+	// gets NO_SERIES_IN_EFFECT or seriesUsed; topLayers gives it infoOnly or
+	// inPregnancy (issue #18 In scope 5). Its dose records are kept in the
+	// history (F04.1).
+	if dz.recordOnly() {
 		return a, endResult{}, applied
 	}
 	// Step 3, effective dating: with no series in effect today the disease
@@ -816,10 +826,10 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 // those steps' reasons. Layer 5 wins over it when the disease is certainly
 // out of age with no walk (certainlyOutNoWalk): outOfAge, with OUT_OF_AGE
 // after the masked reasons and no seriesUsed, since step 3 did not run
-// (issue #16 In scope 8). An information-only disease is left to
-// topLayers (layer 1).
+// (issue #16 In scope 8). An information-only disease (recordOnly) is left
+// to topLayers (layer 1 or 4).
 func (dz diseaseModel) stepOneTwo(a Assessment, birth birthRange, today Date, doses []givenDose) Assessment {
-	if !dz.infoOnly && dz.certainlyOutNoWalk(birth, today, doses) {
+	if !dz.recordOnly() && dz.certainlyOutNoWalk(birth, today, doses) {
 		a.Bucket, a.Block = "", BlockOutOfAge
 		a.Reasons = append(a.Reasons, Reason{Code: ReasonOutOfAge})
 	}

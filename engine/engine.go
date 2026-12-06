@@ -66,13 +66,22 @@ type diseaseModel struct {
 	// unknown for CHECK_PRODUCT_NAME and MIXED_PRODUCTS (anyUnknownProduct),
 	// and is separate from the candidate tiers (issue #15, Q53).
 	listing map[string]bool
-	// booster, extra and sameProduct are the disease's rules in effect on
-	// the segment's first day (compileRules, issue #17 In scope 4): its
-	// booster rule (nil for none), its extraDose rules and the IDs of its
-	// sameProduct rules, in rule-set order.
-	booster     *boosterRule
-	extra       []extraRule
-	sameProduct []string
+	// live holds every catalog product with live: true, retired ones
+	// included, whatever diseases it lists; hasLive reports that some
+	// catalog product that lists the disease, retired included, is live.
+	// The pregnancy notes and the pregnancy block after layer 8 read them
+	// (issue #18 In scope 6 and 7).
+	live    map[string]bool
+	hasLive bool
+	// booster, extra, sameProduct and prePregnancy are the disease's rules
+	// in effect on the segment's first day (compileRules, issue #17 In
+	// scope 4, issue #18 In scope 6): its booster rule (nil for none), its
+	// extraDose rules and the IDs of its sameProduct and prePregnancy rules,
+	// in rule-set order.
+	booster      *boosterRule
+	extra        []extraRule
+	sameProduct  []string
+	prePregnancy []string
 }
 
 // groupModel is one product group. Its series are in bracket order: by
@@ -322,7 +331,7 @@ func compileDisease(s *ruleset.Snapshot, disease string, inEffect func(int) bool
 	for _, p := range s.Products {
 		retired[p.ID] = p.Retired
 	}
-	m := diseaseModel{id: disease, tier: map[string][]int{}, fallsThrough: map[string]bool{}, listing: map[string]bool{}}
+	m := diseaseModel{id: disease, tier: map[string][]int{}, fallsThrough: map[string]bool{}, listing: map[string]bool{}, live: map[string]bool{}}
 	if i := slices.IndexFunc(s.Diseases, func(d ruleset.Disease) bool { return d.ID == disease }); i >= 0 {
 		sc := s.Diseases[i].Scheduling
 		m.infoOnly = sc != nil && *sc == ruleset.InfoOnly
@@ -330,8 +339,13 @@ func compileDisease(s *ruleset.Snapshot, disease string, inEffect func(int) bool
 		m.pregnancyConsider = s.Diseases[i].PregnancyConsider
 	}
 	for _, p := range s.Products {
-		if slices.Contains(p.Diseases, disease) {
+		lists := slices.Contains(p.Diseases, disease)
+		if lists {
 			m.listing[p.ID] = true
+		}
+		if p.Live {
+			m.live[p.ID] = true
+			m.hasLive = m.hasLive || lists
 		}
 	}
 	own := map[string][]int{} // product → its series for the disease
@@ -589,20 +603,24 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 // contains today, with the profile context pc. It also returns the result
 // of steps 4–9 the assessment is built from (zero when step 1 or 2 stops,
 // or for an information-only disease). later runs the later runs
-// (laterRuns) with the disease's timeline; nil runs none. Layers 1–3 of
-// step 10 run last, on every path (topLayers, issue #16 In scope 3).
+// (laterRuns) with the disease's timeline; nil runs none. The pregnancy
+// notes decided before layers 1–4 (pregnancyNotes, issue #18 In scope 6)
+// and layers 1–4 of step 10 run last, on every path (topLayers, issue #16
+// In scope 3).
 func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult) {
 	a, res, applied := dz.assessBase(birth, today, doses, pc, later)
+	a, applied = dz.pregnancyNotes(a, doses, pc, applied)
 	return dz.topLayers(a, pc, today, applied), res
 }
 
-// assessBase is assess before layers 1–3: steps 1–9, step 4's comparison,
-// and layers 5–7 of step 10. It also returns the IDs of the rules it
-// applied, which layer 3 reads (issue #17 In scope 9): the extraDose rules
-// that removed a record, the sameProduct rules when SWITCHED_PRODUCT is
-// emitted, and the booster rule of the final result (endResult.booster).
-// Step 4's ⚪ for disagreeing ends is step 4's result, not step 8's, so it
-// carries no booster rule.
+// assessBase is assess before the pregnancy notes and layers 1–4: steps
+// 1–9, step 4's comparison, and layers 5–7 of step 10. It also returns the
+// IDs of the rules it applied, which layer 3 reads (issue #17 In scope 9):
+// the extraDose rules that removed a record, the sameProduct rules when
+// SWITCHED_PRODUCT is emitted, and the booster rule of the final result
+// (endResult.booster). Step 4's ⚪ for disagreeing ends is step 4's result,
+// not step 8's, so it carries no booster rule. pregnancyNotes adds the
+// prePregnancy rules (issue #18 In scope 6).
 func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult, []string) {
 	a := Assessment{Disease: dz.id}
 

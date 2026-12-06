@@ -162,6 +162,38 @@ func (dz diseaseModel) afterLayerEight(a Assessment, doses []givenDose, pc profi
 	return a
 }
 
+// noLiveCandidates removes, while the profile is pregnant at today, each
+// candidate whose product is a live catalog product from every
+// SAFEST_SERIES reason of the assessment a of dz, masked reasons included,
+// so that no reason names a live product the profile cannot be given now
+// (owner decision 2026-12-06, PR #51; SAD §5.3 step 10, the pregnancy block
+// after layer 8). A generic candidate (no product) stays. A SAFEST_SERIES
+// left with fewer than two candidates is dropped. It runs on every path of
+// assess and changes nothing else: seriesUsed, the dates, the cap and the
+// bucket stay as layer 8 and layers 1–4 decided them (issue #50).
+func (dz diseaseModel) noLiveCandidates(a Assessment, pc profileContext) Assessment {
+	if pc.preg.state != statePregnant || !slices.ContainsFunc(a.Reasons, func(r Reason) bool {
+		return r.Code == ReasonSafestSeries && slices.ContainsFunc(r.Params.Candidates, func(c SeriesRef) bool { return dz.live[c.Product] })
+	}) {
+		return a
+	}
+	reasons := make([]Reason, 0, len(a.Reasons))
+	for _, r := range a.Reasons {
+		if r.Code == ReasonSafestSeries {
+			r.Params.Candidates = slices.DeleteFunc(slices.Clone(r.Params.Candidates), func(c SeriesRef) bool { return dz.live[c.Product] })
+			if len(r.Params.Candidates) < 2 {
+				continue
+			}
+		}
+		reasons = append(reasons, r)
+	}
+	if len(reasons) == 0 {
+		reasons = nil
+	}
+	a.Reasons = reasons
+	return a
+}
+
 // monthIndex is d's calendar month as one number, for comparing months.
 func monthIndex(d Date) int {
 	y, m, _ := d.YMD()

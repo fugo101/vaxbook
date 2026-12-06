@@ -1,0 +1,132 @@
+{
+  "version": "illustrative-pregnancy-s7",
+  "illustrative": true,
+  "diseases": [
+    {
+      "id": "measles",
+      "name": "Sởi"
+    },
+    {
+      "id": "je",
+      "name": "Viêm não Nhật Bản"
+    },
+    {
+      "id": "pertussis",
+      "name": "Ho gà",
+      "pregnancyConsider": true
+    },
+    {
+      "id": "rsv",
+      "name": "Virus hợp bào hô hấp (RSV)",
+      "scheduling": "pregnancyInfoOnly"
+    }
+  ],
+  "products": [
+    {
+      "id": "mmr",
+      "name": "Vắc xin sởi – quai bị – rubella minh hoạ",
+      "diseases": [
+        "measles"
+      ],
+      "live": true
+    },
+    {
+      "id": "je-inactivated",
+      "name": "Vắc xin viêm não Nhật Bản bất hoạt minh hoạ",
+      "diseases": [
+        "je"
+      ],
+      "live": false
+    },
+    {
+      "id": "je-live",
+      "name": "Vắc xin viêm não Nhật Bản sống minh hoạ",
+      "diseases": [
+        "je"
+      ],
+      "live": true
+    },
+    {
+      "id": "tdap",
+      "name": "Vắc xin uốn ván – bạch hầu – ho gà minh hoạ",
+      "diseases": [
+        "pertussis"
+      ],
+      "live": false
+    }
+  ],
+  "series": [
+    {
+      "id": "measles-adult",
+      "disease": "measles",
+      "stage": "adult",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18Y"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "previousDose",
+                "offset": "P10M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "je-adult",
+      "disease": "je",
+      "stage": "adult",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18Y"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pertussis-adult",
+      "disease": "pertussis",
+      "stage": "adult",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18Y"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "measles-pre-pregnancy",
+      "kind": "prePregnancy",
+      "disease": "measles",
+      "leadTime": "P3M"
+    }
+  ]
+}

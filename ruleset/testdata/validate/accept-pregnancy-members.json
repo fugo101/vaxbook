@@ -1,0 +1,58 @@
+{
+  "snapshot": {
+    "version": "validate-accept-pregnancy-members",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ A",
+        "pregnancyConsider": true
+      },
+      {
+        "id": "b",
+        "name": "Bệnh minh hoạ B",
+        "scheduling": "pregnancyInfoOnly"
+      }
+    ],
+    "products": [
+      {
+        "id": "p",
+        "name": "Vắc xin minh hoạ",
+        "diseases": [
+          "a"
+        ],
+        "live": true
+      }
+    ],
+    "series": [
+      {
+        "id": "a-1",
+        "disease": "a",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "a-pre",
+        "kind": "prePregnancy",
+        "disease": "a",
+        "leadTime": "P3M"
+      }
+    ]
+  },
+  "problems": []
+}

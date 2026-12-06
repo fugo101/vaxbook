@@ -157,10 +157,16 @@ func checkSeriesInEffect(t testing.TB, name string, s *ruleset.Snapshot, in engi
 	}
 }
 
-// infoOnlyDisease reports whether disease has scheduling infoOnly in s.
+// infoOnlyDisease reports whether disease has scheduling infoOnly or
+// pregnancyInfoOnly in s: neither walks, whatever the pregnancy state
+// (issue #18 In scope 5).
 func infoOnlyDisease(s *ruleset.Snapshot, disease string) bool {
 	i := slices.IndexFunc(s.Diseases, func(d ruleset.Disease) bool { return d.ID == disease })
-	return i >= 0 && s.Diseases[i].Scheduling != nil && *s.Diseases[i].Scheduling == ruleset.InfoOnly
+	if i < 0 || s.Diseases[i].Scheduling == nil {
+		return false
+	}
+	sc := *s.Diseases[i].Scheduling
+	return sc == ruleset.InfoOnly || sc == ruleset.PregnancyInfoOnly
 }
 
 // TestPropertySeriesInEffect runs checkSeriesInEffect on random inputs of

@@ -26,8 +26,9 @@ const rulesCase = `{
   ]
 }`
 
-// TestValidateRules: the rule checks of issue #17 In scope 2 that only a
-// Go-built snapshot can reach (Decode rejects a zero or invalid Date, Span
+// TestValidateRules: the rule checks of issue #17 In scope 2 (and the
+// prePregnancy leadTime of issue #18 In scope 2) that only a Go-built
+// snapshot can reach (Decode rejects a zero or invalid Date, Span
 // or MonthDay), and the booster windows that may follow each other.
 func TestValidateRules(t *testing.T) {
 	t.Parallel()
@@ -103,6 +104,15 @@ func TestValidateRules(t *testing.T) {
 			r[0].ValidTo = date("2026-01-02")
 			return append(r, successor("2026-01-01"))
 		}, []Problem{{Code: DuplicateValue, Severity: Reject, Path: "/rules/3/disease", Params: ProblemParams{Disease: "d"}}}},
+		// A prePregnancy rule's leadTime (issue #18 In scope 2): the zero and
+		// the invalid Span reach Validate only from Go; the missing one is
+		// testdata/validate/reject-rule-pre-pregnancy-lead-time.json.
+		{"zero leadTime", func(r []Rule) []Rule {
+			return append(r, Rule{ID: "pp", Kind: RulePrePregnancy, Disease: "d", LeadTime: &Span{}})
+		}, []Problem{required("/rules/3/leadTime")}},
+		{"invalid leadTime", func(r []Rule) []Rule {
+			return append(r, Rule{ID: "pp", Kind: RulePrePregnancy, Disease: "d", LeadTime: &Span{N: 1000, Unit: Years}})
+		}, []Problem{invalid("/rules/3/leadTime", Span{N: 1000, Unit: Years}.String())}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

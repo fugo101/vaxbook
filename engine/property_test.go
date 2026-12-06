@@ -352,8 +352,13 @@ func s5Masked(a engine.Assessment) bool {
 }
 
 // onlyStepOneTwoThenOutOfAge reports whether reasons are OUT_OF_AGE alone,
-// or step-1 or step-2 reasons followed by OUT_OF_AGE (issue #16 In scope 8).
+// or step-1 or step-2 reasons followed by OUT_OF_AGE (issue #16 In scope 8),
+// either followed by one LIVE_VACCINE_BEFORE_PREGNANCY, which comes after
+// the walk's reasons (issue #18 Acceptance criterion 8).
 func onlyStepOneTwoThenOutOfAge(reasons []engine.Reason) bool {
+	if n := len(reasons); n > 0 && reasons[n-1].Code == engine.ReasonLiveVaccineBeforePregnancy {
+		reasons = reasons[:n-1]
+	}
 	n := len(reasons)
 	if n == 0 || reasons[n-1].Code != engine.ReasonOutOfAge {
 		return false
@@ -377,21 +382,25 @@ func reasonsWith(a engine.Assessment, code engine.ReasonCode) []engine.Reason {
 //   - exactly one of bucket and block;
 //   - bucket ⚪ only with a blocking reason (informational reasons never
 //     make it ⚪ on their own), and a blocking reason makes it ⚪ (SAD §5.3
-//     step 10), except under the outOfAge, acknowledged and infoOnly
-//     blocks, which layers 5, 2 and 1 put over masked reasons (issue #28,
-//     issue #16; notYetScheduled is layer 8);
+//     step 10), except under the outOfAge, inPregnancy, acknowledged and
+//     infoOnly blocks, which layers 5, 4, 2 and 1 put over masked reasons
+//     (issue #28, issue #18, issue #16; notYetScheduled is layer 8 and
+//     pregnancyDeferred comes after it);
 //   - a next dose unless the series is complete with no booster (COMPLETE
 //     without BOOSTER_DUE), the bucket is ⚪ (a ⚪ assessment never carries
-//     a next dose, SAD §5.1) or the block is outOfAge, acknowledged or
-//     infoOnly; so BOOSTER_DUE comes with a next dose unless the result is
-//     ⚪ or a block (issue #17);
+//     a next dose, SAD §5.1) or the block is outOfAge, acknowledged,
+//     infoOnly, inPregnancy or pregnancyDeferred; so BOOSTER_DUE comes with
+//     a next dose unless the result is ⚪ or a block (issue #17);
 //   - infoOnly ends with INFO_ONLY and has no seriesUsed, next dose or
 //     products; acknowledged ends with an acknowledged DECLARED_* code and
-//     has no next dose or products (issue #16);
+//     has no next dose or products (issue #16); inPregnancy ends with
+//     IN_PREGNANCY and pregnancyDeferred with PREGNANCY_DEFERRED, both with
+//     no next dose or products (issue #18);
 //   - outOfAge has OUT_OF_AGE, no products, and with no seriesUsed (no dose
 //     given, Q74; evaluate checks that against the input) only OUT_OF_AGE,
 //     or step-1 or step-2 reasons followed by OUT_OF_AGE (layer 5 over a
-//     step-1 or step-2 ⚪, issue #16 In scope 8);
+//     step-1 or step-2 ⚪, issue #16 In scope 8), either followed by one
+//     LIVE_VACCINE_BEFORE_PREGNANCY (issue #18 Acceptance criterion 8);
 //   - due ≥ earliest, and overdue ≥ due + 7 days, unless a cap reason
 //     (DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE) lowered them: then
 //     due ≤ overdue ≤ its lastDay; with BOOSTER_DUE, overdue > due instead
@@ -401,12 +410,14 @@ func reasonsWith(a engine.Assessment, code engine.ReasonCode) []engine.Reason {
 //     CATCH_UP_ASK_DOCTOR or RULE_CHANGE_PENDING, the two ⚪ of one
 //     evaluated date that keep the capped result's reasons as masked
 //     reasons (issue #29 Q92, issue #36), or with no next dose when a
-//     layer-2, 3, 6 or 7 S5 code masks it (issue #16); never under outOfAge
-//     and never in another ⚪ from steps 5–7 alone;
-//   - OUT_OF_AGE_UNCERTAIN comes only in a ⚪ or under acknowledged (so
-//     with no next dose), never under outOfAge, only in an estimated
-//     assessment (it rests on an imprecise or missing dose date), with its
-//     numbers strictly ascending.
+//     layer-2, 3, 6 or 7 S5 code masks it (issue #16) or under inPregnancy
+//     or pregnancyDeferred (a capped 🟠 or 🟡 whose products are all live
+//     is deferred, issue #18); never under outOfAge and never in another ⚪
+//     from steps 5–7 alone;
+//   - OUT_OF_AGE_UNCERTAIN comes only in a ⚪ or under acknowledged or
+//     inPregnancy (so with no next dose), never under outOfAge, only in an
+//     estimated assessment (it rests on an imprecise or missing dose date),
+//     with its numbers strictly ascending.
 func checkAssessmentShape(t testing.TB, name string, a engine.Assessment) {
 	t.Helper()
 	checkReasonParams(t, a)
@@ -415,8 +426,9 @@ func checkAssessmentShape(t testing.TB, name string, a engine.Assessment) {
 	}
 	outOfAge := a.Block == engine.BlockOutOfAge
 	acknowledged, infoOnly := a.Block == engine.BlockAcknowledged, a.Block == engine.BlockInfoOnly
+	inPregnancy, deferred := a.Block == engine.BlockInPregnancy, a.Block == engine.BlockPregnancyDeferred
 	blocked := slices.ContainsFunc(a.Reasons, func(r engine.Reason) bool { return blockingCodes[r.Code] })
-	if a.Bucket == engine.BucketUnknown && !blocked || blocked && a.Bucket != engine.BucketUnknown && !outOfAge && !acknowledged && !infoOnly {
+	if a.Bucket == engine.BucketUnknown && !blocked || blocked && a.Bucket != engine.BucketUnknown && !outOfAge && !acknowledged && !infoOnly && !inPregnancy {
 		t.Fatalf("%s %s: bucket %q, block %q with reasons %v", name, a.Disease, a.Bucket, a.Block, a.Reasons)
 	}
 	var last engine.ReasonCode
@@ -424,7 +436,9 @@ func checkAssessmentShape(t testing.TB, name string, a engine.Assessment) {
 		last = a.Reasons[len(a.Reasons)-1].Code
 	}
 	if infoOnly && (last != engine.ReasonInfoOnly || a.SeriesUsed != nil || a.NextDose != nil || a.Products != nil) ||
-		acknowledged && (!acknowledgedCodes[last] || a.NextDose != nil || a.Products != nil) {
+		acknowledged && (!acknowledgedCodes[last] || a.NextDose != nil || a.Products != nil) ||
+		inPregnancy && (last != engine.ReasonInPregnancy || a.NextDose != nil || a.Products != nil) ||
+		deferred && (last != engine.ReasonPregnancyDeferred || a.NextDose != nil || a.Products != nil) {
 		t.Fatalf("%s %s: block %q with seriesUsed %v, nextDose %v, products %v and reasons %v", name, a.Disease, a.Block, a.SeriesUsed, a.NextDose, a.Products, a.Reasons)
 	}
 	if outOfAge && (!hasCode(a, engine.ReasonOutOfAge) || a.Products != nil ||
@@ -432,7 +446,8 @@ func checkAssessmentShape(t testing.TB, name string, a engine.Assessment) {
 		t.Fatalf("%s %s: outOfAge with seriesUsed %v, products %v and reasons %v", name, a.Disease, a.SeriesUsed, a.Products, a.Reasons)
 	}
 	booster := hasCode(a, engine.ReasonBoosterDue)
-	noNext := hasCode(a, engine.ReasonComplete) && !booster || a.Bucket == engine.BucketUnknown || outOfAge || acknowledged || infoOnly
+	noNext := hasCode(a, engine.ReasonComplete) && !booster || a.Bucket == engine.BucketUnknown || outOfAge || acknowledged || infoOnly ||
+		inPregnancy || deferred
 	if noNext != (a.NextDose == nil) {
 		t.Fatalf("%s %s: nextDose %v with bucket %q and reasons %v", name, a.Disease, a.NextDose, a.Bucket, a.Reasons)
 	}
@@ -441,12 +456,12 @@ func checkAssessmentShape(t testing.TB, name string, a engine.Assessment) {
 	case len(caps) == 0:
 	case outOfAge || a.Bucket == engine.BucketOverdue ||
 		a.NextDose == nil && !hasCode(a, engine.ReasonBirthDateImprecise) && !hasCode(a, engine.ReasonCatchUpAskDoctor) &&
-			!hasCode(a, engine.ReasonRuleChangePending) && !s5Masked(a) ||
+			!hasCode(a, engine.ReasonRuleChangePending) && !s5Masked(a) && !inPregnancy && !deferred ||
 		a.NextDose != nil && len(caps) > 1:
 		t.Fatalf("%s %s: cap reasons %v with bucket %q, block %q, nextDose %v and reasons %v", name, a.Disease, caps, a.Bucket, a.Block, a.NextDose, a.Reasons)
 	}
 	for _, r := range reasonsWith(a, engine.ReasonOutOfAgeUncertain) {
-		if a.Bucket != engine.BucketUnknown && !acknowledged || !a.Estimated || !slices.IsSorted(r.Params.Numbers) ||
+		if a.Bucket != engine.BucketUnknown && !acknowledged && !inPregnancy || !a.Estimated || !slices.IsSorted(r.Params.Numbers) ||
 			len(slices.Compact(slices.Clone(r.Params.Numbers))) != len(r.Params.Numbers) {
 			t.Fatalf("%s %s: %v with bucket %q, block %q, estimated %v", name, a.Disease, r, a.Bucket, a.Block, a.Estimated)
 		}

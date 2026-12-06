@@ -219,6 +219,43 @@ func TestPregnancyNothingListed(t *testing.T) {
 	checkAssessment(t, pick(t, historyOutput(t, e, goldenInput(t, g1Name)), "measles"), want)
 }
 
+// TestPregnancyDeferredBuckets (Acceptance criterion 7) on g2's input
+// with m1 mmr outside the look-back window, so no
+// LIVE_VACCINE_BEFORE_PREGNANCY. Dose 2 is {2, m1 + 4w, m1 + 10m, due +
+// 7d}; with no flag main gives:
+//   - m1 2025-08-01: {2, 2025-08-29, 2026-06-01, 2026-06-08}; today ≥
+//     earliest and due ≤ today + 30d → 🟠;
+//   - m1 2026-01-01: {2, 2026-01-29, 2026-11-01, 2026-11-08}; due ≤ today +
+//     6m = 2026-12-01 → 🟡.
+//
+// Pregnant, both are live items ([mmr]), so each becomes pregnancyDeferred
+// [PREGNANCY_DEFERRED] with no next dose and no products. Pins the 🟠 and
+// 🟡 arms of the deferral (golden 1 pins 🔴).
+func TestPregnancyDeferredBuckets(t *testing.T) {
+	t.Parallel()
+	e := loadEngine(t, "illustrative-pregnancy")
+	for _, c := range []struct {
+		m1     string
+		bucket engine.Bucket
+		nd     *engine.NextDose
+	}{
+		{"2025-08-01", engine.BucketDue, nextDose(t, 2, "2025-08-29", "2026-06-01", "2026-06-08")},
+		{"2026-01-01", engine.BucketUpcoming, nextDose(t, 2, "2026-01-29", "2026-11-01", "2026-11-08")},
+	} {
+		t.Run(string(c.bucket), func(t *testing.T) {
+			t.Parallel()
+			in := withMeasles(goldenInput(t, g2Name), dayDate(c.m1), "mmr")
+			pregnant := in
+			in.Profile.Pregnancy = nil
+			main := at(t, "measles", c.bucket, c.nd, measlesUsed, false)
+			main.Products = []string{"mmr"}
+			checkAssessment(t, pick(t, historyOutput(t, e, in), "measles"), main)
+			checkAssessment(t, pick(t, historyOutput(t, e, pregnant), "measles"),
+				pregnancyBlock("measles", engine.BlockPregnancyDeferred, measlesUsed, false, engine.Reason{Code: engine.ReasonPregnancyDeferred}))
+		})
+	}
+}
+
 // TestPostpartumNoteConditions ("Note conditions", In scope 7) on g2's
 // input: the note needs month(due) ≤ month(dueDate) and a live item.
 //   - dueDate 2026-12-31: month 2027-01 > 2026-12 → no note; the live
@@ -226,9 +263,15 @@ func TestPregnancyNothingListed(t *testing.T) {
 //   - a variant with a non-live measles-inactivated: main lists [mmr,
 //     measles-inactivated], mixed, so not a live item: only mmr is removed
 //     and no note.
+//   - g1's input with birth 2008-12-15 (day): measles dose 1 at 18y is
+//     {1, 2026-12-15, 2026-12-15, 2026-12-22}, due > today + 6m =
+//     2026-12-01 and no dose counted, so notYetScheduled with [mmr]. With
+//     dueDate 2027-01-20, month 2026-12 ≤ 2027-01 → POSTPARTUM_ASK_DOCTOR,
+//     mmr removed, still notYetScheduled (not deferred); with g1's dueDate
+//     2026-11-20, 2026-12 > 2026-11 → no note.
 //
-// Pins the month comparison, the live item test, and the removal of only
-// the live products.
+// Pins the month comparison, the live item test, the removal of only the
+// live products, and the note on a notYetScheduled live item.
 func TestPostpartumNoteConditions(t *testing.T) {
 	t.Parallel()
 	nd := nextDose(t, 2, "2026-03-29", "2027-01-01", "2027-01-08")
@@ -249,6 +292,18 @@ func TestPostpartumNoteConditions(t *testing.T) {
 	want := at(t, "measles", engine.BucketComplete, nd, measlesUsed, false, onTrack, liveBefore)
 	want.Products = []string{"measles-inactivated"}
 	checkAssessment(t, pick(t, out, "measles"), want)
+
+	e = loadEngine(t, "illustrative-pregnancy")
+	notYet := func(reasons ...engine.Reason) engine.Assessment {
+		return engine.Assessment{Disease: "measles", Block: engine.BlockNotYetScheduled,
+			NextDose: nextDose(t, 1, "2026-12-15", "2026-12-15", "2026-12-22"), SeriesUsed: measlesUsed, Reasons: reasons}
+	}
+	in = goldenInput(t, g1Name)
+	in.Profile.Birth = dayDate("2008-12-15")
+	in.Profile.Pregnancy.DueDate = mustDate(t, "2027-01-20")
+	checkAssessment(t, pick(t, historyOutput(t, e, in), "measles"), notYet(postpartum))
+	in.Profile.Pregnancy.DueDate = mustDate(t, "2026-11-20")
+	checkAssessment(t, pick(t, historyOutput(t, e, in), "measles"), notYet())
 }
 
 // TestLiveDoseWindow (In scope 6) on g2's input, window [2026-02-15,
@@ -256,8 +311,14 @@ func TestPostpartumNoteConditions(t *testing.T) {
 // of the disease is possibly live and possibly in the window. Each row
 // gives the full measles result (main's dates; the S7 parts by In scope 6
 // and 7). Pins the window bounds, the overlap of an imprecise or level-4
-// date, a freeProduct read as possibly live, the record's own live flag,
-// and the pregnant condition.
+// date, a record with no product or a freeProduct read as possibly live,
+// a retired live product read as live, a record with a step-1 problem
+// (INVALID_DATE: ⚪ with no seriesUsed) never matching, the record's own
+// live flag, and the pregnant condition. A disease suspension of measles
+// gives ⚪ with the walk's ON_TRACK, then the note, then SUSPENDED
+// (Acceptance criterion 8): pins the note's place before the layer 1–4
+// codes. With mmr retired, the record still counts but layer 8 lists no
+// product, so there is no live item and no POSTPARTUM_ASK_DOCTOR.
 func TestLiveDoseWindow(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-pregnancy")
@@ -271,6 +332,8 @@ func TestLiveDoseWindow(t *testing.T) {
 	planning.Profile.Pregnancy.Status = engine.PregnancyPlanning
 	planningWant := complete(false, "2026-03-29", "2027-01-01", "2027-01-08", onTrack, prePregnancyR)
 	planningWant.Products = []string{"mmr"}
+	suspendMeasles := goldenInput(t, g2Name)
+	suspendMeasles.Suspensions = []engine.Suspension{{Kind: engine.SuspendDisease, ID: "measles"}}
 	for _, c := range []struct {
 		name string
 		in   engine.Input
@@ -288,6 +351,12 @@ func TestLiveDoseWindow(t *testing.T) {
 			unknownAt("measles", measlesUsed, true, engine.Reason{Code: engine.ReasonPreviousDoseDateUnknown, Params: engine.ReasonParams{Dose: "m1"}}, liveBefore)},
 		{"freeProduct", free,
 			complete(false, "2026-03-29", "2027-01-01", "2027-01-08", onTrack, liveBefore, postpartum)},
+		{"no product", withMeasles(goldenInput(t, g2Name), dayDate("2026-03-01"), ""),
+			complete(false, "2026-03-29", "2027-01-01", "2027-01-08", onTrack, liveBefore, postpartum)},
+		{"step-1 problem", withMeasles(goldenInput(t, g2Name), dayDate("2026-3-1"), "mmr"),
+			unknownAt("measles", nil, false, engine.Reason{Code: engine.ReasonInvalidDate, Params: engine.ReasonParams{Dose: "m1"}})},
+		{"disease suspension", suspendMeasles,
+			unknownAt("measles", measlesUsed, false, onTrack, liveBefore, suspended)},
 		{"planning", planning, planningWant},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -295,6 +364,15 @@ func TestLiveDoseWindow(t *testing.T) {
 			checkAssessment(t, pick(t, historyOutput(t, e, c.in), "measles"), c.want)
 		})
 	}
+	t.Run("retired live product", func(t *testing.T) {
+		t.Parallel()
+		retired := ruleVariant(t, "illustrative-pregnancy", func(s *ruleset.Snapshot) {
+			i := slices.IndexFunc(s.Products, func(p ruleset.Product) bool { return p.ID == "mmr" })
+			s.Products[i].Retired = true
+		})
+		checkAssessment(t, pick(t, historyOutput(t, retired, goldenInput(t, g2Name)), "measles"),
+			complete(false, "2026-03-29", "2027-01-01", "2027-01-08", onTrack, liveBefore))
+	})
 	t.Run("non-live je record", func(t *testing.T) {
 		t.Parallel()
 		in := goldenInput(t, g2Name)

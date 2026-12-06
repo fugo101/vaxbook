@@ -194,6 +194,9 @@ func TestSchemaRejects(t *testing.T) {
 		"extra dose product not an id":       {"Rule", `{"id": "r", "kind": "extraDose", "disease": "a", "products": ["Bad"]}`},
 		"same product after series number":   {"Rule", `{"id": "r", "kind": "sameProduct", "disease": "a", "afterSeries": 1}`},
 		"same product products not array":    {"Rule", `{"id": "r", "kind": "sameProduct", "disease": "a", "products": "p"}`},
+		// Neither pregnancy block has a next dose (issue #18 In scope 1).
+		"in pregnancy with next dose":       {"Assessment", `{"disease": "a", "block": "inPregnancy", "nextDose": {"number": 1, "earliest": "2026-01-01", "due": "2026-01-01", "overdue": "2026-01-08"}}`},
+		"pregnancy deferred with next dose": {"Assessment", `{"disease": "a", "block": "pregnancyDeferred", "nextDose": {"number": 1, "earliest": "2026-01-01", "due": "2026-01-01", "overdue": "2026-01-08"}}`},
 	}
 	for name, c := range cases {
 		v, err := jsonschema.UnmarshalJSON(strings.NewReader(c.doc))

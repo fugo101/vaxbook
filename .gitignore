@@ -1,5 +1,4 @@
 # Build output (`task build` writes to dist/; a bare `go build ./<cmd>` at the root drops the binary here)
-engine-prototype/dist/
 dist/
 node_modules/
 /migrategen

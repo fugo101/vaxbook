@@ -12,6 +12,7 @@ task lint                     # golangci-lint, plus engine/ and ruleset/ as js/w
 task gen                      # regenerate code from contracts/openapi.yaml and the ent schema
 task migrate:diff NAME=foo    # write a goose migration for ent schema changes
 task gen:check                # what CI runs: generated code and migrations are up to date
+task bench                    # engine benchmark and WASM sizes, native and js/wasm; needs Node and brotli (not run in CI)
 
 cp .env.example .env.dev      # then edit; never commit real values
 task run                      # starts compose.dev.yaml Postgres and the server on :8080

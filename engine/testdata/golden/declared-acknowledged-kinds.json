@@ -1,0 +1,82 @@
+{
+  "ruleset": "illustrative-history",
+  "input": {
+    "today": "2026-07-01",
+    "profile": {
+      "birth": {
+        "value": "2026-01-01",
+        "precision": "day"
+      }
+    },
+    "doses": [],
+    "declarations": [
+      {
+        "disease": "pertussis",
+        "kind": "doctorAdvisedAgainst",
+        "createdAt": "2026-06-01"
+      },
+      {
+        "disease": "hepb",
+        "kind": "postponedUntil",
+        "createdAt": "2026-06-01",
+        "until": "2026-07-02"
+      },
+      {
+        "disease": "rota",
+        "kind": "declined",
+        "createdAt": "2026-06-01"
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-history-s5",
+    "today": "2026-07-01",
+    "assessments": [
+      {
+        "disease": "pertussis",
+        "block": "acknowledged",
+        "seriesUsed": [
+          "pertussis-primary"
+        ],
+        "reasons": [
+          {
+            "code": "DECLARED_DOCTOR_ADVISED_AGAINST"
+          }
+        ]
+      },
+      {
+        "disease": "hepb",
+        "block": "acknowledged",
+        "seriesUsed": [
+          "hepb-primary"
+        ],
+        "reasons": [
+          {
+            "code": "DECLARED_POSTPONED_UNTIL"
+          }
+        ]
+      },
+      {
+        "disease": "rota",
+        "block": "acknowledged",
+        "reasons": [
+          {
+            "code": "OUT_OF_AGE"
+          },
+          {
+            "code": "DECLARED_DECLINED"
+          }
+        ]
+      },
+      {
+        "disease": "rabies",
+        "block": "infoOnly",
+        "reasons": [
+          {
+            "code": "INFO_ONLY"
+          }
+        ]
+      }
+    ]
+  }
+}

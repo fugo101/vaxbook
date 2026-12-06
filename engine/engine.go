@@ -635,9 +635,9 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	// product the rule set does not have, makes the disease ⚪ (A9, EQ27,
 	// Q35). Steps 2–9 are skipped. The ⚪ is a data ⚪ (step 10 layer 7)
 	// with the record reasons, sorted by record ID and then in path order.
-	// Layers 1–3 win over it in assess, and layer 5 here (stepOneTwo), each
+	// Layers 1–4 win over it in assess, and layer 5 here (stepOneTwo), each
 	// keeping these reasons as masked reasons (SAD §5.3 steps 1 and 10,
-	// issue #16 In scope 3 and 8).
+	// issue #16 In scope 3 and 8, issue #18 In scope 5).
 	var bad []givenDose
 	for _, g := range doses {
 		if len(g.problems) > 0 {
@@ -687,7 +687,7 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	// dropped: ⚪ NO_SERIES_IN_EFFECT is the only reason of the walk,
 	// decided before the no-birth-date stop below, with no candidates, so
 	// no seriesUsed, products, next dose or IMPLIED_EARLIER_DOSES. Layers
-	// 1–3 still win over it (topLayers).
+	// 1–4 still win over it (topLayers).
 	if len(dz.series) == 0 {
 		a.Bucket, a.Reasons = BucketUnknown, []Reason{{Code: ReasonNoSeriesInEffect}}
 		return a, endResult{}, applied

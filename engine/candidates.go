@@ -516,8 +516,8 @@ func (ev evaluation) productCode() ReasonCode {
 //
 // evaluation.at then runs the catch-up post-step on the result (catchUp,
 // issue #29 In scope 5). S5's layers 6 and 7 run on this result per
-// evaluated birth date (historyLayers), and layers 1–3 once in assess
-// (topLayers, issue #16).
+// evaluated birth date (historyLayers), and layers 1–4 once in assess
+// (topLayers, issues #16 and #18).
 func (ev evaluation) conclude(b birthEnd, rs []candidateResult, res endResult, step7At int, atK []int) endResult {
 	cv := rs
 	if ev.questioned(rs) {

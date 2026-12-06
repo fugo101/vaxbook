@@ -1,6 +1,6 @@
 # Adversarial review of the engine prototype — 2026-11-10
 
-Source: a workflow of 5 reviewers (one area each) + 5 verifiers (re-running each repro on a copy of the module). Prototype: `engine-prototype/`. The rule data is **illustrative**; the findings are about **logic** and the **model**, not medical figures.
+Source: a workflow of 5 reviewers (one area each) + 5 verifiers (re-running each repro on a copy of the module). Prototype: `engine-prototype/` (removed in engine S8, #19). The rule data is **illustrative**; the findings are about **logic** and the **model**, not medical figures.
 
 Classification: ENGINE_BUG (code contradicts the spec) · SPEC_GAP (the spec does not say) · SPEC_CONFLICT (two rules contradict each other) · MODEL_LIMIT (the data model cannot yet express it). The verifier's verdict is the final column and is the one in effect.
 

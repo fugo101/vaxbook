@@ -4,7 +4,7 @@
 |---|---|
 | **Version** | 1.3 — 2026-11-24: accessibility target WCAG 2.2 level AA (§1, §17). 1.2 — 2026-11-21: BE skeleton decisions (§3, §8, §12, §18; issue #5). 1.1 — 2026-11-11: engine semantics (§5.6 B1–B13) settled in spec v1.2; v1.0 approved by the project owner on 2026-11-10 |
 | **Date** | 2026-11-24 |
-| **Inputs** | [`feature-spec-mvp.md`](feature-spec-mvp.md) v1.0 and v1.2 (engine semantics EQ1–EQ27, Appendix C), [`research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), SAD grilling session (Q1–Q34), engine prototype (`engine-prototype/`) |
+| **Inputs** | [`feature-spec-mvp.md`](feature-spec-mvp.md) v1.0 and v1.2 (engine semantics EQ1–EQ27, Appendix C), [`research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), SAD grilling session (Q1–Q34), engine prototype (removed in engine S8, #19; see the 2026-11-10 review note and git history) |
 | **Hard-to-reverse decisions** | [`docs/adr/`](adr/) — ADR-0001 → 0011 |
 | **Terminology** | [`GLOSSARY.md`](../GLOSSARY.md) |
 

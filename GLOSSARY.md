@@ -55,7 +55,7 @@ What the user states about one disease for a profile that is not a dose record: 
 _Avoid_: ProfileDiseaseStatus, Disease status, Acknowledgement
 
 **Pregnancy status** — *Tình trạng mang thai*:
-A profile's "đang mang thai" ("pregnant") flag (with estimated delivery date) or "dự định mang thai" ("planning a pregnancy") flag (with a reconfirmation date).
+A profile's "đang mang thai" ("pregnant") flag (with estimated delivery date) or "dự định mang thai" ("planning a pregnancy") flag (with a reconfirmation date). The pregnant flag turns off automatically after the estimated delivery date: the engine decides it from today, and for 3 months after that date the profile is postpartum (SAD §5.3 step 10). The planning flag never expires. The engine Input carries only the `status`, the `dueDate` and the day the pregnant flag was turned on (`setAt`); the reconfirmation date stays with the server and the web app.
 
 ## Catalog & rule set
 
@@ -130,7 +130,7 @@ A sourced grace period of a dose rule, in days or weeks: a given dose meets the 
 _Avoid_: Grace period (ambiguous with the overdue grace), Buffer (moves only the overdue date)
 
 **Rule** — *Quy tắc đặc biệt*:
-A disease-level rule that does not belong to a specific dose. Since engine S6 the rule set holds one `rules[]` list with three kinds: `booster` (periodic booster), `extraDose` (allowed additional dose) and `sameProduct` (same-product requirement), each with an `id` and a validity window; before-pregnancy comes with S7. Information-only is not a Rule: it is `Disease.scheduling` (SAD §5.2).
+A disease-level rule that does not belong to a specific dose. The rule set holds one `rules[]` list with four kinds (three since engine S6, `prePregnancy` since engine S7): `booster` (periodic booster), `extraDose` (allowed additional dose), `sameProduct` (same-product requirement) and `prePregnancy` (before-pregnancy note, with a `leadTime`), each with an `id` and a validity window. Information-only is not a Rule: it is `Disease.scheduling` (SAD §5.2).
 _Avoid_: using "quy tắc" ("rule") loosely when you mean Series or Dose rule
 
 **Rule set version** — *Phiên bản bộ quy tắc*:

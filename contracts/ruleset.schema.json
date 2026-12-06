@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "VaxBook rule set snapshot and engine contract",
-  "description": "Go structs in ruleset/ and engine/ are the source (SAD §3). This schema checks shape. null is never valid; an optional member is omitted; members added after S1 are optional. Content checks live in ruleset.Validate and engine.Validate. They include the keywords the Go decoders do not enforce (enums, minLength, minItems, uniqueItems, the Id pattern). The Input schema accepts every Input that Evaluate assesses, so ⚪ INVALID_DATE (A9) stays reachable for a client that validates against it. Documents are I-JSON texts (RFC 7493): unique member names and well-formed Unicode (no unpaired surrogate escapes, no invalid UTF-8). A schema cannot express this, so the Go decoders reject such a text as a decode error. The root is a rule set snapshot; $defs Input and Output are the engine's input and output (engine slice S6 subset).",
+  "description": "Go structs in ruleset/ and engine/ are the source (SAD §3). This schema checks shape. null is never valid; an optional member is omitted; members added after S1 are optional. Content checks live in ruleset.Validate and engine.Validate. They include the keywords the Go decoders do not enforce (enums, minLength, minItems, uniqueItems, the Id pattern). The Input schema accepts every Input that Evaluate assesses, so ⚪ INVALID_DATE (A9) stays reachable for a client that validates against it. Documents are I-JSON texts (RFC 7493): unique member names and well-formed Unicode (no unpaired surrogate escapes, no invalid UTF-8). A schema cannot express this, so the Go decoders reject such a text as a decode error. The root is a rule set snapshot; $defs Input and Output are the engine's input and output (engine slice S7 subset).",
   "$ref": "#/$defs/Snapshot",
   "$defs": {
     "Id": {
@@ -30,7 +30,7 @@
         "diseases": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/Disease"}},
         "products": {"description": "The vaccine product catalog; added in engine slice S3a.", "type": "array", "items": {"$ref": "#/$defs/Product"}},
         "series": {"type": "array", "items": {"$ref": "#/$defs/Series"}},
-        "rules": {"description": "The disease-level rules (booster, extraDose, sameProduct), one list for every kind; added in engine slice S6.", "type": "array", "items": {"$ref": "#/$defs/Rule"}}
+        "rules": {"description": "The disease-level rules (booster, extraDose, sameProduct and, since engine slice S7, prePregnancy), one list for every kind; added in engine slice S6.", "type": "array", "items": {"$ref": "#/$defs/Rule"}}
       }
     },
     "Disease": {
@@ -40,7 +40,8 @@
       "properties": {
         "id": {"$ref": "#/$defs/Id"},
         "name": {"type": "string", "minLength": 1},
-        "scheduling": {"description": "How the engine treats the disease; absent means scheduled. infoOnly is an information-only disease (block infoOnly, layer 1). Added in engine slice S5.", "enum": ["scheduled", "infoOnly"]}
+        "scheduling": {"description": "How the engine treats the disease; absent means scheduled. infoOnly is an information-only disease (block infoOnly, layer 1). Added in engine slice S5. pregnancyInfoOnly, added in engine slice S7, is infoOnly while the profile is not pregnant and block inPregnancy (layer 4) while it is pregnant; it is never scheduled.", "enum": ["scheduled", "infoOnly", "pregnancyInfoOnly"]},
+        "pregnancyConsider": {"description": "A disease considered during pregnancy: while the profile is pregnant, it is in the block inPregnancy (layer 4). Absent means false. Added in engine slice S7.", "type": "boolean"}
       }
     },
     "Product": {
@@ -112,13 +113,13 @@
       "pattern": "^((0[1-9]|1[0-2])-(0[1-9]|1[0-9]|2[0-8])|(0[13-9]|1[0-2])-(29|30)|(0[13578]|1[02])-31)$"
     },
     "Rule": {
-      "description": "A disease-level rule (SAD §5.2, §5.6 table C); added in engine slice S6. The kind members are optional in shape: ruleset.Validate requires afterSeries, exactly one of every and seasonWindow, and minInterval for booster, and products and maxAgeAtDose for extraDose; it also checks that id is unique among rules and the references. Like ruleset.Validate, the schema checks a kind member's enum, minItems and Id pattern only on a rule of that kind (allOf below); on a rule of another kind the member is checked only in type.",
+      "description": "A disease-level rule (SAD §5.2, §5.6 table C); added in engine slice S6. The kind members are optional in shape: ruleset.Validate requires afterSeries, exactly one of every and seasonWindow, and minInterval for booster, products and maxAgeAtDose for extraDose, and leadTime for prePregnancy (engine slice S7); it also checks that id is unique among rules and the references. Like ruleset.Validate, the schema checks a kind member's enum, minItems and Id pattern only on a rule of that kind (allOf below); on a rule of another kind the member is checked only in type.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "kind", "disease"],
       "properties": {
         "id": {"$ref": "#/$defs/Id"},
-        "kind": {"enum": ["booster", "extraDose", "sameProduct"]},
+        "kind": {"enum": ["booster", "extraDose", "sameProduct", "prePregnancy"]},
         "disease": {"$ref": "#/$defs/Id"},
         "validFrom": {"description": "The first day the rule is in effect (inclusive); absent: in effect from the start. The window [validFrom, validTo) is half-open and not empty (ruleset.Validate).", "$ref": "#/$defs/Date"},
         "validTo": {"description": "The first day the rule is no longer in effect (exclusive); absent: in effect with no end.", "$ref": "#/$defs/Date"},
@@ -129,7 +130,8 @@
         "buffer": {"description": "booster: moves only the overdue date of an every booster, overdue = due + max(buffer, 7 days); absent means 0.", "$ref": "#/$defs/Span"},
         "onLastDoseUnknown": {"description": "booster: what the engine does when the last dose date is unknown; absent means unknown.", "type": "string"},
         "products": {"description": "extraDose: the catalog products whose doses are extra doses.", "type": "array", "items": {"type": "string"}},
-        "maxAgeAtDose": {"description": "extraDose: the exclusive maximum age at the dose.", "$ref": "#/$defs/Span"}
+        "maxAgeAtDose": {"description": "extraDose: the exclusive maximum age at the dose.", "$ref": "#/$defs/Span"},
+        "leadTime": {"description": "prePregnancy: the time before a pregnancy by which the disease should be completed; the engine does not read it. Added in engine slice S7.", "$ref": "#/$defs/Span"}
       },
       "allOf": [
         {"if": {"properties": {"kind": {"const": "booster"}}}, "then": {"properties": {"afterSeries": {"$ref": "#/$defs/Id"}, "onLastDoseUnknown": {"enum": ["treatAsDue", "unknown"]}}}},
@@ -173,8 +175,21 @@
       "required": ["birth"],
       "properties": {
         "birth": {"$ref": "#/$defs/RecalledDate"},
+        "sex": {"description": "The person's sex; absent means blank. Carried and validated, but read by no rule. Added in engine slice S7.", "enum": ["male", "female"]},
         "historyStatus": {"description": "The history status; added in engine slice S5. engine.Validate requires historyStatusAt with notFinished and forgotChildhood.", "enum": ["notFinished", "forgotChildhood", "notVaccinated", "finished"]},
-        "historyStatusAt": {"description": "The calendar day in Asia/Ho_Chi_Minh on which the history status was chosen; added in engine slice S5.", "$ref": "#/$defs/Date"}
+        "historyStatusAt": {"description": "The calendar day in Asia/Ho_Chi_Minh on which the history status was chosen; added in engine slice S5.", "$ref": "#/$defs/Date"},
+        "pregnancy": {"description": "The pregnancy flag; absent, no pregnancy state applies. Added in engine slice S7.", "$ref": "#/$defs/Pregnancy"}
+      }
+    },
+    "Pregnancy": {
+      "description": "The pregnancy flag of a profile (F05.7); added in engine slice S7. engine.Validate requires dueDate and setAt with pregnant.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {"enum": ["pregnant", "planning"]},
+        "dueDate": {"description": "The estimated delivery date, a calendar day in Asia/Ho_Chi_Minh.", "$ref": "#/$defs/Date"},
+        "setAt": {"description": "The calendar day in Asia/Ho_Chi_Minh on which the pregnant flag was turned on.", "$ref": "#/$defs/Date"}
       }
     },
     "Declaration": {
@@ -257,12 +272,12 @@
       ],
       "allOf": [
         {"if": {"required": ["bucket"], "properties": {"bucket": {"const": "unknown"}}}, "then": {"not": {"required": ["nextDose"]}}},
-        {"if": {"required": ["block"], "properties": {"block": {"enum": ["outOfAge", "infoOnly", "acknowledged"]}}}, "then": {"not": {"required": ["nextDose"]}}}
+        {"if": {"required": ["block"], "properties": {"block": {"enum": ["outOfAge", "infoOnly", "acknowledged", "inPregnancy", "pregnancyDeferred"]}}}, "then": {"not": {"required": ["nextDose"]}}}
       ],
       "properties": {
         "disease": {"$ref": "#/$defs/Id"},
         "bucket": {"enum": ["overdue", "due", "upcoming", "unknown", "complete"]},
-        "block": {"enum": ["notYetScheduled", "outOfAge", "infoOnly", "acknowledged"]},
+        "block": {"enum": ["notYetScheduled", "outOfAge", "infoOnly", "acknowledged", "inPregnancy", "pregnancyDeferred"]},
         "nextDose": {"$ref": "#/$defs/NextDose"},
         "seriesUsed": {"description": "The candidate series after step 3 (SAD §5.3), in rule-set order, complete ones included; omitted when step 3 did not run, for an outOfAge block with no dose given and for NO_SERIES_IN_EFFECT (no series in effect today). With no dose given and different candidates at the two birth ends, the later end's list (omitted when the later end has no candidate left). Added in engine slice S3a, extended in S3b, S4b and S4c.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/Id"}},
         "products": {"description": "The non-retired catalog products for the next dose, in snapshot order; present only with nextDose and when not empty. Added in engine slice S3a; since engine slice S4d, narrowed to those that the rules of every later validity segment up to the overdue date also offer.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/Id"}},
@@ -286,7 +301,7 @@
       "additionalProperties": false,
       "required": ["code"],
       "properties": {
-        "code": {"enum": ["INVALID_DATE", "OUT_OF_RANGE", "DATE_IN_FUTURE", "DATE_BEFORE_BIRTH", "UNEXPECTED_VALUE", "UNKNOWN_PRODUCT", "OVERLAPPING_ESTIMATED_DATES", "NUMBERING_CONFLICT", "IMPLIED_EARLIER_DOSES", "SAFEST_SERIES", "BIRTH_DATE_IMPRECISE", "DOSE_INVALID", "DOSE_POSSIBLY_INVALID", "INTERVAL_UNVERIFIABLE", "COMPLETE", "PRODUCT_NOT_IN_CATALOG", "PREVIOUS_DOSE_DATE_UNKNOWN", "NO_BIRTH_DATE", "FIRST_DOSE_DATE_ASSUMED", "ALTERNATIVE_PLANS", "ON_TRACK", "AGE_AT_START_UNCERTAIN", "OUT_OF_AGE", "DOSE_AFTER_MAX_AGE", "CHECK_PRODUCT_NAME", "MIXED_PRODUCTS", "DUE_CAPPED_BY_MAX_AGE", "SERIES_MAY_NOT_COMPLETE", "OUT_OF_AGE_UNCERTAIN", "NO_SERIES_IN_EFFECT", "CATCH_UP_ASK_DOCTOR", "RULE_CHANGE_PENDING", "INFO_ONLY", "DECLARED_IMMUNE", "DECLARED_DOCTOR_ADVISED_AGAINST", "DECLARED_POSTPONED_UNTIL", "DECLARED_DECLINED", "SUSPENDED", "NOT_ENTERED", "FORGOT_CHILDHOOD", "DECLARED_UNKNOWN", "BOOSTER_DUE", "SWITCHED_PRODUCT"]},
+        "code": {"enum": ["INVALID_DATE", "OUT_OF_RANGE", "DATE_IN_FUTURE", "DATE_BEFORE_BIRTH", "UNEXPECTED_VALUE", "UNKNOWN_PRODUCT", "OVERLAPPING_ESTIMATED_DATES", "NUMBERING_CONFLICT", "IMPLIED_EARLIER_DOSES", "SAFEST_SERIES", "BIRTH_DATE_IMPRECISE", "DOSE_INVALID", "DOSE_POSSIBLY_INVALID", "INTERVAL_UNVERIFIABLE", "COMPLETE", "PRODUCT_NOT_IN_CATALOG", "PREVIOUS_DOSE_DATE_UNKNOWN", "NO_BIRTH_DATE", "FIRST_DOSE_DATE_ASSUMED", "ALTERNATIVE_PLANS", "ON_TRACK", "AGE_AT_START_UNCERTAIN", "OUT_OF_AGE", "DOSE_AFTER_MAX_AGE", "CHECK_PRODUCT_NAME", "MIXED_PRODUCTS", "DUE_CAPPED_BY_MAX_AGE", "SERIES_MAY_NOT_COMPLETE", "OUT_OF_AGE_UNCERTAIN", "NO_SERIES_IN_EFFECT", "CATCH_UP_ASK_DOCTOR", "RULE_CHANGE_PENDING", "INFO_ONLY", "DECLARED_IMMUNE", "DECLARED_DOCTOR_ADVISED_AGAINST", "DECLARED_POSTPONED_UNTIL", "DECLARED_DECLINED", "SUSPENDED", "NOT_ENTERED", "FORGOT_CHILDHOOD", "DECLARED_UNKNOWN", "BOOSTER_DUE", "SWITCHED_PRODUCT", "IN_PREGNANCY", "LIVE_VACCINE_BEFORE_PREGNANCY", "PRE_PREGNANCY", "PREGNANCY_DEFERRED", "POSTPARTUM_ASK_DOCTOR"]},
         "params": {"$ref": "#/$defs/ReasonParams"}
       }
     },

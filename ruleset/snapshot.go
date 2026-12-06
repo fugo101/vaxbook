@@ -1,6 +1,6 @@
 package ruleset
 
-// Snapshot is an immutable rule set version: the S6 subset of SAD §5.2.
+// Snapshot is an immutable rule set version: the S7 subset of SAD §5.2.
 // Fields are added additively by later slices.
 type Snapshot struct {
 	Version string `json:"version"`
@@ -27,18 +27,27 @@ type Disease struct {
 	// Validate rejects, is told apart from an absent member. Added in S5
 	// (issue #16).
 	Scheduling *Scheduling `json:"scheduling,omitzero"`
+	// PregnancyConsider marks a disease "considered during pregnancy" (SAD
+	// §5.3 step 10 layer 4, F05.7): while the profile is pregnant, it is in
+	// the block inPregnancy. Absent means false. Added in S7 (issue #18).
+	PregnancyConsider bool `json:"pregnancyConsider,omitzero"`
 }
 
 // Scheduling is how the engine treats a disease (SAD §5.2).
 type Scheduling string
 
-// Scheduling values. S7 adds pregnancyInfoOnly.
+// Scheduling values.
 const (
 	// Scheduled: the disease is assessed against its series.
 	Scheduled Scheduling = "scheduled"
 	// InfoOnly: an information-only disease, block infoOnly "Chỉ lưu trữ"
 	// ("Record only"), layer 1; its dose records are kept in the history.
 	InfoOnly Scheduling = "infoOnly"
+	// PregnancyInfoOnly: information-only during pregnancy (F05.7), never
+	// scheduled. While the profile is not pregnant it is InfoOnly (layer 1);
+	// while it is pregnant the disease is considered during pregnancy, block
+	// inPregnancy (layer 4). Added in S7 (issue #18).
+	PregnancyInfoOnly Scheduling = "pregnancyInfoOnly"
 )
 
 // Product is a vaccine product of the catalog (SAD §5.2, F11.3). Added in
@@ -49,9 +58,11 @@ type Product struct {
 	// Diseases are the diseases the product protects against: at least one,
 	// each a disease of the snapshot, none repeated.
 	Diseases []string `json:"diseases"`
-	// Live is the live-vaccine flag. It is required although the engine
-	// does not read it before S7 (pregnancy), because an absent flag would
-	// read as non-live, which is unsafe (issue #14, Q46).
+	// Live is the live-vaccine flag. It is required because an absent flag
+	// would read as non-live, which is unsafe (issue #14, Q46). Since S7
+	// the engine reads it while the profile is pregnant: live products are
+	// not offered, and a possibly live dose before the pregnant flag gives
+	// LIVE_VACCINE_BEFORE_PREGNANCY (issue #18).
 	Live bool `json:"live"`
 	// Retired marks a product that is no longer given (F11.3, SAD §5.6
 	// table C). It stays in the snapshot with its series: a dose of it has
@@ -179,6 +190,10 @@ const (
 	// RuleSameProduct: the series should use one product, so a switch
 	// gives SWITCHED_PRODUCT (SAD §5.3 step 5).
 	RuleSameProduct RuleKind = "sameProduct"
+	// RulePrePregnancy: the disease should be completed some time before a
+	// pregnancy, so a profile planning one gets PRE_PREGNANCY with its next
+	// dose (SAD §5.3 step 10). Added in S7 (issue #18).
+	RulePrePregnancy RuleKind = "prePregnancy"
 )
 
 // OnLastDoseUnknown is what a booster rule does when the last dose date is
@@ -232,6 +247,12 @@ type Rule struct {
 	// MaxAgeAtDose (extraDose) is the exclusive maximum age at the dose: a
 	// dose is extra only when given before birth + MaxAgeAtDose.
 	MaxAgeAtDose *Span `json:"maxAgeAtDose,omitzero"`
+
+	// LeadTime (prePregnancy) is the time before a pregnancy by which the
+	// disease should be completed. Validate requires it; the engine does
+	// not read it (a client words PRE_PREGNANCY from the rule). Added in S7
+	// (issue #18).
+	LeadTime *Span `json:"leadTime,omitzero"`
 }
 
 // SeasonWindow is the yearly window of a seasonal booster: the half-open

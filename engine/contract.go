@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// The engine contract (SAD §5.1), S6 subset. It grows additively: each slice
+// The engine contract (SAD §5.1), S7 subset. It grows additively: each slice
 // adds only the members it uses. Struct field order is the JSON member order
 // of the encoded output.
 
@@ -42,6 +42,11 @@ type Input struct {
 // Profile holds the person's data the engine uses.
 type Profile struct {
 	Birth RecalledDate `json:"birth"`
+	// Sex is the person's sex; absent means blank. It is a pointer so that a
+	// present empty string, which is INVALID_VALUE, is told apart from an
+	// absent member. It is carried and validated, but no rule reads it
+	// (issue #18 In scope 1). Added in S7 (issue #18).
+	Sex *Sex `json:"sex,omitzero"`
 	// HistoryStatus is the profile's history status (GLOSSARY "History
 	// status", F03.6, F04.5); absent, no status applies. It is a pointer so
 	// that a present empty string, which is INVALID_VALUE, is told apart
@@ -51,7 +56,45 @@ type Profile struct {
 	// history status was chosen; required with HistoryNotFinished and
 	// HistoryForgotChildhood. Added in S5 (issue #16).
 	HistoryStatusAt Date `json:"historyStatusAt,omitzero"`
+	// Pregnancy is the pregnancy flag of the profile (GLOSSARY "Pregnancy
+	// status", F05.7); absent, no pregnancy state applies. Added in S7
+	// (issue #18).
+	Pregnancy *Pregnancy `json:"pregnancy,omitzero"`
 }
+
+// Sex is the sex of a profile (issue #18).
+type Sex string
+
+// Sexes.
+const (
+	SexMale   Sex = "male"
+	SexFemale Sex = "female"
+)
+
+// Pregnancy is the pregnancy flag of a profile (F05.7; issue #18 In scope
+// 1). The engine decides the pregnancy state at today from it: pregnant
+// through DueDate, postpartum for 3 months after it, and planning with no
+// end. Added in S7 (issue #18).
+type Pregnancy struct {
+	Status PregnancyStatus `json:"status"`
+	// DueDate is the estimated delivery date, a calendar day in
+	// Asia/Ho_Chi_Minh; required with PregnancyPregnant.
+	DueDate Date `json:"dueDate,omitzero"`
+	// SetAt is the calendar day in Asia/Ho_Chi_Minh on which the pregnant
+	// flag was turned on; required with PregnancyPregnant.
+	SetAt Date `json:"setAt,omitzero"`
+}
+
+// PregnancyStatus is the status of a pregnancy flag (issue #18).
+type PregnancyStatus string
+
+// Pregnancy statuses.
+const (
+	// PregnancyPregnant is "Đang mang thai" ("Pregnant"), with a due date.
+	PregnancyPregnant PregnancyStatus = "pregnant"
+	// PregnancyPlanning is "Dự định mang thai" ("Planning a pregnancy").
+	PregnancyPlanning PregnancyStatus = "planning"
+)
 
 // HistoryStatus is the history status of a profile (issue #16).
 type HistoryStatus string
@@ -252,16 +295,18 @@ type Output struct {
 // Assessment is the result for one disease: exactly one of Bucket or Block.
 // NextDose is absent when the series is complete, unless a booster follows
 // (BOOSTER_DUE), whenever Bucket is BucketUnknown (a ⚪ assessment never
-// carries dates, SAD §5.1) and for BlockOutOfAge, BlockInfoOnly and
-// BlockAcknowledged.
+// carries dates, SAD §5.1) and for BlockOutOfAge, BlockInfoOnly,
+// BlockAcknowledged and, since S7, BlockInPregnancy and
+// BlockPregnancyDeferred.
 //
 // Bucket BucketUnknown always comes with a blocking reason, and a blocking
 // reason makes Bucket BucketUnknown unless a block of a higher precedence
 // layer wins over it (SAD §5.3 step 10: layer 5's BlockOutOfAge since S4b,
-// and since S5 layer 2's BlockAcknowledged and layer 1's BlockInfoOnly);
-// the reasons it masks then stay in Reasons. Layers 1–3 win on every path
-// and append their codes after every other reason, in layer order (issue
-// #16). Informational reasons never make it ⚪ on their own.
+// since S5 layer 2's BlockAcknowledged and layer 1's BlockInfoOnly, and
+// since S7 layer 4's BlockInPregnancy); the reasons it masks then stay in
+// Reasons. Layers 1–4 win on every path and append their codes after every
+// other reason except the pregnancy codes of after layer 8, in layer order
+// (issues #16, #18). Informational reasons never make it ⚪ on their own.
 type Assessment struct {
 	Disease  string    `json:"disease"`
 	Bucket   Bucket    `json:"bucket,omitempty"`
@@ -323,7 +368,7 @@ const (
 // Block is a collapsed group outside the buckets.
 type Block string
 
-// Blocks (S5 subset).
+// Blocks (S7 subset).
 const (
 	// BlockNotYetScheduled is "Chưa tới lịch tiêm" ("Not yet scheduled"): no dose
 	// given and dose 1 due more than 6 months after today (EQ2, EQ18).
@@ -353,6 +398,17 @@ const (
 	// acknowledged code, and it has no NextDose or Products. Added in S5
 	// (issue #16).
 	BlockAcknowledged Block = "acknowledged"
+	// BlockInPregnancy is "Trong thai kỳ" ("During pregnancy"): the profile
+	// is pregnant and the disease is considered during pregnancy (layer 4).
+	// Its last reason is IN_PREGNANCY, and it has no NextDose or Products;
+	// SeriesUsed and Estimated stay as computed. Added in S7 (issue #18).
+	BlockInPregnancy Block = "inPregnancy"
+	// BlockPregnancyDeferred is "Hoãn trong thai kỳ" ("Postponed during
+	// pregnancy"): the profile is pregnant and a 🔴, 🟠 or 🟡 next dose
+	// listed only live products (after layer 8). Its last reason is
+	// PREGNANCY_DEFERRED, and it has no NextDose or Products; SeriesUsed and
+	// Estimated stay as computed. Added in S7 (issue #18).
+	BlockPregnancyDeferred Block = "pregnancyDeferred"
 )
 
 // Reason explains an assessment. The wording is generated by the clients
@@ -470,7 +526,7 @@ const (
 // never does so on its own.
 type ReasonCode string
 
-// Reason codes (S6 subset). Blocking unless the doc says informational.
+// Reason codes (S7 subset). Blocking unless the doc says informational.
 const (
 	// ReasonInvalidDate: a dose record of the disease has an unparseable
 	// date (A9). Params: dose.
@@ -693,4 +749,30 @@ const (
 	// once before step 4; it never changes the bucket. No params. Added in
 	// S6 (issue #17).
 	ReasonSwitchedProduct ReasonCode = "SWITCHED_PRODUCT"
+	// ReasonInPregnancy: informational. The reason of BlockInPregnancy: the
+	// profile is pregnant and the disease has pregnancyConsider or is
+	// pregnancyInfoOnly (layer 4). No params. Added in S7 (issue #18).
+	ReasonInPregnancy ReasonCode = "IN_PREGNANCY"
+	// ReasonLiveVaccineBeforePregnancy: informational. The profile is
+	// pregnant and a dose record of the disease is possibly live and
+	// possibly within the 3 months before the pregnant flag was set. Emitted
+	// once before layers 1–4; it never changes the bucket. No params. Added
+	// in S7 (issue #18).
+	ReasonLiveVaccineBeforePregnancy ReasonCode = "LIVE_VACCINE_BEFORE_PREGNANCY"
+	// ReasonPrePregnancy: informational. The profile is planning a
+	// pregnancy, a prePregnancy rule of the disease is in effect today, and
+	// the result has a next dose. Emitted once before layers 1–4; it never
+	// changes the bucket. No params; a client words it from the rule it
+	// holds. Added in S7 (issue #18).
+	ReasonPrePregnancy ReasonCode = "PRE_PREGNANCY"
+	// ReasonPregnancyDeferred: informational. The reason of
+	// BlockPregnancyDeferred (after layer 8). No params. Added in S7 (issue
+	// #18).
+	ReasonPregnancyDeferred ReasonCode = "PREGNANCY_DEFERRED"
+	// ReasonPostpartumAskDoctor: informational. "sau sinh — hỏi bác sĩ"
+	// ("after delivery — ask a doctor"): a next dose that lists only live
+	// products falls by the delivery month while pregnant, or is shown
+	// within 3 months after the delivery date (after layer 8). No params.
+	// Added in S7 (issue #18).
+	ReasonPostpartumAskDoctor ReasonCode = "POSTPARTUM_ASK_DOCTOR"
 )

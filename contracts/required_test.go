@@ -70,6 +70,9 @@ var s1Required = map[string][]string{
 		"/profile",
 		"/profile/birth",
 		"/profile/birth/precision",
+		// Added in S7 inside the new optional pregnancy member, which no
+		// stored document has yet (R5).
+		"/profile/pregnancy/status",
 		"/today",
 	},
 }

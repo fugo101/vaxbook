@@ -48,7 +48,7 @@ import (
 //
 // Counters (each must be reached): a disagreement ⚪, an agreement with a
 // possibly extra record, a pair where exactly one reading is outOfAge, a
-// possibly extra dated record with a known birth date (a straddling range),
+// possibly extra record whose dated range straddles birth + maxAgeAtDose,
 // and a possibly extra record with no product.
 func TestPropertyPossiblyExtra(t *testing.T) {
 	t.Parallel()
@@ -132,9 +132,7 @@ func TestPropertyPossiblyExtra(t *testing.T) {
 				if !possible[rec.ID] {
 					continue
 				}
-				_, _, dated := testPeriod(rec.Date, in.Today)
-				_, _, born := testPeriod(in.Profile.Birth, in.Today)
-				if dated && born {
+				if straddles(s, in, rec, "hepb") {
 					straddle++
 				}
 				if rec.Product == nil && rec.FreeProduct == nil {
@@ -151,6 +149,23 @@ func TestPropertyPossiblyExtra(t *testing.T) {
 			"straddling dated record %d, possibly extra record with no product %d: want each > 0",
 			disagree, agreePossible, oneOut, straddle, noProduct)
 	}
+}
+
+// straddles reports whether r is dated, the birth date is known and r's
+// (today-capped) range crosses the limit birth + maxAgeAtDose of some
+// extraDose rule for disease in effect today: it starts before the latest
+// limit and does not end before the earliest one.
+func straddles(s *ruleset.Snapshot, in engine.Input, r engine.DoseRecord, disease string) bool {
+	lo, hi, dated := testPeriod(r.Date, in.Today)
+	birthLo, birthHi, born := testPeriod(in.Profile.Birth, in.Today)
+	if !dated || !born {
+		return false
+	}
+	return slices.ContainsFunc(s.Rules, func(rl ruleset.Rule) bool {
+		return rl.Kind == ruleset.RuleExtraDose && rl.Disease == disease && rl.MaxAgeAtDose != nil &&
+			inEffect(ruleset.Series{ValidFrom: rl.ValidFrom, ValidTo: rl.ValidTo}, in.Today) &&
+			lo.Before(birthHi.AddSpan(*rl.MaxAgeAtDose)) && !hi.Before(birthLo.AddSpan(*rl.MaxAgeAtDose))
+	})
 }
 
 // possiblyExtraInput draws one input of TestPropertyPossiblyExtra.

@@ -1,0 +1,66 @@
+{
+  "ruleset": "minimal-effective-dating",
+  "input": {
+    "today": "2026-01-02",
+    "profile": {
+      "birth": {
+        "value": "2025-08-28",
+        "precision": "day"
+      }
+    },
+    "doses": [
+      {
+        "id": "d1",
+        "date": {
+          "value": "2025-11-30",
+          "precision": "day"
+        },
+        "diseases": [
+          "ed"
+        ]
+      }
+    ],
+    "suspensions": [
+      {
+        "kind": "series",
+        "id": "ed-2026"
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "minimal-effective-dating-s4c",
+    "today": "2026-01-02",
+    "assessments": [
+      {
+        "disease": "ed",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "ed-2026"
+        ],
+        "reasons": [
+          {
+            "code": "SUSPENDED"
+          }
+        ]
+      },
+      {
+        "disease": "gone",
+        "bucket": "unknown",
+        "reasons": [
+          {
+            "code": "NO_SERIES_IN_EFFECT"
+          }
+        ]
+      },
+      {
+        "disease": "bare",
+        "bucket": "unknown",
+        "reasons": [
+          {
+            "code": "NO_SERIES_IN_EFFECT"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -494,10 +494,20 @@ func TestPossiblyExtraLayers(t *testing.T) {
 //     h1 + 16w = 06-07, Du = h1 + 4m = 06-15, O = 06-22 → 🟡. Both 🟡 dose
 //     3, but C's earliest date is one the rule rejects if m1 is extra (P1)
 //     → ⚪ with no next dose.
+//  5. Readings that differ in due and overdue only: row 4's input with
+//     dose 3 recommended firstDose + 4m and no minIntervalFromFirst. C: E =
+//     h1 + 4w = 03-15, Du = m1 + 4m = 05-01, O = 05-08; R: E = 03-15, Du =
+//     h1 + 4m = 06-15, O = 06-22. Both 🟡 dose 3 with the same earliest
+//     date → ⚪.
+//  6. Readings that differ in earliest only: row 4's input with dose 3
+//     recommended previousDose + 5m and minIntervalFromFirst P16W. C: E =
+//     max(03-15, m1 + 16w = 04-23) = 04-23, Du = h1 + 5m = 07-15, O = 07-22;
+//     R: E = h1 + 16w = 06-07, Du = 07-15, O = 07-22. Both 🟡 dose 3 with
+//     the same due and overdue dates → ⚪.
 //
 // Pins the booster's n + 1 in the key, the outOfAge member of the key, the
-// clearing of C's block on disagreement and the next dose's dates in the
-// comparison.
+// clearing of C's block on disagreement and each of the next dose's dates
+// in the comparison.
 func TestPossiblyExtraKey(t *testing.T) {
 	t.Parallel()
 	mExtra := possiblyExtra("m")
@@ -543,6 +553,20 @@ func TestPossiblyExtraKey(t *testing.T) {
 		doseOf("hepb", "m1", dayDate("2026-01-01"), "hepb-mono"), numbered(doseOf("hepb", "h1", dayDate("2026-02-15"), "hexa"), 2),
 	}}
 	checkAssessment(t, pick(t, historyOutput(t, first, in), "hepb"), unknownAt("hepb", hexaUsed, true, possiblyExtra("m1")))
+
+	dueOnly := ruleVariant(t, "illustrative-switch", func(s *ruleset.Snapshot) {
+		i := slices.IndexFunc(s.Series, func(sr ruleset.Series) bool { return sr.ID == "hepb-hexa" })
+		s.Series[i].Plans[0].Doses[2].Recommended.From = ruleset.FromFirstDose
+	})
+	checkAssessment(t, pick(t, historyOutput(t, dueOnly, in), "hepb"), unknownAt("hepb", hexaUsed, true, possiblyExtra("m1")))
+
+	earliestOnly := ruleVariant(t, "illustrative-switch", func(s *ruleset.Snapshot) {
+		i := slices.IndexFunc(s.Series, func(sr ruleset.Series) bool { return sr.ID == "hepb-hexa" })
+		d := &s.Series[i].Plans[0].Doses[2]
+		d.Recommended = ruleset.Milestone{From: ruleset.FromPreviousDose, Offset: *spanOf(t, "P5M")}
+		d.MinIntervalFromFirst = spanOf(t, "P16W")
+	})
+	checkAssessment(t, pick(t, historyOutput(t, earliestOnly, in), "hepb"), unknownAt("hepb", hexaUsed, true, possiblyExtra("m1")))
 }
 
 // TestSwitchScope (In scope 6): SWITCHED_PRODUCT needs two distinct known

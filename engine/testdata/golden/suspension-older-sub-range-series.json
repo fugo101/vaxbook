@@ -1,0 +1,53 @@
+{
+  "ruleset": "minimal-start-age-groups-catch-up",
+  "input": {
+    "today": "2026-06-30",
+    "profile": {
+      "birth": {
+        "value": "2023",
+        "precision": "year"
+      }
+    },
+    "doses": [],
+    "suspensions": [
+      {
+        "kind": "series",
+        "id": "grp-x-b"
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "minimal-start-age-groups-catch-up-s3b",
+    "today": "2026-06-30",
+    "assessments": [
+      {
+        "disease": "grp",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "grp-gen-b",
+          "grp-x-a"
+        ],
+        "estimated": true,
+        "reasons": [
+          {
+            "code": "SAFEST_SERIES",
+            "params": {
+              "candidates": [
+                {
+                  "series": "grp-gen-b"
+                },
+                {
+                  "product": "grp-x",
+                  "series": "grp-x-a"
+                }
+              ]
+            }
+          },
+          {
+            "code": "SUSPENDED"
+          }
+        ]
+      }
+    ]
+  }
+}

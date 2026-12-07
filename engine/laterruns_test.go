@@ -1038,6 +1038,84 @@ func TestLaterRunStepFourRuns(t *testing.T) {
 	}
 }
 
+// TestLaterRunKeyBothCaught (issue #47, Q130 (a)): step 4 compares the
+// later-run key only when the results show dates, so two ⚪ ends with the
+// same blocking reasons agree whatever runs they made. k-2025 (until
+// 2026-01-01; one dose minAge P6W due birth + P30M, catchUpAfterAge P2Y)
+// and k-2026 (from then; the same with due birth + P31M). Birth month
+// 2023-06 (b_old 06-01, b_late 06-30), no dose, today 2025-12-15.
+//   - b_old: E = 2023-07-13; F = today ≥ b + 2y = 2025-06-01 → caught. The
+//     result before catch-up has Du = 2025-12-01, O = 12-08 < B → no run →
+//     ⚪ [CATCH_UP_ASK_DOCTOR], no later-run key.
+//   - b_late: caught (today ≥ 2025-06-30); before catch-up Du = 12-30, O =
+//     2026-01-06 ≥ B → the run at B (k-2026: Du_B = 2026-01-30, O_B = 02-06,
+//     F_B = B ≥ b + 2y, so its own catch-up; it joins, Q110 (a)). E\* = e_0
+//     = 2023-08-11 (e_B = B); F\* = today < B lies in today's segment, at
+//     its catch-up age → ⚪ [CATCH_UP_ASK_DOCTOR], key "2026-01-01 k-2026".
+//
+// Both ⚪ with the same blocking reason → they agree → ⚪
+// [CATCH_UP_ASK_DOCTOR], est, seriesUsed [k-2025], as without later runs.
+// (Main: ⚪ [BIRTH_DATE_IMPRECISE{fullBirthDate}, CATCH_UP_ASK_DOCTOR]: the
+// keys differ.) The exact dates' later runs show that the ends' runs differ.
+func TestLaterRunKeyBothCaught(t *testing.T) {
+	t.Parallel()
+	one := func(id, due string) ruleset.Series {
+		return catchUpAt(t, qSeries(t, id, "", "", "", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, due)}), "P2Y")
+	}
+	snap := oneDiseaseSnapshot(nil, ws(t, one("k-2025", "P30M"), "", "2026-01-01", "", ""), ws(t, one("k-2026", "P31M"), "2026-01-01", "", "", ""))
+	e := newEngine(t, snap, warnCodes(snap)...)
+	month, used := monthDate("2023-06"), []string{"k-2025"}
+	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-15", month), unknownWith(used, true, askDoctor))
+	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-15", month), unknownWith(used, true, askDoctor))
+	noLaterRun(t, e, "q", "2025-12-15", dayDate("2023-06-01"))
+	laterRunsAre(t, e, "2025-12-15", dayDate("2023-06-30"), []engine.LaterView{{B: mustDate(t, "2026-01-01"), AtK: []string{"k-2026"}}})
+}
+
+// TestLaterRunKeyBothPending (issue #47, Q130 (a)): two ⚪
+// RULE_CHANGE_PENDING ends whose runs differ agree. g-2025 (until
+// 2026-01-01; one dose minAge P6W due birth + P2Y); from 2026-01-01 to
+// 2026-01-05 the same dose under s-young [6w, 2y) and s-old [2y, —);
+// nothing from 2026-01-05. Birth month 2024-01, no dose, today 2025-12-15.
+//   - b_old 01-01: Du = 2026-01-01, O = 01-08 → runs at 01-01 (age 2y at B
+//     → s-old, clean, joins) and 01-05 (no series → fails) → ⚪
+//     [RULE_CHANGE_PENDING], key "2026-01-01 s-old;2026-01-05 ".
+//   - b_late 01-31, and the split points of segment B's sub-ranges (01-02):
+//     Du = 01-31 (01-02: 01-02), O ≥ 01-05 → runs at 01-01 (s-young) and
+//     01-05 (fails) → ⚪ [RULE_CHANGE_PENDING], key "2026-01-01
+//     s-young;2026-01-05 ".
+//
+// → ⚪ [RULE_CHANGE_PENDING], est, seriesUsed [g-2025]. (Main: ⚪
+// [BIRTH_DATE_IMPRECISE{fullBirthDate}, RULE_CHANGE_PENDING].) Without
+// later runs: b_old 🟠 (Du 01-01 ≤ T30), b_late 🟡 → ⚪
+// [BIRTH_DATE_IMPRECISE{fullBirthDate}].
+//
+// Layer 3 reads the union over the evaluated dates of their joined runs'
+// series (#53 Fix), not only the latest end's: a {series s-old} suspension
+// → ⚪ [RULE_CHANGE_PENDING, SUSPENDED], though only b_old joined s-old.
+func TestLaterRunKeyBothPending(t *testing.T) {
+	t.Parallel()
+	one := func(id string) ruleset.Series {
+		return qSeries(t, id, "", "", "", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, "P2Y")})
+	}
+	snap := oneDiseaseSnapshot(nil,
+		ws(t, one("g-2025"), "", "2026-01-01", "", ""),
+		ws(t, one("s-young"), "2026-01-01", "2026-01-05", "P6W", "P2Y"),
+		ws(t, one("s-old"), "2026-01-01", "2026-01-05", "P2Y", ""),
+	)
+	e := newEngine(t, snap, warnCodes(snap)...)
+	month, used := monthDate("2024-01"), []string{"g-2025"}
+	checkAssessment(t, assessmentOf(t, e, "q", "2025-12-15", month), unknownWith(used, true, rulePending))
+	checkAssessment(t, assessmentWithout(t, e, "q", "2025-12-15", month), unknownWith(used, true, fullBirthDate))
+	B := mustDate(t, "2026-01-01")
+	laterRunsAre(t, e, "2025-12-15", dayDate("2024-01-01"), []engine.LaterView{{B: B, AtK: []string{"s-old"}}})
+	laterRunsAre(t, e, "2025-12-15", dayDate("2024-01-31"), []engine.LaterView{{B: B, AtK: []string{"s-young"}}})
+
+	in := engine.Input{Today: mustDate(t, "2025-12-15"), Profile: engine.Profile{Birth: month}, Doses: []engine.DoseRecord{},
+		Suspensions: []engine.Suspension{{Kind: engine.SuspendSeries, ID: "s-old"}}}
+	out, _ := evaluate(t, e, in)
+	checkAssessment(t, pick(t, out, "q"), unknownWith(used, true, rulePending, suspended))
+}
+
 // TestLaterRunCapFromOfferedProducts (Q124 (a), narrowed by Q126 (a)): with
 // no dose of the disease given, L_k\* and Lim\* come only from the
 // candidates at k whose products survive the narrowing, or that offer no

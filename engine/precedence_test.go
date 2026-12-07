@@ -554,6 +554,258 @@ func TestHistoryLayersAfterLaterRuns(t *testing.T) {
 	checkPending(t, out, "ed", "gone")
 }
 
+// TestHistoryLayersAnyRunDue (issue #55, Q131 (a); the layer-7 twin of the
+// golden not-entered-before-later-run, which needs a disease with no dose
+// record: a dose record wins over layer 7, sad:402). Layers 6 and 7 mask a
+// milestone that is before the cut-off under the rules of any run: today's
+// run's due date, a joined later run's or the merged one. In-test snapshot
+// of disease q: t-2025 (until 2026-01-01; one dose minAge 6w due birth +
+// 2m) and t-2026 (from then; one dose minAge 6w due birth + 3m). Birth
+// 2025-10-26, day (6w@b = 12-07, 2m@b = 12-26, 3m@b = 2026-01-26), no dose,
+// today 2025-12-31.
+//   - Today's run (t-2025): E = 12-07, Du = 12-26, O = 2026-01-02. B =
+//     01-01 ∈ (12-31, 01-02] → the run at B (t-2026): E_B = 12-07, Du_B =
+//     01-26, O_B = 02-02, clean, k = 1. Merge: Du\* = 01-26, O\* = 02-02;
+//     e_B = max(B, 12-07) = B and today's e = 12-07 < B → E\* = 12-07; today
+//     ≥ E\*, Du\* ≤ T30 (01-30), today < O\* → computed 🟠 {1, 2025-12-07,
+//     2026-01-26, 2026-02-02}, seriesUsed [t-2025].
+//   - (a) Declaration {q, unknown, createdAt 2025-12-31}: today's run's Du
+//     12-26 < 12-31 → ⚪ [DECLARED_UNKNOWN], seriesUsed [t-2025], not
+//     pending. (Main: 🟠 as computed.)
+//   - (b) Control, (a) with the later runs switched off: ⚪
+//     [DECLARED_UNKNOWN].
+//   - (c) Layer 6 on the same input: notFinished at 2025-12-31, no
+//     declaration → ⚪ [NOT_ENTERED] (a child), seriesUsed [t-2025],
+//     pending [q]. (Main: 🟠, not pending.)
+func TestHistoryLayersAnyRunDue(t *testing.T) {
+	t.Parallel()
+	one := func(id, due string) ruleset.Series {
+		return qSeries(t, id, "", "", "", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, due)})
+	}
+	snap := oneDiseaseSnapshot(nil, ws(t, one("t-2025", "P2M"), "", "2026-01-01", "", ""), ws(t, one("t-2026", "P3M"), "2026-01-01", "", "", ""))
+	e := newEngine(t, snap, warnCodes(snap)...)
+	used := []string{"t-2025"}
+	in := engine.Input{Today: mustDate(t, "2025-12-31"), Profile: engine.Profile{Birth: dayDate("2025-10-26")}, Doses: []engine.DoseRecord{}}
+	out := historyOutput(t, e, in)
+	checkAssessment(t, pick(t, out, "q"), engine.Assessment{Disease: "q", Bucket: engine.BucketDue,
+		NextDose: nextDose(t, 1, "2025-12-07", "2026-01-26", "2026-02-02"), SeriesUsed: used})
+
+	declared := in
+	declared.Declarations = []engine.Declaration{declaration(t, "q", engine.DeclaredUnknown, "2025-12-31", "")}
+	out = historyOutput(t, e, declared)
+	checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, declUnknown))
+	checkPending(t, out)
+	off, err := engine.EvaluateWithoutLaterRuns(e, declared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAssessment(t, pick(t, off, "q"), unknownAt("q", used, false, declUnknown))
+
+	out = historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2025-12-31"))
+	checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, notEntered))
+	checkPending(t, out, "q")
+}
+
+// TestHistoryLayersJoinedRunDue (issue #55, Q131 (a); #53 Fix: "a later run
+// can also move the due date earlier"): layers 6 and 7 count a joined later
+// run's own due date, even when it is before both today's run's and the
+// shown one. TestHistoryLayersAnyRunDue's snapshot with the two due offsets
+// swapped: t-2025 (until 2026-01-01; one dose minAge 6w due birth + 3m) and
+// t-2026 (from then; one dose minAge 6w due birth + 2m). Birth 2025-10-26,
+// day, no dose, today 2025-12-31.
+//   - Today's run (t-2025): E = 12-07, Du = 2026-01-26, O = 02-02. B = 01-01
+//     ∈ (12-31, 02-02] → the run at B (t-2026): E_B = 12-07, Du_B = 2025-12-26,
+//     O_B = 2026-01-02; at B it is 🟠 (B < O_B), clean, k = 1, so it joins.
+//     Merge: Du\* = 01-26, O\* = 02-02; e_B = max(B, 12-07) = B and today's e
+//     = 12-07 < B → E\* = 12-07; today ≥ E\*, Du\* ≤ T30 (01-30), today < O\*
+//     → 🟠 {1, 2025-12-07, 2026-01-26, 2026-02-02}, seriesUsed [t-2025], later
+//     runs [{2026-01-01, [t-2026]}].
+//   - notFinished at 2025-12-31: min(today's 01-26, the joined run's 12-26,
+//     the shown 01-26) = 12-26 < 12-31 → ⚪ [NOT_ENTERED] (a child),
+//     seriesUsed [t-2025], pending [q].
+//   - {q, unknown, createdAt 2025-12-31} → ⚪ [DECLARED_UNKNOWN], seriesUsed
+//     [t-2025], not pending.
+//   - Control, notFinished at 2025-12-31 with the later runs switched off:
+//     today's run alone, 🟠 {1, 2025-12-07, 2026-01-26, 2026-02-02}, not
+//     pending. So only the joined run's own due date masks.
+//
+// Main gives 🟠 for both masked rows.
+func TestHistoryLayersJoinedRunDue(t *testing.T) {
+	t.Parallel()
+	one := func(id, due string) ruleset.Series {
+		return qSeries(t, id, "", "", "", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, due)})
+	}
+	snap := oneDiseaseSnapshot(nil, ws(t, one("t-2025", "P3M"), "", "2026-01-01", "", ""), ws(t, one("t-2026", "P2M"), "2026-01-01", "", "", ""))
+	e := newEngine(t, snap, warnCodes(snap)...)
+	used := []string{"t-2025"}
+	birth := dayDate("2025-10-26")
+	in := engine.Input{Today: mustDate(t, "2025-12-31"), Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
+	shown := engine.Assessment{Disease: "q", Bucket: engine.BucketDue,
+		NextDose: nextDose(t, 1, "2025-12-07", "2026-01-26", "2026-02-02"), SeriesUsed: used}
+	checkAssessment(t, pick(t, historyOutput(t, e, in), "q"), shown)
+	laterRunsAre(t, e, "2025-12-31", birth, []engine.LaterView{{B: mustDate(t, "2026-01-01"), AtK: []string{"t-2026"}}})
+
+	notFinished := withStatus(t, in, engine.HistoryNotFinished, "2025-12-31")
+	out := historyOutput(t, e, notFinished)
+	checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, notEntered))
+	checkPending(t, out, "q")
+
+	declared := in
+	declared.Declarations = []engine.Declaration{declaration(t, "q", engine.DeclaredUnknown, "2025-12-31", "")}
+	out = historyOutput(t, e, declared)
+	checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, declUnknown))
+	checkPending(t, out)
+
+	off, err := engine.EvaluateWithoutLaterRuns(e, notFinished)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAssessment(t, pick(t, off, "q"), shown)
+	checkPending(t, off)
+}
+
+// TestHistoryLayersFailedMergeRun (issue #53 Fix, Q131 (a)): when the merge
+// fails (SAD §5.3 step 7 "Otherwise"), a later run that joined before the
+// failing one still counts for layer 3 (its series) and layers 6 and 7 (its
+// due date). TestLaterRunKeyBothPending's snapshot with s-old due birth +
+// 102w: g-2025 (until 2026-01-01; one dose minAge 6w due birth + 2y); from
+// 2026-01-01 to 2026-01-05 s-young [6w, 2y) (due birth + 2y) and s-old [2y,
+// —) (due birth + 102w); nothing from 2026-01-05. Birth 2024-01-01, day
+// (6w@b = 2024-02-12, 102w@b = 2025-12-15), no dose, today 2025-12-15.
+//   - Today's run (g-2025): E = 2024-02-12, Du = 2026-01-01, O = 01-08.
+//     The run at 01-01 (age 2y at B → s-old): Du_B = 2025-12-15, clean, k =
+//     1, so it joins. The run at 01-05 has no series → the merge fails → ⚪
+//     [RULE_CHANGE_PENDING], seriesUsed [g-2025], later runs [{2026-01-01,
+//     [s-old]}].
+//   - {series s-old} suspension → ⚪ [RULE_CHANGE_PENDING, SUSPENDED]: s-old
+//     joined before the failing run.
+//   - notFinished at 2025-12-16: the joined run's Du_B 2025-12-15 < 12-16 →
+//     ⚪ [RULE_CHANGE_PENDING, NOT_ENTERED], pending [q].
+//   - {q, unknown, createdAt 2025-12-16} → ⚪ [RULE_CHANGE_PENDING,
+//     DECLARED_UNKNOWN], not pending.
+//   - Control, notFinished at 2025-12-16 with the later runs switched off:
+//     today's run alone, 🟠 {1, 2024-02-12, 2026-01-01, 2026-01-08}, not
+//     pending. So only the joined run's own due date masks.
+func TestHistoryLayersFailedMergeRun(t *testing.T) {
+	t.Parallel()
+	one := func(id, due string) ruleset.Series {
+		return qSeries(t, id, "", "", "", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, due)})
+	}
+	snap := oneDiseaseSnapshot(nil,
+		ws(t, one("g-2025", "P2Y"), "", "2026-01-01", "", ""),
+		ws(t, one("s-young", "P2Y"), "2026-01-01", "2026-01-05", "P6W", "P2Y"),
+		ws(t, one("s-old", "P102W"), "2026-01-01", "2026-01-05", "P2Y", ""),
+	)
+	e := newEngine(t, snap, warnCodes(snap)...)
+	used, birth := []string{"g-2025"}, dayDate("2024-01-01")
+	in := engine.Input{Today: mustDate(t, "2025-12-15"), Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
+	out := historyOutput(t, e, in)
+	checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, rulePending))
+	checkPending(t, out)
+	laterRunsAre(t, e, "2025-12-15", birth, []engine.LaterView{{B: mustDate(t, "2026-01-01"), AtK: []string{"s-old"}}})
+
+	suspendOld := in
+	suspendOld.Suspensions = []engine.Suspension{{Kind: engine.SuspendSeries, ID: "s-old"}}
+	checkAssessment(t, pick(t, historyOutput(t, e, suspendOld), "q"), unknownAt("q", used, false, rulePending, suspended))
+
+	notFinished := withStatus(t, in, engine.HistoryNotFinished, "2025-12-16")
+	out = historyOutput(t, e, notFinished)
+	checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, rulePending, notEntered))
+	checkPending(t, out, "q")
+
+	declared := in
+	declared.Declarations = []engine.Declaration{declaration(t, "q", engine.DeclaredUnknown, "2025-12-16", "")}
+	out = historyOutput(t, e, declared)
+	checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, rulePending, declUnknown))
+	checkPending(t, out)
+
+	off, err := engine.EvaluateWithoutLaterRuns(e, notFinished)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAssessment(t, pick(t, off, "q"), engine.Assessment{Disease: "q", Bucket: engine.BucketDue,
+		NextDose: nextDose(t, 1, "2024-02-12", "2026-01-01", "2026-01-08"), SeriesUsed: used})
+	checkPending(t, off)
+}
+
+// TestHistoryLayersCappedDue (issue #50, from PR #48): layers 6 and 7
+// compare the shown, capped due date with the cut-off, strictly (sad:396,
+// sad:402). A cap only lowers a due date, so each case pairs a cut-off in
+// (capped Du, uncapped Du], which masks, with its mirror at the boundary,
+// cut-off = capped Du, which does not. A lowered due date is never before
+// today, so the cut-offs lie after today (Validate only range-checks them).
+//
+// No later runs. Series c of disease q (generic, childhood, maxAgeComplete
+// 2y; one dose minAge 1y due birth + 3y). Birth 2024-03-01, day, no dose,
+// today 2025-10-01 (T30 10-31, T6m 2026-04-01): E = 2025-03-01, uncapped Du
+// = 2027-03-01; L = 2y@b − 1d = 2026-02-28 and F = today ≤ L → Du = O =
+// 02-28 with DUE_CAPPED_BY_MAX_AGE{2026-02-28}; Du ∈ (T30, T6m] → 🟡 {1,
+// 2025-03-01, 2026-02-28, 2026-02-28}.
+//   - notFinished at 2026-03-01 → ⚪ [DUE_CAPPED_BY_MAX_AGE{2026-02-28},
+//     NOT_ENTERED], pending [q] (the uncapped 2027-03-01 would not mask);
+//     {q, unknown, createdAt 2026-03-01} → ⚪
+//     [DUE_CAPPED_BY_MAX_AGE{2026-02-28}, DECLARED_UNKNOWN].
+//   - Mirror: notFinished at 2026-02-28, and unknown with createdAt
+//     2026-02-28 → 🟡 unchanged, not pending.
+//
+// A later run's cap: TestLaterRunCap's snapshot and input (birth 2024-05-15,
+// r1 2025-11-20, today 2025-12-01): today's run is 🟡 with the uncapped Du
+// 2026-01-15; the run at B is capped at 01-14; merged 🟡 {2, 2025-12-18,
+// 2026-01-14, 2026-01-14}, [DUE_CAPPED_BY_MAX_AGE{2026-01-14}].
+//   - notFinished at 2026-01-15 (merged capped 01-14 < 01-15 ≤ today's
+//     uncapped 01-15) → ⚪ [DUE_CAPPED_BY_MAX_AGE{2026-01-14}, NOT_ENTERED],
+//     pending [q] (a dose record, so no variant).
+//   - Mirror: notFinished at 2026-01-14 → 🟡 unchanged, not pending.
+func TestHistoryLayersCappedDue(t *testing.T) {
+	t.Parallel()
+	t.Run("no later runs", func(t *testing.T) {
+		t.Parallel()
+		e := newEngine(t, oneDiseaseSnapshot(nil,
+			qSeries(t, "c", "", "", "P2Y", []ruleset.DoseRule{rule(t, "P1Y", "", "", ruleset.FromBirth, "P3Y")})))
+		used, lastDay := []string{"c"}, capped("2026-02-28")
+		in := engine.Input{Today: mustDate(t, "2025-10-01"), Profile: engine.Profile{Birth: dayDate("2024-03-01")}, Doses: []engine.DoseRecord{}}
+		shown := upcoming(t, used, false, nextDose(t, 1, "2025-03-01", "2026-02-28", "2026-02-28"), lastDay)
+		unknownDecl := func(createdAt string) engine.Input {
+			d := in
+			d.Declarations = []engine.Declaration{declaration(t, "q", engine.DeclaredUnknown, createdAt, "")}
+			return d
+		}
+
+		out := historyOutput(t, e, in)
+		checkAssessment(t, pick(t, out, "q"), shown)
+		out = historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2026-03-01"))
+		checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, lastDay, notEntered))
+		checkPending(t, out, "q")
+		out = historyOutput(t, e, unknownDecl("2026-03-01"))
+		checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, lastDay, declUnknown))
+
+		out = historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2026-02-28"))
+		checkAssessment(t, pick(t, out, "q"), shown)
+		checkPending(t, out)
+		out = historyOutput(t, e, unknownDecl("2026-02-28"))
+		checkAssessment(t, pick(t, out, "q"), shown)
+	})
+	t.Run("later run", func(t *testing.T) {
+		t.Parallel()
+		e := newEngine(t, oneDiseaseSnapshot(nil,
+			ws(t, prevTwo(t, "c-2025", "P4W", "P8W", "P2Y"), "", "2026-01-01", "", ""),
+			ws(t, prevTwo(t, "c-2026", "P4W", "P8W", "P20M"), "2026-01-01", "", "", ""),
+		))
+		used, lastDay := []string{"c-2025"}, capped("2026-01-14")
+		in := engine.Input{Today: mustDate(t, "2025-12-01"), Profile: engine.Profile{Birth: dayDate("2024-05-15")},
+			Doses: []engine.DoseRecord{qDose("r1", "2025-11-20")}}
+
+		out := historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2026-01-15"))
+		checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, lastDay, notEntered))
+		checkPending(t, out, "q")
+
+		out = historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2026-01-14"))
+		checkAssessment(t, pick(t, out, "q"),
+			upcoming(t, used, false, nextDose(t, 2, "2025-12-18", "2026-01-14", "2026-01-14"), lastDay))
+		checkPending(t, out)
+	})
+}
+
 // TestSeriesSuspensionScope (In scope 6 Default): a series suspension
 // covers only results whose seriesUsed names the series. b0 with a
 // rota-primary series suspension: rota is outOfAge with no dose given, so

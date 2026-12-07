@@ -46,6 +46,23 @@ type endResult struct {
 	later  []laterRun
 	ranAt  []Date
 	ranKey string
+	// laterSeries are the IDs of the candidate series of every later run
+	// that joined the merge (on each run's segment model), and subSeries
+	// the candidate series of every evaluated birth date when step 4's
+	// results agree (indexes into today's model's series): the series that
+	// influenced the result besides series, which layer 3 also reads (issue
+	// #53, #54, owner decision Q131 (a)). Both are sorted without repeats,
+	// and nil when empty; for agreeing results laterSeries holds every
+	// result's.
+	laterSeries []string
+	subSeries   []int
+	// earliestDue is the earliest due date before the later-runs merge:
+	// over today's run before its catch-up, every joined later run's own
+	// due date and the shown one (laterRuns). It is set only when it is
+	// before next.Due, else zero. Layers 6 and 7 read it, so a milestone
+	// due before the cut-off under any run's rules is masked (issue #55,
+	// Q131 (a)).
+	earliestDue Date
 	// booster is the ID of the booster rule that step 8 applied to this
 	// result (withBooster), "" for none; layer 3 reads it (issue #17 In
 	// scope 9).
@@ -83,10 +100,14 @@ func distanceOnly(class string) bool {
 //
 // Two results agree when they have the same next dose number, the same
 // blocking reasons, the same cap reason (DUE_CAPPED_BY_MAX_AGE or
-// SERIES_MAY_NOT_COMPLETE, with its lastDay; issue #28 Q68) and the same
-// later runs (each boundary run and the candidate series the run there used,
-// endResult.ranKey; issue #36 Q123 (a)), and either the same class or two
-// classes in {notYetScheduled, 🟡, ✅ ON_TRACK}. Two outOfAge results agree on
+// SERIES_MAY_NOT_COMPLETE, with its lastDay; issue #28 Q68), the same
+// later runs when the results show dates (each boundary run and the
+// candidate series the run there used, endResult.ranKey; issue #36 Q123
+// (a)), and either the same class or two classes in {notYetScheduled, 🟡,
+// ✅ ON_TRACK}. The later-run key is skipped when the latest result is ⚪:
+// a ⚪ agrees with no other class, so then neither result shows dates, and
+// two ⚪ with the same blocking reasons agree whatever runs they made
+// (issue #47, Q130 (a)). Two outOfAge results agree on
 // the block alone: their masked reasons are not compared, and the merged
 // reasons are put in the reason order (reasonRank), which keeps the per-dose
 // group latest-first. Dates alone never make results differ: the dates
@@ -98,7 +119,11 @@ func distanceOnly(class string) bool {
 // With doses given the ends share their limits, so only the code can differ.
 // Agreement is an equivalence, so the results all agree when each agrees
 // with the latest one. Then the latest result is used, with its series
-// (seriesUsed) and products (issue #23 Q40, amended in PR #27). A ⚪ result
+// (seriesUsed) and products (issue #23 Q40, amended in PR #27), and it also
+// carries the candidate series of every result and of every result's joined
+// later runs (subSeries, laterSeries), which layer 3 reads: a series
+// suspension then covers a sub-range whose series the shown dates agree
+// with (issue #54, Q131 (a)). A ⚪ result
 // keeps the other results' reasons that it lacks; any other result keeps
 // only those that are not bucket reasons (bucketReason), which describe the
 // latest result's bucket. They are added from the latest birth date down.
@@ -122,7 +147,7 @@ func compareResults(rs []endResult, hint Hint) endResult {
 		agree = agree && (bothOut || r.k == later.k &&
 			slices.EqualFunc(blockingOnly(r.reasons), blockingOnly(later.reasons), sameReason) &&
 			capKey(r.reasons) == capKey(later.reasons) &&
-			r.ranKey == later.ranKey &&
+			(later.bucket == BucketUnknown || r.ranKey == later.ranKey) &&
 			(co == cl || distanceOnly(co) && distanceOnly(cl)))
 		limit = limit || ageLimit(r.reasons)
 	}
@@ -145,6 +170,16 @@ func compareResults(rs []endResult, hint Hint) endResult {
 	if agree {
 		res := later
 		res.disagreeing = disagreeing
+		var sub []int
+		var ls []string
+		for _, r := range rs {
+			sub = append(sub, r.series...)
+			sub = append(sub, r.subSeries...)
+			ls = append(ls, r.laterSeries...)
+		}
+		slices.Sort(sub)
+		slices.Sort(ls)
+		res.subSeries, res.laterSeries = slices.Compact(sub), slices.Compact(ls)
 		res.reasons = slices.Clone(later.reasons)
 		for _, r := range later.reasons {
 			listed[reasonKey(r)] = true

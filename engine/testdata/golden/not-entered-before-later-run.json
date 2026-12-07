@@ -1,0 +1,69 @@
+{
+  "ruleset": "minimal-effective-dating",
+  "input": {
+    "today": "2025-12-31",
+    "profile": {
+      "birth": {
+        "value": "2025-08-28",
+        "precision": "day"
+      },
+      "historyStatus": "notFinished",
+      "historyStatusAt": "2025-12-31"
+    },
+    "doses": [
+      {
+        "id": "d1",
+        "date": {
+          "value": "2025-11-30",
+          "precision": "day"
+        },
+        "diseases": [
+          "ed"
+        ]
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "minimal-effective-dating-s4c",
+    "today": "2025-12-31",
+    "assessments": [
+      {
+        "disease": "ed",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "ed-2025"
+        ],
+        "reasons": [
+          {
+            "code": "NOT_ENTERED"
+          }
+        ]
+      },
+      {
+        "disease": "gone",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "gone-1"
+        ],
+        "reasons": [
+          {
+            "code": "NOT_ENTERED"
+          }
+        ]
+      },
+      {
+        "disease": "bare",
+        "bucket": "unknown",
+        "reasons": [
+          {
+            "code": "NO_SERIES_IN_EFFECT"
+          }
+        ]
+      }
+    ],
+    "historyIncompletePending": [
+      "ed",
+      "gone"
+    ]
+  }
+}

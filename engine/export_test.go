@@ -1,6 +1,9 @@
 package engine
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // DisagreeingRecords returns, for each disease of e, the records whose
 // DOSE_AFTER_MAX_AGE a maximum-age disagreement dropped (issue #15 In scope
@@ -18,6 +21,63 @@ func DisagreeingRecords(e *Engine, in Input) (map[string][]string, error) {
 		if _, res := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], pc, &laterCfg{tl: tl}); len(res.disagreeing) > 0 {
 			out[tl.id] = res.disagreeing
 		}
+	}
+	return out, nil
+}
+
+// InfluencingSeries returns, for each disease of e, the sorted IDs of the
+// series that layer 3 tests a series suspension against (issue #53, owner
+// decision Q131 (a)): seriesUsed, and when it is not empty the series of
+// every later run that joined the merge and, when step 4's results agree, of
+// every evaluated birth date and of its joined later runs. It is test-only:
+// TestPropertyLayersOnlyAppend reads it as its series-suspension oracle. A
+// disease with none is absent. It reads the builder layer 3 itself reads
+// (diseaseModel.influencing).
+func InfluencingSeries(e *Engine, in Input) (map[string][]string, error) {
+	birth, byDisease, err := e.prepare(in)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	pc := profileOf(in, birth)
+	for i := range e.diseases {
+		tl := &e.diseases[i]
+		dz := tl.at(in.Today)
+		a, res := dz.assess(birth, in.Today, byDisease[tl.id], pc, &laterCfg{tl: tl})
+		if ids := dz.influencing(a, res); len(ids) > 0 {
+			out[tl.id] = ids
+		}
+	}
+	return out, nil
+}
+
+// LatestEndSeries returns, for each disease of e with a seriesUsed, the
+// sorted IDs of seriesUsed and of the candidate series of every later run
+// that the shown result (the latest evaluated birth date's) joined. It is
+// test-only: TestPropertyLayersOnlyAppend subtracts it from
+// InfluencingSeries to find the series that only another agreeing evaluated
+// birth date or its later runs contribute (issue #53, Q131 (a)).
+func LatestEndSeries(e *Engine, in Input) (map[string][]string, error) {
+	birth, byDisease, err := e.prepare(in)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	pc := profileOf(in, birth)
+	for i := range e.diseases {
+		tl := &e.diseases[i]
+		a, res := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], pc, &laterCfg{tl: tl})
+		if len(a.SeriesUsed) == 0 {
+			continue
+		}
+		ids := slices.Clone(a.SeriesUsed)
+		for _, lr := range res.later {
+			for _, c := range lr.r.series {
+				ids = append(ids, lr.dz.series[c].id)
+			}
+		}
+		slices.Sort(ids)
+		out[tl.id] = slices.Compact(ids)
 	}
 	return out, nil
 }

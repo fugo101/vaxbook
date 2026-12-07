@@ -15,7 +15,7 @@ func (c ReasonCode) blocks() bool {
 		ReasonDoseInvalid, ReasonDosePossiblyInvalid, ReasonPreviousDoseDateUnknown, ReasonNoBirthDate,
 		ReasonDoseAfterMaxAge, ReasonCheckProductName, ReasonMixedProducts, ReasonOutOfAgeUncertain,
 		ReasonNoSeriesInEffect, ReasonCatchUpAskDoctor, ReasonRuleChangePending,
-		ReasonSuspended, ReasonNotEntered, ReasonForgotChildhood, ReasonDeclaredUnknown:
+		ReasonSuspended, ReasonNotEntered, ReasonForgotChildhood, ReasonDeclaredUnknown, ReasonDosePossiblyExtra:
 		return true
 	case ReasonImpliedEarlierDoses, ReasonSafestSeries, ReasonIntervalUnverifiable, ReasonFirstDoseDateAssumed,
 		ReasonAlternativePlans, ReasonComplete, ReasonProductNotInCatalog, ReasonOnTrack, ReasonAgeAtStartUncertain, ReasonOutOfAge,

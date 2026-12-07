@@ -70,31 +70,63 @@ func (dz *diseaseModel) compileRules(s *ruleset.Snapshot, inEffect func(int) boo
 	dz.extra, dz.sameProduct, dz.prePregnancy = slices.Clip(dz.extra), slices.Clip(dz.sameProduct), slices.Clip(dz.prePregnancy)
 }
 
-// withoutExtra returns doses without the extra doses (SAD §5.3 step 2,
-// spec F04.3; issue #17 In scope 5), in their order, and the IDs of the
-// extraDose rules that removed at least one record, in rule-set order. A
-// record is an extra dose iff an extraDose rule in effect today lists its
-// product, the birth date is known, the record is dated, and its later end
-// R.Hi is before the earliest birth date + maxAgeAtDose: so it is extra
-// for every possible birth date and dose date. "Certainly" is how the
-// engine judges ages (P1): a record that is not certainly extra goes
-// through the ordinary checks. A record that several rules list marks each
-// of them, the more cautious reading for a rule suspension (In scope 9).
-func (dz diseaseModel) withoutExtra(birth birthRange, doses []givenDose) (kept []givenDose, applied []string) {
-	if len(dz.extra) == 0 || !birth.known {
-		return doses, nil
+// extraDoses classifies doses against the extraDose rules in effect today
+// (SAD §5.3 step 2, spec F04.3; issue #17 In scope 5, issue #56, owner
+// decision Q132 (a)). The rules that apply to a record are those that list
+// its product, and every rule when its product is unknown for the disease
+// (no product, a freeProduct, or a catalog product that does not list the
+// disease: the records the candidate tiers give every series), so that
+// unknown is never less safe than known (P1). A record is:
+//
+//   - certainly extra iff a rule lists its product, the birth date is known,
+//     the record is dated, and its later end R.Hi is before the earliest
+//     birth date + maxAgeAtDose: extra for every possible birth date and
+//     dose date. It is dropped from kept.
+//   - certainly not extra iff every rule that applies has the birth date
+//     known, the record dated, and its earlier end R.Lo at or after the
+//     latest (today-capped) birth date + maxAgeAtDose. It is kept, as is a
+//     record no rule applies to.
+//   - possibly extra otherwise: undated, no birth date, or a range that
+//     straddles the limit. It is kept, and also listed in possible, so that
+//     the caller evaluates it both counted and removed.
+//
+// kept and possible keep the order of doses. applied are the IDs of the
+// extraDose rules that make at least one record certainly or possibly
+// extra, in rule-set order: in both cases the result rests on the rule (it
+// removes the record, or decides the ⚪ or the missing SWITCHED_PRODUCT),
+// and a record that several rules list marks each of them, the more
+// cautious reading for a rule suspension (In scope 9).
+func (dz diseaseModel) extraDoses(birth birthRange, doses []givenDose) (kept, possible []givenDose, applied []string) {
+	if len(dz.extra) == 0 {
+		return doses, nil, nil
 	}
 	used := make([]bool, len(dz.extra))
+	maybe := make([]int, 0, len(dz.extra))
 	kept = make([]givenDose, 0, len(doses))
 	for _, g := range doses {
-		extra := false
+		certain := false
+		maybe = maybe[:0]
 		for i, x := range dz.extra {
-			if g.dated && x.products[g.product] && g.date.Hi.Before(birth.r.Lo.AddSpan(x.maxAge)) {
-				used[i], extra = true, true
+			listed := x.products[g.product]
+			if !listed && dz.listing[g.product] {
+				continue // a known product the rule does not list
+			}
+			switch {
+			case listed && birth.known && g.dated && g.date.Hi.Before(birth.r.Lo.AddSpan(x.maxAge)):
+				used[i], certain = true, true
+			case !birth.known || !g.dated || g.date.Lo.Before(birth.r.Hi.AddSpan(x.maxAge)):
+				maybe = append(maybe, i)
 			}
 		}
-		if !extra {
-			kept = append(kept, g)
+		if certain {
+			continue
+		}
+		kept = append(kept, g)
+		if len(maybe) > 0 {
+			possible = append(possible, g)
+			for _, i := range maybe {
+				used[i] = true
+			}
 		}
 	}
 	for i, x := range dz.extra {
@@ -102,15 +134,15 @@ func (dz diseaseModel) withoutExtra(birth birthRange, doses []givenDose) (kept [
 			applied = append(applied, x.id)
 		}
 	}
-	return kept, applied
+	return kept, possible, applied
 }
 
-// switched reports whether the records doses, extra doses removed, name
-// two or more distinct known products of the disease (SAD §5.3 step 5,
-// spec F05.12, EQ27; issue #17 In scope 6). A known product is a catalog
-// product that lists the disease, retired included (listing, Q36): a
-// freeProduct record, a record with no product and an implied dose never
-// count.
+// switched reports whether the records doses, certainly and possibly extra
+// doses removed (extraDoses, issue #56), name two or more distinct known
+// products of the disease (SAD §5.3 step 5, spec F05.12, EQ27; issue #17 In
+// scope 6). A known product is a catalog product that lists the disease,
+// retired included (listing, Q36): a freeProduct record, a record with no
+// product and an implied dose never count.
 func (dz diseaseModel) switched(doses []givenDose) bool {
 	first := ""
 	for _, g := range doses {

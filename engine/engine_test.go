@@ -770,7 +770,7 @@ func TestReasonCodesClassified(t *testing.T) {
 		ReasonDoseInvalid, ReasonDosePossiblyInvalid, ReasonPreviousDoseDateUnknown, ReasonNoBirthDate,
 		ReasonDoseAfterMaxAge, ReasonCheckProductName, ReasonMixedProducts, ReasonOutOfAgeUncertain,
 		ReasonNoSeriesInEffect, ReasonCatchUpAskDoctor, ReasonRuleChangePending,
-		ReasonSuspended, ReasonNotEntered, ReasonForgotChildhood, ReasonDeclaredUnknown}
+		ReasonSuspended, ReasonNotEntered, ReasonForgotChildhood, ReasonDeclaredUnknown, ReasonDosePossiblyExtra}
 	for _, c := range informational {
 		if c.blocks() {
 			t.Errorf("%s blocks, want informational", c)

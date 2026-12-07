@@ -619,11 +619,12 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, p
 // assessBase is assess before the pregnancy notes and layers 1–4: steps
 // 1–9, step 4's comparison, and layers 5–7 of step 10. It also returns the
 // IDs of the rules it applied, which layer 3 reads (issue #17 In scope 9):
-// the extraDose rules that removed a record, the sameProduct rules when
-// SWITCHED_PRODUCT is emitted, and the booster rule of the final result
-// (endResult.booster). Step 4's ⚪ for disagreeing ends is step 4's result,
-// not step 8's, so it carries no booster rule. pregnancyNotes adds the
-// prePregnancy rules (issue #18 In scope 6).
+// the extraDose rules that make a record certainly or possibly extra
+// (extraDoses, issue #56), the sameProduct rules when SWITCHED_PRODUCT is
+// emitted, and the booster rule of the final result (endResult.booster).
+// Step 4's ⚪ for disagreeing ends is step 4's result, not step 8's, so it
+// carries no booster rule. pregnancyNotes adds the prePregnancy rules
+// (issue #18 In scope 6).
 func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult, []string) {
 	a := Assessment{Disease: dz.id}
 
@@ -663,8 +664,117 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	// it never feeds positions, implied doses, candidates, SWITCHED_PRODUCT
 	// or a booster's last dose, and its dose number is ignored.
 	all := doses
-	doses, applied := dz.withoutExtra(birth, doses)
+	doses, possible, applied := dz.extraDoses(birth, doses)
+	if len(possible) == 0 {
+		return dz.walk(a, birth, today, all, doses, doses, pc, later, applied)
+	}
+	return dz.twoReadings(a, birth, today, all, doses, possible, pc, later, applied)
+}
 
+// twoReadings evaluates doses, which hold the possibly extra records
+// possible (extraDoses), in two readings (SAD §5.3 step 2; issue #56, owner
+// decision Q132 (a)): C counts every possibly extra record and R removes
+// every one, as step 2 removes a certainly extra record. That is two runs
+// whatever the number of such records, not one per subset. Each reading
+// runs steps 2–9, step 4 and layers 5–7 on its own (walk); in R a removed
+// record stays a dose record for layers 6 and 7 and step 8 (all). In
+// neither reading does a possibly extra record count for SWITCHED_PRODUCT.
+//
+// When the readings agree (agree) the result is C's: the ordinary checks
+// on the record stay (SAD §17 item 15). When they disagree on
+// completeness, the next dose number or outOfAge, the bucket or block, or
+// the next dose's dates, no definite verdict is shown: C's assessment
+// becomes a data ⚪ (layer 7) with no block, next dose or products, C's
+// reasons kept as masked reasons, and one
+// DOSE_POSSIBLY_EXTRA{dose} per possibly extra record, by record ID, after
+// them. C runs first, so only C reaches later's test hook.
+func (dz diseaseModel) twoReadings(a Assessment, birth birthRange, today Date, all, doses, possible []givenDose, pc profileContext, later *laterCfg, applied []string) (Assessment, endResult, []string) {
+	removed := slices.DeleteFunc(slices.Clone(doses), func(g givenDose) bool {
+		return slices.ContainsFunc(possible, func(p givenDose) bool { return p.id == g.id })
+	})
+	// Clip applied so that neither reading's appends reach the other's.
+	applied = slices.Clip(applied)
+	aC, resC, apC := dz.walk(a, birth, today, all, doses, removed, pc, later, applied)
+	var laterR *laterCfg
+	if later != nil {
+		c := *later
+		c.onClean = nil
+		laterR = &c
+	}
+	aR, resR, _ := dz.walk(a, birth, today, all, removed, removed, pc, laterR, applied)
+	if agree(aC, resC, aR, resR) {
+		return aC, resC, apC
+	}
+	aC.Bucket, aC.Block, aC.NextDose, aC.Products = BucketUnknown, "", nil, nil
+	ids := make([]string, 0, len(possible))
+	for _, g := range possible {
+		ids = append(ids, g.id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		aC.Reasons = append(aC.Reasons, Reason{Code: ReasonDosePossiblyExtra, Params: ReasonParams{Dose: id}})
+	}
+	return aC, resC, apC
+}
+
+// agree reports whether twoReadings shows C's result: the readings' keys
+// are equal (readingKeyOf), and so are their buckets, blocks and next
+// doses, dates and presence included (owner decision 2026-12-07). Equal
+// buckets mean a ⚪ R never agrees with a definite C: a ⚪ R keeps another
+// ending open even when its key matches, say a possibly invalid last dose
+// with COMPLETE (P1: a less precise date must not turn R's ⚪ into C's
+// verdict). Nor does a ⚪ C agree with a definite R: C's reasons, say
+// DOSE_INVALID on the record, may not hold if the record is extra. Equal
+// dates keep C from showing an earliest date the rule rejects when the
+// record is extra, say one a firstDose anchor moved earlier (P1).
+func agree(aC Assessment, resC endResult, aR Assessment, resR endResult) bool {
+	return readingKeyOf(aC, resC) == readingKeyOf(aR, resR) &&
+		aC.Bucket == aR.Bucket && aC.Block == aR.Block && sameNextDose(aC.NextDose, aR.NextDose)
+}
+
+// sameNextDose reports whether x and y are both absent, or both present
+// with the same number and dates.
+func sameNextDose(x, y *NextDose) bool {
+	if x == nil || y == nil {
+		return x == y
+	}
+	return *x == *y
+}
+
+// readingKey is what twoReadings compares between its two readings (issue
+// #56, Q132 (a)): outOfAge, or completeness and the next dose number.
+type readingKey struct {
+	out, complete bool
+	number        int
+}
+
+// readingKeyOf returns the key of a reading's assessment a and step-4
+// result res: out when a is outOfAge (layer 5, step 4 or a step-1 or
+// step-2 stop); otherwise complete, and the number: k of the step-4 result
+// when not complete (masked included), the booster's n + 1 when step 8
+// extended a complete series, none for a complete series with no booster.
+// A reading that stops before step 4 has a zero res: not complete, 0. Two
+// outOfAge readings have equal keys, as do two complete readings with no
+// booster: neither shows a next dose number. Equal keys alone do not make
+// the readings agree (agree).
+func readingKeyOf(a Assessment, res endResult) readingKey {
+	if a.Block == BlockOutOfAge {
+		return readingKey{out: true}
+	}
+	k := readingKey{complete: res.complete}
+	if !res.complete || res.booster != "" {
+		k.number = res.k
+	}
+	return k
+}
+
+// walk is assessBase from step 2's positions on, for one reading: doses
+// are the records it counts, switchable those that may name a known
+// product for SWITCHED_PRODUCT, and all every dose record that passed step
+// 1, for layers 6 and 7 and step 8's dated test. a holds step 1's
+// estimated; applied the extraDose rules of step 2, to which walk appends
+// the sameProduct and booster rules it applies.
+func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, doses, switchable []givenDose, pc profileContext, later *laterCfg, applied []string) (Assessment, endResult, []string) {
 	// Step 2: positions. The blocking outcomes do not depend on the series,
 	// so they are reported once; a step-2 ⚪ skips steps 3–9, like a step-1
 	// ⚪.
@@ -740,7 +850,7 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 		// reason that step 4 never sorts or merges and that never changes the
 		// bucket (issue #17 In scope 6). The step-1 and step-2 ⚪,
 		// NO_SERIES_IN_EFFECT and infoOnly returned above.
-		if len(dz.sameProduct) > 0 && dz.switched(doses) {
+		if len(dz.sameProduct) > 0 && dz.switched(switchable) {
 			a.Reasons = append(a.Reasons, Reason{Code: ReasonSwitchedProduct})
 			applied = append(applied, dz.sameProduct...)
 		}

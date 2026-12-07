@@ -1,0 +1,337 @@
+{
+  "version": "illustrative-pregnancy-candidates-i64",
+  "illustrative": true,
+  "diseases": [
+    {
+      "id": "je",
+      "name": "Viêm não Nhật Bản"
+    },
+    {
+      "id": "zoster",
+      "name": "Zona"
+    },
+    {
+      "id": "flu",
+      "name": "Cúm"
+    }
+  ],
+  "products": [
+    {
+      "id": "je-inactivated",
+      "name": "Vắc xin viêm não Nhật Bản bất hoạt minh hoạ",
+      "diseases": [
+        "je"
+      ],
+      "live": false
+    },
+    {
+      "id": "je-live",
+      "name": "Vắc xin viêm não Nhật Bản sống minh hoạ",
+      "diseases": [
+        "je"
+      ],
+      "live": true
+    },
+    {
+      "id": "zoster-live",
+      "name": "Vắc xin zona sống minh hoạ",
+      "diseases": [
+        "zoster"
+      ],
+      "live": true
+    },
+    {
+      "id": "zoster-recombinant",
+      "name": "Vắc xin zona tái tổ hợp minh hoạ",
+      "diseases": [
+        "zoster"
+      ],
+      "live": false
+    },
+    {
+      "id": "flu-a",
+      "name": "Vắc xin cúm bất hoạt A minh hoạ",
+      "diseases": [
+        "flu"
+      ],
+      "live": false
+    },
+    {
+      "id": "flu-b",
+      "name": "Vắc xin cúm bất hoạt B minh hoạ",
+      "diseases": [
+        "flu"
+      ],
+      "live": false
+    },
+    {
+      "id": "flu-live",
+      "name": "Vắc xin cúm sống minh hoạ",
+      "diseases": [
+        "flu"
+      ],
+      "live": true
+    }
+  ],
+  "series": [
+    {
+      "id": "je-inact",
+      "disease": "je",
+      "product": "je-inactivated",
+      "stage": "adult",
+      "plans": [
+        {
+          "id": "a",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18Y"
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P19Y"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "je-live-s",
+      "disease": "je",
+      "product": "je-live",
+      "stage": "adult",
+      "plans": [
+        {
+          "id": "a",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18Y"
+              }
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P19Y"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoster-live-young",
+      "disease": "zoster",
+      "product": "zoster-live",
+      "stage": "adult",
+      "startAge": {
+        "min": "P18Y",
+        "max": "P30Y"
+      },
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18Y"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "previousDose",
+                "offset": "P10M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoster-live-old",
+      "disease": "zoster",
+      "product": "zoster-live",
+      "stage": "adult",
+      "startAge": {
+        "min": "P30Y"
+      },
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18Y"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoster-rec-young",
+      "disease": "zoster",
+      "product": "zoster-recombinant",
+      "stage": "adult",
+      "startAge": {
+        "min": "P18Y",
+        "max": "P30Y"
+      },
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18Y"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "previousDose",
+                "offset": "P10M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoster-rec-old",
+      "disease": "zoster",
+      "product": "zoster-recombinant",
+      "stage": "adult",
+      "startAge": {
+        "min": "P30Y"
+      },
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18Y"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flu-a-s",
+      "disease": "flu",
+      "product": "flu-a",
+      "stage": "adult",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P358M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flu-b-s",
+      "disease": "flu",
+      "product": "flu-b",
+      "stage": "adult",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P358M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flu-live-young",
+      "disease": "flu",
+      "product": "flu-live",
+      "stage": "adult",
+      "startAge": {
+        "min": "P18Y",
+        "max": "P30Y"
+      },
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P358M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flu-live-old",
+      "disease": "flu",
+      "product": "flu-live",
+      "stage": "adult",
+      "startAge": {
+        "min": "P30Y"
+      },
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P358M"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

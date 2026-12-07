@@ -207,7 +207,9 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses [
 // Both the merged result and the Otherwise one carry the candidate series
 // of every later run that joined (endResult.laterSeries; the failing run
 // did not join), which layer 3 reads besides seriesUsed (issue #53, Q131
-// (a)). seriesUsed stays today's.
+// (a)). seriesUsed stays today's. They also carry the earliest due date
+// over today's run before catch-up, the joined runs and the shown one
+// (endResult.earliestDue), which layers 6 and 7 read (issue #55).
 //
 // Per evaluated date it makes at most one run per boundary in (today, O],
 // a constant of the snapshot, and runner builds each B's candidates once.
@@ -241,6 +243,7 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 		}
 		out.later, out.ranAt, out.ranKey = runs[1:], ran, strings.Join(keys, ";")
 		out.laterSeries = joinedSeries(runs)
+		out.earliestDue = earliestDue(out.next.Due, pre.next.Due, runs)
 		return out
 	}
 	done := make([]bool, len(tl.starts))
@@ -291,6 +294,7 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 	merged.products = products
 	merged.later, merged.ranAt, merged.ranKey = runs[1:], ran, strings.Join(keys, ";")
 	merged.laterSeries = joinedSeries(runs)
+	merged.earliestDue = earliestDue(merged.next.Due, pre.next.Due, runs)
 	if !b.known {
 		return merged
 	}
@@ -332,6 +336,24 @@ func joinedSeries(runs []laterRun) []string {
 	}
 	slices.Sort(ids)
 	return slices.Compact(ids)
+}
+
+// earliestDue returns the earliest of today's due date before catch-up
+// (today), the own due date of every joined later run in runs[1:] and the
+// shown due date (shown), or the zero Date when none is before shown
+// (endResult.earliestDue; issue #55, Q131 (a)). A later run can move the
+// due date earlier as well as later, so this is not always today's.
+func earliestDue(shown, today Date, runs []laterRun) Date {
+	m := minDate(shown, today)
+	for _, lr := range runs[1:] {
+		if lr.r.hasNext {
+			m = minDate(m, lr.r.next.Due)
+		}
+	}
+	if m.Before(shown) {
+		return m
+	}
+	return Date{}
 }
 
 // narrow is the products rule of the merge (laterRuns "Merge"): today's

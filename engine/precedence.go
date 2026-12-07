@@ -231,7 +231,11 @@ func (dz diseaseModel) certainlyOutNoWalk(birth birthRange, today Date, doses []
 // scope 7). dosed reports that the disease has a dose record. It reads the
 // end's due date: the capped one on a clean result, the masked one on a
 // data ⚪ (CATCH_UP_ASK_DOCTOR, RULE_CHANGE_PENDING and the other ⚪ that
-// keep it). A milestone is before a day X iff due < X. An outOfAge end
+// keep it). After later runs it reads the earliest due date of any run
+// instead when that is earlier (endResult.earliestDue: today's before
+// catch-up, a joined run's own, or the merged one; issue #55, Q131 (a)), so
+// a milestone due before the cut-off under any segment's rules is masked.
+// A milestone is before a day X iff due < X. An outOfAge end
 // (layer 5 wins) and an end with no due date are left as they are.
 //
 //   - A history declaration switches layer 6 off for the disease. With a
@@ -262,6 +266,9 @@ func (dz diseaseModel) historyLayers(pc profileContext, dosed bool, at func(birt
 			return r
 		}
 		due := r.next.Due
+		if !r.earliestDue.IsZero() && r.earliestDue.Before(due) {
+			due = r.earliestDue
+		}
 		switch {
 		case declared:
 			if !dosed && decl.Kind == DeclaredUnknown && due.Before(decl.CreatedAt) {

@@ -56,6 +56,13 @@ type endResult struct {
 	// result's.
 	laterSeries []string
 	subSeries   []int
+	// earliestDue is the earliest due date before the later-runs merge:
+	// over today's run before its catch-up, every joined later run's own
+	// due date and the shown one (laterRuns). It is set only when it is
+	// before next.Due, else zero. Layers 6 and 7 read it, so a milestone
+	// due before the cut-off under any run's rules is masked (issue #55,
+	// Q131 (a)).
+	earliestDue Date
 	// booster is the ID of the booster rule that step 8 applied to this
 	// result (withBooster), "" for none; layer 3 reads it (issue #17 In
 	// scope 9).

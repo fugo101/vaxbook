@@ -680,10 +680,10 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 // record stays a dose record for layers 6 and 7 and step 8 (all). In
 // neither reading does a possibly extra record count for SWITCHED_PRODUCT.
 //
-// When the readings agree (readingKey) the result is C's: the ordinary
-// checks on the record stay (SAD §17 item 15). When they disagree on
-// completeness, the next dose number or outOfAge, no definite verdict is
-// shown: C's assessment becomes a data ⚪ (layer 7) with no block, next
+// When the readings agree (agree) the result is C's: the ordinary checks
+// on the record stay (SAD §17 item 15). When they disagree on
+// completeness, the next dose number or outOfAge, or C is definite and R
+// is ⚪, no definite verdict is shown: C's assessment becomes a data ⚪ (layer 7) with no block, next
 // dose or products, C's reasons kept as masked reasons, and one
 // DOSE_POSSIBLY_EXTRA{dose} per possibly extra record, by record ID, after
 // them. C runs first, so only C reaches later's test hook.
@@ -701,7 +701,7 @@ func (dz diseaseModel) twoReadings(a Assessment, birth birthRange, today Date, a
 		laterR = &c
 	}
 	aR, resR, _ := dz.walk(a, birth, today, all, removed, removed, pc, laterR, applied)
-	if readingKeyOf(aC, resC) == readingKeyOf(aR, resR) {
+	if agree(aC, resC, aR, resR) {
 		return aC, resC, apC
 	}
 	aC.Bucket, aC.Block, aC.NextDose, aC.Products = BucketUnknown, "", nil, nil
@@ -714,6 +714,16 @@ func (dz diseaseModel) twoReadings(a Assessment, birth birthRange, today Date, a
 		aC.Reasons = append(aC.Reasons, Reason{Code: ReasonDosePossiblyExtra, Params: ReasonParams{Dose: id}})
 	}
 	return aC, resC, apC
+}
+
+// agree reports whether twoReadings shows C's result: the readings' keys
+// are equal (readingKeyOf), and R is not ⚪ unless C is. A ⚪ R keeps
+// another ending open even when its key matches, say a possibly invalid
+// last dose with COMPLETE, so it never supports a definite C (P1: a less
+// precise date must not turn R's ⚪ into C's verdict). A ⚪ C with a
+// definite R of the same key shows C's ⚪, which is no verdict.
+func agree(aC Assessment, resC endResult, aR Assessment, resR endResult) bool {
+	return readingKeyOf(aC, resC) == readingKeyOf(aR, resR) && (aR.Bucket != BucketUnknown || aC.Bucket == BucketUnknown)
 }
 
 // readingKey is what twoReadings compares between its two readings (issue

@@ -235,8 +235,9 @@ func TestRuleWindows(t *testing.T) {
 // for the disease, to which every rule applies). With a possibly extra
 // record the engine runs two readings, C counting every such record and R
 // removing every one: when they disagree on completeness or the next dose
-// number, hepb is ⚪ with C's reasons and DOSE_POSSIBLY_EXTRA{dose} per such
-// record; when they agree, it is C's result. A possibly extra record is
+// number, or C is definite and R is ⚪, hepb is ⚪ with C's reasons and
+// DOSE_POSSIBLY_EXTRA{dose} per such record; when they agree, it is C's
+// result. A possibly extra record is
 // never a known product for SWITCHED_PRODUCT. rota is main's in every row.
 //
 // The six rows from S6 keep main's checks of the record (their C and R
@@ -246,7 +247,8 @@ func TestRuleWindows(t *testing.T) {
 // the series incomplete. Pins the three classes (R.Hi, not R.Lo, before b_lo
 // + 1m; the earliest birth date of a month; a missing birth date; an
 // undated record; an unknown product), the comparison of the two readings'
-// keys and SWITCHED_PRODUCT's exclusion of a possibly extra record.
+// keys, a ⚪ R never agreeing with a definite C, and SWITCHED_PRODUCT's
+// exclusion of a possibly extra record.
 func TestExtraDoseOnlyWhenCertain(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-switch")
@@ -259,6 +261,10 @@ func TestExtraDoseOnlyWhenCertain(t *testing.T) {
 	free := "Engerix"
 	twoHexa := func(in *engine.Input) { in.Doses = in.Doses[:3] }
 	noBirth := func(in *engine.Input) { in.Profile.Birth = engine.RecalledDate{Precision: engine.None} }
+	noBirthLate := func(in *engine.Input, h3 engine.RecalledDate) {
+		noBirth(in)
+		in.Doses[1].Date, in.Doses[2].Date, in.Doses[3].Date = dayDate("2026-02-01"), dayDate("2026-03-10"), h3
+	}
 	case2 := overdueAt(t, "hepb", hexaUsed, 3, "2026-04-29", "2026-05-01", "2026-05-08")
 	case2.Products = []string{"hexa"}
 	cases := []struct {
@@ -331,6 +337,18 @@ func TestExtraDoseOnlyWhenCertain(t *testing.T) {
 		// NO_BIRTH_DATE (not complete, 0) → ⚪ with C's seriesUsed and reasons.
 		{"m1 alone, no birth date", func(in *engine.Input) { in.Doses = in.Doses[:1]; noBirth(in) },
 			unknownAt("hepb", hexaUsed, true, m1Extra), false},
+		// No birth date, h1 02-01, h2 03-10, h3 in 2026-04. C: m1 → 1, h1 → 2
+		// (≥ 01-01 + 4w), h2 → 3 (≥ 03-01) → ✅; h3 lies beyond the series.
+		// R: h1 → 1, h2 → 2, h3 → 3 needs h2 + 4w = 04-07, which [04-01,
+		// 04-30] straddles → ⚪ DOSE_POSSIBLY_INVALID with COMPLETE. R's ⚪
+		// still holds an incomplete ending, so it does not support C's ✅
+		// (P1) → ⚪.
+		{"no birth date, h3 in 2026-04", func(in *engine.Input) { noBirthLate(in, monthDate("2026-04")) },
+			unknownAt("hepb", hexaUsed, true, completeR, m1Extra), false},
+		// The same with h3 on 04-01: R is DOSE_INVALID{h3} at k 3 → ⚪. The
+		// precise date is no less cautious than the month above.
+		{"no birth date, h3 04-01", func(in *engine.Input) { noBirthLate(in, dayDate("2026-04-01")) },
+			unknownAt("hepb", hexaUsed, true, completeR, m1Extra), false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

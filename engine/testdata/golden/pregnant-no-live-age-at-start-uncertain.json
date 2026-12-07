@@ -1,0 +1,137 @@
+{
+  "ruleset": "illustrative-pregnancy-candidates",
+  "input": {
+    "today": "2026-12-01",
+    "profile": {
+      "birth": {
+        "value": "1996-06-15",
+        "precision": "day"
+      },
+      "pregnancy": {
+        "status": "pregnant",
+        "dueDate": "2027-03-01",
+        "setAt": "2026-10-01"
+      }
+    },
+    "doses": [
+      {
+        "id": "r1",
+        "diseases": [
+          "zoster"
+        ],
+        "date": {
+          "value": "2026",
+          "precision": "year"
+        }
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-pregnancy-candidates-i64",
+    "today": "2026-12-01",
+    "assessments": [
+      {
+        "disease": "je",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2014-06-15",
+          "due": "2014-06-15",
+          "overdue": "2015-06-22"
+        },
+        "seriesUsed": [
+          "je-inact",
+          "je-live-s"
+        ],
+        "products": [
+          "je-inactivated"
+        ],
+        "reasons": [
+          {
+            "code": "ALTERNATIVE_PLANS",
+            "params": {
+              "series": "je-inact"
+            }
+          }
+        ]
+      },
+      {
+        "disease": "zoster",
+        "bucket": "complete",
+        "nextDose": {
+          "number": 2,
+          "earliest": "2026-12-29",
+          "due": "2027-10-01",
+          "overdue": "2027-10-08"
+        },
+        "seriesUsed": [
+          "zoster-live-young",
+          "zoster-rec-young"
+        ],
+        "products": [
+          "zoster-recombinant"
+        ],
+        "estimated": true,
+        "reasons": [
+          {
+            "code": "AGE_AT_START_UNCERTAIN",
+            "params": {
+              "candidates": [
+                {
+                  "product": "zoster-recombinant",
+                  "series": "zoster-rec-young"
+                },
+                {
+                  "product": "zoster-recombinant",
+                  "series": "zoster-rec-old"
+                }
+              ]
+            }
+          },
+          {
+            "code": "ON_TRACK"
+          },
+          {
+            "code": "LIVE_VACCINE_BEFORE_PREGNANCY"
+          }
+        ]
+      },
+      {
+        "disease": "flu",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2014-06-15",
+          "due": "2026-04-15",
+          "overdue": "2026-04-22"
+        },
+        "seriesUsed": [
+          "flu-a-s",
+          "flu-b-s",
+          "flu-live-old"
+        ],
+        "products": [
+          "flu-a",
+          "flu-b"
+        ],
+        "reasons": [
+          {
+            "code": "SAFEST_SERIES",
+            "params": {
+              "candidates": [
+                {
+                  "product": "flu-a",
+                  "series": "flu-a-s"
+                },
+                {
+                  "product": "flu-b",
+                  "series": "flu-b-s"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

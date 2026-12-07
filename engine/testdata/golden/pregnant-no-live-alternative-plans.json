@@ -1,0 +1,102 @@
+{
+  "ruleset": "illustrative-pregnancy-candidates",
+  "input": {
+    "today": "2026-06-01",
+    "profile": {
+      "birth": {
+        "value": "1998-08-01",
+        "precision": "day"
+      },
+      "pregnancy": {
+        "status": "pregnant",
+        "dueDate": "2026-11-20",
+        "setAt": "2026-04-15"
+      }
+    },
+    "doses": []
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-pregnancy-candidates-i64",
+    "today": "2026-06-01",
+    "assessments": [
+      {
+        "disease": "je",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2016-08-01",
+          "due": "2016-08-01",
+          "overdue": "2017-08-08"
+        },
+        "seriesUsed": [
+          "je-inact",
+          "je-live-s"
+        ],
+        "products": [
+          "je-inactivated"
+        ],
+        "reasons": [
+          {
+            "code": "ALTERNATIVE_PLANS",
+            "params": {
+              "series": "je-inact"
+            }
+          }
+        ]
+      },
+      {
+        "disease": "zoster",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2016-08-01",
+          "due": "2016-08-01",
+          "overdue": "2016-08-08"
+        },
+        "seriesUsed": [
+          "zoster-live-young",
+          "zoster-rec-young"
+        ],
+        "products": [
+          "zoster-recombinant"
+        ]
+      },
+      {
+        "disease": "flu",
+        "block": "notYetScheduled",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2016-08-01",
+          "due": "2028-06-01",
+          "overdue": "2028-06-08"
+        },
+        "seriesUsed": [
+          "flu-a-s",
+          "flu-b-s",
+          "flu-live-young"
+        ],
+        "products": [
+          "flu-a",
+          "flu-b"
+        ],
+        "reasons": [
+          {
+            "code": "SAFEST_SERIES",
+            "params": {
+              "candidates": [
+                {
+                  "product": "flu-a",
+                  "series": "flu-a-s"
+                },
+                {
+                  "product": "flu-b",
+                  "series": "flu-b-s"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

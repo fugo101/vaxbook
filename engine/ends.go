@@ -100,10 +100,14 @@ func distanceOnly(class string) bool {
 //
 // Two results agree when they have the same next dose number, the same
 // blocking reasons, the same cap reason (DUE_CAPPED_BY_MAX_AGE or
-// SERIES_MAY_NOT_COMPLETE, with its lastDay; issue #28 Q68) and the same
-// later runs (each boundary run and the candidate series the run there used,
-// endResult.ranKey; issue #36 Q123 (a)), and either the same class or two
-// classes in {notYetScheduled, 🟡, ✅ ON_TRACK}. Two outOfAge results agree on
+// SERIES_MAY_NOT_COMPLETE, with its lastDay; issue #28 Q68), the same
+// later runs when the results show dates (each boundary run and the
+// candidate series the run there used, endResult.ranKey; issue #36 Q123
+// (a)), and either the same class or two classes in {notYetScheduled, 🟡,
+// ✅ ON_TRACK}. The later-run key is skipped when the latest result is ⚪:
+// a ⚪ agrees with no other class, so then neither result shows dates, and
+// two ⚪ with the same blocking reasons agree whatever runs they made
+// (issue #47, Q130 (a)). Two outOfAge results agree on
 // the block alone: their masked reasons are not compared, and the merged
 // reasons are put in the reason order (reasonRank), which keeps the per-dose
 // group latest-first. Dates alone never make results differ: the dates
@@ -143,7 +147,7 @@ func compareResults(rs []endResult, hint Hint) endResult {
 		agree = agree && (bothOut || r.k == later.k &&
 			slices.EqualFunc(blockingOnly(r.reasons), blockingOnly(later.reasons), sameReason) &&
 			capKey(r.reasons) == capKey(later.reasons) &&
-			r.ranKey == later.ranKey &&
+			(later.bucket == BucketUnknown || r.ranKey == later.ranKey) &&
 			(co == cl || distanceOnly(co) && distanceOnly(cl)))
 		limit = limit || ageLimit(r.reasons)
 	}

@@ -779,7 +779,8 @@ const (
 	// that an extraDose rule may or may not make an allowed additional dose
 	// (undated, no birth date, a date range across birth + maxAgeAtDose, or
 	// an unknown product) changes completeness or the next dose number
-	// depending on whether it counts, so no definite verdict is shown:
+	// depending on whether it counts, or removing it leaves a ⚪ where
+	// counting it gives a definite result, so no definite verdict is shown:
 	// "enter this dose's date" (SAD §5.3 step 2, owner decision Q132 (a)).
 	// One reason per such record, by record ID, after the reasons of steps
 	// 2–9, step 4 and layers 5–7. Params: dose. Added for issue #56.

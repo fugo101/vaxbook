@@ -313,12 +313,16 @@ func checkAppended(t testing.TB, name string, in engine.Input, a, b engine.Asses
 // bites beyond seriesUsed, one draw in four, from its own generator (so
 // randomProfileInput's draws are those of TestPropertyPending), adds to
 // full one series suspension drawn from base's influencing sets minus their
-// seriesUsed, when any is left.
+// seriesUsed, when any is left. Those draws reach the series of joined
+// later runs only, so checkSubRangeSuspensions adds draws over an imprecise
+// birth date that suspend a series only another evaluated birth date
+// contributes.
 //
 // Counters (each must be reached): an infoOnly A with a non-empty X; an
 // acknowledged B per acknowledged kind; an expired postponedUntil; SUSPENDED
 // per suspension kind (disease, series); SUSPENDED by a series outside
-// seriesUsed; an acknowledged B over an outOfAge A; a SUSPENDED ⚪ B over a
+// seriesUsed; SUSPENDED by a series only another birth date contributes; an
+// acknowledged B over an outOfAge A; a SUSPENDED ⚪ B over a
 // ⚪ A; and an A carrying NOT_ENTERED, FORGOT_CHILDHOOD and DECLARED_UNKNOWN
 // (layers 6 and 7 reached).
 func TestPropertyLayersOnlyAppend(t *testing.T) {
@@ -386,6 +390,7 @@ func TestPropertyLayersOnlyAppend(t *testing.T) {
 				}
 			}
 		}
+		checkSubRangeSuspensions(t, fx, counts)
 	}
 	requireCounters(t, counts,
 		"infoOnly with non-empty X",
@@ -397,12 +402,66 @@ func TestPropertyLayersOnlyAppend(t *testing.T) {
 		"SUSPENDED by "+string(engine.SuspendDisease),
 		"SUSPENDED by "+string(engine.SuspendSeries),
 		"SUSPENDED by a series outside seriesUsed",
+		"SUSPENDED by a series only another birth date contributes",
 		"acknowledged over outOfAge",
 		"SUSPENDED over ⚪",
 		"A carries "+string(engine.ReasonNotEntered),
 		"A carries "+string(engine.ReasonForgotChildhood),
 		"A carries "+string(engine.ReasonDeclaredUnknown),
 	)
+}
+
+// checkSubRangeSuspensions is TestPropertyLayersOnlyAppend's draw over
+// possible birth-date sub-ranges (issue #53 Acceptance: the series of any
+// run or sub-range). Each draw is randomBirthRangeInput's base, with one
+// series suspension added to full, drawn from the series that only another
+// agreeing evaluated birth date or its later runs contribute
+// (engine.InfluencingSeries minus engine.LatestEndSeries), when any; B is A
+// with SUSPENDED appended iff the suspension applies (appliedSuspensions).
+// It counts "SUSPENDED by a series only another birth date contributes".
+func checkSubRangeSuspensions(t *testing.T, fx fixture, counts map[string]int) {
+	t.Helper()
+	rng := rand.New(rand.NewPCG(5354, uint64(len(fx.name))))
+	for range propertyRuns {
+		base, _ := randomBirthRangeInput(t, rng, fx.snap)
+		outA, _ := evaluate(t, fx.engine, base)
+		infl, err := engine.InfluencingSeries(fx.engine, base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkInfluencing(t, fx.name, fx.engine, base, outA, infl)
+		latest, err := engine.LatestEndSeries(fx.engine, base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var pool []string
+		for _, a := range outA.Assessments {
+			for _, id := range infl[a.Disease] {
+				if !slices.Contains(latest[a.Disease], id) {
+					pool = append(pool, id)
+				}
+			}
+		}
+		if len(pool) == 0 {
+			continue
+		}
+		id := pool[rng.IntN(len(pool))]
+		full := base
+		full.Suspensions = []engine.Suspension{{Kind: engine.SuspendSeries, ID: id}}
+		outB, _ := evaluate(t, fx.engine, full)
+		for i, a := range outA.Assessments {
+			b := outB.Assessments[i]
+			checkAssessmentShape(t, fx.name, b)
+			var x []engine.ReasonCode
+			if applied, _ := appliedSuspensions(full, a, infl[a.Disease]); len(applied) > 0 {
+				x = append(x, engine.ReasonSuspended)
+				if !slices.Contains(latest[a.Disease], id) {
+					counts["SUSPENDED by a series only another birth date contributes"]++
+				}
+			}
+			checkAppended(t, fx.name, full, a, b, x)
+		}
+	}
 }
 
 // requireCounters logs counts and fails, naming them, when any of names was
@@ -615,6 +674,20 @@ func suspensionDays(s *ruleset.Snapshot, disease string, lo, hi, today engine.Da
 	return slices.Compact(out)
 }
 
+// randomBirthRangeInput is randomDayInput's today and birth date with no
+// dose, the birth date cut to its month or, half the time (year), its year:
+// an input whose result spans possible birth-date sub-ranges (issue #54).
+func randomBirthRangeInput(t testing.TB, rng *rand.Rand, s *ruleset.Snapshot) (in engine.Input, year bool) {
+	t.Helper()
+	day := randomDayInput(t, rng, s)
+	v, year := day.Profile.Birth.Value[:7], rng.IntN(2) == 0
+	birth := engine.RecalledDate{Value: v, Precision: engine.Month}
+	if year {
+		birth = engine.RecalledDate{Value: v[:4], Precision: engine.Year}
+	}
+	return engine.Input{Today: day.Today, Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}, year
+}
+
 // TestPropertySuspensionOverBirthRange (issue #54, owner decision Q131 (a);
 // SAD §5.7, F11.8, P1): a suspended item never stays actionable over an
 // imprecise birth date. On every fixture, each draw is randomDayInput's
@@ -638,13 +711,8 @@ func TestPropertySuspensionOverBirthRange(t *testing.T) {
 	for _, fx := range fixtures(t) {
 		rng := rand.New(rand.NewPCG(54, uint64(len(fx.name))))
 		for range propertyRuns {
-			day := randomDayInput(t, rng, fx.snap)
-			v, year := day.Profile.Birth.Value[:7], rng.IntN(2) == 0
-			birth := engine.RecalledDate{Value: v, Precision: engine.Month}
-			if year {
-				birth = engine.RecalledDate{Value: v[:4], Precision: engine.Year}
-			}
-			bare := engine.Input{Today: day.Today, Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
+			bare, year := randomBirthRangeInput(t, rng, fx.snap)
+			birth := bare.Profile.Birth
 			sr := fx.snap.Series[rng.IntN(len(fx.snap.Series))]
 			in := bare
 			in.Suspensions = []engine.Suspension{{Kind: engine.SuspendSeries, ID: sr.ID}}

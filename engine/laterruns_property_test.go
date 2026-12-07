@@ -366,10 +366,12 @@ func TestPropertyCapFromOfferedProducts(t *testing.T) {
 var historyCodes = []engine.ReasonCode{engine.ReasonNotEntered, engine.ReasonForgotChildhood, engine.ReasonDeclaredUnknown}
 
 // historyChecked counts what checkLaterRunsHistory saw: switched-off
-// results that carry a code of layers 6 and 7, and codes that only the
-// result with later runs carries (the mask over every run's due date, issue
-// #55).
-type historyChecked struct{ off, onOnly int }
+// results that carry a code of layers 6 and 7, codes that only the result
+// with later runs carries (the mask over every run's due date, issue #55),
+// and of those, the ones whose cut-off is after neither today's run's due
+// date nor the shown one, so that only a joined later run's own due date
+// can be before it.
+type historyChecked struct{ off, onOnly, joinedOnly int }
 
 // checkLaterRunsHistory evaluates in, an input with profile context (a
 // history status and history declarations, no suspension and no
@@ -390,6 +392,12 @@ func checkLaterRunsHistory(t testing.TB, name string, e *engine.Engine, in engin
 	if err != nil {
 		t.Fatalf("EvaluateWithoutLaterRuns(%+v): %v", in, err)
 	}
+	plain := cloneProfileInput(in)
+	plain.Profile.HistoryStatus, plain.Profile.HistoryStatusAt, plain.Declarations = nil, engine.Date{}, nil
+	views, err := engine.ResultViews(e, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for i, a := range out.Assessments {
 		o := off.Assessments[i]
 		checkAssessmentShape(t, name, a)
@@ -403,6 +411,10 @@ func checkLaterRunsHistory(t testing.TB, name string, e *engine.Engine, in engin
 				}
 			case hasCode(a, c):
 				seen.onOnly++
+				cut, shown := historyCutOff(in, a.Disease, c), views[a.Disease].Next
+				if o.NextDose != nil && !o.NextDose.Due.Before(cut) && shown != nil && !shown.Due.Before(cut) {
+					seen.joinedOnly++
+				}
 			}
 		}
 	}
@@ -413,6 +425,22 @@ func checkLaterRunsHistory(t testing.TB, name string, e *engine.Engine, in engin
 		}
 	}
 	return seen
+}
+
+// historyCutOff is the cut-off that layers 6 and 7 compare a due date
+// with for code c of disease: historyStatusAt for NOT_ENTERED and
+// FORGOT_CHILDHOOD, the createdAt of the disease's unknown declaration for
+// DECLARED_UNKNOWN.
+func historyCutOff(in engine.Input, disease string, c engine.ReasonCode) engine.Date {
+	if c != engine.ReasonDeclaredUnknown {
+		return in.Profile.HistoryStatusAt
+	}
+	for _, d := range in.Declarations {
+		if d.Disease == disease && d.Kind == engine.DeclaredUnknown {
+			return d.CreatedAt
+		}
+	}
+	return engine.Date{}
 }
 
 // TestPropertyLaterRunsKeepHistoryMasks runs checkLaterRunsHistory on
@@ -452,9 +480,12 @@ func TestPropertyLaterRunsKeepHistoryMasks(t *testing.T) {
 // Counters (each must be reached): a switched-off result that carries a
 // code of layers 6 and 7; a targeted cut-off after today's run's due date
 // and not after the shown one (the #55 shape: the switched-off result is
-// masked, so the result with later runs must be too); and a code that only
-// the result with later runs carries (a later run's own due date is before
-// the cut-off while today's is not: the any-run mask).
+// masked, so the result with later runs must be too); a code that only the
+// result with later runs carries (the any-run mask: a joined later run's own
+// due date or the shown, capped one is before the cut-off while today's is
+// not); and of those, one whose cut-off is after neither today's run's due
+// date nor the shown one, so that only a joined later run's own due date
+// masks.
 func TestPropertyLaterRunsKeepHistoryMasksNearToday(t *testing.T) {
 	t.Parallel()
 	var seen historyChecked
@@ -490,15 +521,18 @@ func TestPropertyLaterRunsKeepHistoryMasksNearToday(t *testing.T) {
 			got := checkLaterRunsHistory(t, fx.name+"~near", e, base)
 			seen.off += got.off
 			seen.onOnly += got.onOnly
+			seen.joinedOnly += got.joinedOnly
 		}
 	}
 	counts := map[string]int{
-		"off result carries a layer-6/7 code":                      seen.off,
-		"targeted cut-off between the due dates":                   between,
-		"a layer-6/7 code only the result with later runs carries": seen.onOnly,
+		"off result carries a layer-6/7 code":                          seen.off,
+		"targeted cut-off between the due dates":                       between,
+		"a layer-6/7 code only the result with later runs carries":     seen.onOnly,
+		"only a joined later run's own due date is before the cut-off": seen.joinedOnly,
 	}
 	requireCounters(t, counts, "off result carries a layer-6/7 code", "targeted cut-off between the due dates",
-		"a layer-6/7 code only the result with later runs carries")
+		"a layer-6/7 code only the result with later runs carries",
+		"only a joined later run's own due date is before the cut-off")
 }
 
 // targetHistoryCutOff is TestPropertyLaterRunsKeepHistoryMasksNearToday's

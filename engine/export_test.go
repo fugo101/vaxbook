@@ -62,6 +62,37 @@ func InfluencingSeries(e *Engine, in Input) (map[string][]string, error) {
 	return out, nil
 }
 
+// LatestEndSeries returns, for each disease of e with a seriesUsed, the
+// sorted IDs of seriesUsed and of the candidate series of every later run
+// that the shown result (the latest evaluated birth date's) joined. It is
+// test-only: TestPropertyLayersOnlyAppend subtracts it from
+// InfluencingSeries to find the series that only another agreeing evaluated
+// birth date or its later runs contribute (issue #53, Q131 (a)).
+func LatestEndSeries(e *Engine, in Input) (map[string][]string, error) {
+	birth, byDisease, err := e.prepare(in)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	pc := profileOf(in, birth)
+	for i := range e.diseases {
+		tl := &e.diseases[i]
+		a, res := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], pc, &laterCfg{tl: tl})
+		if len(a.SeriesUsed) == 0 {
+			continue
+		}
+		ids := slices.Clone(a.SeriesUsed)
+		for _, lr := range res.later {
+			for _, c := range lr.r.series {
+				ids = append(ids, lr.dz.series[c].id)
+			}
+		}
+		slices.Sort(ids)
+		out[tl.id] = slices.Compact(ids)
+	}
+	return out, nil
+}
+
 // CandidateView is one candidate series of the final result of steps 4–9
 // for a disease, as the S4b properties read it (issue #28): complete or
 // not, its next dose number, the per-plan earliest dates of that dose

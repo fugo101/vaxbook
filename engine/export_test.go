@@ -31,11 +31,8 @@ func DisagreeingRecords(e *Engine, in Input) (map[string][]string, error) {
 // every later run that joined the merge and, when step 4's results agree, of
 // every evaluated birth date and of its joined later runs. It is test-only:
 // TestPropertyLayersOnlyAppend reads it as its series-suspension oracle. A
-// disease with none is absent.
-//
-// It reads the joined later runs of the final result (endResult.later); the
-// fix for #53 swaps the body for the builder layer 3 itself reads, which
-// also holds every agreeing evaluated birth date's series.
+// disease with none is absent. It reads the builder layer 3 itself reads
+// (diseaseModel.influencing).
 func InfluencingSeries(e *Engine, in Input) (map[string][]string, error) {
 	birth, byDisease, err := e.prepare(in)
 	if err != nil {
@@ -47,17 +44,9 @@ func InfluencingSeries(e *Engine, in Input) (map[string][]string, error) {
 		tl := &e.diseases[i]
 		dz := tl.at(in.Today)
 		a, res := dz.assess(birth, in.Today, byDisease[tl.id], pc, &laterCfg{tl: tl})
-		if len(a.SeriesUsed) == 0 {
-			continue
+		if ids := dz.influencing(a, res); len(ids) > 0 {
+			out[tl.id] = ids
 		}
-		ids := slices.Clone(a.SeriesUsed)
-		for _, lr := range res.later {
-			for _, c := range lr.r.series {
-				ids = append(ids, lr.dz.series[c].id)
-			}
-		}
-		slices.Sort(ids)
-		out[tl.id] = slices.Compact(ids)
 	}
 	return out, nil
 }

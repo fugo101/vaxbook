@@ -123,20 +123,24 @@ func (pc profileContext) historyDeclaration(disease string) (Declaration, bool) 
 // every path of assess (issue #16 In scope 3–6, issue #18 In scope 5). A
 // profile pregnant at today appends IN_PREGNANCY for a pregnancyConsider or
 // pregnancyInfoOnly disease; a disease suspension of dz, a series
-// suspension of a series in a.SeriesUsed, or (since S6) a rule suspension
-// of a rule in applied, the rules assess applied to a, appends SUSPENDED
-// (so an outOfAge with no seriesUsed is not touched by a series
-// suspension, and a suspended rule that did not apply changes nothing:
-// F11.8 spec:525, sad:356, issue #17 In scope 9); an active acknowledged
+// suspension of a series in influencing, or (since S6) a rule suspension of
+// a rule in applied, the rules assess applied to a, appends SUSPENDED
+// (F11.8 spec:525, sad:356, issue #17 In scope 9). influencing is the
+// series that produced the result (diseaseModel.influencing): a.SeriesUsed,
+// the series of every later run that joined the merge and of every agreeing
+// evaluated birth date (issue #53, #54, Q131 (a)); it is empty when
+// a.SeriesUsed is, so an outOfAge with no seriesUsed is not touched by a
+// series suspension, and a suspended rule that did not apply changes
+// nothing. An active acknowledged
 // declaration appends its DECLARED_* code; an information-only disease
 // (infoOnly, or pregnancyInfoOnly when not pregnant) appends INFO_ONLY.
 // The highest that applies decides: infoOnly, else acknowledged, else ⚪,
 // else inPregnancy. When one decides, the next dose and products are
 // dropped, and seriesUsed and estimated stay.
-func (dz diseaseModel) topLayers(a Assessment, pc profileContext, today Date, applied []string) Assessment {
+func (dz diseaseModel) topLayers(a Assessment, pc profileContext, today Date, applied, influencing []string) Assessment {
 	pregnant := pc.preg.state == statePregnant
 	inPregnancy := pregnant && (dz.pregnancyConsider || dz.pregnancyInfoOnly)
-	suspended := pc.diseases[dz.id] || slices.ContainsFunc(a.SeriesUsed, func(id string) bool { return pc.series[id] }) ||
+	suspended := pc.diseases[dz.id] || slices.ContainsFunc(influencing, func(id string) bool { return pc.series[id] }) ||
 		slices.ContainsFunc(applied, func(id string) bool { return pc.rules[id] })
 	ack := pc.acknowledged(dz.id, today)
 	if inPregnancy {
@@ -163,6 +167,27 @@ func (dz diseaseModel) topLayers(a Assessment, pc profileContext, today Date, ap
 	}
 	a.NextDose, a.Products = nil, nil
 	return a
+}
+
+// influencing returns the IDs of the series that produced the assessment a
+// of dz, built from res, the result of steps 4–9 it came from: a.SeriesUsed,
+// the series of every later run that joined the merge (endResult.laterSeries)
+// and of every agreeing evaluated birth date (endResult.subSeries), sorted
+// without repeats. Layer 3 applies a series suspension of any of them (F11.8
+// spec:525: the item was produced by that series; issue #53, #54, owner
+// decision Q131 (a)). It is nil when a.SeriesUsed is empty (an outOfAge with
+// no dose given, or a stop before step 3), so layer 3 then reads no series.
+func (dz diseaseModel) influencing(a Assessment, res endResult) []string {
+	if len(a.SeriesUsed) == 0 {
+		return nil
+	}
+	ids := slices.Clone(a.SeriesUsed)
+	for _, c := range res.subSeries {
+		ids = append(ids, dz.series[c].id)
+	}
+	ids = append(ids, res.laterSeries...)
+	slices.Sort(ids)
+	return slices.Compact(ids)
 }
 
 // pending reports whether an assessment puts its disease in

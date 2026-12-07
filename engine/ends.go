@@ -46,6 +46,16 @@ type endResult struct {
 	later  []laterRun
 	ranAt  []Date
 	ranKey string
+	// laterSeries are the IDs of the candidate series of every later run
+	// that joined the merge (on each run's segment model), and subSeries
+	// the candidate series of every evaluated birth date when step 4's
+	// results agree (indexes into today's model's series): the series that
+	// influenced the result besides series, which layer 3 also reads (issue
+	// #53, #54, owner decision Q131 (a)). Both are sorted without repeats,
+	// and nil when empty; for agreeing results laterSeries holds every
+	// result's.
+	laterSeries []string
+	subSeries   []int
 	// booster is the ID of the booster rule that step 8 applied to this
 	// result (withBooster), "" for none; layer 3 reads it (issue #17 In
 	// scope 9).
@@ -98,7 +108,11 @@ func distanceOnly(class string) bool {
 // With doses given the ends share their limits, so only the code can differ.
 // Agreement is an equivalence, so the results all agree when each agrees
 // with the latest one. Then the latest result is used, with its series
-// (seriesUsed) and products (issue #23 Q40, amended in PR #27). A ⚪ result
+// (seriesUsed) and products (issue #23 Q40, amended in PR #27), and it also
+// carries the candidate series of every result and of every result's joined
+// later runs (subSeries, laterSeries), which layer 3 reads: a series
+// suspension then covers a sub-range whose series the shown dates agree
+// with (issue #54, Q131 (a)). A ⚪ result
 // keeps the other results' reasons that it lacks; any other result keeps
 // only those that are not bucket reasons (bucketReason), which describe the
 // latest result's bucket. They are added from the latest birth date down.
@@ -145,6 +159,16 @@ func compareResults(rs []endResult, hint Hint) endResult {
 	if agree {
 		res := later
 		res.disagreeing = disagreeing
+		var sub []int
+		var ls []string
+		for _, r := range rs {
+			sub = append(sub, r.series...)
+			sub = append(sub, r.subSeries...)
+			ls = append(ls, r.laterSeries...)
+		}
+		slices.Sort(sub)
+		slices.Sort(ls)
+		res.subSeries, res.laterSeries = slices.Compact(sub), slices.Compact(ls)
 		res.reasons = slices.Clone(later.reasons)
 		for _, r := range later.reasons {
 			listed[reasonKey(r)] = true

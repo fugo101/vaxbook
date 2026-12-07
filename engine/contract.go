@@ -724,7 +724,9 @@ const (
 	// a "declined" declaration (layer 2). No params. Added in S5 (issue #16).
 	ReasonDeclaredDeclined ReasonCode = "DECLARED_DECLINED"
 	// ReasonSuspended: blocking. An admin suspension of the disease, or of a
-	// series in SeriesUsed (layer 3). No params. Added in S5 (issue #16).
+	// series that produced the result: one in SeriesUsed, of a later run
+	// that joined the merge, or of an agreeing evaluated birth date (layer
+	// 3, issue #53). No params. Added in S5 (issue #16).
 	ReasonSuspended ReasonCode = "SUSPENDED"
 	// ReasonNotEntered: blocking. Under history status notFinished, the
 	// next dose was due before HistoryStatusAt (layer 6). Params: variant,

@@ -204,6 +204,11 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses [
 // the result's ranKey, which step 4 compares across the evaluated birth
 // dates (Q123 (a)); a result whose catch-up ⚪ stands carries it too.
 //
+// Both the merged result and the Otherwise one carry the candidate series
+// of every later run that joined (endResult.laterSeries; the failing run
+// did not join), which layer 3 reads besides seriesUsed (issue #53, Q131
+// (a)). seriesUsed stays today's.
+//
 // Per evaluated date it makes at most one run per boundary in (today, O],
 // a constant of the snapshot, and runner builds each B's candidates once.
 func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endResult, runAt func(Date) func(birthEnd) endResult) endResult {
@@ -235,6 +240,7 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 			out.reasons = insertBeforeOnTrack(pre.reasons, Reason{Code: ReasonRuleChangePending})
 		}
 		out.later, out.ranAt, out.ranKey = runs[1:], ran, strings.Join(keys, ";")
+		out.laterSeries = joinedSeries(runs)
 		return out
 	}
 	done := make([]bool, len(tl.starts))
@@ -284,6 +290,7 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 	}
 	merged.products = products
 	merged.later, merged.ranAt, merged.ranKey = runs[1:], ran, strings.Join(keys, ";")
+	merged.laterSeries = joinedSeries(runs)
 	if !b.known {
 		return merged
 	}
@@ -309,6 +316,22 @@ func runKey(B Date, dzB diseaseModel, series []int) string {
 		ids[j] = dzB.series[c].id
 	}
 	return B.String() + " " + strings.Join(ids, ",")
+}
+
+// joinedSeries returns the IDs of the candidate series of the later runs
+// in runs[1:] (runs[0] is today's run), each on its segment's model, sorted
+// without repeats; nil when there is none. Layer 3 reads them (issue #53,
+// Q131 (a)): the shown dates are checked against those series, so a
+// suspension of one covers the result.
+func joinedSeries(runs []laterRun) []string {
+	var ids []string
+	for _, lr := range runs[1:] {
+		for _, c := range lr.r.series {
+			ids = append(ids, lr.dz.series[c].id)
+		}
+	}
+	slices.Sort(ids)
+	return slices.Compact(ids)
 }
 
 // narrow is the products rule of the merge (laterRuns "Merge"): today's

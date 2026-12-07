@@ -329,7 +329,7 @@ var blockingCodes = map[engine.ReasonCode]bool{
 	engine.ReasonDoseAfterMaxAge: true, engine.ReasonCheckProductName: true, engine.ReasonMixedProducts: true,
 	engine.ReasonOutOfAgeUncertain: true, engine.ReasonNoSeriesInEffect: true, engine.ReasonCatchUpAskDoctor: true,
 	engine.ReasonRuleChangePending: true, engine.ReasonSuspended: true, engine.ReasonNotEntered: true,
-	engine.ReasonForgotChildhood: true, engine.ReasonDeclaredUnknown: true,
+	engine.ReasonForgotChildhood: true, engine.ReasonDeclaredUnknown: true, engine.ReasonDosePossiblyExtra: true,
 }
 
 // acknowledgedCodes are the reasons of the acknowledged block (layer 2,

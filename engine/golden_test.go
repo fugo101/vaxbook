@@ -383,6 +383,7 @@ var reasonParams = map[engine.ReasonCode][]string{
 	engine.ReasonPrePregnancy:                 nil,
 	engine.ReasonPregnancyDeferred:            nil,
 	engine.ReasonPostpartumAskDoctor:          nil,
+	engine.ReasonDosePossiblyExtra:            {"dose"},
 }
 
 // optionalParams lists, per code, the params member it may carry beyond its

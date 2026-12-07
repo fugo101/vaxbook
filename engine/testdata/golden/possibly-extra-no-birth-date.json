@@ -1,0 +1,81 @@
+{
+  "ruleset": "illustrative-switch",
+  "input": {
+    "today": "2026-07-01",
+    "profile": {
+      "birth": {
+        "precision": "none"
+      }
+    },
+    "doses": [
+      {
+        "id": "m",
+        "diseases": [
+          "hepb"
+        ],
+        "product": "hepb-mono",
+        "date": {
+          "value": "2026-01-01",
+          "precision": "day"
+        }
+      },
+      {
+        "id": "h1",
+        "diseases": [
+          "hepb"
+        ],
+        "product": "hexa",
+        "date": {
+          "value": "2026-03-01",
+          "precision": "day"
+        }
+      },
+      {
+        "id": "h2",
+        "diseases": [
+          "hepb"
+        ],
+        "product": "hexa",
+        "date": {
+          "value": "2026-04-01",
+          "precision": "day"
+        }
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-switch-s6",
+    "today": "2026-07-01",
+    "assessments": [
+      {
+        "disease": "hepb",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "hepb-hexa"
+        ],
+        "estimated": true,
+        "reasons": [
+          {
+            "code": "COMPLETE"
+          },
+          {
+            "code": "DOSE_POSSIBLY_EXTRA",
+            "params": {
+              "dose": "m"
+            }
+          }
+        ]
+      },
+      {
+        "disease": "rota",
+        "bucket": "unknown",
+        "estimated": true,
+        "reasons": [
+          {
+            "code": "NO_BIRTH_DATE"
+          }
+        ]
+      }
+    ]
+  }
+}

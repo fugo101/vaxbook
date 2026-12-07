@@ -1,0 +1,117 @@
+{
+  "ruleset": "illustrative-switch",
+  "input": {
+    "today": "2026-07-01",
+    "profile": {
+      "birth": {
+        "value": "2025-12-15",
+        "precision": "day"
+      }
+    },
+    "doses": [
+      {
+        "id": "m",
+        "diseases": [
+          "hepb"
+        ],
+        "product": "hepb-mono",
+        "date": {
+          "value": "2026-01",
+          "precision": "month"
+        }
+      },
+      {
+        "id": "h1",
+        "diseases": [
+          "hepb"
+        ],
+        "product": "hexa",
+        "date": {
+          "value": "2026-03-01",
+          "precision": "day"
+        }
+      },
+      {
+        "id": "h2",
+        "diseases": [
+          "hepb"
+        ],
+        "product": "hexa",
+        "date": {
+          "value": "2026-04-01",
+          "precision": "day"
+        }
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-switch-s6",
+    "today": "2026-07-01",
+    "assessments": [
+      {
+        "disease": "hepb",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "hepb-hexa"
+        ],
+        "estimated": true,
+        "reasons": [
+          {
+            "code": "DOSE_POSSIBLY_INVALID",
+            "params": {
+              "checks": [
+                "minAge"
+              ],
+              "dose": "m",
+              "number": 1
+            }
+          },
+          {
+            "code": "COMPLETE"
+          },
+          {
+            "code": "DOSE_POSSIBLY_EXTRA",
+            "params": {
+              "dose": "m"
+            }
+          }
+        ]
+      },
+      {
+        "disease": "rota",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2026-01-26",
+          "due": "2026-02-23",
+          "overdue": "2026-03-02"
+        },
+        "seriesUsed": [
+          "rota-rotarix",
+          "rota-rotateq"
+        ],
+        "products": [
+          "rotarix",
+          "rotateq"
+        ],
+        "reasons": [
+          {
+            "code": "SAFEST_SERIES",
+            "params": {
+              "candidates": [
+                {
+                  "product": "rotarix",
+                  "series": "rota-rotarix"
+                },
+                {
+                  "product": "rotateq",
+                  "series": "rota-rotateq"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -754,8 +754,9 @@ type readingKey struct {
 // when not complete (masked included), the booster's n + 1 when step 8
 // extended a complete series, none for a complete series with no booster.
 // A reading that stops before step 4 has a zero res: not complete, 0. Two
-// outOfAge readings agree, as do two complete readings with no booster:
-// neither shows a next dose number.
+// outOfAge readings have equal keys, as do two complete readings with no
+// booster: neither shows a next dose number. Equal keys alone do not make
+// the readings agree (agree).
 func readingKeyOf(a Assessment, res endResult) readingKey {
 	if a.Block == BlockOutOfAge {
 		return readingKey{out: true}

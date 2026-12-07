@@ -184,16 +184,68 @@ func activeAcknowledged(in engine.Input, disease string) (engine.ReasonCode, boo
 
 // appliedSuspensions returns the kinds of in's suspensions that apply to
 // a, the base assessment of its disease: a disease suspension iff its ID is
-// the disease, a series suspension iff its ID is in a's seriesUsed. An
-// unknown ID never applies.
-func appliedSuspensions(in engine.Input, a engine.Assessment) map[engine.SuspensionKind]bool {
-	out := map[engine.SuspensionKind]bool{}
+// the disease, a series suspension iff its ID is in influencing, the series
+// that produced a (engine.InfluencingSeries: seriesUsed, and the series of
+// every joined later run and of every agreeing evaluated birth date; issue
+// #53, Q131 (a)). outside reports that an applied series suspension names a
+// series outside a's seriesUsed. An unknown ID never applies.
+func appliedSuspensions(in engine.Input, a engine.Assessment, influencing []string) (applied map[engine.SuspensionKind]bool, outside bool) {
+	applied = map[engine.SuspensionKind]bool{}
 	for _, s := range in.Suspensions {
-		if s.Kind == engine.SuspendDisease && s.ID == a.Disease || s.Kind == engine.SuspendSeries && slices.Contains(a.SeriesUsed, s.ID) {
-			out[s.Kind] = true
+		switch {
+		case s.Kind == engine.SuspendDisease && s.ID == a.Disease:
+			applied[s.Kind] = true
+		case s.Kind == engine.SuspendSeries && slices.Contains(influencing, s.ID):
+			applied[s.Kind] = true
+			outside = outside || !slices.Contains(a.SeriesUsed, s.ID)
 		}
 	}
-	return out
+	return applied, outside
+}
+
+// checkInfluencing checks the influencing sets of base's assessments
+// (engine.InfluencingSeries) apart from the engine's builder: a disease
+// with no seriesUsed has none (an outOfAge with no dose given is not
+// touched by a series suspension, sad:391); otherwise its set holds every
+// series of seriesUsed and the candidates at k of every joined later run
+// (engine.ResultViews' Later). It returns the IDs of the sets outside
+// their seriesUsed, sorted, for the targeted suspension draw.
+func checkInfluencing(t testing.TB, name string, e *engine.Engine, base engine.Input, outA engine.Output, infl map[string][]string) []string {
+	t.Helper()
+	views, err := engine.ResultViews(e, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pool []string
+	for _, a := range outA.Assessments {
+		set, ok := infl[a.Disease]
+		if len(a.SeriesUsed) == 0 {
+			if ok {
+				t.Fatalf("%s %s: influencing set %v with no seriesUsed (input %+v)", name, a.Disease, set, base)
+			}
+			continue
+		}
+		want := slices.Clone(a.SeriesUsed)
+		for _, lv := range views[a.Disease].Later {
+			want = append(want, lv.AtK...)
+		}
+		for _, id := range want {
+			if !slices.Contains(set, id) {
+				t.Fatalf("%s %s: influencing set %v lacks %s (seriesUsed %v, later runs %+v; input %+v)",
+					name, a.Disease, set, id, a.SeriesUsed, views[a.Disease].Later, base)
+			}
+		}
+		if !slices.IsSorted(set) || len(slices.Compact(slices.Clone(set))) != len(set) {
+			t.Fatalf("%s %s: influencing set %v is not sorted and de-duplicated", name, a.Disease, set)
+		}
+		for _, id := range set {
+			if !slices.Contains(a.SeriesUsed, id) {
+				pool = append(pool, id)
+			}
+		}
+	}
+	slices.Sort(pool)
+	return slices.Compact(pool)
 }
 
 // checkAppended checks that b is a with the codes x appended (SAD §5.3 step
@@ -251,31 +303,47 @@ func checkAppended(t testing.TB, name string, in engine.Input, a, b engine.Asses
 // "Layers only append", sad:387): layers 2 and 3 only append. On every
 // fixture, for each pair of randomProfileInput, with A base's assessment of
 // a disease and B full's, B is A with X appended (checkAppended), X being in
-// order SUSPENDED iff a disease or series suspension applies
-// (appliedSuspensions), then the DECLARED_* code of the disease's active
-// acknowledged declaration (activeAcknowledged). Every assessment passes
-// checkAssessmentShape.
+// order SUSPENDED iff a disease suspension or a series suspension of a
+// series that produced A applies (appliedSuspensions over
+// engine.InfluencingSeries: seriesUsed and the series of every joined later
+// run and every agreeing evaluated birth date; issue #53, Q131 (a)), then
+// the DECLARED_* code of the disease's active acknowledged declaration
+// (activeAcknowledged). Every assessment passes checkAssessmentShape, and
+// the influencing sets pass checkInfluencing. So that the series clause
+// bites beyond seriesUsed, one draw in four, from its own generator (so
+// randomProfileInput's draws are those of TestPropertyPending), adds to
+// full one series suspension drawn from base's influencing sets minus their
+// seriesUsed, when any is left.
 //
 // Counters (each must be reached): an infoOnly A with a non-empty X; an
 // acknowledged B per acknowledged kind; an expired postponedUntil; SUSPENDED
-// per suspension kind (disease, series); an acknowledged B over an outOfAge
-// A; a SUSPENDED ⚪ B over a ⚪ A; and an A carrying NOT_ENTERED,
-// FORGOT_CHILDHOOD and DECLARED_UNKNOWN (layers 6 and 7 reached).
+// per suspension kind (disease, series); SUSPENDED by a series outside
+// seriesUsed; an acknowledged B over an outOfAge A; a SUSPENDED ⚪ B over a
+// ⚪ A; and an A carrying NOT_ENTERED, FORGOT_CHILDHOOD and DECLARED_UNKNOWN
+// (layers 6 and 7 reached).
 func TestPropertyLayersOnlyAppend(t *testing.T) {
 	t.Parallel()
 	counts := map[string]int{}
 	for _, fx := range fixtures(t) {
 		rng := rand.New(rand.NewPCG(19, uint64(len(fx.name))))
+		target := rand.New(rand.NewPCG(53, uint64(len(fx.name))))
 		for range propertyRuns {
 			full, base := randomProfileInput(t, rng, fx)
 			outA, _ := evaluate(t, fx.engine, base)
+			infl, err := engine.InfluencingSeries(fx.engine, base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pool := checkInfluencing(t, fx.name, fx.engine, base, outA, infl); len(pool) > 0 && target.IntN(4) == 0 {
+				full.Suspensions = append(full.Suspensions, engine.Suspension{Kind: engine.SuspendSeries, ID: pool[target.IntN(len(pool))]})
+			}
 			outB, _ := evaluate(t, fx.engine, full)
 			for i, a := range outA.Assessments {
 				b := outB.Assessments[i]
 				checkAssessmentShape(t, fx.name, a)
 				checkAssessmentShape(t, fx.name, b)
 				var x []engine.ReasonCode
-				applied := appliedSuspensions(full, a)
+				applied, outside := appliedSuspensions(full, a, infl[a.Disease])
 				if len(applied) > 0 {
 					x = append(x, engine.ReasonSuspended)
 				}
@@ -310,6 +378,9 @@ func TestPropertyLayersOnlyAppend(t *testing.T) {
 				for k := range applied {
 					counts["SUSPENDED by "+string(k)]++
 				}
+				if outside {
+					counts["SUSPENDED by a series outside seriesUsed"]++
+				}
 				if len(applied) > 0 && !active && a.Bucket == engine.BucketUnknown && b.Bucket == engine.BucketUnknown {
 					counts["SUSPENDED over ⚪"]++
 				}
@@ -325,6 +396,7 @@ func TestPropertyLayersOnlyAppend(t *testing.T) {
 		"expired postponedUntil",
 		"SUSPENDED by "+string(engine.SuspendDisease),
 		"SUSPENDED by "+string(engine.SuspendSeries),
+		"SUSPENDED by a series outside seriesUsed",
 		"acknowledged over outOfAge",
 		"SUSPENDED over ⚪",
 		"A carries "+string(engine.ReasonNotEntered),
@@ -486,4 +558,124 @@ func TestPropertyRuleSuspensionScope(t *testing.T) {
 		"SUSPENDED by "+string(ruleset.RuleExtraDose),
 		"sameProduct not applied",
 	)
+}
+
+// suspensionDays returns the days of the birth range [lo, hi] that
+// TestPropertySuspensionOverBirthRange evaluates as exact birth dates: every
+// day for a month-precise birth date; for a year-precise one, every 7th day
+// from lo, hi, and the days within 2 of each point where a series of
+// disease can change its verdict at an age: ref − span for each age span of
+// its series (startAge min and max, maxAgeStart, maxAgeComplete,
+// catchUpAfterAge), ref being today or a validity boundary of the disease
+// after today (a later run's evaluation date). Month arithmetic clamps, so
+// ref − span is only near the day b with b + span = ref, hence the margin.
+// Every day of a year range would cost several times as much, and the
+// checks also run under -race and on wasm.
+func suspensionDays(s *ruleset.Snapshot, disease string, lo, hi, today engine.Date, year bool) []engine.Date {
+	var out []engine.Date
+	step := 1
+	if year {
+		step = 7
+	}
+	for d := lo; !d.After(hi); d = d.AddDays(step) {
+		out = append(out, d)
+	}
+	out = append(out, hi)
+	if year {
+		refs := []engine.Date{today}
+		for _, b := range boundaries(s, disease) {
+			if b.After(today) {
+				refs = append(refs, b)
+			}
+		}
+		for _, sr := range s.Series {
+			if sr.Disease != disease {
+				continue
+			}
+			spans := []*ruleset.Span{sr.MaxAgeStart, sr.MaxAgeComplete, sr.CatchUpAfterAge}
+			if sr.StartAge != nil {
+				spans = append(spans, &sr.StartAge.Min, sr.StartAge.Max)
+			}
+			for _, sp := range spans {
+				if sp == nil {
+					continue
+				}
+				for _, ref := range refs {
+					x := ref.AddSpan(ruleset.Span{N: -sp.N, Unit: sp.Unit})
+					for i := -2; i <= 2; i++ {
+						if d := x.AddDays(i); !d.Before(lo) && !d.After(hi) {
+							out = append(out, d)
+						}
+					}
+				}
+			}
+		}
+	}
+	slices.SortFunc(out, engine.Date.Compare)
+	return slices.Compact(out)
+}
+
+// TestPropertySuspensionOverBirthRange (issue #54, owner decision Q131 (a);
+// SAD §5.7, F11.8, P1): a suspended item never stays actionable over an
+// imprecise birth date. On every fixture, each draw is randomDayInput's
+// today and birth date with no dose, the birth date cut to its month or,
+// half the time, its year, and one {series} suspension of a series of the
+// snapshot, drawn uniformly. Where the range's result for the series'
+// disease without the suspension has a next dose, each day of
+// suspensionDays is evaluated as an exact birth date with the suspension;
+// when some day's result for that disease carries SUSPENDED, the range's
+// result with the suspension has no next dose. A range whose result has no
+// next dose without the suspension has none with it (layers only append),
+// so the other draws are skipped.
+//
+// Counters (each must be reached): an exact day SUSPENDED; and the fix
+// decides: an exact day SUSPENDED whose series is not in the range's
+// seriesUsed, so that only the series of another evaluated birth date or of
+// a later run decides it.
+func TestPropertySuspensionOverBirthRange(t *testing.T) {
+	t.Parallel()
+	counts := map[string]int{}
+	for _, fx := range fixtures(t) {
+		rng := rand.New(rand.NewPCG(54, uint64(len(fx.name))))
+		for range propertyRuns {
+			day := randomDayInput(t, rng, fx.snap)
+			v, year := day.Profile.Birth.Value[:7], rng.IntN(2) == 0
+			birth := engine.RecalledDate{Value: v, Precision: engine.Month}
+			if year {
+				birth = engine.RecalledDate{Value: v[:4], Precision: engine.Year}
+			}
+			bare := engine.Input{Today: day.Today, Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
+			sr := fx.snap.Series[rng.IntN(len(fx.snap.Series))]
+			in := bare
+			in.Suspensions = []engine.Suspension{{Kind: engine.SuspendSeries, ID: sr.ID}}
+			outBare, _ := evaluate(t, fx.engine, bare)
+			if pick(t, outBare, sr.Disease).NextDose == nil {
+				continue
+			}
+			out, _ := evaluate(t, fx.engine, in)
+			a := pick(t, out, sr.Disease)
+			lo, hi, ok := testPeriod(birth, in.Today)
+			if !ok {
+				t.Fatalf("%s: no birth range for %+v", fx.name, birth)
+			}
+			for _, d := range suspensionDays(fx.snap, sr.Disease, lo, hi, in.Today, year) {
+				exact := in
+				exact.Profile.Birth = dayDate(d.String())
+				e, _ := evaluate(t, fx.engine, exact)
+				if !hasCode(pick(t, e, sr.Disease), engine.ReasonSuspended) {
+					continue
+				}
+				counts["an exact day SUSPENDED"]++
+				if !slices.Contains(a.SeriesUsed, sr.ID) {
+					counts["the fix decides"]++
+				}
+				if a.NextDose != nil {
+					t.Fatalf("%s %s: birth %s is SUSPENDED by %s, but the range %+v keeps its next dose %+v\n  (input %+v)",
+						fx.name, sr.Disease, d, sr.ID, birth, a, in)
+				}
+				break
+			}
+		}
+	}
+	requireCounters(t, counts, "an exact day SUSPENDED", "the fix decides")
 }

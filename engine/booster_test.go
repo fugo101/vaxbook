@@ -235,20 +235,23 @@ func TestRuleWindows(t *testing.T) {
 // for the disease, to which every rule applies). With a possibly extra
 // record the engine runs two readings, C counting every such record and R
 // removing every one: when they disagree on completeness or the next dose
-// number, or C is definite and R is ⚪, hepb is ⚪ with C's reasons and
-// DOSE_POSSIBLY_EXTRA{dose} per such record; when they agree, it is C's
-// result. A possibly extra record is
-// never a known product for SWITCHED_PRODUCT. rota is main's in every row.
+// number, the bucket or block, or the next dose's dates, hepb is ⚪ with C's
+// reasons and DOSE_POSSIBLY_EXTRA{dose} per such record; when they agree,
+// it is C's result. A possibly extra record is never a known product for
+// SWITCHED_PRODUCT. rota is main's in every row.
 //
-// The six rows from S6 keep main's checks of the record (their C and R
-// agree, or no record is possibly extra), so for them hepb is also the
-// rule-less snapshot's result with SWITCHED_PRODUCT taken out (ruleless).
-// The new rows drop h3 unless stated, so that removing the record leaves
-// the series incomplete. Pins the three classes (R.Hi, not R.Lo, before b_lo
-// + 1m; the earliest birth date of a month; a missing birth date; an
-// undated record; an unknown product), the comparison of the two readings'
-// keys, a ⚪ R never agreeing with a definite C, and SWITCHED_PRODUCT's
-// exclusion of a possibly extra record.
+// Four of the six rows from S6 keep main's checks of the record (their C
+// and R agree, or no record is possibly extra), so for them hepb is also
+// the rule-less snapshot's result with SWITCHED_PRODUCT taken out
+// (ruleless). In the other two, "off-catalog m1" and "birth 2025-12-15, m1
+// in 2026-01", C is ⚪ and R ✅ with the same key, so the readings differ in
+// bucket only (owner decision 2026-12-07). The new rows drop h3 unless
+// stated, so that removing the record leaves the series incomplete. Pins
+// the three classes (R.Hi, not R.Lo, before b_lo + 1m; the earliest birth
+// date of a month; a missing birth date; an undated record; an unknown
+// product), the comparison of the two readings' keys and buckets, a ⚪ R
+// never agreeing with a definite C, a ⚪ C never agreeing with a definite R,
+// and SWITCHED_PRODUCT's exclusion of a possibly extra record.
 func TestExtraDoseOnlyWhenCertain(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-switch")
@@ -291,21 +294,22 @@ func TestExtraDoseOnlyWhenCertain(t *testing.T) {
 		// h1–h3 complete → agree.
 		{"no birth date", noBirth, at(t, "hepb", engine.BucketComplete, nil, hexaUsed, true, completeR), true},
 		// A freeProduct is unknown for hepb: every rule applies, and 01-01 <
-		// b + 1m, so m1 is possibly extra. C: m1 invalid, h1–h3 complete; R:
-		// h1–h3 complete → agree → C.
+		// b + 1m, so m1 is possibly extra. C: m1 invalid, h1–h3 complete →
+		// ⚪; R: h1–h3 complete → ✅. Same key, but ⚪ ≠ ✅ → ⚪.
 		{"off-catalog m1", func(in *engine.Input) { in.Doses[0].Product, in.Doses[0].FreeProduct = nil, &free },
-			unknownAt("hepb", hexaUsed, true, m1Invalid, completeR, notInCatalog), true},
+			unknownAt("hepb", hexaUsed, true, m1Invalid, completeR, notInCatalog, m1Extra), false},
 		// Undated m1 is possibly extra. C: m1 floats, h1–h3 complete; R: h1–h3
 		// complete → agree → C, no SWITCHED_PRODUCT.
 		{"m1 undated", func(in *engine.Input) { in.Doses[0].Date = unknownDate },
 			at(t, "hepb", engine.BucketComplete, nil, hexaUsed, true, completeR), true},
 		// R = [01-01, 01-31] straddles b + 1m = 01-15: possibly extra. C: b +
 		// 6w = 01-26 lies in R, so m1 is possibly too young as dose 1 (⚪), h1
-		// is dose 2, h2 dose 3 (complete); R: h1–h3 complete → agree → C.
+		// is dose 2, h2 dose 3 (complete); R: h1–h3 complete → ✅. Same key,
+		// but ⚪ ≠ ✅ → ⚪.
 		{"birth 2025-12-15, m1 in 2026-01", func(in *engine.Input) {
 			in.Profile.Birth = dayDate("2025-12-15")
 			in.Doses[0].Date = monthDate("2026-01")
-		}, unknownAt("hepb", hexaUsed, true, possiblyInvalid("m1", 1, engine.CheckMinAge), completeR), true},
+		}, unknownAt("hepb", hexaUsed, true, possiblyInvalid("m1", 1, engine.CheckMinAge), completeR, m1Extra), false},
 		// Case 1 (golden possibly-extra-undated-mono): C complete (m1 dose 3),
 		// R 🔴 k 3 → ⚪.
 		{"two hexa, m1 undated", func(in *engine.Input) { twoHexa(in); in.Doses[0].Date = unknownDate },
@@ -480,9 +484,20 @@ func TestPossiblyExtraLayers(t *testing.T) {
 //     m's product picks hepb-mono-3, m floats → 1, k 2, today ≥ b + 5m →
 //     outOfAge [OUT_OF_AGE, PREVIOUS_DOSE_DATE_UNKNOWN{m}]; R: no record,
 //     hepb-hexa has no limit → 🔴 dose 1. The ⚪ drops C's block.
+//  4. Readings that differ in dates only (owner decision 2026-12-07):
+//     illustrative-switch with hepb-hexa dose 3 recommended firstDose + 4m
+//     and minIntervalFromFirst P16W; no birth date, today 2026-03-20, m1
+//     hepb-mono 2026-01-01 (possibly extra: no birth date), h1 hexa
+//     2026-02-15 numbered 2. C: m1 → 1, h1 → 2, dose 3 E = max(h1 + 4w =
+//     03-15, m1 + 16w = 04-23) = 04-23, Du = m1 + 4m = 05-01, O = 05-08 →
+//     🟡. R: h1 → 2 with dose 1 implied, h1 stands in for dose 1, so E =
+//     h1 + 16w = 06-07, Du = h1 + 4m = 06-15, O = 06-22 → 🟡. Both 🟡 dose
+//     3, but C's earliest date is one the rule rejects if m1 is extra (P1)
+//     → ⚪ with no next dose.
 //
-// Pins the booster's n + 1 in the key, the outOfAge member of the key and
-// the clearing of C's block on disagreement.
+// Pins the booster's n + 1 in the key, the outOfAge member of the key, the
+// clearing of C's block on disagreement and the next dose's dates in the
+// comparison.
 func TestPossiblyExtraKey(t *testing.T) {
 	t.Parallel()
 	mExtra := possiblyExtra("m")
@@ -518,6 +533,16 @@ func TestPossiblyExtraKey(t *testing.T) {
 	in.Doses = in.Doses[2:]
 	checkAssessment(t, pick(t, historyOutput(t, mono, in), "hepb"), unknownAt("hepb", []string{"hepb-mono-3"}, true,
 		outOfAge, engine.Reason{Code: engine.ReasonPreviousDoseDateUnknown, Params: engine.ReasonParams{Dose: "m"}}, mExtra))
+
+	first := ruleVariant(t, "illustrative-switch", func(s *ruleset.Snapshot) {
+		i := slices.IndexFunc(s.Series, func(sr ruleset.Series) bool { return sr.ID == "hepb-hexa" })
+		d := &s.Series[i].Plans[0].Doses[2]
+		d.Recommended.From, d.MinIntervalFromFirst = ruleset.FromFirstDose, spanOf(t, "P16W")
+	})
+	in = engine.Input{Today: mustDate(t, "2026-03-20"), Profile: engine.Profile{Birth: engine.RecalledDate{Precision: engine.None}}, Doses: []engine.DoseRecord{
+		doseOf("hepb", "m1", dayDate("2026-01-01"), "hepb-mono"), numbered(doseOf("hepb", "h1", dayDate("2026-02-15"), "hexa"), 2),
+	}}
+	checkAssessment(t, pick(t, historyOutput(t, first, in), "hepb"), unknownAt("hepb", hexaUsed, true, possiblyExtra("m1")))
 }
 
 // TestSwitchScope (In scope 6): SWITCHED_PRODUCT needs two distinct known

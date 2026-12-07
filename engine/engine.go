@@ -682,9 +682,10 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 //
 // When the readings agree (agree) the result is C's: the ordinary checks
 // on the record stay (SAD §17 item 15). When they disagree on
-// completeness, the next dose number or outOfAge, or C is definite and R
-// is ⚪, no definite verdict is shown: C's assessment becomes a data ⚪ (layer 7) with no block, next
-// dose or products, C's reasons kept as masked reasons, and one
+// completeness, the next dose number or outOfAge, the bucket or block, or
+// the next dose's dates, no definite verdict is shown: C's assessment
+// becomes a data ⚪ (layer 7) with no block, next dose or products, C's
+// reasons kept as masked reasons, and one
 // DOSE_POSSIBLY_EXTRA{dose} per possibly extra record, by record ID, after
 // them. C runs first, so only C reaches later's test hook.
 func (dz diseaseModel) twoReadings(a Assessment, birth birthRange, today Date, all, doses, possible []givenDose, pc profileContext, later *laterCfg, applied []string) (Assessment, endResult, []string) {
@@ -717,13 +718,27 @@ func (dz diseaseModel) twoReadings(a Assessment, birth birthRange, today Date, a
 }
 
 // agree reports whether twoReadings shows C's result: the readings' keys
-// are equal (readingKeyOf), and R is not ⚪ unless C is. A ⚪ R keeps
-// another ending open even when its key matches, say a possibly invalid
-// last dose with COMPLETE, so it never supports a definite C (P1: a less
-// precise date must not turn R's ⚪ into C's verdict). A ⚪ C with a
-// definite R of the same key shows C's ⚪, which is no verdict.
+// are equal (readingKeyOf), and so are their buckets, blocks and next
+// doses, dates and presence included (owner decision 2026-12-07). Equal
+// buckets mean a ⚪ R never agrees with a definite C: a ⚪ R keeps another
+// ending open even when its key matches, say a possibly invalid last dose
+// with COMPLETE (P1: a less precise date must not turn R's ⚪ into C's
+// verdict). Nor does a ⚪ C agree with a definite R: C's reasons, say
+// DOSE_INVALID on the record, may not hold if the record is extra. Equal
+// dates keep C from showing an earliest date the rule rejects when the
+// record is extra, say one a firstDose anchor moved earlier (P1).
 func agree(aC Assessment, resC endResult, aR Assessment, resR endResult) bool {
-	return readingKeyOf(aC, resC) == readingKeyOf(aR, resR) && (aR.Bucket != BucketUnknown || aC.Bucket == BucketUnknown)
+	return readingKeyOf(aC, resC) == readingKeyOf(aR, resR) &&
+		aC.Bucket == aR.Bucket && aC.Block == aR.Block && sameNextDose(aC.NextDose, aR.NextDose)
+}
+
+// sameNextDose reports whether x and y are both absent, or both present
+// with the same number and dates.
+func sameNextDose(x, y *NextDose) bool {
+	if x == nil || y == nil {
+		return x == y
+	}
+	return *x == *y
 }
 
 // readingKey is what twoReadings compares between its two readings (issue

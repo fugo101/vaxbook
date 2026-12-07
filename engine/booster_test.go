@@ -320,8 +320,8 @@ func TestExtraDoseOnlyWhenCertain(t *testing.T) {
 		// Case 2 (main): 01-01 < b + 1m → certainly extra, removed; h1 → 1,
 		// h2 → 2; dose 3 E = 04-29, Du = 4m@b = 05-01, O = 05-08 → 🔴.
 		{"two hexa, m1 dated", twoHexa, case2, false},
-		// No product is unknown for hepb (AC 1 Default): undated m1 is
-		// possibly extra, as with hepb-mono.
+		// No product is unknown for hepb (AC 1 Default, owner-confirmed
+		// 2026-12-07): undated m1 is possibly extra, as with hepb-mono.
 		{"two hexa, m1 undated with no product", func(in *engine.Input) {
 			twoHexa(in)
 			in.Doses[0].Date, in.Doses[0].Product = unknownDate, nil

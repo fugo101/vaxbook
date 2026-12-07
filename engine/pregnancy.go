@@ -162,36 +162,73 @@ func (dz diseaseModel) afterLayerEight(a Assessment, doses []givenDose, pc profi
 	return a
 }
 
-// noLiveCandidates removes, while the profile is pregnant at today, each
-// candidate whose product is a live catalog product from every
-// SAFEST_SERIES reason of the assessment a of dz, masked reasons included,
-// so that no reason names a live product the profile cannot be given now
-// (owner decision 2026-12-06, PR #51; SAD §5.3 step 10, the pregnancy block
-// after layer 8). A generic candidate (no product) stays. A SAFEST_SERIES
-// left with fewer than two candidates is dropped. It runs on every path of
-// assess and changes nothing else: seriesUsed, the dates, the cap and the
-// bucket stay as layer 8 and layers 1–4 decided them (issue #50).
+// noLiveCandidates removes, while the profile is pregnant at today, every
+// live product the reasons of the assessment a of dz name, masked reasons
+// included, so that no reason names a live product the profile cannot be
+// given now (owner decision 2026-12-06, PR #51; issue #64 part 1; SAD §5.3
+// step 10, the pregnancy block after layer 8):
+//
+//   - SAFEST_SERIES and AGE_AT_START_UNCERTAIN: each candidate whose
+//     product is a live catalog product is removed, and the reason is
+//     dropped when fewer than two candidates are left. A generic candidate
+//     (no product) stays.
+//   - ALTERNATIVE_PLANS: dropped when its series' product is live
+//     (liveSeries). A generic series stays.
+//   - A reason that repeats an earlier one (reasonKey) after the removal is
+//     dropped, the first kept (pr51:6).
+//
+// It runs on every path of assess and changes nothing else: seriesUsed, the
+// dates, the cap and the bucket stay as layer 8 and layers 1–4 decided them
+// (issue #50). All three codes are informational, so no verdict changes.
 func (dz diseaseModel) noLiveCandidates(a Assessment, pc profileContext) Assessment {
-	if pc.preg.state != statePregnant || !slices.ContainsFunc(a.Reasons, func(r Reason) bool {
-		return r.Code == ReasonSafestSeries && slices.ContainsFunc(r.Params.Candidates, func(c SeriesRef) bool { return dz.live[c.Product] })
-	}) {
+	if pc.preg.state != statePregnant || !slices.ContainsFunc(a.Reasons, dz.namesLive) {
 		return a
 	}
 	reasons := make([]Reason, 0, len(a.Reasons))
+	listed := map[string]bool{}
 	for _, r := range a.Reasons {
-		if r.Code == ReasonSafestSeries {
+		switch r.Code {
+		case ReasonSafestSeries, ReasonAgeAtStartUncertain:
 			r.Params.Candidates = slices.DeleteFunc(slices.Clone(r.Params.Candidates), func(c SeriesRef) bool { return dz.live[c.Product] })
 			if len(r.Params.Candidates) < 2 {
 				continue
 			}
+		case ReasonAlternativePlans:
+			if dz.liveSeries(r.Params.Series) {
+				continue
+			}
 		}
-		reasons = append(reasons, r)
+		if k := reasonKey(r); !listed[k] {
+			listed[k] = true
+			reasons = append(reasons, r)
+		}
 	}
 	if len(reasons) == 0 {
 		reasons = nil
 	}
 	a.Reasons = reasons
 	return a
+}
+
+// namesLive reports whether the reason r names a live product that
+// noLiveCandidates removes: a live candidate of SAFEST_SERIES or
+// AGE_AT_START_UNCERTAIN, or the live series of ALTERNATIVE_PLANS. A
+// repeated reason can only come from such a removal, so this is the whole
+// condition for noLiveCandidates to change a.
+func (dz diseaseModel) namesLive(r Reason) bool {
+	switch r.Code {
+	case ReasonSafestSeries, ReasonAgeAtStartUncertain:
+		return slices.ContainsFunc(r.Params.Candidates, func(c SeriesRef) bool { return dz.live[c.Product] })
+	case ReasonAlternativePlans:
+		return dz.liveSeries(r.Params.Series)
+	}
+	return false
+}
+
+// liveSeries reports whether the series of dz with the ID id has a live
+// catalog product. A generic series (no product) is never one.
+func (dz diseaseModel) liveSeries(id string) bool {
+	return slices.ContainsFunc(dz.series, func(s seriesModel) bool { return s.id == id && s.product != "" && dz.live[s.product] })
 }
 
 // monthIndex is d's calendar month as one number, for comparing months.

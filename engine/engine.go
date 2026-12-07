@@ -608,9 +608,10 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 // and layers 1–4 of step 10 run on every path (topLayers, issue #16 In
 // scope 3), layer 3 reading the series that produced the result
 // (influencing, issue #53), then the pregnancy block after layer 8 (afterLayerEight, issue
-// #18 In scope 7), and last, on every path, the removal of the live
-// candidates of SAFEST_SERIES while pregnant (noLiveCandidates, owner
-// decision 2026-12-06).
+// #18 In scope 7), and last, on every path, the removal while pregnant of
+// the live products that SAFEST_SERIES, AGE_AT_START_UNCERTAIN and
+// ALTERNATIVE_PLANS name, with any repeat then dropped (noLiveCandidates,
+// owner decision 2026-12-06, issue #64 part 1).
 func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult) {
 	a, res, applied := dz.assessBase(birth, today, doses, pc, later)
 	a, applied = dz.pregnancyNotes(a, doses, pc, applied)

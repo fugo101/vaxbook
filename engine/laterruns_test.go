@@ -1088,6 +1088,10 @@ func TestLaterRunKeyBothCaught(t *testing.T) {
 // [BIRTH_DATE_IMPRECISE{fullBirthDate}, RULE_CHANGE_PENDING].) Without
 // later runs: b_old 🟠 (Du 01-01 ≤ T30), b_late 🟡 → ⚪
 // [BIRTH_DATE_IMPRECISE{fullBirthDate}].
+//
+// Layer 3 reads the union over the evaluated dates of their joined runs'
+// series (#53 Fix), not only the latest end's: a {series s-old} suspension
+// → ⚪ [RULE_CHANGE_PENDING, SUSPENDED], though only b_old joined s-old.
 func TestLaterRunKeyBothPending(t *testing.T) {
 	t.Parallel()
 	one := func(id string) ruleset.Series {
@@ -1105,6 +1109,11 @@ func TestLaterRunKeyBothPending(t *testing.T) {
 	B := mustDate(t, "2026-01-01")
 	laterRunsAre(t, e, "2025-12-15", dayDate("2024-01-01"), []engine.LaterView{{B: B, AtK: []string{"s-old"}}})
 	laterRunsAre(t, e, "2025-12-15", dayDate("2024-01-31"), []engine.LaterView{{B: B, AtK: []string{"s-young"}}})
+
+	in := engine.Input{Today: mustDate(t, "2025-12-15"), Profile: engine.Profile{Birth: month}, Doses: []engine.DoseRecord{},
+		Suspensions: []engine.Suspension{{Kind: engine.SuspendSeries, ID: "s-old"}}}
+	out, _ := evaluate(t, e, in)
+	checkAssessment(t, pick(t, out, "q"), unknownWith(used, true, rulePending, suspended))
 }
 
 // TestLaterRunCapFromOfferedProducts (Q124 (a), narrowed by Q126 (a)): with

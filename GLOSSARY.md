@@ -67,7 +67,7 @@ A specific commercial vaccine in the catalog; it may protect against several dis
 _Avoid_: Vaccine (when you mean a specific product), Brand
 
 **Retired product** — UI label *"Không còn trong danh mục"* ("No longer in the catalog"):
-A product that is no longer given but stays in the catalog with its series. The engine treats a dose with it as a dose with an unknown product, and never offers it for a dose not yet given.
+A product that is no longer given but stays in the catalog with its series. When it chooses the candidate series, the engine treats a dose with it as a dose with an unknown product, and it never offers it for a dose not yet given. Elsewhere it is a known product: a named product for `CHECK_PRODUCT_NAME` and `MIXED_PRODUCTS` (see Named product), a product that counts toward `SWITCHED_PRODUCT` (engine S6), and a product whose live-vaccine flag is read for `LIVE_VACCINE_BEFORE_PREGNANCY` (engine S7).
 _Avoid_: Deleted product, Discontinued product
 
 **Off-catalog product** — *Sản phẩm ngoài danh mục*:
@@ -99,11 +99,11 @@ The age before which every dose of a series must be given (`maxAgeComplete`), an
 _Avoid_: Last allowed day (the day derived from it for one next dose)
 
 **Validity window** — *Thời gian hiệu lực*:
-The days a series is in effect: a half-open range [`validFrom`, `validTo`), either bound optional (unbounded when absent). A successor that replaces a series starts on the day the old one ends. The engine schedules the next dose with the series in effect today and checks its dates against each later segment that starts by its overdue date (engine S4d); it accepts a given dose that met the series in effect on its date (a version).
+The days a series or, since engine S6, a rule is in effect: a half-open range [`validFrom`, `validTo`), either bound optional (unbounded when absent). A successor that replaces a series starts on the day the old one ends. The engine schedules the next dose with the series in effect today and checks its dates against each later segment that starts by its overdue date (engine S4d); it accepts a given dose that met the series in effect on its date (a version). A rule applies iff its window contains today; it is never judged on a dose date.
 _Avoid_: Effective period (ambiguous with a dose date range), Validity range
 
 **Validity segment**:
-A stretch of time in which the same series of a disease are in effect: the validity windows of its series cut time at their bounds. The engine compiles each segment once and evaluates on the one that contains today, and checks its next-dose dates against each later segment that starts by its overdue date (engine S4d); a series of another segment that may count a given dose is a _version_ of today's series. A series re-issued unchanged and still in effect today (a twin) is not a version for a dose whose product tier holds it today.
+A stretch of time in which the same series and rules of a disease are in effect: the validity windows of its series and, since engine S6, of its rules cut time at their bounds. The engine compiles each segment once and evaluates on the one that contains today, and checks its next-dose dates against each later segment that starts by its overdue date (engine S4d); a series of another segment that may count a given dose is a _version_ of today's series. A series re-issued unchanged and still in effect today (a twin) is not a version for a dose whose product tier holds it today.
 _Avoid_: Period, Era
 
 **Catch-up age** — *Tuổi tiêm bù*:
@@ -145,7 +145,7 @@ _Avoid_: Free flag, EPI flag
 A link from a catalog item or rule to a specific location (article / clause / page) in a Source document.
 
 **Suspension** — *Tạm ngưng tính lịch*:
-An emergency admin order that makes every assessment based on one Series, one Rule or a whole Disease become "chưa rõ" ("unknown"), unless the disease is information-only or has an active acknowledged declaration; it persists across all versions until it is lifted. It does not apply to individual Dose rules. It is an engine input (`Input.suspensions`, items `{kind, id}`) kept outside the rule set, which is why it survives a rollback; the targets are `disease` and `series` in engine S5, and `rule` since S6. A `rule` suspension covers only the results that rule produced: a booster's next dose, an allowed additional dose it removed, or a `SWITCHED_PRODUCT` warning; a rule that did not apply is not touched.
+An emergency admin order that makes every assessment based on one Series, one Rule or a whole Disease become "chưa rõ" ("unknown"), unless the disease is information-only or has an active acknowledged declaration; it persists across all versions until it is lifted. It does not apply to individual Dose rules. It is an engine input (`Input.suspensions`, items `{kind, id}`) kept outside the rule set, which is why it survives a rollback; the targets are `disease` and `series` in engine S5, and `rule` since S6. A `rule` suspension covers only the results that rule produced: a booster's next dose, an allowed additional dose it removed, a `SWITCHED_PRODUCT` warning, or, since engine S7, the `PRE_PREGNANCY` note of a `prePregnancy` rule; a rule that did not apply is not touched.
 _Avoid_: Disable, Kill switch
 
 ## Data editing

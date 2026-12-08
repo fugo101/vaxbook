@@ -322,8 +322,8 @@ type Assessment struct {
 	// candidate left (issue #28 In scope 6). It is also omitted for ⚪
 	// NO_SERIES_IN_EFFECT, where no series is in effect today (issue #29),
 	// for BlockInfoOnly, and for a BlockOutOfAge over a step-1 or step-2 ⚪
-	// (issue #16 In scope 8). Layers 1–3 keep it as computed (issue #16).
-	// Added in S3a.
+	// (issue #16 In scope 8). Layers 1–3 keep it as computed (issue #16),
+	// and since S7 layer 4 too (issue #18). Added in S3a.
 	SeriesUsed []string `json:"seriesUsed,omitzero"`
 	// Products are the non-retired catalog products for the next dose, in
 	// snapshot order: the product of each candidate product series at the
@@ -332,8 +332,10 @@ type Assessment struct {
 	// later rule segments start by the overdue date (SAD §5.3 step 7,
 	// issue #36), only those that the candidates at the next dose number
 	// of every later run also offer, by the same rule on that segment's
-	// series, are kept. Present only with NextDose and when not empty.
-	// Added in S3a.
+	// series, are kept. Since S7, while the profile is pregnant at today,
+	// the live products (Product.live) are removed, so no assessment of a
+	// pregnant profile lists one (SAD §5.3 step 10, issue #18 In scope 7,
+	// P1). Present only with NextDose and when not empty. Added in S3a.
 	Products []string `json:"products,omitzero"`
 	// Estimated is true when the assessment rests on a birth date or a dose
 	// date that is not day-precise (or no birth date), on a level-4 dose or
@@ -681,9 +683,10 @@ const (
 	// effect today (validity windows, or a disease with no series at all),
 	// so there is no rule to judge the history against; the disease is
 	// never dropped from the output (SAD §5.3 step 3, F05.1, EQ26, issue
-	// #29 Q82). It is the only reason of the walk, after a step-1 or step-2
-	// ⚪; layers 1–3 append theirs after it, and an information-only disease
-	// never lists it (issue #16). No params. Added in S4c.
+	// #29 Q82). It is the only reason of the walk, and a step-1 or step-2 ⚪
+	// wins over it; LIVE_VACCINE_BEFORE_PREGNANCY and layers 2–4 append
+	// theirs after it, and an information-only disease never lists it (issue
+	// #16, issue #18). No params. Added in S4c.
 	ReasonNoSeriesInEffect ReasonCode = "NO_SERIES_IN_EFFECT"
 	// ReasonCatchUpAskDoctor: blocking. The next dose's earliest date that
 	// the result would show is at or after birth + catchUpAfterAge of some
@@ -700,10 +703,10 @@ const (
 	// on which every day's rules accept the dose; this also decides
 	// today's own catch-up ⚪ when today's earliest date is on or after the
 	// first later boundary checked (SAD §5.3 step 7, EQ26, issue #36 Q97
-	// (b), PR #45 Q128 (c)). Layer-7 data ⚪: S5's layers 1–3 and 6 win
-	// over it (issue #16). Today's step-7 reasons stay as masked reasons;
-	// one evaluated date never lists it with CATCH_UP_ASK_DOCTOR. No
-	// params. Added in S4d.
+	// (b), PR #45 Q128 (c)). Layer-7 data ⚪: layers 1–4 and 6 win over it
+	// (issue #16; layer 4 since S7, issue #18). Today's step-7 reasons stay
+	// as masked reasons; one evaluated date never lists it with
+	// CATCH_UP_ASK_DOCTOR. No params. Added in S4d.
 	ReasonRuleChangePending ReasonCode = "RULE_CHANGE_PENDING"
 	// ReasonInfoOnly: informational. The reason of BlockInfoOnly, an
 	// information-only disease (layer 1). No params. Added in S5 (issue #16).

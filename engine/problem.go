@@ -12,16 +12,19 @@ type ProblemCode string
 // The input problem catalog (S3a).
 const (
 	// Required: a required value is missing, or an optional string member
-	// is present but empty (product, freeProduct). Since S5 also
-	// historyStatusAt with notFinished or forgotChildhood, and a
-	// declaration's createdAt, or until with postponedUntil (issue #16).
+	// is present but empty (product, freeProduct), or a dose record's
+	// diseases is empty. Since S5 also historyStatusAt with notFinished or
+	// forgotChildhood, and a declaration's createdAt, or until with
+	// postponedUntil (issue #16). Since S7 also the pregnancy dueDate and
+	// setAt with status pregnant (issue #18).
 	Required ProblemCode = "REQUIRED"
 	// InvalidValue: a value is outside its enum, including the level-4
 	// precision of the other field ("none" on a dose record, "unknown" on
 	// the birth date), and since S5 a history status, declaration kind or
 	// suspension kind (issue #16). Since S6 also an immune declaration on a
 	// disease with a booster rule, which cannot be selected (issue #17).
-	// Params: value.
+	// Since S7 also a sex or a pregnancy status outside its enum
+	// (/profile/sex, /profile/pregnancy/status; issue #18). Params: value.
 	InvalidValue ProblemCode = "INVALID_VALUE"
 	// UnsupportedPrecision: a date precision this engine version cannot
 	// evaluate yet. Params: precision. Every precision is evaluable since
@@ -37,7 +40,11 @@ const (
 	UnexpectedValue ProblemCode = "UNEXPECTED_VALUE"
 	// OutOfRange: a date whose period is not inside [1900-01-01,
 	// 2199-12-31], or a dose number outside 1..999. A dose date out of range
-	// is record-scoped; a dose number is not.
+	// is record-scoped; a dose number is not. The calendar days are checked
+	// the same way whenever present, and are never record-scoped: /today,
+	// since S5 historyStatusAt and a declaration's createdAt and until
+	// (issue #16), and since S7 the pregnancy dueDate and setAt, whatever
+	// the status (issue #18).
 	OutOfRange ProblemCode = "OUT_OF_RANGE"
 	// DateInFuture: a birth or dose date whose whole period is after today.
 	// On a dose record it is record-scoped.

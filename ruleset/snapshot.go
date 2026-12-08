@@ -233,8 +233,11 @@ type Rule struct {
 	SeasonWindow *SeasonWindow `json:"seasonWindow,omitzero"`
 	// MinInterval (booster) is the minimum time since the last dose.
 	MinInterval *Span `json:"minInterval,omitzero"`
-	// Buffer (booster) only moves the overdue date of an every-N booster:
-	// overdue = due + max(buffer, 7 days); absent means 0.
+	// Buffer (booster) moves only overdue dates: an every-N booster's,
+	// overdue = due + max(buffer, 7 days), and the treatAsDue booster's when
+	// the last dose date is unknown, today + max(buffer, 7 days), seasonal
+	// rules included; absent means 0. A seasonal booster from a dated last
+	// dose is overdue at its window's end and ignores it.
 	Buffer *Span `json:"buffer,omitzero"`
 	// OnLastDoseUnknown (booster): absent means LastDoseUnknown. It is a
 	// pointer so that a present empty string, which Validate rejects, is

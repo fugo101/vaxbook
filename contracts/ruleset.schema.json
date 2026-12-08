@@ -127,7 +127,7 @@
         "every": {"description": "booster: the time from the last dose to the booster's due date; not with seasonWindow.", "$ref": "#/$defs/Span"},
         "seasonWindow": {"description": "booster: the yearly window the booster is due in; not with every.", "$ref": "#/$defs/SeasonWindow"},
         "minInterval": {"description": "booster: the minimum time since the last dose.", "$ref": "#/$defs/Span"},
-        "buffer": {"description": "booster: moves only the overdue date of an every booster, overdue = due + max(buffer, 7 days); absent means 0.", "$ref": "#/$defs/Span"},
+        "buffer": {"description": "booster: moves only overdue dates: an every booster's, overdue = due + max(buffer, 7 days), and a treatAsDue booster's when the last dose date is unknown, today + max(buffer, 7 days), seasonal included; a seasonal booster from a dated last dose is overdue at its window's end and ignores it; absent means 0.", "$ref": "#/$defs/Span"},
         "onLastDoseUnknown": {"description": "booster: what the engine does when the last dose date is unknown; absent means unknown.", "type": "string"},
         "products": {"description": "extraDose: the catalog products whose doses are extra doses.", "type": "array", "items": {"type": "string"}},
         "maxAgeAtDose": {"description": "extraDose: the exclusive maximum age at the dose.", "$ref": "#/$defs/Span"},

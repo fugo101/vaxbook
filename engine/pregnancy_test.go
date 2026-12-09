@@ -806,6 +806,83 @@ func TestPregnantMixedEnds(t *testing.T) {
 	}
 }
 
+// TestPregnantLaterSegmentRun (issue #64 part 2 acceptance 6: "in every
+// later-segment run") on a variant of illustrative-pregnancy-recompute:
+// zoster-live-s ends at B = 2026-06-15 (validTo), and zoster-live-s2, the
+// same live product, starts there, with dose 1 min age 217m (18y 1m) at
+// 218m (18y 2m) and dose 2 at previousDose + P5M. zoster-rec is unchanged.
+// Today 2026-06-01 (T30 = 07-01, T6m = 12-01), pregnant {dueDate
+// 2027-01-20, setAt 2026-05-15}.
+//   - Doses given: birth 1990-01-01, z1 [zoster] with no product
+//     2026-05-01. Today's run: k = 2 in both candidates, zoster-live-s is
+//     dropped, so zoster-rec's E = 05-01 + 4w = 05-29, Du = 05-01 + 2m =
+//     07-01, O = 07-08. B is in (today, O], so the run at B has candidates
+//     [zoster-rec, zoster-live-s2] and drops the live one too: the same
+//     dates. today ≥ E and Du ≤ T30 → 🟠, [zoster-rec] [zoster-recombinant],
+//     with LIVE_VACCINE_BEFORE_PREGNANCY (z1 has no product and lies in
+//     [02-15, today]).
+//   - No dose: birth 2008-07-01. Today's run: the non-live pass keeps
+//     zoster-rec, E = Du = 18y@b = 2026-07-01, O = 07-08. The run at B takes
+//     the non-live pass too and keeps zoster-rec: the same dates. today < E,
+//     Du ≤ T6m → 🟡, [zoster-rec] [zoster-recombinant].
+//   - Not pregnant (as on main): the run at B merges zoster-live-s2, giving
+//     {2, 05-29, 2026-11-01, 11-08} 🟡 with both series and products and
+//     SAFEST_SERIES for doses given, and {1, 2026-08-01, 2026-09-01,
+//     2026-09-08} 🟡 with SAFEST_SERIES for no dose.
+//
+// Pins the runner hooks: without the pregnant flag in the run at B, the
+// later runs' merge takes zoster-live-s2's dates (Du 2026-10-01 with doses
+// given, 2026-09-01 with none) although only zoster-recombinant is listed.
+func TestPregnantLaterSegmentRun(t *testing.T) {
+	t.Parallel()
+	e := ruleVariant(t, recomputeFixture, func(s *ruleset.Snapshot) {
+		live := recomputeSeries(t, s, "zoster-live-s")
+		next := *live
+		next.ID, next.ValidFrom = "zoster-live-s2", rulesetDate(t, "2026-06-15")
+		next.Plans = []ruleset.Plan{live.Plans[0]}
+		next.Plans[0].Doses = slices.Clone(live.Plans[0].Doses)
+		d1, d2 := &next.Plans[0].Doses[0], &next.Plans[0].Doses[1]
+		d1.MinAge, d1.Recommended.Offset = spanOf(t, "P217M"), *spanOf(t, "P218M")
+		d2.Recommended.Offset = *spanOf(t, "P5M")
+		live.ValidTo = rulesetDate(t, "2026-06-15")
+		s.Series = append(s.Series, next)
+	})
+	pregnancy := &engine.Pregnancy{Status: engine.PregnancyPregnant, DueDate: mustDate(t, "2027-01-20"), SetAt: mustDate(t, "2026-05-15")}
+	input := func(birth string, doses ...engine.DoseRecord) engine.Input {
+		return engine.Input{Today: mustDate(t, "2026-06-01"), Profile: engine.Profile{Birth: dayDate(birth), Pregnancy: pregnancy}, Doses: append([]engine.DoseRecord{}, doses...)}
+	}
+	given := input("1990-01-01", doseOf("zoster", "z1", dayDate("2026-05-01"), ""))
+	none := input("2008-07-01")
+	rec := []string{"zoster-recombinant"}
+	both := []string{"zoster-rec", "zoster-live-s"}
+	with := func(a engine.Assessment, products []string) engine.Assessment {
+		a.Products = products
+		return a
+	}
+	safest := engine.Reason{Code: engine.ReasonSafestSeries, Params: engine.ReasonParams{Candidates: []engine.SeriesRef{
+		{Product: "zoster-recombinant", Series: "zoster-rec"}, {Product: "zoster-live", Series: "zoster-live-s"},
+	}}}
+	for _, c := range []struct {
+		name string
+		in   engine.Input
+		want engine.Assessment
+	}{
+		{"doses given, pregnant", given, with(at(t, "zoster", engine.BucketDue,
+			nextDose(t, 2, "2026-05-29", "2026-07-01", "2026-07-08"), []string{"zoster-rec"}, false, liveBefore), rec)},
+		{"no dose, pregnant", none, with(at(t, "zoster", engine.BucketUpcoming,
+			nextDose(t, 1, "2026-07-01", "2026-07-01", "2026-07-08"), []string{"zoster-rec"}, false), rec)},
+		{"doses given, not pregnant", notPregnantIn(given), with(at(t, "zoster", engine.BucketUpcoming,
+			nextDose(t, 2, "2026-05-29", "2026-11-01", "2026-11-08"), both, false, safest), []string{"zoster-recombinant", "zoster-live"})},
+		{"no dose, not pregnant", notPregnantIn(none), with(at(t, "zoster", engine.BucketUpcoming,
+			nextDose(t, 1, "2026-08-01", "2026-09-01", "2026-09-08"), both, false, safest), []string{"zoster-recombinant", "zoster-live"})},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			checkAssessment(t, pick(t, historyOutput(t, e, c.in), "zoster"), c.want)
+		})
+	}
+}
+
 // TestPregnantRecomputeLinear (issue #64 part 2 acceptance 11): the
 // recompute without live candidates stays linear in the number of records.
 // illustrative-pregnancy-recompute, birth 1960-01-01, today 2026-06-01,

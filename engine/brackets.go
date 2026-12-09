@@ -135,12 +135,17 @@ func (dz diseaseModel) noDoseSubRanges(r Range, today Date) []Range {
 // While pregnant (pregnant, the profile's state at the real today) and the
 // choice holds both live candidates (liveCand) and others, A3 first runs
 // on the non-live candidates alone (SAD §5.3 step 10 "Pregnancy"; issue
-// #64 part 2, Q134 (a)). When it keeps one, the result is evaluated over
-// those it keeps, so SAFEST_SERIES, products, the merge, the dates and the
-// S4b cap read no live candidate. When it keeps none, no non-live
+// #64 part 2, Q134 (a)). When it keeps one that offers a non-live product
+// (offersNonLive), the result is evaluated over those it keeps, so
+// SAFEST_SERIES, products, the merge, the dates, the S4b cap, seriesUsed
+// and layer 3 read no live candidate. When it keeps none, no non-live
 // candidate is left at b and the result is the one above, over every
 // candidate with the Q72 retry: A3 over fewer candidates removes no more
-// of them, so that pass keeps no non-live candidate either.
+// of them, so that pass keeps no non-live candidate either. A kept
+// candidate that offers no non-live product (a generic one with no generic
+// product, or one whose product is retired) is not one left either: the
+// only product that can be given is then live, and the item stays
+// deferred (P1).
 //
 // today is the evaluation date (bracket openness, A3's filter, steps 7 and
 // 9) and facts the facts date of the walk; they differ only in a later run
@@ -161,7 +166,7 @@ func (dz diseaseModel) noDoseResult(arr placement, b birthEnd, facts, today Date
 	}
 	if pregnant {
 		if nl := dz.nonLive(cands); len(nl) > 0 && len(nl) < len(cands) {
-			if kept, _, doubt := dz.filterOutOfAge(arr, nl, b, facts, today); len(kept) > 0 {
+			if kept, _, doubt := dz.filterOutOfAge(arr, nl, b, facts, today); slices.ContainsFunc(kept, dz.offersNonLive) {
 				return evaluateKept(kept, doubt)
 			}
 		}

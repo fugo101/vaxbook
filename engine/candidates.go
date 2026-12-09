@@ -225,8 +225,9 @@ func (ev evaluation) at(b birthEnd) endResult {
 // liveDrop returns, while pregnant, which candidates step 7 on skips (SAD
 // §5.3 step 10 "Pregnancy", issue #64 part 2, Q134 (a)): every live
 // candidate (liveCand), at k or not and complete or not, when there is one
-// and some non-live candidate at k is not out of age in the counted view
-// (counted, or rs when no record is questioned). The mask is parallel to
+// and some non-live candidate at k offers a non-live product
+// (offersNonLive) and is not out of age in the counted view (counted, or
+// rs when no record is questioned). The mask is parallel to
 // ev.cands. It is nil when not pregnant, with no live candidate, or with
 // no non-live candidate left at k: that date then keeps main's result, and
 // the live products are removed after layer 8.
@@ -246,7 +247,7 @@ func (ev evaluation) liveDrop(rs, counted []candidateResult, atK []int) []bool {
 	}
 	left := slices.ContainsFunc(atK, func(i int) bool {
 		out, _ := cv[i].outOf(ev.today)
-		return !drop[i] && !out
+		return !drop[i] && !out && ev.dz.offersNonLive(ev.cands[i])
 	})
 	if !anyLive || !left {
 		return nil

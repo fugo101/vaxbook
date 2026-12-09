@@ -1041,3 +1041,58 @@ func TestPregnantImpreciseBirthDrop(t *testing.T) {
 		})
 	}
 }
+
+// TestPregnantNonLiveOffersNoProduct (issue #64 part 2 acceptance 6 (c),
+// P1) on two variants of illustrative-pregnancy-recompute in which the
+// non-live zoster series offers no product, so the only product that can be
+// given is zoster-live:
+//   - generic: zoster-recombinant is removed and zoster-rec has no product,
+//     while zoster-live has its own series, so the generic series offers
+//     none (no generic product);
+//   - retired: zoster-recombinant is retired, so zoster-rec offers none
+//     (a record with no product still has it as a candidate).
+//
+// A candidate that offers no non-live product is not a non-live candidate
+// left (D2), so the live candidates are not dropped and the result is
+// main's: zoster-live-s's next dose, a live item, pregnancyDeferred
+// [PREGNANCY_DEFERRED].
+//   - Generic, e2Name's input (no dose) and dgName's input (z1 with no
+//     product 2026-01-10): seriesUsed [zoster-rec, zoster-live-s].
+//   - Retired, dgName's input: seriesUsed [zoster-rec, zoster-live-s].
+//   - Retired, e2Name's input: the no-dose choice holds zoster-live-s only,
+//     seriesUsed [zoster-live-s] (a guard: it passes without the rule).
+//
+// Pins the trigger reading the products a non-live candidate offers in the
+// no-dose pass and with doses given (without it each of the first three
+// gives a bare 🔴 with seriesUsed [zoster-rec] and no product).
+func TestPregnantNonLiveOffersNoProduct(t *testing.T) {
+	t.Parallel()
+	generic := ruleVariant(t, recomputeFixture, func(s *ruleset.Snapshot) {
+		s.Products = slices.DeleteFunc(s.Products, func(p ruleset.Product) bool { return p.ID == "zoster-recombinant" })
+		recomputeSeries(t, s, "zoster-rec").Product = nil
+	})
+	retired := ruleVariant(t, recomputeFixture, func(s *ruleset.Snapshot) {
+		i := slices.IndexFunc(s.Products, func(p ruleset.Product) bool { return p.ID == "zoster-recombinant" })
+		s.Products[i].Retired = true
+	})
+	deferred := func(used ...string) engine.Assessment {
+		return engine.Assessment{Disease: "zoster", Block: engine.BlockPregnancyDeferred, SeriesUsed: used,
+			Reasons: []engine.Reason{{Code: engine.ReasonPregnancyDeferred}}}
+	}
+	for _, c := range []struct {
+		name string
+		e    *engine.Engine
+		in   engine.Input
+		want engine.Assessment
+	}{
+		{"generic, no dose", generic, goldenInput(t, e2Name), deferred("zoster-rec", "zoster-live-s")},
+		{"generic, doses given", generic, goldenInput(t, dgName), deferred("zoster-rec", "zoster-live-s")},
+		{"retired, doses given", retired, goldenInput(t, dgName), deferred("zoster-rec", "zoster-live-s")},
+		{"retired, no dose", retired, goldenInput(t, e2Name), deferred("zoster-live-s")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			checkAssessment(t, pick(t, historyOutput(t, c.e, c.in), "zoster"), c.want)
+		})
+	}
+}

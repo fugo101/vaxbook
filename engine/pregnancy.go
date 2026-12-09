@@ -270,6 +270,15 @@ func (dz diseaseModel) nonLive(cands []int) []int {
 	return out
 }
 
+// offersNonLive reports whether the series c of dz offers a product that
+// is not live (productsFor): a non-live candidate that can be given while
+// pregnant. A generic series with no generic product, or a series whose
+// product is retired, offers none, so it is not a non-live candidate left
+// (noDoseResult, liveDrop; issue #64 part 2, P1).
+func (dz diseaseModel) offersNonLive(c int) bool {
+	return slices.ContainsFunc(dz.productsFor([]int{c}), func(p string) bool { return !dz.live[p] })
+}
+
 // allLive reports whether products are non-empty and all live: the
 // products of a live item (afterLayerEight).
 func (dz diseaseModel) allLive(products []string) bool {

@@ -124,11 +124,14 @@ func (v *validator) rules(rules []Rule, diseases map[string]bool, products map[s
 			v.reject(Required, p+"/disease", ProblemParams{})
 		case !diseases[r.Disease]:
 			v.reject(UnknownReference, p+"/disease", ProblemParams{Disease: r.Disease})
-		case r.Kind == RuleBooster && slices.ContainsFunc(rules[:i], func(e Rule) bool {
-			return e.Kind == RuleBooster && e.Disease == r.Disease && boundsOverlap(e.ValidFrom, e.ValidTo, r.ValidFrom, r.ValidTo)
+		case (r.Kind == RuleBooster || r.Kind == RulePrePregnancy) && slices.ContainsFunc(rules[:i], func(e Rule) bool {
+			return e.Kind == r.Kind && e.Disease == r.Disease && boundsOverlap(e.ValidFrom, e.ValidTo, r.ValidFrom, r.ValidTo)
 		}):
 			// At most one booster rule of a disease is in effect on any
 			// day: step 8 follows "the rule's" onLastDoseUnknown (SAD §5.3).
+			// The same holds for prePregnancy rules since issue #63: step
+			// 10 emits PRE_PREGNANCY once per disease, as for boosters.
+			// Rules of different kinds never clash.
 			v.reject(DuplicateValue, p+"/disease", ProblemParams{Disease: r.Disease})
 		}
 		v.date(p+"/validFrom", r.ValidFrom)

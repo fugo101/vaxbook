@@ -60,8 +60,9 @@ const (
 	Empty ProblemCode = "EMPTY"
 	// DuplicateValue: a product lists a disease twice, or (since S6) a
 	// booster rule's window shares a day with an earlier booster rule's of
-	// the same disease: path the later rule's disease. Params: disease.
-	// Added in S3a.
+	// the same disease: path the later rule's disease. Since #63 the same
+	// for two prePregnancy rules of one disease. Params: disease. Added in
+	// S3a.
 	DuplicateValue ProblemCode = "DUPLICATE_VALUE"
 	// ProductDiseaseMismatch: a series names a product that does not list
 	// the series' disease. Path: the series' product. Since #63 also an

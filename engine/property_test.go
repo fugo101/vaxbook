@@ -43,10 +43,10 @@ func fixtureWindows(t *testing.T) func(*rand.Rand, *ruleset.Snapshot) (*ruleset.
 // segments: seeded catch-up, tolerance and windowed variants of four
 // fixtures. minimal-start-age-groups~windows joined in S4d (issue #36 In
 // scope 4): a bracketed group can have no bracket open today. Each variant
-// is named after its fixture with a "~" suffix. Catch-up meets the cap
-// seldom on illustrative-max-age, whose limits lie a few weeks past the
-// due dates, and often on minimal-max-age-complete (TestPropertyCapP1
-// checks that it is reached).
+// uses seed 29 and is named after its fixture with a "~" suffix. Catch-up
+// meets the cap seldom on illustrative-max-age, whose limits lie a few
+// weeks past the due dates, and often on minimal-max-age-complete
+// (TestPropertyCapP1 checks that it is reached).
 func fixtures(t *testing.T) []fixture {
 	t.Helper()
 	var out []fixture
@@ -65,21 +65,28 @@ func fixtures(t *testing.T) []fixture {
 		{"illustrative-max-age", "~windows", fixtureWindows(t)},
 		{"minimal-start-age-groups", "~windows", fixtureWindows(t)},
 	} {
-		rng := rand.New(rand.NewPCG(29, uint64(len(v.base))))
-		for {
-			snap, ok := v.make(rng, loadSnapshot(t, v.base))
-			if !ok {
-				continue
-			}
-			e, err := engine.New(snap)
-			if err != nil {
-				t.Fatal(err)
-			}
-			out = append(out, fixture{name: v.base + v.suffix, snap: snap, engine: e})
-			break
-		}
+		out = append(out, seededVariant(t, v.base, v.suffix, v.make, 29))
 	}
 	return out
+}
+
+// seededVariant retries the generator on one seeded random stream until
+// it accepts a variant. The fixture name stays the same for every seed so
+// that the properties draw their inputs from the same seeds.
+func seededVariant(t *testing.T, base, suffix string, make func(*rand.Rand, *ruleset.Snapshot) (*ruleset.Snapshot, bool), seed uint64) fixture {
+	t.Helper()
+	rng := rand.New(rand.NewPCG(seed, uint64(len(base))))
+	for {
+		snap, ok := make(rng, loadSnapshot(t, base))
+		if !ok {
+			continue
+		}
+		e, err := engine.New(snap)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fixture{name: base + suffix, snap: snap, engine: e}
+	}
 }
 
 func mustDate(t testing.TB, s string) engine.Date {
@@ -1232,7 +1239,10 @@ func minDateOf(a, b engine.Date) engine.Date {
 // shows never fails a minimum check (no new DOSE_INVALID, and no
 // DOSE_POSSIBLY_INVALID listing minAge, minInterval or minIntervalFromFirst
 // on it), and unless a maximum age questions it (maxAgeQuestioned) it is
-// counted (the next dose number rises or the series completes). Since S4b
+// counted (the next dose number rises or the series completes). With no
+// dose of the disease, a day before today skips every clause when the dose
+// reaches a bracket outside today's no-dose choice and fails its dose-1
+// minAge in every plan (reachedBracketSkip, issue #40, Q113 (a)). Since S4b
 // the next dose is emitted only when it can still be given (issue #28), so
 // a maximum age no longer questions the new dose; the "counted" clause
 // skips a next dose with SERIES_MAY_NOT_COMPLETE, after which dose k+1 can
@@ -1242,9 +1252,9 @@ func minDateOf(a, b engine.Date) engine.Date {
 // Since S4d (issue #36) the shown dates are checked across later validity
 // segments: the new dose is given on the earliest, due and overdue dates
 // and on each validity boundary of the disease in (earliest, overdue], the
-// after-input's today being that day, with each product the assessment
-// offers in turn (no product when it offers none), so the candidates can
-// only narrow: a dose with no product would add every series of the
+// after-input's today advancing to that day if later, with each product
+// the assessment offers in turn (no product when it offers none). This
+// limits the candidates because a dose with no product adds every series of the
 // disease, and its earliest date can be before the minimums of a series
 // that was not a candidate (issue #14). A DOSE_AFTER_MAX_AGE, or a
 // DOSE_POSSIBLY_INVALID listing a maximum age, on the new dose fails too: a
@@ -1266,7 +1276,8 @@ func minDateOf(a, b engine.Date) engine.Date {
 // holds a non-retired product group with no series in the no-dose choice
 // (noDoseChoice): a group with no bracket open at the age today, which a
 // dose with no product on an earlier day brings back through A5 (issue #36
-// In scope 4). That skip must never fire on a windowless fixture.
+// In scope 4). Neither this skip nor the reached-bracket skip may fire on
+// a windowless fixture.
 // The random inputs rarely reach a maximum age, so the property also runs
 // on day-precise near-limit inputs (nearLimitDayInput), and some of their
 // next doses must be capped (DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE)
@@ -1281,37 +1292,64 @@ func minDateOf(a, b engine.Date) engine.Date {
 // the after-result comes from the later segment, which may have no series.
 func TestPropertyDoseOnEarliestDateCounts(t *testing.T) {
 	t.Parallel()
-	atMaxAge := 0 // results that reach a maximum age, from the near-limit inputs
+	var total earliestCounts
 	for _, fx := range fixtures(t) {
-		rng := rand.New(rand.NewPCG(13, uint64(len(fx.name))))
-		for range propertyRuns {
-			checkDoseOnEarliestDate(t, fx, randomDayInput(t, rng, fx.snap))
+		counts := doseOnEarliestDateLoop(t, fx)
+		t.Logf("%s: %+v", fx.name, counts)
+		if !windowed(fx.snap) {
+			if counts.reached > 0 {
+				t.Errorf("%s: the reached-bracket skip fired on a windowless fixture (%d times)", fx.name, counts.reached)
+			}
+			if counts.groupSkips > 0 {
+				t.Errorf("%s: the no-dose skip for a group with no open bracket fired on a windowless fixture (%d times)", fx.name, counts.groupSkips)
+			}
 		}
-		limits := ageLimits(fx.snap)
-		rng = rand.New(rand.NewPCG(53, uint64(len(fx.name))))
-		for range len(limits) * propertyRuns {
-			atMaxAge += checkDoseOnEarliestDate(t, fx, nearLimitDayInput(t, rng, fx.snap, limits))
-		}
+		total.add(counts)
 	}
-	if atMaxAge == 0 {
+	if total.atMaxAge == 0 {
 		t.Fatal("no near-limit input put a dose on the earliest date of a capped next dose or at a maximum age: the property is vacuous there")
 	}
 }
 
+type earliestCounts struct{ atMaxAge, reached, groupSkips int }
+
+func (c *earliestCounts) add(other earliestCounts) {
+	c.atMaxAge += other.atMaxAge
+	c.reached += other.reached
+	c.groupSkips += other.groupSkips
+}
+
+func doseOnEarliestDateLoop(t *testing.T, fx fixture) earliestCounts {
+	t.Helper()
+	var counts earliestCounts
+	rng := rand.New(rand.NewPCG(13, uint64(len(fx.name))))
+	for range propertyRuns {
+		counts.add(checkDoseOnEarliestDate(t, fx, randomDayInput(t, rng, fx.snap)))
+	}
+	// The maximum-age counter checks coverage from the near-limit inputs.
+	counts.atMaxAge = 0
+	limits := ageLimits(fx.snap)
+	rng = rand.New(rand.NewPCG(53, uint64(len(fx.name))))
+	for range len(limits) * propertyRuns {
+		counts.add(checkDoseOnEarliestDate(t, fx, nearLimitDayInput(t, rng, fx.snap, limits)))
+	}
+	return counts
+}
+
 // checkDoseOnEarliestDate checks TestPropertyDoseOnEarliestDateCounts's
 // clauses on one day-precise input, on every shown day and offered product
-// (checkDoseOnShownDay), and returns how many of its next doses are capped
-// or have a result with the new dose that a maximum age questions
-// (maxAgeQuestioned).
-func checkDoseOnEarliestDate(t *testing.T, fx fixture, in engine.Input) (atMaxAge int) {
+// (checkDoseOnShownDay). It counts capped next doses and results questioned
+// by a maximum age, and counts both kinds of start-age skips separately.
+func checkDoseOnEarliestDate(t *testing.T, fx fixture, in engine.Input) earliestCounts {
 	t.Helper()
+	var counts earliestCounts
 	out, _ := evaluate(t, fx.engine, in)
 	for i, a := range out.Assessments {
 		if a.NextDose == nil {
 			continue
 		}
 		if isCapped(a) {
-			atMaxAge++
+			counts.atMaxAge++
 		}
 		nd := *a.NextDose
 		days := []engine.Date{nd.Earliest, nd.Due, nd.Overdue}
@@ -1330,19 +1368,24 @@ func checkDoseOnEarliestDate(t *testing.T, fx fixture, in engine.Input) (atMaxAg
 		}
 		for _, day := range slices.Compact(days) {
 			for _, p := range products {
-				atMaxAge += checkDoseOnShownDay(t, fx, in, i, a, day, p)
+				counts.add(checkDoseOnShownDay(t, fx, in, i, a, day, p))
 			}
 		}
 	}
-	return atMaxAge
+	return counts
 }
 
 // checkDoseOnShownDay gives assessment i of in (a, with a next dose) a new
 // dose of product p (nil for none) on day and checks the clauses of
-// TestPropertyDoseOnEarliestDateCounts on the result. It returns 1 when a
-// maximum age questions that result.
-func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a engine.Assessment, day engine.Date, p *string) (atMaxAge int) {
+// TestPropertyDoseOnEarliestDateCounts on the result. The reached-bracket
+// skip is decided before evaluating the new dose. The group skip applies
+// only to the candidate clause, and a questioned maximum age is counted
+// separately.
+func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a engine.Assessment, day engine.Date, p *string) earliestCounts {
 	t.Helper()
+	if reachedBracketSkip(fx, in, a.Disease, day, p) {
+		return earliestCounts{reached: 1}
+	}
 	next := cloneInput(in)
 	next.Today = slices.MaxFunc([]engine.Date{in.Today, day}, engine.Date.Compare)
 	rec := engine.DoseRecord{
@@ -1393,10 +1436,10 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 	// those results. Since S4b a next dose is emitted only when it can
 	// still be given (issue #28), so this is a guard.
 	if maxAgeQuestioned(b) {
-		return 1
+		return earliestCounts{atMaxAge: 1}
 	}
 	if hasCode(a, engine.ReasonSeriesMayNotComplete) {
-		return 0
+		return earliestCounts{}
 	}
 	hadDose := slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool { return slices.Contains(r.Diseases, a.Disease) })
 	key := func(id string) string {
@@ -1435,7 +1478,78 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 	if !completed && !pending && !booster && (b.NextDose == nil || b.NextDose.Number != a.NextDose.Number+1) {
 		fail("was not counted")
 	}
-	return 0
+	if groupSkip {
+		return earliestCounts{groupSkips: 1}
+	}
+	return earliestCounts{}
+}
+
+// reachedBracketSkip reports whether a first dose before today lands in
+// the reach of a series outside today's no-dose choice and fails its
+// minimum age in every plan (issue #40, Q113 (a)). A2 chooses the tier
+// from the new dose's product, and step 3 chooses the bracket from the
+// age on the dose day. The input and today's snapshot decide the skip.
+func reachedBracketSkip(fx fixture, in engine.Input, disease string, day engine.Date, p *string) bool {
+	if !day.Before(in.Today) || in.Profile.Birth.Precision != engine.Day || slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool {
+		return slices.Contains(r.Diseases, disease)
+	}) {
+		return false
+	}
+	b, _, ok := testPeriod(in.Profile.Birth, in.Today)
+	if !ok {
+		return false
+	}
+	seg := snapshotOn(fx.snap, in.Today)
+	chosen := noDoseChoice(seg, disease, b, in.Today)
+	groups := make(map[string][]ruleset.Series)
+	for _, sr := range seg.Series {
+		if sr.Disease == disease {
+			group := ""
+			if sr.Product != nil {
+				group = *sr.Product
+			}
+			groups[group] = append(groups[group], sr)
+		}
+	}
+	if p != nil && !slices.ContainsFunc(seg.Products, func(pr ruleset.Product) bool {
+		return pr.ID == *p && pr.Retired
+	}) {
+		if own := groups[*p]; len(own) > 0 {
+			groups = map[string][]ruleset.Series{*p: own}
+		} else if generic := groups[""]; len(generic) > 0 {
+			groups = map[string][]ruleset.Series{"": generic}
+		}
+	}
+	for _, group := range groups {
+		sr := reachAt(group, b, day)
+		if !slices.Contains(chosen, sr.ID) && !slices.ContainsFunc(sr.Plans, func(pl ruleset.Plan) bool {
+			minAge := pl.Doses[0].MinAge
+			return minAge == nil || !b.AddSpan(*minAge).After(day)
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+// reachAt reads the group's bracket order by min (SAD §5.3 step 3, Q33).
+// Each reach starts at the previous max, or at birth for the first
+// bracket, so a gap belongs to the bracket above it. A lone unbracketed
+// series holds every age, and past all reaches the last bracket is kept.
+func reachAt(group []ruleset.Series, b, day engine.Date) ruleset.Series {
+	ordered := slices.Clone(group)
+	slices.SortStableFunc(ordered, func(a, c ruleset.Series) int {
+		if a.StartAge == nil || c.StartAge == nil {
+			return 0
+		}
+		return b.AddSpan(a.StartAge.Min).Compare(b.AddSpan(c.StartAge.Min))
+	})
+	for _, sr := range ordered {
+		if sr.StartAge == nil || sr.StartAge.Max == nil || day.Before(b.AddSpan(*sr.StartAge.Max)) {
+			return sr
+		}
+	}
+	return ordered[len(ordered)-1]
 }
 
 // knownGapQ121 reports whether check c, a maximum age that the dose added
@@ -1654,9 +1768,9 @@ func TestKnownGapQ121Scope(t *testing.T) {
 // groupNotChosen reports whether, with no dose of the disease, today's
 // segment holds a non-retired product group ("" generic) with no series in
 // the no-dose choice at the birth date on today (issue #36 In scope 4): A5
-// dropped it because no bracket of it is open at the age today. It fails
-// the test when that happens on a windowless fixture, where the skip it
-// guards is not expected.
+// dropped it because no bracket of it is open at the age today. The main
+// property counts the skip and checks that it never fires on a windowless
+// fixture.
 func groupNotChosen(t *testing.T, fx fixture, in engine.Input, disease string) bool {
 	t.Helper()
 	b, _, ok := testPeriod(in.Profile.Birth, in.Today)
@@ -1672,9 +1786,6 @@ func groupNotChosen(t *testing.T, fx fixture, in engine.Input, disease string) b
 		if sr.Disease != disease || chosen[productGroup(t, fx.snap, disease, sr.ID)] ||
 			sr.Product != nil && slices.ContainsFunc(on.Products, func(p ruleset.Product) bool { return p.ID == *sr.Product && p.Retired }) {
 			continue
-		}
-		if !windowed(fx.snap) {
-			t.Fatalf("%s %s: the no-dose skip for a group with no open bracket fired on a windowless fixture (input %+v)", fx.name, disease, in)
 		}
 		return true
 	}
@@ -1708,16 +1819,37 @@ func productGroup(t testing.TB, s *ruleset.Snapshot, disease, id string) string 
 }
 
 // TestPropertyDeterministic: the output bytes do not depend on the order of
-// dose records or of diseases within a record, repeated evaluation gives the
-// same bytes, and neither the input nor the snapshot is modified.
+// dose records, diseases within a record, declarations or suspensions, or
+// on a repeated suspension. Repeated evaluation gives the same bytes, and
+// neither the input nor the snapshot is modified. randomProfileInput draws
+// the profile context, and rule suspensions are added here (issue #40, E17).
 func TestPropertyDeterministic(t *testing.T) {
 	t.Parallel()
+	var multipleDeclarations, repeatedSuspensions, knownRuleSuspensions, pregnancy int
 	for _, fx := range fixtures(t) {
 		rng := rand.New(rand.NewPCG(17, uint64(len(fx.name))))
 		snapBefore := cloneSnapshot(fx.snap)
 		for range propertyRuns {
-			in := randomInput(t, rng, fx.snap)
-			orig := cloneInput(in)
+			in, _ := randomProfileInput(t, rng, fx)
+			for range rng.IntN(3) {
+				id := unknownSuspensionID
+				if len(fx.snap.Rules) > 0 && rng.IntN(10) != 0 {
+					id = fx.snap.Rules[rng.IntN(len(fx.snap.Rules))].ID
+				}
+				in.Suspensions = append(in.Suspensions, engine.Suspension{Kind: engine.SuspendRule, ID: id})
+			}
+			if len(in.Declarations) >= 2 {
+				multipleDeclarations++
+			}
+			for _, s := range in.Suspensions {
+				if s.Kind == engine.SuspendRule && slices.ContainsFunc(fx.snap.Rules, func(r ruleset.Rule) bool { return r.ID == s.ID }) {
+					knownRuleSuspensions++
+				}
+			}
+			if in.Profile.Pregnancy != nil {
+				pregnancy++
+			}
+			orig := cloneProfileInput(in)
 			_, first := evaluate(t, fx.engine, in)
 			_, again := evaluate(t, fx.engine, in)
 			if !bytes.Equal(first, again) {
@@ -1726,18 +1858,45 @@ func TestPropertyDeterministic(t *testing.T) {
 			if !reflect.DeepEqual(in, orig) {
 				t.Fatalf("%s: Evaluate modified its input", fx.name)
 			}
-			shuffled := cloneInput(in)
+			shuffled := cloneProfileInput(in)
+			rng.Shuffle(len(shuffled.Declarations), func(i, j int) {
+				shuffled.Declarations[i], shuffled.Declarations[j] = shuffled.Declarations[j], shuffled.Declarations[i]
+			})
+			if len(shuffled.Suspensions) > 0 {
+				shuffled.Suspensions = append(shuffled.Suspensions, shuffled.Suspensions[rng.IntN(len(shuffled.Suspensions))])
+			}
+			rng.Shuffle(len(shuffled.Suspensions), func(i, j int) {
+				shuffled.Suspensions[i], shuffled.Suspensions[j] = shuffled.Suspensions[j], shuffled.Suspensions[i]
+			})
 			rng.Shuffle(len(shuffled.Doses), func(i, j int) { shuffled.Doses[i], shuffled.Doses[j] = shuffled.Doses[j], shuffled.Doses[i] })
 			for _, r := range shuffled.Doses {
 				rng.Shuffle(len(r.Diseases), func(i, j int) { r.Diseases[i], r.Diseases[j] = r.Diseases[j], r.Diseases[i] })
 			}
+			for i, s := range shuffled.Suspensions {
+				if slices.Contains(shuffled.Suspensions[:i], s) {
+					repeatedSuspensions++
+					break
+				}
+			}
 			if _, b := evaluate(t, fx.engine, shuffled); !bytes.Equal(first, b) {
-				t.Fatalf("%s: record order changed the output:\n%s\n%s", fx.name, first, b)
+				t.Fatalf("%s: input order or a repeated suspension changed the output:\n%s\n%s", fx.name, first, b)
 			}
 		}
 		if !reflect.DeepEqual(fx.snap, snapBefore) {
 			t.Fatalf("%s: the snapshot was modified", fx.name)
 		}
+	}
+	if multipleDeclarations == 0 {
+		t.Error("no input had two or more declarations")
+	}
+	if repeatedSuspensions == 0 {
+		t.Error("no shuffled input had a repeated suspension")
+	}
+	if knownRuleSuspensions == 0 {
+		t.Error("no rule suspension named a rule of the snapshot")
+	}
+	if pregnancy == 0 {
+		t.Error("no input had a pregnancy flag")
 	}
 }
 

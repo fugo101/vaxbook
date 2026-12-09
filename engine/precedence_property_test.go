@@ -83,8 +83,9 @@ func cloneProfileInput(in engine.Input) engine.Input {
 //     [today − 30d, today + 30d], so that both active and expired ones occur;
 //   - 0–2 suspensions of kind disease or series, the ID drawn from the
 //     snapshot, or 1 time in 10 an ID it does not have. Rule suspensions
-//     are drawn only by TestPropertyRuleSuspensionScope, so that layer 3's
-//     applied rules, which the output does not show, never decide here;
+//     are drawn only by TestPropertyRuleSuspensionScope and, on top of this
+//     generator, by TestPropertyDeterministic (issue #40, E17, which compares
+//     output bytes only), so that layer 3's applied rules never decide here;
 //   - planning on 1 draw in 3 on a fixture with a prePregnancy rule,
 //     otherwise no pregnancy flag. Pregnant inputs belong to
 //     TestPropertyNoLiveProductWhilePregnant.

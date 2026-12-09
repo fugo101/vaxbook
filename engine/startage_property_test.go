@@ -305,108 +305,249 @@ func distanceOnlyClass(c string) bool {
 //     iff the birth date is month-precise or some day is outOfAge while
 //     another is not (an end hits an age limit), else birthMonth.
 //
-// With a maximum age (maxAgeStart or maxAgeComplete) the range computes the
-// limits from its older end at every date (issue #28, Q65), which no exact
-// day does, so only three weaker clauses hold there: a range outOfAge means
-// every day is outOfAge; a range next dose has due and overdue on or before
-// the latest day's when both have the same number; and the range's
-// seriesUsed is a subset of the latest day's. No fixture has both start-age
-// brackets and maximum ages yet, so this is a guard.
+// With a maximum age (maxAgeStart, maxAgeComplete, or the group's last
+// bracket max when the older sub-range end can pull it before a shown
+// date), the range can cap dates more strictly than an exact day (issue
+// #28, Q55, Q65, Q73). The weak clauses require a range outOfAge to hold
+// on every day, range due and overdue to be on or before the latest
+// day's when both have the same number, and range seriesUsed to be a
+// subset of the latest day's. In both branches, a range showing a next
+// dose must keep due and overdue within every exact day's cap and the
+// limits of every day with the same seriesUsed, with no outOfAge day (P1).
 //
 // Half the inputs move today to 0–199 days after a bracket's max is reached
 // at the older birth end (noDoseImprecise), where the start-age choice
 // changes inside the range. Every fixture with a bracketed disease must
-// reach an input whose days choose different seriesUsed. The inputs have
-// no dose, so on a windowed fixture the series guards read the series in
-// effect today (snapshotOn; issue #29).
+// reach an input whose days choose different seriesUsed. The bracket-term
+// guard must never fire on a windowless fixture (issue #40). On a windowed
+// fixture this oracle reads only today's snapshot and compares results
+// with later runs switched off because Q123 (a)'s agreement key also
+// compares the boundaries run and the candidates used by those runs.
 func TestPropertyNoDoseBirthRangeOracle(t *testing.T) {
 	t.Parallel()
 	for _, fx := range fixtures(t) {
 		if !slices.ContainsFunc(fx.snap.Series, func(sr ruleset.Series) bool { return sr.StartAge != nil }) {
 			continue
 		}
-		rng := rand.New(rand.NewPCG(71, uint64(len(fx.name))))
-		maxes := bracketMaxes(fx.snap)
-		varied := 0
-		for range 150 {
-			in := noDoseImprecise(rng, randomInput(t, rng, fx.snap), maxes, 200)
-			lo, hi, ok := testPeriod(in.Profile.Birth, in.Today)
-			if !ok || lo == hi {
-				continue
-			}
-			wide, _ := evaluate(t, fx.engine, in)
-			// No dose: the series in effect today are all that matter.
-			snap := snapshotOn(fx.snap, in.Today)
-			var days []engine.Output // one per birth day, oldest first
-			for b := lo; !b.After(hi); b = b.AddDays(1) {
-				exact := cloneInput(in)
-				exact.Profile.Birth = engine.RecalledDate{Value: b.String(), Precision: engine.Day}
-				out, _ := evaluate(t, fx.engine, exact)
-				days = append(days, out)
-			}
-			for i, a := range wide.Assessments {
-				fail := func(format string, args ...any) {
-					t.Helper()
-					t.Fatalf("%s %s: "+format+"\nwide  %+v\ninput %+v", append(append([]any{fx.name, a.Disease}, args...), a, in)...)
-				}
-				latest := days[len(days)-1].Assessments[i]
-				if slices.ContainsFunc(snap.Series, func(sr ruleset.Series) bool {
-					return sr.Disease == a.Disease && (sr.MaxAgeStart != nil || sr.MaxAgeComplete != nil)
-				}) {
-					for _, out := range days {
-						if a.Block == engine.BlockOutOfAge && out.Assessments[i].Block != engine.BlockOutOfAge {
-							fail("outOfAge, but a day in the range is not: %+v", out.Assessments[i])
-						}
-					}
-					if nd, ld := a.NextDose, latest.NextDose; nd != nil && ld != nil && nd.Number == ld.Number && (nd.Due.After(ld.Due) || nd.Overdue.After(ld.Overdue)) {
-						fail("next dose %+v after the latest day's %+v", *nd, *ld)
-					}
-					if slices.ContainsFunc(a.SeriesUsed, func(id string) bool { return !slices.Contains(latest.SeriesUsed, id) }) {
-						fail("seriesUsed %v is not within the latest day's %v", a.SeriesUsed, latest.SeriesUsed)
-					}
-					continue
-				}
-				lc, lk := shownClass(latest)
-				agree, outOfAge, startable, differ := true, false, false, false
-				for _, out := range days {
-					d := out.Assessments[i]
-					c, k := shownClass(d)
-					if sameClass := c == lc || distanceOnlyClass(c) && distanceOnlyClass(lc); k != lk || !sameClass {
-						agree = false
-					}
-					outOfAge = outOfAge || d.Block == engine.BlockOutOfAge
-					startable = startable || d.Block != engine.BlockOutOfAge
-					differ = differ || !slices.Equal(d.SeriesUsed, latest.SeriesUsed)
-				}
-				if differ && bracketed(snap, a.Disease) {
-					varied++
-				}
-				if imprecise := hasCode(a, engine.ReasonBirthDateImprecise); imprecise == agree {
-					fail("BIRTH_DATE_IMPRECISE is %v, but every day agreeing with the latest one (%s, %d) is %v", imprecise, lc, lk, agree)
-				}
-				if agree {
-					if c, k := shownClass(a); c != lc || k != lk || !reflect.DeepEqual(a.NextDose, latest.NextDose) ||
-						!slices.Equal(a.SeriesUsed, latest.SeriesUsed) || !slices.Equal(a.Products, latest.Products) ||
-						!reflect.DeepEqual(a.Reasons, latest.Reasons) {
-						fail("the days agree, but the result is not the latest day's %+v", latest)
-					}
-					continue
-				}
-				want := engine.HintBirthMonth
-				if in.Profile.Birth.Precision == engine.Month || outOfAge && startable {
-					want = engine.HintFullBirthDate
-				}
-				if got := reasonsWith(a, engine.ReasonBirthDateImprecise)[0].Params.Hint; got != want {
-					fail("hint %v, want %v", got, want)
-				}
-				if !slices.Equal(a.SeriesUsed, latest.SeriesUsed) {
-					fail("⚪ with seriesUsed %v, want the latest day's %v", a.SeriesUsed, latest.SeriesUsed)
-				}
-			}
+		counts := noDoseBirthRangeLoop(t, fx)
+		t.Logf("%s: %+v", fx.name, counts)
+		if counts.guarded > 0 && !windowed(fx.snap) {
+			t.Errorf("%s: the birth-range bracket-term guard fired on a windowless fixture (%d times)", fx.name, counts.guarded)
 		}
-		if varied == 0 {
+		if counts.varied == 0 {
 			t.Errorf("%s: no input had birth days choosing different seriesUsed", fx.name)
 		}
+	}
+}
+
+type noDoseRangeCounts struct{ strict, guarded, varied int }
+
+func (c *noDoseRangeCounts) add(other noDoseRangeCounts) {
+	c.strict += other.strict
+	c.guarded += other.guarded
+	c.varied += other.varied
+}
+
+func noDoseBirthRangeLoop(t *testing.T, fx fixture) noDoseRangeCounts {
+	t.Helper()
+	rng := rand.New(rand.NewPCG(71, uint64(len(fx.name))))
+	maxes := bracketMaxes(fx.snap)
+	var counts noDoseRangeCounts
+	for range 150 {
+		in := noDoseImprecise(rng, randomInput(t, rng, fx.snap), maxes, 200)
+		counts.add(checkNoDoseBirthRange(t, fx, in))
+	}
+	return counts
+}
+
+// checkNoDoseBirthRange compares one undosed range with its exact birth
+// days, oldest first. Windowed fixtures use the evaluation with later
+// runs switched off to match the oracle's view of today's snapshot. It
+// counts assessments taking the strict clauses,
+// assessments taking the weak clauses because of the bracket-term guard,
+// and strict assessments of bracketed diseases with varying seriesUsed.
+func checkNoDoseBirthRange(t *testing.T, fx fixture, in engine.Input) noDoseRangeCounts {
+	t.Helper()
+	lo, hi, ok := testPeriod(in.Profile.Birth, in.Today)
+	if !ok || lo == hi {
+		return noDoseRangeCounts{}
+	}
+	hasWindows := windowed(fx.snap)
+	eval := func(in engine.Input) engine.Output {
+		t.Helper()
+		if hasWindows {
+			out, err := engine.EvaluateWithoutLaterRuns(fx.engine, in)
+			if err != nil {
+				t.Fatalf("EvaluateWithoutLaterRuns(%+v): %v", in, err)
+			}
+			return out
+		}
+		out, _ := evaluate(t, fx.engine, in)
+		return out
+	}
+	wide := eval(in)
+	snap := snapshotOn(fx.snap, in.Today)
+	days := make([][]engine.Assessment, len(wide.Assessments))
+	for b := lo; !b.After(hi); b = b.AddDays(1) {
+		exact := cloneInput(in)
+		exact.Profile.Birth = engine.RecalledDate{Value: b.String(), Precision: engine.Day}
+		for i, d := range eval(exact).Assessments {
+			days[i] = append(days[i], d)
+		}
+	}
+	var counts noDoseRangeCounts
+	for i, a := range wide.Assessments {
+		fail := func(format string, args ...any) {
+			t.Helper()
+			t.Fatalf("%s %s: "+format+"\nwide  %+v\ninput %+v", append(append([]any{fx.name, a.Disease}, args...), a, in)...)
+		}
+		dayAssessments := days[i]
+		latest := dayAssessments[len(dayAssessments)-1]
+		if msg := noDoseRangeP1(snap, lo, a, dayAssessments); msg != "" {
+			fail("%s", msg)
+		}
+		hasMax := slices.ContainsFunc(snap.Series, func(sr ruleset.Series) bool {
+			return sr.Disease == a.Disease && (sr.MaxAgeStart != nil || sr.MaxAgeComplete != nil)
+		})
+		guarded := !hasMax && bracketTermReaches(snap, a.Disease, lo, in.Today, dayAssessments)
+		if hasMax || guarded {
+			if guarded {
+				counts.guarded++
+			}
+			for _, d := range dayAssessments {
+				if a.Block == engine.BlockOutOfAge && d.Block != engine.BlockOutOfAge {
+					fail("outOfAge, but a day in the range is not: %+v", d)
+				}
+			}
+			if nd, ld := a.NextDose, latest.NextDose; nd != nil && ld != nil && nd.Number == ld.Number && (nd.Due.After(ld.Due) || nd.Overdue.After(ld.Overdue)) {
+				fail("next dose %+v after the latest day's %+v", *nd, *ld)
+			}
+			if slices.ContainsFunc(a.SeriesUsed, func(id string) bool { return !slices.Contains(latest.SeriesUsed, id) }) {
+				fail("seriesUsed %v is not within the latest day's %v", a.SeriesUsed, latest.SeriesUsed)
+			}
+			continue
+		}
+		counts.strict++
+		lc, lk := shownClass(latest)
+		agree, outOfAge, startable, differ := true, false, false, false
+		for _, d := range dayAssessments {
+			c, k := shownClass(d)
+			if sameClass := c == lc || distanceOnlyClass(c) && distanceOnlyClass(lc); k != lk || !sameClass {
+				agree = false
+			}
+			outOfAge = outOfAge || d.Block == engine.BlockOutOfAge
+			startable = startable || d.Block != engine.BlockOutOfAge
+			differ = differ || !slices.Equal(d.SeriesUsed, latest.SeriesUsed)
+		}
+		if differ && bracketed(snap, a.Disease) {
+			counts.varied++
+		}
+		if imprecise := hasCode(a, engine.ReasonBirthDateImprecise); imprecise == agree {
+			fail("BIRTH_DATE_IMPRECISE is %v, but every day agreeing with the latest one (%s, %d) is %v", imprecise, lc, lk, agree)
+		}
+		if agree {
+			if c, k := shownClass(a); c != lc || k != lk || !reflect.DeepEqual(a.NextDose, latest.NextDose) ||
+				!slices.Equal(a.SeriesUsed, latest.SeriesUsed) || !slices.Equal(a.Products, latest.Products) ||
+				!reflect.DeepEqual(a.Reasons, latest.Reasons) {
+				fail("the days agree, but the result is not the latest day's %+v", latest)
+			}
+			continue
+		}
+		want := engine.HintBirthMonth
+		if in.Profile.Birth.Precision == engine.Month || outOfAge && startable {
+			want = engine.HintFullBirthDate
+		}
+		if got := reasonsWith(a, engine.ReasonBirthDateImprecise)[0].Params.Hint; got != want {
+			fail("hint %v, want %v", got, want)
+		}
+		if !slices.Equal(a.SeriesUsed, latest.SeriesUsed) {
+			fail("⚪ with seriesUsed %v, want the latest day's %v", a.SeriesUsed, latest.SeriesUsed)
+		}
+	}
+	return counts
+}
+
+// bracketTermReaches reports whether the group max of an exact day's
+// series, measured from the start of its run of equal no-dose choices,
+// can cap a shown date or put today past the limit (Q55, Q65, Q73).
+func bracketTermReaches(snap *ruleset.Snapshot, disease string, lo, today engine.Date, days []engine.Assessment) bool {
+	var previous []string
+	runStart := lo
+	for j, d := range days {
+		b := lo.AddDays(j)
+		chosen := noDoseChoice(snap, disease, b, today)
+		if j == 0 || !slices.Equal(chosen, previous) {
+			runStart = b
+		}
+		previous = chosen
+		shown := today
+		if d.NextDose != nil {
+			shown = maxOf(today, d.NextDose.Overdue)
+		}
+		for _, id := range d.SeriesUsed {
+			if m := groupLastMax(snap, seriesByID(snap, id)); spanLimit(runStart, m).exceededBy(shown) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// noDoseRangeP1 checks that a range next dose stays within every exact
+// day's cap and every matching day's start and completion limits, with
+// no exact day out of age (SAD §5.3 steps 4 and 7, P1, Q65).
+func noDoseRangeP1(snap *ruleset.Snapshot, lo engine.Date, a engine.Assessment, days []engine.Assessment) string {
+	nd := a.NextDose
+	if nd == nil {
+		return ""
+	}
+	for j, d := range days {
+		b := lo.AddDays(j)
+		if d.Block == engine.BlockOutOfAge {
+			return fmt.Sprintf("next dose %+v, but birth day %s is outOfAge", *nd, b)
+		}
+		if last, ok := capLastDay(d); ok && (nd.Due.After(last) || nd.Overdue.After(last)) {
+			return fmt.Sprintf("next dose %+v is past the last allowed day %s (birth day %s, exact cap)", *nd, last, b)
+		}
+		if !slices.Equal(d.SeriesUsed, a.SeriesUsed) {
+			continue
+		}
+		for _, id := range d.SeriesUsed {
+			sr := seriesByID(snap, id)
+			for _, span := range []*ruleset.Span{sr.MaxAgeStart, sr.MaxAgeComplete, groupLastMax(snap, sr)} {
+				last := spanLimit(b, span)
+				if last.exceededBy(nd.Due) || last.exceededBy(nd.Overdue) {
+					return fmt.Sprintf("next dose %+v is past the last allowed day %s (birth day %s, series %s)", *nd, last.day, b, id)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// TestPropertyStartAgeGroupsWindowsSeeds runs the two start-age oracles
+// against named window variants that exercise the reached-bracket skip
+// and the birth-range guard (issue #40), in addition to seed 29 in fixtures.
+func TestPropertyStartAgeGroupsWindowsSeeds(t *testing.T) {
+	t.Parallel()
+	var earliest earliestCounts
+	var birthRange noDoseRangeCounts
+	for _, seed := range []uint64{3, 8, 10, 18, 19, 24, 27, 31, 32, 36, 38, 40, 41, 153} {
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			fx := seededVariant(t, "minimal-start-age-groups", "~windows", fixtureWindows(t), seed)
+			e := doseOnEarliestDateLoop(t, fx)
+			r := noDoseBirthRangeLoop(t, fx)
+			t.Logf("earliest %+v, birth range %+v", e, r)
+			earliest.add(e)
+			birthRange.add(r)
+		})
+	}
+	t.Logf("totals: earliest %+v, birth range %+v", earliest, birthRange)
+	if earliest.reached == 0 {
+		t.Error("no reached-bracket skip across the named seeds")
+	}
+	if birthRange.guarded == 0 {
+		t.Error("no birth-range bracket-term guard across the named seeds")
 	}
 }
 

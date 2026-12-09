@@ -829,10 +829,18 @@ func TestPregnantMixedEnds(t *testing.T) {
 //     {2, 05-29, 2026-11-01, 11-08} 🟡 with both series and products and
 //     SAFEST_SERIES for doses given, and {1, 2026-08-01, 2026-09-01,
 //     2026-09-08} 🟡 with SAFEST_SERIES for no dose.
+//   - Doses given with a series suspension of zoster-live-s2: pregnant, the
+//     run at B dropped zoster-live-s2, so layer 3 does not read it (the
+//     joined later series, acceptance 9) and the result is the 🟠 above;
+//     not pregnant, the run at B joins zoster-live-s2 and the item is ⚪
+//     [SAFEST_SERIES, SUSPENDED] (as on main).
 //
 // Pins the runner hooks: without the pregnant flag in the run at B, the
 // later runs' merge takes zoster-live-s2's dates (Du 2026-10-01 with doses
 // given, 2026-09-01 with none) although only zoster-recombinant is listed.
+// Also pins the joined later series leaving out a dropped live candidate
+// (main gives ⚪ [LIVE_VACCINE_BEFORE_PREGNANCY, SUSPENDED] with the
+// suspension).
 func TestPregnantLaterSegmentRun(t *testing.T) {
 	t.Parallel()
 	e := ruleVariant(t, recomputeFixture, func(s *ruleset.Snapshot) {
@@ -875,6 +883,10 @@ func TestPregnantLaterSegmentRun(t *testing.T) {
 			nextDose(t, 2, "2026-05-29", "2026-11-01", "2026-11-08"), both, false, safest), []string{"zoster-recombinant", "zoster-live"})},
 		{"no dose, not pregnant", notPregnantIn(none), with(at(t, "zoster", engine.BucketUpcoming,
 			nextDose(t, 1, "2026-08-01", "2026-09-01", "2026-09-08"), both, false, safest), []string{"zoster-recombinant", "zoster-live"})},
+		{"doses given, pregnant, later live series suspended", suspendSeries(given, "zoster-live-s2"), with(at(t, "zoster", engine.BucketDue,
+			nextDose(t, 2, "2026-05-29", "2026-07-01", "2026-07-08"), []string{"zoster-rec"}, false, liveBefore), rec)},
+		{"doses given, not pregnant, later live series suspended", notPregnantIn(suspendSeries(given, "zoster-live-s2")),
+			unknownAt("zoster", both, false, safest, suspended)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -916,4 +928,116 @@ func TestPregnantRecomputeLinear(t *testing.T) {
 		}
 		return d
 	})
+}
+
+// TestPregnantOutOfAgeAtK (issue #64 part 2 acceptance 6 (b) and (c),
+// Default D2) on dgName's input (birth 1990-01-01, z1 [zoster] with no
+// product 2026-01-10) and two variants of illustrative-pregnancy-recompute,
+// each giving one zoster series maxAgeComplete 436m (36y 4m, so its limit
+// date is 2026-05-01, before today 2026-06-01). z1 counts in both series,
+// both are at k = 2, and the series with the limit is out of age.
+//   - zoster-rec limited: the only non-live candidate at k is out of age,
+//     so no non-live candidate is left and the result is main's: the
+//     candidates disagree on a maximum age with an unknown product, ⚪
+//     [CHECK_PRODUCT_NAME], seriesUsed [zoster-rec, zoster-live-s] (the
+//     doses-given SAFEST_SERIES dropped by part 1).
+//   - zoster-live-s limited: zoster-rec is left, so the live candidate is
+//     dropped from S4b's conclusions as well as from the merge: criterion
+//     7's 🔴 {2, 2026-02-07, 2026-03-10, 2026-03-17} [zoster-rec]
+//     [zoster-recombinant], no reasons.
+//   - Not pregnant (as on main), both variants: ⚪ [SAFEST_SERIES{zoster-rec,
+//     zoster-live-s}, CHECK_PRODUCT_NAME], seriesUsed [zoster-rec,
+//     zoster-live-s].
+//
+// Pins "a non-live candidate at k that is not out of age" in the drop
+// trigger (without it the first variant drops zoster-live-s and gives
+// outOfAge [OUT_OF_AGE] [zoster-rec]) and S4b's conclusions skipping the
+// dropped candidates (without it the second variant gives ⚪
+// [CHECK_PRODUCT_NAME]).
+func TestPregnantOutOfAgeAtK(t *testing.T) {
+	t.Parallel()
+	limited := func(id string) *engine.Engine {
+		return ruleVariant(t, recomputeFixture, func(s *ruleset.Snapshot) {
+			recomputeSeries(t, s, id).MaxAgeComplete = spanOf(t, "P436M")
+		})
+	}
+	recLimited, liveLimited := limited("zoster-rec"), limited("zoster-live-s")
+	both := []string{"zoster-rec", "zoster-live-s"}
+	cpn := engine.Reason{Code: engine.ReasonCheckProductName}
+	overdue := at(t, "zoster", engine.BucketOverdue, nextDose(t, 2, "2026-02-07", "2026-03-10", "2026-03-17"), []string{"zoster-rec"}, false)
+	overdue.Products = []string{"zoster-recombinant"}
+	in := goldenInput(t, dgName)
+	for _, c := range []struct {
+		name string
+		e    *engine.Engine
+		in   engine.Input
+		want engine.Assessment
+	}{
+		{"non-live limited, pregnant", recLimited, in, unknownAt("zoster", both, false, cpn)},
+		{"live limited, pregnant", liveLimited, in, overdue},
+		{"non-live limited, not pregnant", recLimited, notPregnantIn(in), unknownAt("zoster", both, false, zosterSafest, cpn)},
+		{"live limited, not pregnant", liveLimited, notPregnantIn(in), unknownAt("zoster", both, false, zosterSafest, cpn)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			checkAssessment(t, pick(t, historyOutput(t, c.e, c.in), "zoster"), c.want)
+		})
+	}
+}
+
+// TestPregnantImpreciseBirthDrop (issue #64 part 2 acceptance 6 (b) "at
+// every evaluated birth date" and 9) on illustrative-pregnancy-recompute
+// with dgName's profile, pregnant, and an imprecise birth, so step 4
+// compares the ends.
+//   - Birth 1990 (year), z1 [zoster] with no product 2026-01-10, a series
+//     suspension of zoster-live-s: z1 is past 18y at every date, so both
+//     ends are criterion 7's 🔴 {2, 2026-02-07, 2026-03-10, 2026-03-17}
+//     with zoster-live-s dropped. Layer 3 reads the series of every end
+//     without the dropped ones, so the suspension does not suspend the
+//     item: 🔴 [zoster-rec] [zoster-recombinant], estimated. Not pregnant
+//     (as on main): ⚪ [SAFEST_SERIES, SUSPENDED], seriesUsed [zoster-rec,
+//     zoster-live-s], estimated.
+//   - Birth 2008 (year), z1 with no product 2026-03-01: at 2008-01-01 z1 is
+//     past 18y (k = 2), at 2008-12-31 it is before 18y, DOSE_INVALID{minAge}
+//     in both series (k = 1), so the ends disagree: ⚪
+//     [BIRTH_DATE_IMPRECISE{birthMonth}, DOSE_INVALID{minAge, z1, 1},
+//     LIVE_VACCINE_BEFORE_PREGNANCY]. Its seriesUsed is the later end's
+//     without the live candidate it dropped (zoster-rec is at k = 1 there
+//     and not out of age): [zoster-rec]. Not pregnant (as on main):
+//     [SAFEST_SERIES, BIRTH_DATE_IMPRECISE{birthMonth}, DOSE_INVALID],
+//     seriesUsed [zoster-rec, zoster-live-s].
+//
+// Pins step 4 reading the ends' series without the dropped candidates for
+// layer 3 (without it the first case gives ⚪ [SUSPENDED]) and the ⚪
+// result keeping the later end's drop (without it the second case's
+// seriesUsed is [zoster-rec, zoster-live-s]).
+func TestPregnantImpreciseBirthDrop(t *testing.T) {
+	t.Parallel()
+	e := loadEngine(t, recomputeFixture)
+	birth := func(in engine.Input, year string) engine.Input {
+		in.Profile.Birth = engine.RecalledDate{Value: year, Precision: engine.Year}
+		return in
+	}
+	suspendedIn := birth(suspendSeries(goldenInput(t, dgName), "zoster-live-s"), "1990")
+	disagreeIn := birth(withZoster(goldenInput(t, dgName), "", "2026-03-01"), "2008")
+	both := []string{"zoster-rec", "zoster-live-s"}
+	overdue := at(t, "zoster", engine.BucketOverdue, nextDose(t, 2, "2026-02-07", "2026-03-10", "2026-03-17"), []string{"zoster-rec"}, true)
+	overdue.Products = []string{"zoster-recombinant"}
+	imprecise := engine.Reason{Code: engine.ReasonBirthDateImprecise, Params: engine.ReasonParams{Hint: engine.HintBirthMonth}}
+	invalid := engine.Reason{Code: engine.ReasonDoseInvalid, Params: engine.ReasonParams{Checks: []engine.Check{engine.CheckMinAge}, Dose: "z1", Number: 1}}
+	for _, c := range []struct {
+		name string
+		in   engine.Input
+		want engine.Assessment
+	}{
+		{"live series suspended, pregnant", suspendedIn, overdue},
+		{"live series suspended, not pregnant", notPregnantIn(suspendedIn), unknownAt("zoster", both, true, zosterSafest, suspended)},
+		{"ends disagree, pregnant", disagreeIn, unknownAt("zoster", []string{"zoster-rec"}, true, imprecise, invalid, liveBefore)},
+		{"ends disagree, not pregnant", notPregnantIn(disagreeIn), unknownAt("zoster", both, true, zosterSafest, imprecise, invalid)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			checkAssessment(t, pick(t, historyOutput(t, e, c.in), "zoster"), c.want)
+		})
+	}
 }

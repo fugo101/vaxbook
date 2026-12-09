@@ -3,6 +3,7 @@ package engine_test
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/fugo101/vaxbook/engine"
@@ -77,6 +78,170 @@ func checkAssessment(t *testing.T, got, want engine.Assessment) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("assessment\n  %+v\nwant\n  %+v", got, want)
+	}
+}
+
+// oneDoseBracket builds a one-dose series of q with its recommendation
+// measured from birth.
+func oneDoseBracket(t *testing.T, id, product, min, max, minAge, rec string) ruleset.Series {
+	t.Helper()
+	sr := qSeries(t, id, product, "", "", []ruleset.DoseRule{rule(t, minAge, "", "", ruleset.FromBirth, rec)})
+	sr.StartAge = &ruleset.StartAge{Min: *spanOf(t, min), Max: spanOf(t, max)}
+	return sr
+}
+
+// TestDoseOneOnEarliestDateHigherMinimum (SAD §5.3 step 3, Q43; issue #40,
+// Q113 (a)): on 2023-01-01 the person born 2020-01-01 is in gb, with E at
+// birth + 6m and due at birth + 2y. At E, dose 1 is in ga's reach, which
+// starts at birth and requires birth + 12m, so r1 fails minAge.
+func TestDoseOneOnEarliestDateHigherMinimum(t *testing.T) {
+	t.Parallel()
+	s := oneDiseaseSnapshot(nil,
+		oneDoseBracket(t, "ga", "", "P12M", "P2Y", "P12M", "P12M"),
+		oneDoseBracket(t, "gb", "", "P2Y", "P5Y", "P6M", "P2Y"))
+	e := newEngine(t, s, ruleset.FirstDoseMinAgeDiffers)
+	const today = "2023-01-01"
+	birth := dayDate("2020-01-01")
+	checkAssessment(t, assessmentOf(t, e, "q", today, birth), engine.Assessment{
+		Disease: "q", Bucket: engine.BucketOverdue, SeriesUsed: []string{"gb"},
+		NextDose: nextDose(t, 1, "2020-07-01", "2022-01-01", "2022-01-08"),
+	})
+	checkAssessment(t, assessmentOf(t, e, "q", today, birth, qDose("r1", "2020-07-01")), engine.Assessment{
+		Disease: "q", Bucket: engine.BucketUnknown, SeriesUsed: []string{"ga"},
+		Reasons: []engine.Reason{
+			{Code: engine.ReasonDoseInvalid, Params: engine.ReasonParams{Checks: []engine.Check{engine.CheckMinAge}, Dose: "r1", Number: 1}},
+		},
+	})
+	in := engine.Input{Today: mustDate(t, today), Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
+	if counts := checkDoseOnEarliestDate(t, fixture{name: "higher-minimum", snap: s, engine: e}, in); counts.reached != 1 {
+		t.Errorf("reached-bracket skips = %d, want 1", counts.reached)
+	}
+}
+
+// TestNoProductDoseOneInDroppedGroup (SAD §5.3 step 3, A2, A5; issue #40,
+// Q113 (a)): on 2023-06-01, xa's 3y max has passed for birth 2020-01-01,
+// so gb alone gives E at birth + 3m and due at birth + 2y. A no-product
+// dose on E reaches both groups, and xa needs birth + 6m, so r1 fails minAge.
+func TestNoProductDoseOneInDroppedGroup(t *testing.T) {
+	t.Parallel()
+	s := oneDiseaseSnapshot([]string{"px"},
+		oneDoseBracket(t, "gb", "", "P2Y", "P5Y", "P3M", "P2Y"),
+		oneDoseBracket(t, "xa", "px", "P6M", "P3Y", "P6M", "P6M"))
+	e := newEngine(t, s)
+	const today = "2023-06-01"
+	birth := dayDate("2020-01-01")
+	checkAssessment(t, assessmentOf(t, e, "q", today, birth), engine.Assessment{
+		Disease: "q", Bucket: engine.BucketOverdue, SeriesUsed: []string{"gb"},
+		NextDose: nextDose(t, 1, "2020-04-01", "2022-01-01", "2022-01-08"),
+	})
+	checkAssessment(t, assessmentOf(t, e, "q", today, birth, qDose("r1", "2020-04-01")), engine.Assessment{
+		Disease: "q", Bucket: engine.BucketUnknown, SeriesUsed: []string{"gb", "xa"},
+		Reasons: []engine.Reason{
+			{Code: engine.ReasonSafestSeries, Params: engine.ReasonParams{Candidates: []engine.SeriesRef{{Series: "gb"}, {Product: "px", Series: "xa"}}}},
+			{Code: engine.ReasonDoseInvalid, Params: engine.ReasonParams{Checks: []engine.Check{engine.CheckMinAge}, Dose: "r1", Number: 1}},
+		},
+	})
+	in := engine.Input{Today: mustDate(t, today), Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
+	if counts := checkDoseOnEarliestDate(t, fixture{name: "dropped-group", snap: s, engine: e}, in); counts.reached != 1 {
+		t.Errorf("reached-bracket skips = %d, want 1", counts.reached)
+	}
+}
+
+// TestRangeCappedByGroupLastBracketMax (SAD §5.3 steps 4 and 7, Q55, Q65,
+// Q73): as of 2021-05-26 every birth in 2020 chooses ga and xb. The latest
+// birth + 6m gives E = 2021-06-30, and xb would make due the birth + 3y.
+// ga's group max caps both due and overdue at 2020-01-01 + 2y − 1 day
+// for the range, and at each exact birth + 2y − 1 day for that day.
+func TestRangeCappedByGroupLastBracketMax(t *testing.T) {
+	t.Parallel()
+	s := oneDiseaseSnapshot([]string{"px"},
+		oneDoseBracket(t, "ga", "", "P6M", "P2Y", "P6M", "P6M"),
+		oneDoseBracket(t, "xb", "px", "P3Y", "P6Y", "P6M", "P3Y"))
+	e := newEngine(t, s)
+	const today = "2021-05-26"
+	birth := engine.RecalledDate{Value: "2020", Precision: engine.Year}
+	safest := engine.Reason{Code: engine.ReasonSafestSeries, Params: engine.ReasonParams{Candidates: []engine.SeriesRef{{Series: "ga"}, {Product: "px", Series: "xb"}}}}
+	checkAssessment(t, assessmentOf(t, e, "q", today, birth), engine.Assessment{
+		Disease: "q", Block: engine.BlockNotYetScheduled, SeriesUsed: []string{"ga", "xb"}, Products: []string{"px"}, Estimated: true,
+		NextDose: nextDose(t, 1, "2021-06-30", "2021-12-31", "2021-12-31"),
+		Reasons:  []engine.Reason{safest, capped("2021-12-31")},
+	})
+	for _, d := range []struct{ birth, earliest, last string }{
+		{"2020-01-01", "2020-07-01", "2021-12-31"},
+		{"2020-07-01", "2021-01-01", "2022-06-30"},
+		{"2020-12-31", "2021-06-30", "2022-12-30"},
+	} {
+		checkAssessment(t, assessmentOf(t, e, "q", today, dayDate(d.birth)), engine.Assessment{
+			Disease: "q", Block: engine.BlockNotYetScheduled, SeriesUsed: []string{"ga", "xb"}, Products: []string{"px"},
+			NextDose: nextDose(t, 1, d.earliest, d.last, d.last),
+			Reasons:  []engine.Reason{safest, capped(d.last)},
+		})
+	}
+	in := engine.Input{Today: mustDate(t, today), Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
+	if counts := checkNoDoseBirthRange(t, fixture{name: "group-last-max", snap: s, engine: e}, in); counts.guarded != 1 || counts.strict != 0 {
+		t.Errorf("birth-range counts = %+v, want guarded 1 and strict 0", counts)
+	}
+}
+
+// TestRangeImpreciseFromBracketTermAtOneEnd (SAD §5.3 steps 4 and 7, Q55,
+// Q65, Q73): for birth year 2023, gb and xa stay open on both todays.
+// E is birth + 6m, due is birth + 2y, and overdue is due + 7 days.
+// Every exact day is uncapped. In the range, xa's 3y max gives a last day
+// of 2025-12-31 from b_s = 2023-01-01, which caps the latest day's overdue
+// of 2026-01-07. Only the latest end is capped, so the range is ⚪ with a
+// fullBirthDate hint. The uncapped latest day would violate P1 as a range.
+func TestRangeImpreciseFromBracketTermAtOneEnd(t *testing.T) {
+	t.Parallel()
+	s := oneDiseaseSnapshot([]string{"px"},
+		oneDoseBracket(t, "gb", "", "P2Y", "P5Y", "P6M", "P2Y"),
+		oneDoseBracket(t, "xa", "px", "P6M", "P3Y", "P6M", "P6M"))
+	e := newEngine(t, s)
+	birth := engine.RecalledDate{Value: "2023", Precision: engine.Year}
+	safest := engine.Reason{Code: engine.ReasonSafestSeries, Params: engine.ReasonParams{Candidates: []engine.SeriesRef{{Series: "gb"}, {Product: "px", Series: "xa"}}}}
+	for _, c := range []struct {
+		today          string
+		oldest, middle engine.Bucket
+	}{
+		{today: "2023-12-31"},
+		{today: "2025-06-11", oldest: engine.BucketOverdue, middle: engine.BucketDue},
+	} {
+		t.Run(c.today, func(t *testing.T) {
+			checkAssessment(t, assessmentOf(t, e, "q", c.today, birth), engine.Assessment{
+				Disease: "q", Bucket: engine.BucketUnknown, SeriesUsed: []string{"gb", "xa"}, Estimated: true,
+				Reasons: []engine.Reason{fullBirthDate, safest, capped("2025-12-31")},
+			})
+			var oldest, latest engine.Assessment
+			for _, d := range []struct {
+				birth, earliest, due, overdue string
+				bucket                        engine.Bucket
+			}{
+				{"2023-01-01", "2023-07-01", "2025-01-01", "2025-01-08", c.oldest},
+				{"2023-06-11", "2023-12-11", "2025-06-11", "2025-06-18", c.middle},
+				{"2023-12-31", "2024-06-30", "2025-12-31", "2026-01-07", ""},
+			} {
+				want := engine.Assessment{
+					Disease: "q", Bucket: d.bucket, SeriesUsed: []string{"gb", "xa"}, Products: []string{"px"},
+					NextDose: nextDose(t, 1, d.earliest, d.due, d.overdue),
+					Reasons:  []engine.Reason{safest},
+				}
+				if d.bucket == "" {
+					want.Block = engine.BlockNotYetScheduled
+				}
+				got := assessmentOf(t, e, "q", c.today, dayDate(d.birth))
+				checkAssessment(t, got, want)
+				if d.birth == "2023-01-01" {
+					oldest = got
+				}
+				latest = got
+			}
+			in := engine.Input{Today: mustDate(t, c.today), Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
+			if counts := checkNoDoseBirthRange(t, fixture{name: "bracket-term-at-one-end", snap: s, engine: e}, in); counts.guarded != 1 || counts.strict != 0 {
+				t.Errorf("birth-range counts = %+v, want guarded 1 and strict 0", counts)
+			}
+			if msg := noDoseRangeP1(s, mustDate(t, "2023-01-01"), latest, []engine.Assessment{oldest}); !strings.Contains(msg, "past the last allowed day") {
+				t.Errorf("P1 on the latest day's result as the range = %q, want a last allowed day violation", msg)
+			}
+		})
 	}
 }
 

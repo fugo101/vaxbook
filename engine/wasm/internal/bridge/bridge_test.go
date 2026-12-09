@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -38,14 +39,18 @@ func errorKind(t *testing.T, res []byte) decodedError {
 	return r
 }
 
-// TestGoldenThroughBridge feeds every golden input through the JSON bridge
-// the browser calls and checks the output bytes equal the golden output.
-func TestGoldenThroughBridge(t *testing.T) {
-	t.Parallel()
+type bridgeGolden struct {
+	file, ruleSet string
+	input, want   []byte
+}
+
+func readBridgeGoldens(t *testing.T) []bridgeGolden {
+	t.Helper()
 	files, err := filepath.Glob(filepath.Join(testdata, "golden", "*.json"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no golden files: %v", err)
 	}
+	goldens := make([]bridgeGolden, 0, len(files))
 	for _, f := range files {
 		var g struct {
 			RuleSet string         `json:"ruleset"`
@@ -55,18 +60,62 @@ func TestGoldenThroughBridge(t *testing.T) {
 		if err := json.Unmarshal(read(t, f), &g, json.RejectUnknownMembers(true)); err != nil {
 			t.Fatalf("%s: %v", f, err)
 		}
-		var b Bridge
-		if res := b.LoadRuleSet(read(t, filepath.Join(testdata, "rulesets", g.RuleSet+".json"))); string(res) != `{"ok":true}` {
-			t.Fatalf("%s: LoadRuleSet = %s", f, res)
-		}
 		want := bytes.Clone(g.Output)
 		if err := (*jsontext.Value)(&want).Compact(); err != nil {
 			t.Fatal(err)
 		}
 		want = append(append([]byte(`{"output":`), want...), '}')
-		if got := b.Evaluate(g.Input); !bytes.Equal(got, want) {
-			t.Errorf("%s:\ngot  %s\nwant %s", f, got, want)
+		goldens = append(goldens, bridgeGolden{file: f, ruleSet: g.RuleSet, input: g.Input, want: want})
+	}
+	return goldens
+}
+
+// TestGoldenThroughBridge feeds every golden input through the JSON bridge
+// the browser calls and checks the output bytes equal the golden output.
+func TestGoldenThroughBridge(t *testing.T) {
+	t.Parallel()
+	for _, g := range readBridgeGoldens(t) {
+		var b Bridge
+		if res := b.LoadRuleSet(read(t, filepath.Join(testdata, "rulesets", g.ruleSet+".json"))); string(res) != `{"ok":true}` {
+			t.Fatalf("%s: LoadRuleSet = %s", g.file, res)
 		}
+		if got := b.Evaluate(g.input); !bytes.Equal(got, g.want) {
+			t.Errorf("%s:\ngot  %s\nwant %s", g.file, got, g.want)
+		}
+	}
+}
+
+// TestGoldenConcurrent exercises Engine's concurrent-use guarantee
+// (engine/engine.go) through one Bridge per rule set. It runs under
+// -race as part of task test (issue #40, E18).
+func TestGoldenConcurrent(t *testing.T) {
+	t.Parallel()
+	groups := make(map[string][]bridgeGolden)
+	for _, g := range readBridgeGoldens(t) {
+		groups[g.ruleSet] = append(groups[g.ruleSet], g)
+	}
+	for name, goldens := range groups {
+		t.Run(name, func(t *testing.T) {
+			var b Bridge
+			if res := b.LoadRuleSet(read(t, filepath.Join(testdata, "rulesets", name+".json"))); string(res) != `{"ok":true}` {
+				t.Fatalf("LoadRuleSet = %s", res)
+			}
+			var wg sync.WaitGroup
+			start := make(chan struct{})
+			for worker := range 8 {
+				wg.Go(func() {
+					<-start
+					for i := range 2 * len(goldens) {
+						g := goldens[(worker+i)%len(goldens)]
+						if got := b.Evaluate(g.input); !bytes.Equal(got, g.want) {
+							t.Errorf("%s, worker %d, evaluation %d:\ngot  %s\nwant %s", g.file, worker, i, got, g.want)
+						}
+					}
+				})
+			}
+			close(start)
+			wg.Wait()
+		})
 	}
 }
 

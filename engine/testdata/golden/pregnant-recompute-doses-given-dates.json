@@ -1,0 +1,63 @@
+{
+  "ruleset": "illustrative-pregnancy-recompute",
+  "input": {
+    "today": "2026-06-01",
+    "profile": {
+      "birth": {
+        "value": "1990-01-01",
+        "precision": "day"
+      },
+      "pregnancy": {
+        "status": "pregnant",
+        "dueDate": "2027-01-20",
+        "setAt": "2026-05-15"
+      }
+    },
+    "doses": [
+      {
+        "id": "z1",
+        "diseases": [
+          "zoster"
+        ],
+        "date": {
+          "value": "2026-01-10",
+          "precision": "day"
+        }
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-pregnancy-recompute-i64",
+    "today": "2026-06-01",
+    "assessments": [
+      {
+        "disease": "je",
+        "block": "pregnancyDeferred",
+        "seriesUsed": [
+          "je-live-s"
+        ],
+        "reasons": [
+          {
+            "code": "PREGNANCY_DEFERRED"
+          }
+        ]
+      },
+      {
+        "disease": "zoster",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 2,
+          "earliest": "2026-02-07",
+          "due": "2026-03-10",
+          "overdue": "2026-03-17"
+        },
+        "seriesUsed": [
+          "zoster-rec"
+        ],
+        "products": [
+          "zoster-recombinant"
+        ]
+      }
+    ]
+  }
+}

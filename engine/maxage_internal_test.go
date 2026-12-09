@@ -172,7 +172,7 @@ func TestPropertyMaxAgeDisagreement(t *testing.T) {
 					anyDisagree = anyDisagree || disagree
 				}
 			}
-			walked, step7At, _ := ev.asWalked(res.cands)
+			walked, step7At, _ := ev.asWalked(res.cands, nil)
 			step5 := walked.reasons[:step7At]
 			cpn, mixed := hasReason(step5, ReasonCheckProductName), hasReason(step5, ReasonMixedProducts)
 			switch {

@@ -1,0 +1,83 @@
+{
+  "ruleset": "illustrative-pregnancy",
+  "input": {
+    "today": "2026-09-10",
+    "profile": {
+      "birth": {
+        "value": "2009",
+        "precision": "year"
+      },
+      "pregnancy": {
+        "status": "pregnant",
+        "dueDate": "2027-03-01",
+        "setAt": "2026-09-10"
+      }
+    },
+    "doses": []
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-pregnancy-s7",
+    "today": "2026-09-10",
+    "assessments": [
+      {
+        "disease": "measles",
+        "block": "notYetScheduled",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2027-12-31",
+          "due": "2027-12-31",
+          "overdue": "2028-01-07"
+        },
+        "seriesUsed": [
+          "measles-adult"
+        ],
+        "estimated": true,
+        "reasons": [
+          {
+            "code": "POSTPARTUM_ASK_DOCTOR"
+          }
+        ]
+      },
+      {
+        "disease": "je",
+        "block": "notYetScheduled",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2027-12-31",
+          "due": "2027-12-31",
+          "overdue": "2028-01-07"
+        },
+        "seriesUsed": [
+          "je-adult"
+        ],
+        "products": [
+          "je-inactivated"
+        ],
+        "estimated": true
+      },
+      {
+        "disease": "pertussis",
+        "block": "inPregnancy",
+        "seriesUsed": [
+          "pertussis-adult"
+        ],
+        "estimated": true,
+        "reasons": [
+          {
+            "code": "IN_PREGNANCY"
+          }
+        ]
+      },
+      {
+        "disease": "rsv",
+        "block": "inPregnancy",
+        "estimated": true,
+        "reasons": [
+          {
+            "code": "IN_PREGNANCY"
+          }
+        ]
+      }
+    ]
+  }
+}

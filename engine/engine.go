@@ -620,15 +620,16 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 // notes decided before layers 1–4 (pregnancyNotes, issue #18 In scope 6)
 // and layers 1–4 of step 10 run on every path (topLayers, issue #16 In
 // scope 3), layer 3 reading the series that produced the result
-// (influencing, issue #53), then the pregnancy block after layer 8 (afterLayerEight, issue
-// #18 In scope 7), and last, on every path, the removal while pregnant of
-// the live products that SAFEST_SERIES, AGE_AT_START_UNCERTAIN and
-// ALTERNATIVE_PLANS name, with any repeat then dropped (noLiveCandidates,
-// owner decision 2026-12-06, issue #64 part 1).
+// (influencing, issue #53), then the pregnancy block after layer 8
+// (afterLayerEight, issue #18 In scope 7; its month test reads the step-4
+// result's liveDue, issue #64 part 2), and last, on every path, the
+// removal while pregnant of the live products that SAFEST_SERIES,
+// AGE_AT_START_UNCERTAIN and ALTERNATIVE_PLANS name, with any repeat then
+// dropped (noLiveCandidates, owner decision 2026-12-06, issue #64 part 1).
 func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult) {
 	a, res, applied := dz.assessBase(birth, today, doses, pc, later)
-	a, applied = dz.pregnancyNotes(a, doses, pc, applied)
-	return dz.noLiveCandidates(dz.afterLayerEight(dz.topLayers(a, pc, today, applied, dz.influencing(a, res)), doses, pc), pc), res
+	a, applied = dz.pregnancyNotes(a, doses, pc, today, applied)
+	return dz.noLiveCandidates(dz.afterLayerEight(dz.topLayers(a, pc, today, applied, dz.influencing(a, res)), doses, pc, res.liveDue), pc), res
 }
 
 // assessBase is assess before the pregnancy notes and layers 1–4: steps
@@ -870,6 +871,7 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 			applied = append(applied, dz.sameProduct...)
 		}
 		ev := dz.evaluate(arr, cands, today, free, false)
+		ev.pregnant = pc.preg.state == statePregnant
 		// Every implied dose counts as an unknown product (issue #15 In scope
 		// 6, Q30), as in the candidate rule above: one numbered above every
 		// candidate's length widens the candidates although
@@ -883,14 +885,17 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 		// No dose given: each birth date chooses its brackets from its own
 		// age today (EQ10); a date with none left is outOfAge (Q24). Since
 		// S4b the candidates already out of age are removed (A3).
-		at = func(b birthEnd) endResult { return dz.noDoseResult(arr, b, today, today) }
+		// While pregnant, A3 runs on the non-live candidates first (issue
+		// #64 part 2, Q134 (a)).
+		pregnant := pc.preg.state == statePregnant
+		at = func(b birthEnd) endResult { return dz.noDoseResult(arr, b, today, today, pregnant) }
 	}
 	// Step 7, later segments: each evaluated date's clean next dose is
 	// checked against the later segments that start by its overdue date
 	// (laterRuns, issue #36).
 	if later != nil {
 		c := *later
-		c.noDose = len(doses) == 0
+		c.noDose, c.pregnant = len(doses) == 0, pc.preg.state == statePregnant
 		later = &c
 		runAt := later.runner(arr, birth, today, doses, implied, free)
 		todayRun := at
@@ -939,18 +944,31 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 		dates := slices.SortedFunc(maps.Keys(points), Date.Compare)
 		rs := make([]endResult, 0, len(dates))
 		for _, p := range dates {
-			rs = append(rs, points[p])
+			r := points[p]
+			if pc.preg.state == statePregnant {
+				r.item = dz.itemOf(r) // step 4 while pregnant (issue #64 part 2 D8)
+			}
+			rs = append(rs, r)
 		}
 		res = compareResults(rs, hint)
+		if pc.preg.state == statePregnant {
+			for _, r := range rs {
+				if r.item == itemLive && (res.liveDue.IsZero() || r.next.Due.Before(res.liveDue)) {
+					res.liveDue = r.next.Due
+				}
+			}
+		}
 	}
 	a.Reasons = append(a.Reasons, res.reasons...)
 	a.Bucket, a.Block = res.bucket, res.block
 	a.Estimated = a.Estimated || res.estimated
 	// seriesUsed is the final result's candidates: the latest birth date's
 	// when the results differ (Q40), none for an outOfAge with no dose given
-	// (with doses given the doses fixed the candidates, Q74).
+	// (with doses given the doses fixed the candidates, Q74). While pregnant
+	// the live candidates the next dose skipped are left out (used, issue
+	// #64 part 2).
 	if res.block != BlockOutOfAge || len(doses) > 0 {
-		for _, c := range res.series {
+		for _, c := range res.used() {
 			a.SeriesUsed = append(a.SeriesUsed, dz.series[c].id)
 		}
 	}

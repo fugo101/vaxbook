@@ -17,7 +17,11 @@ type endResult struct {
 	reasons  []Reason
 	products []string          // the products for next; set with hasNext
 	cands    []candidateResult // per candidate series, for later merges (S4)
-	series   []int             // the end's candidate series, in rule-set order (seriesUsed)
+	series   []int             // the end's candidate series, in rule-set order (seriesUsed from used)
+	// dropped marks, parallel to series, the live candidates that the next
+	// dose skips while pregnant (liveDrop, issue #64 part 2); nil when none
+	// is. used then leaves them out of seriesUsed and layer 3.
+	dropped []bool
 	// disagreeing are the records whose DOSE_AFTER_MAX_AGE a maximum-age
 	// disagreement dropped (issue #15 In scope 5), by ID; for compared
 	// results, those of every result. This is narrower than S4b's
@@ -71,6 +75,31 @@ type endResult struct {
 	// dated dose (boosterOverHistory), which assessBase reports as
 	// estimated (issue #17 In scope 8).
 	estimated bool
+	// item is, while pregnant, whether this evaluated date's result is a
+	// live item, which step 4 compares (compareResults, issue #64 part 2
+	// D8). assessBase sets it on each evaluated date only while pregnant;
+	// its zero value means not pregnant.
+	item pregnantItem
+	// liveDue is, while pregnant with a birth-date range, the earliest due
+	// date over the compared results that are live items (zero when none
+	// is): the F05.7 month test reads it per birth date (afterLayerEight,
+	// issue #64 part 2 D5). assessBase sets it after step 4.
+	liveDue Date
+}
+
+// used returns the result's candidate series without the dropped ones
+// (endResult.dropped): the series seriesUsed lists and layer 3 reads.
+func (r endResult) used() []int {
+	if r.dropped == nil {
+		return r.series
+	}
+	var out []int
+	for i, c := range r.series {
+		if !r.dropped[i] {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // class is the result as the user sees it: ⚪ whenever a reason blocks, and
@@ -107,7 +136,11 @@ func distanceOnly(class string) bool {
 // ✅ ON_TRACK}. The later-run key is skipped when the latest result is ⚪:
 // a ⚪ agrees with no other class, so then neither result shows dates, and
 // two ⚪ with the same blocking reasons agree whatever runs they made
-// (issue #47, Q130 (a)). Two outOfAge results agree on
+// (issue #47, Q130 (a)). While pregnant, two results that are not ⚪ also
+// agree only when both are live items or neither is (endResult.item; issue
+// #64 part 2 D8): one end can keep a non-live product while another is
+// left with live ones only, and showing the latter's dates would hide a
+// dose the former can be given now (P1). Two outOfAge results agree on
 // the block alone: their masked reasons are not compared, and the merged
 // reasons are put in the reason order (reasonRank), which keeps the per-dose
 // group latest-first. Dates alone never make results differ: the dates
@@ -119,7 +152,8 @@ func distanceOnly(class string) bool {
 // With doses given the ends share their limits, so only the code can differ.
 // Agreement is an equivalence, so the results all agree when each agrees
 // with the latest one. Then the latest result is used, with its series
-// (seriesUsed) and products (issue #23 Q40, amended in PR #27), and it also
+// (seriesUsed, without the live candidates dropped while pregnant: used)
+// and products (issue #23 Q40, amended in PR #27), and it also
 // carries the candidate series of every result and of every result's joined
 // later runs (subSeries, laterSeries), which layer 3 reads: a series
 // suspension then covers a sub-range whose series the shown dates agree
@@ -132,8 +166,10 @@ func distanceOnly(class string) bool {
 // followed by every result's reasons, from the latest birth date down,
 // without repeats. It keeps the latest result's candidate series
 // (seriesUsed, Q40) but not its products. When any of the results has an
-// age-limit reason (ageLimit), the hint is fullBirthDate whatever the birth
-// precision (SAD §5.3 step 4: an end hits an age limit; issue #15 Q58). On
+// age-limit reason (ageLimit), or while pregnant two results that are not
+// ⚪ differ in being live items, the hint is fullBirthDate whatever the
+// birth precision (SAD §5.3 step 4: an end hits an age limit; issue #15
+// Q58; the live-item difference comes from A3 or a start-age bracket). On
 // S3b's inputs this is "some result is outOfAge and another is not": two
 // outOfAge results agree. Later runs that differ give the hint as usual.
 func compareResults(rs []endResult, hint Hint) endResult {
@@ -144,12 +180,14 @@ func compareResults(rs []endResult, hint Hint) endResult {
 		co, cl := r.class(), later.class()
 		bothOut := r.block == BlockOutOfAge && outOfAge
 		outOfAge = bothOut
+		otherItem := r.bucket != BucketUnknown && later.bucket != BucketUnknown && r.item != later.item
 		agree = agree && (bothOut || r.k == later.k &&
 			slices.EqualFunc(blockingOnly(r.reasons), blockingOnly(later.reasons), sameReason) &&
 			capKey(r.reasons) == capKey(later.reasons) &&
 			(later.bucket == BucketUnknown || r.ranKey == later.ranKey) &&
+			!otherItem &&
 			(co == cl || distanceOnly(co) && distanceOnly(cl)))
-		limit = limit || ageLimit(r.reasons)
+		limit = limit || ageLimit(r.reasons) || otherItem
 	}
 	// listed holds the reasons already in res.reasons, so that removing
 	// duplicates stays linear in the number of reasons (one DOSE_INVALID
@@ -173,7 +211,7 @@ func compareResults(rs []endResult, hint Hint) endResult {
 		var sub []int
 		var ls []string
 		for _, r := range rs {
-			sub = append(sub, r.series...)
+			sub = append(sub, r.used()...)
 			sub = append(sub, r.subSeries...)
 			ls = append(ls, r.laterSeries...)
 		}
@@ -199,7 +237,7 @@ func compareResults(rs []endResult, hint Hint) endResult {
 	if limit {
 		hint = HintFullBirthDate
 	}
-	res := endResult{bucket: BucketUnknown, k: later.k, series: later.series, disagreeing: disagreeing}
+	res := endResult{bucket: BucketUnknown, k: later.k, series: later.series, dropped: later.dropped, disagreeing: disagreeing}
 	add(&res, Reason{Code: ReasonBirthDateImprecise, Params: ReasonParams{Hint: hint}})
 	for i := len(rs) - 1; i >= 0; i-- {
 		for _, r := range rs[i].reasons {

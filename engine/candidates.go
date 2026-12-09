@@ -103,6 +103,10 @@ type evaluation struct {
 	// an unknown product (anyUnknownProduct). It chooses CHECK_PRODUCT_NAME
 	// over MIXED_PRODUCTS when the candidates disagree on a maximum age.
 	unknownProduct bool
+	// pregnant: the profile is pregnant at today, so with doses given the
+	// next dose skips the live candidates while a non-live one is left
+	// (liveDrop; issue #64 part 2, Q134 (a)).
+	pregnant bool
 }
 
 // evaluate prepares steps 5–9 over cands: each candidate's placement, and
@@ -178,6 +182,13 @@ func (s seriesModel) run(b birthEnd, today Date, pl placement) candidateResult {
 // Last, a clean next dose past a candidate's catch-up age becomes ⚪
 // CATCH_UP_ASK_DOCTOR (catchUp, issue #29 In scope 5).
 //
+// While pregnant the live candidates can be dropped from step 7 on
+// (liveDrop; SAD §5.3 step 10 "Pregnancy", issue #64 part 2, Q134 (a)):
+// the walks, their reasons, completeness and k still read every candidate,
+// and the merge, S4b's conclusions and cap, catch-up, the later runs'
+// merge, seriesUsed and layer 3 read only the candidates left
+// (endResult.dropped).
+//
 // Reasons of one end, in order: SAFEST_SERIES (no dose given); the walk
 // reasons by dose in walk order, then by candidate; CHECK_PRODUCT_NAME or
 // MIXED_PRODUCTS; COMPLETE and
@@ -195,12 +206,53 @@ func (ev evaluation) at(b birthEnd) endResult {
 	for i, c := range ev.cands {
 		rs[i] = ev.dz.series[c].run(b, ev.facts, ev.pls[i])
 	}
-	res, step7At, atK := ev.asWalked(rs)
+	res, step7At, atK := ev.asWalked(rs, nil)
 	if res.complete {
 		return res
 	}
-	res.atK, res.doubt = atK, ev.doubt
-	return ev.catchUp(b, atK, ev.conclude(b, rs, res, step7At, atK))
+	var counted []candidateResult
+	if ev.questioned(rs) {
+		counted = ev.countedView(b)
+	}
+	if dropped := ev.liveDrop(rs, counted, atK); dropped != nil {
+		res, step7At, atK = ev.asWalked(rs, dropped)
+		res.dropped = dropped
+	}
+	res.atK, res.doubt, res.counted = atK, ev.doubt, counted
+	return ev.catchUp(b, atK, ev.conclude(rs, res, step7At, atK))
+}
+
+// liveDrop returns, while pregnant, which candidates step 7 on skips (SAD
+// §5.3 step 10 "Pregnancy", issue #64 part 2, Q134 (a)): every live
+// candidate (liveCand), at k or not and complete or not, when there is one
+// and some non-live candidate at k offers a non-live product
+// (offersNonLive) and is not out of age in the counted view (counted, or
+// rs when no record is questioned). The mask is parallel to
+// ev.cands. It is nil when not pregnant, with no live candidate, or with
+// no non-live candidate left at k: that date then keeps main's result, and
+// the live products are removed after layer 8.
+func (ev evaluation) liveDrop(rs, counted []candidateResult, atK []int) []bool {
+	if !ev.pregnant {
+		return nil
+	}
+	cv := rs
+	if counted != nil {
+		cv = counted
+	}
+	drop := make([]bool, len(ev.cands))
+	anyLive := false
+	for i, c := range ev.cands {
+		drop[i] = ev.dz.liveCand(c)
+		anyLive = anyLive || drop[i]
+	}
+	left := slices.ContainsFunc(atK, func(i int) bool {
+		out, _ := cv[i].outOf(ev.today)
+		return !drop[i] && !out && ev.dz.offersNonLive(ev.cands[i])
+	})
+	if !anyLive || !left {
+		return nil
+	}
+	return drop
 }
 
 // catchUp hands a clean next dose to a doctor when it is past a catch-up
@@ -297,8 +349,10 @@ func insertBeforeOnTrack(reasons []Reason, x Reason) []Reason {
 // asWalked is the S3a/S4a result of the walks (the as-walked view, issue
 // #28): the reasons, and the merged and masked dates. step7At is where the
 // step-7 reasons start in res.reasons, and atK the indexes into rs of the
-// candidates at k (nil when every candidate is complete).
-func (ev evaluation) asWalked(rs []candidateResult) (res endResult, step7At int, atK []int) {
+// candidates at k (nil when every candidate is complete). k is read from
+// every candidate; dropped, when not nil, then removes the candidates it
+// marks from atK before step 7 (liveDrop, issue #64 part 2).
+func (ev evaluation) asWalked(rs []candidateResult, dropped []bool) (res endResult, step7At int, atK []int) {
 	res = endResult{cands: rs, series: ev.cands}
 	if ev.safest != nil {
 		res.reasons = append(res.reasons, *ev.safest)
@@ -337,6 +391,9 @@ func (ev evaluation) asWalked(rs []candidateResult) (res endResult, step7At int,
 		return res, step7At, nil
 	}
 	res.k = rs[atK[0]].walk.k
+	if dropped != nil {
+		atK = slices.DeleteFunc(atK, func(i int) bool { return dropped[i] })
+	}
 
 	// Step 7: next dose k. A candidate at k that cannot date it stops the
 	// merge: a ⚪ assessment does not emit dates (SAD §5.1), and the other
@@ -493,9 +550,11 @@ func (ev evaluation) productCode() ReasonCode {
 // EQ11, EQ16, P1; issue #28 In scope 2, Q63, Q64, Q69, Q75, Q85, Q86).
 //
 // The conclusions come from the counted view: each candidate walked again
-// with every record counted (countedView), the same walks as rs when no
-// record is questioned. Each incomplete candidate is out or certainly out
-// (candidateResult.outOf), at its own k.
+// with every record counted (res.counted, countedView), the same walks as
+// rs when no record is questioned. Each incomplete candidate is out or
+// certainly out (candidateResult.outOf), at its own k. The candidates that
+// liveDrop dropped (res.dropped) are skipped, except that a complete one
+// still counts as complete (issue #64 part 2); atK holds none of them.
 //
 //   - Layer 5: no candidate complete and every incomplete one certainly out
 //     → outOfAge with OUT_OF_AGE, and every as-walked reason kept as a
@@ -518,16 +577,18 @@ func (ev evaluation) productCode() ReasonCode {
 // issue #29 In scope 5). S5's layers 6 and 7 run on this result per
 // evaluated birth date (historyLayers), and layers 1–4 once in assess
 // (topLayers, issues #16 and #18).
-func (ev evaluation) conclude(b birthEnd, rs []candidateResult, res endResult, step7At int, atK []int) endResult {
+func (ev evaluation) conclude(rs []candidateResult, res endResult, step7At int, atK []int) endResult {
 	cv := rs
-	if ev.questioned(rs) {
-		cv = ev.countedView(b)
-		res.counted = cv
+	if res.counted != nil {
+		cv = res.counted
 	}
 	anyComplete, allOut, allCertain, someOut := false, true, true, false
-	for _, r := range cv {
+	for i, r := range cv {
 		if r.complete {
 			anyComplete = true
+			continue
+		}
+		if res.dropped != nil && res.dropped[i] {
 			continue
 		}
 		out, certain := r.outOf(ev.today)

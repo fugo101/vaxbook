@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"bytes"
 	"fmt"
 	"math/rand/v2"
 	"reflect"
@@ -89,8 +90,13 @@ func randomPregnancy(rng *rand.Rand, today engine.Date) *engine.Pregnancy {
 // 10 "Pregnancy"; issue #64 part 1): no candidate of any reason
 // (SAFEST_SERIES, AGE_AT_START_UNCERTAIN) has a live product, no
 // ALTERNATIVE_PLANS names a series whose product is live (liveSeries), and
-// no reason repeats another (pr51:6). It runs on every fixture whose snapshot
-// has a live product, on randomInput with a flag of randomPregnancy, base
+// no reason repeats another (pr51:6). Whenever an assessment lists a
+// product, its seriesUsed names no live series (issue #64 part 2, Default
+// D6: a listed product shows that the recompute without live candidates
+// ran). The pregnant input's output is deterministic: a repeated
+// evaluation, and the same input with its records and the diseases within
+// each record shuffled, give the same bytes (issue #64 part 2 acceptance
+// 11). It runs on every fixture whose snapshot has a live product, on randomInput with a flag of randomPregnancy, base
 // being the same input with no flag, and so runs checkAssessmentShape's
 // pregnancy allowances on generated inputs (#50).
 //
@@ -102,14 +108,15 @@ func randomPregnancy(rng *rand.Rand, today engine.Date) *engine.Pregnancy {
 //
 // Counters: a pregnant draw whose base listed a live product (the removal
 // ran), a pregnant draw whose base named a live product or series in a
-// reason (the reason filter ran), pregnancyDeferred, inPregnancy, POSTPARTUM_ASK_DOCTOR,
+// reason (the reason filter ran), a pregnant draw that lists a product
+// where base's seriesUsed names a live series (the recompute ran), pregnancyDeferred, inPregnancy, POSTPARTUM_ASK_DOCTOR,
 // LIVE_VACCINE_BEFORE_PREGNANCY and PRE_PREGNANCY.
 func TestPropertyNoLiveProductWhilePregnant(t *testing.T) {
 	t.Parallel()
 	want := []string{
 		"illustrative-max-age", "illustrative-pregnancy", "illustrative-products", "illustrative-switch",
 		"minimal-retired-product", "illustrative-max-age~catch-up", "illustrative-max-age~windows",
-		"illustrative-pregnancy-candidates",
+		"illustrative-pregnancy-candidates", "illustrative-pregnancy-recompute",
 	}
 	var fxs []fixture
 	var names []string
@@ -126,6 +133,9 @@ func TestPropertyNoLiveProductWhilePregnant(t *testing.T) {
 	for _, fx := range fxs {
 		live, series := liveProducts(fx.snap), liveSeries(fx.snap)
 		rng := rand.New(rand.NewPCG(19, uint64(len(fx.name))))
+		// A separate source for the shuffles keeps rng's draws as they were.
+		shuffle := rand.New(rand.NewPCG(23, uint64(len(fx.name))))
+		isLive := func(id string) bool { return series[id] }
 		for range propertyRuns {
 			base := randomInput(t, rng, fx.snap)
 			in := cloneProfileInput(base)
@@ -133,7 +143,22 @@ func TestPropertyNoLiveProductWhilePregnant(t *testing.T) {
 			pregnant := in.Profile.Pregnancy != nil && in.Profile.Pregnancy.Status == engine.PregnancyPregnant &&
 				!in.Today.After(in.Profile.Pregnancy.DueDate)
 			outBase, _ := evaluate(t, fx.engine, base)
-			out, _ := evaluate(t, fx.engine, in)
+			out, first := evaluate(t, fx.engine, in)
+			if pregnant {
+				if _, again := evaluate(t, fx.engine, in); !bytes.Equal(first, again) {
+					t.Fatalf("%s: two evaluations of a pregnant input differ:\n%s\n%s", fx.name, first, again)
+				}
+				shuffled := cloneProfileInput(in)
+				shuffle.Shuffle(len(shuffled.Doses), func(i, j int) {
+					shuffled.Doses[i], shuffled.Doses[j] = shuffled.Doses[j], shuffled.Doses[i]
+				})
+				for _, r := range shuffled.Doses {
+					shuffle.Shuffle(len(r.Diseases), func(i, j int) { r.Diseases[i], r.Diseases[j] = r.Diseases[j], r.Diseases[i] })
+				}
+				if _, b := evaluate(t, fx.engine, shuffled); !bytes.Equal(first, b) {
+					t.Fatalf("%s: record order changed the output of a pregnant input:\n%s\n%s", fx.name, first, b)
+				}
+			}
 			for i, b := range out.Assessments {
 				a := outBase.Assessments[i]
 				checkAssessmentShape(t, fx.name, a)
@@ -153,6 +178,9 @@ func TestPropertyNoLiveProductWhilePregnant(t *testing.T) {
 				if r := repeatedReason(b); pregnant && r != nil {
 					fail(fmt.Sprintf("the reason %+v is listed twice while pregnant", *r))
 				}
+				if pregnant && len(b.Products) > 0 && slices.ContainsFunc(b.SeriesUsed, isLive) {
+					fail("seriesUsed names a live series while a product is listed")
+				}
 				if b.Block == engine.BlockPregnancyDeferred {
 					switch {
 					case !pregnant:
@@ -168,6 +196,9 @@ func TestPropertyNoLiveProductWhilePregnant(t *testing.T) {
 
 				if pregnant && baseLive {
 					counts["pregnant, base listed a live product"]++
+				}
+				if pregnant && len(b.Products) > 0 && slices.ContainsFunc(a.SeriesUsed, isLive) {
+					counts["pregnant, products listed, base seriesUsed names a live series"]++
 				}
 				if pregnant && namesLive(a, live, series) != "" {
 					counts["pregnant, base named a live product or series in a reason"]++
@@ -188,6 +219,7 @@ func TestPropertyNoLiveProductWhilePregnant(t *testing.T) {
 	}
 	requireCounters(t, counts,
 		"pregnant, base listed a live product",
+		"pregnant, products listed, base seriesUsed names a live series",
 		"pregnant, base named a live product or series in a reason",
 		"pregnancyDeferred",
 		"inPregnancy",

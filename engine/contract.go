@@ -765,9 +765,9 @@ const (
 	ReasonInPregnancy ReasonCode = "IN_PREGNANCY"
 	// ReasonLiveVaccineBeforePregnancy: informational. The profile is
 	// pregnant and a dose record of the disease is possibly live and
-	// possibly within the 3 months before the pregnant flag was set. Emitted
-	// once before layers 1–4; it never changes the bucket. No params. Added
-	// in S7 (issue #18).
+	// possibly within the 3 months before the pregnant flag was set, or
+	// since (issue #64 part 2). Emitted once before layers 1–4; it never
+	// changes the bucket. No params. Added in S7 (issue #18).
 	ReasonLiveVaccineBeforePregnancy ReasonCode = "LIVE_VACCINE_BEFORE_PREGNANCY"
 	// ReasonPrePregnancy: informational. The profile is planning a
 	// pregnancy, a prePregnancy rule of the disease is in effect today, and
@@ -781,9 +781,10 @@ const (
 	ReasonPregnancyDeferred ReasonCode = "PREGNANCY_DEFERRED"
 	// ReasonPostpartumAskDoctor: informational. "sau sinh — hỏi bác sĩ"
 	// ("after delivery — ask a doctor"): a next dose that lists only live
-	// products falls by the delivery month while pregnant, or is shown
-	// within 3 months after the delivery date (after layer 8). No params.
-	// Added in S7 (issue #18).
+	// products falls by the delivery month while pregnant (with an
+	// imprecise birth date, at the earliest birth date compared; issue #64
+	// part 2), or is shown within 3 months after the delivery date (after
+	// layer 8). No params. Added in S7 (issue #18).
 	ReasonPostpartumAskDoctor ReasonCode = "POSTPARTUM_ASK_DOCTOR"
 	// ReasonDosePossiblyExtra: blocking, a layer-7 data ⚪. A dose record
 	// that an extraDose rule may or may not make an allowed additional dose

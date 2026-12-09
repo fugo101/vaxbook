@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/fugo101/vaxbook/ruleset"
 )
 
 // Dates the engine accepts. Spans are capped at 999 units, so computed dates
@@ -170,29 +172,30 @@ func (v *validation) pregnancy(p *Pregnancy) {
 }
 
 // declarations checks the disease declarations (issue #16 In scope 2): at
-// most one per disease of the snapshot (SAD §5.2 DiseaseDeclaration), a
-// kind in the enum, and the days checked like today, until being required
-// with postponedUntil. "Đã có miễn dịch" ("Already immune") cannot be
-// selected for a disease with a periodic booster (spec F04.6, F13.2): an
-// immune declaration on a disease with any booster rule in the snapshot,
-// whatever its window, is INVALID_VALUE (issue #17 In scope 3).
+// most one per disease (SAD §5.2 DiseaseDeclaration), a kind in the enum,
+// and the days checked like today, until being required with
+// postponedUntil. Stored data that no longer fits the snapshot is ignored,
+// never an input error, so that a rollback never blanks a profile (issue
+// #62, Q133 (a), F11.5), as an unknown suspension ID is: a declaration of a
+// well-formed disease ID the snapshot does not have, and an immune
+// declaration on a disease with a booster rule ("Đã có miễn dịch" ("Already
+// immune") is not selectable there, spec F04.6, F13.2, a write-side rule).
+// Engine.applies decides which declarations are read. A disease that is not
+// an ID at all is UNKNOWN_DISEASE (the schema pattern): no rule set ever had
+// it. An ignored declaration still has its other members checked.
 func (e *Engine) declarations(v *validation, ds []Declaration) {
 	seen := make(map[string]bool, len(ds))
 	for i, d := range ds {
 		p := "/declarations/" + strconv.Itoa(i)
 		switch {
-		case !e.known[d.Disease]:
+		case !e.known[d.Disease] && !ruleset.ValidID(d.Disease):
 			v.add(UnknownDisease, p+"/disease", ProblemParams{Disease: d.Disease})
 		case seen[d.Disease]:
 			v.add(DuplicateValue, p+"/disease", ProblemParams{Disease: d.Disease})
 		}
 		seen[d.Disease] = true
 		switch d.Kind {
-		case DeclaredImmune:
-			if e.boosters[d.Disease] {
-				v.add(InvalidValue, p+"/kind", ProblemParams{Value: string(d.Kind)})
-			}
-		case DeclaredUnknown, DeclaredConfirmedNotVaccinated, DeclaredDoctorAdvisedAgainst, DeclaredPostponedUntil, DeclaredDeclined:
+		case DeclaredImmune, DeclaredUnknown, DeclaredConfirmedNotVaccinated, DeclaredDoctorAdvisedAgainst, DeclaredPostponedUntil, DeclaredDeclined:
 		default:
 			v.add(InvalidValue, p+"/kind", ProblemParams{Value: string(d.Kind)})
 		}

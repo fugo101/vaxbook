@@ -449,15 +449,16 @@ func (v *validator) id(path, id string) bool {
 	case id == "":
 		v.reject(Required, path, ProblemParams{})
 		return false
-	case !validID(id):
+	case !ValidID(id):
 		v.reject(InvalidValue, path, ProblemParams{Value: id})
 		return false
 	}
 	return true
 }
 
-// validID matches ^[a-z0-9]+(-[a-z0-9]+)*$.
-func validID(id string) bool {
+// ValidID reports whether id matches the ID pattern of the contract,
+// ^[a-z0-9]+(-[a-z0-9]+)*$.
+func ValidID(id string) bool {
 	if id == "" || id[0] == '-' || id[len(id)-1] == '-' {
 		return false
 	}

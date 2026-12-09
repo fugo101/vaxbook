@@ -20,9 +20,18 @@ type Engine struct {
 	known    map[string]bool
 	products map[string]bool // every catalog product ID, retired ones included
 	// boosters are the diseases with a booster rule in the snapshot,
-	// whatever its window: an immune declaration on one is not selectable
-	// (issue #17 In scope 3).
+	// whatever its window: an immune declaration on one is ignored (issue
+	// #62); F13.2 makes it not selectable (issue #17 In scope 3).
 	boosters map[string]bool
+}
+
+// applies reports whether the declaration d is read (issue #62, Q133 (a)):
+// its disease is in the snapshot, and it is not immune on a disease with a
+// booster rule. Validate accepts the others, so that stored data that no
+// longer fits the snapshot never blanks a profile; ignoring one only removes
+// a block, so the engine advises.
+func (e *Engine) applies(d Declaration) bool {
+	return e.known[d.Disease] && (d.Kind != DeclaredImmune || !e.boosters[d.Disease])
 }
 
 type diseaseModel struct {
@@ -537,7 +546,7 @@ func (e *Engine) Evaluate(in Input) (Output, error) {
 		return Output{}, err
 	}
 	out := Output{RuleSetVersion: e.version, Today: in.Today, Assessments: make([]Assessment, 0, len(e.diseases))}
-	pc := profileOf(in, birth)
+	pc := e.profileOf(in, birth)
 	for i := range e.diseases {
 		tl := &e.diseases[i]
 		a, _ := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], pc, &laterCfg{tl: tl})

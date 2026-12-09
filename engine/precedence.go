@@ -45,7 +45,7 @@ type profileContext struct {
 	// adult: the person is at least adultAgeYears old at the latest birth
 	// date, so certainly an adult; never with no birth date.
 	adult bool
-	decls map[string]Declaration // by disease; Validate allows one each
+	decls map[string]Declaration // by disease, those Engine.applies reads; Validate allows one each
 	// diseases, series and rules are the IDs that a disease, a series or
 	// (since S6) a rule suspension names. An ID the snapshot does not have
 	// matches nothing.
@@ -55,18 +55,22 @@ type profileContext struct {
 }
 
 // profileOf builds the profile context of a validated input with the birth
-// range prepare made from it.
-func profileOf(in Input, birth birthRange) profileContext {
+// range prepare made from it. It keeps only the declarations e reads
+// (Engine.applies, issue #62).
+func (e *Engine) profileOf(in Input, birth birthRange) profileContext {
 	pc := profileContext{at: in.Profile.HistoryStatusAt, preg: pregnancyOf(in.Profile.Pregnancy, in.Today)}
 	if s := in.Profile.HistoryStatus; s != nil {
 		pc.status = *s
 	}
 	pc.adult = birth.known && !birth.r.Hi.AddSpan(ruleset.Span{N: adultAgeYears, Unit: ruleset.Years}).After(in.Today)
-	if len(in.Declarations) > 0 {
-		pc.decls = make(map[string]Declaration, len(in.Declarations))
-		for _, d := range in.Declarations {
-			pc.decls[d.Disease] = d
+	for _, d := range in.Declarations {
+		if !e.applies(d) {
+			continue
 		}
+		if pc.decls == nil {
+			pc.decls = make(map[string]Declaration, len(in.Declarations))
+		}
+		pc.decls[d.Disease] = d
 	}
 	for _, s := range in.Suspensions {
 		var m *map[string]bool

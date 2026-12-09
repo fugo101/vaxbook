@@ -48,7 +48,7 @@ func Validate(s *Snapshot) []Problem {
 			}
 			v.reject(StartAgeRequired, p, params)
 		}
-		if from, to := usableDate(sr.ValidFrom), usableDate(sr.ValidTo); from != nil && to != nil && from.compare(*to) >= 0 {
+		if emptyWindow(sr.ValidFrom, sr.ValidTo) {
 			v.reject(ValidityEmpty, p, ProblemParams{})
 		}
 		if v.id(p+"/id", sr.ID) {
@@ -105,7 +105,7 @@ func (v *validator) rules(rules []Rule, diseases map[string]bool, products map[s
 	ids := make(map[string]bool, len(rules))
 	for i, r := range rules {
 		p := "/rules/" + strconv.Itoa(i)
-		if from, to := usableDate(r.ValidFrom), usableDate(r.ValidTo); from != nil && to != nil && from.compare(*to) >= 0 {
+		if emptyWindow(r.ValidFrom, r.ValidTo) {
 			v.reject(ValidityEmpty, p, ProblemParams{})
 		}
 		if v.id(p+"/id", r.ID) {
@@ -332,14 +332,22 @@ func windowsOverlap(a, b Series) bool {
 // boundsOverlap reports whether two validity windows [aFrom, aTo) and
 // [bFrom, bTo) share a day: aFrom < bTo and bFrom < aTo, an absent bound
 // being unbounded. A zero or invalid bound counts as absent too: it has its
-// own Reject, and an unbounded window only adds overlaps. Generalized from
-// series windows to rule windows in S6.
+// own Reject, and an unbounded window only adds overlaps. An empty window
+// shares no day with any window: it has its own VALIDITY_EMPTY (issue #63).
+// Generalized from series windows to rule windows in S6.
 func boundsOverlap(aFrom, aTo, bFrom, bTo *Date) bool {
 	before := func(from, to *Date) bool {
 		f, t := usableDate(from), usableDate(to)
 		return f == nil || t == nil || f.compare(*t) < 0
 	}
-	return before(aFrom, bTo) && before(bFrom, aTo)
+	return !emptyWindow(aFrom, aTo) && !emptyWindow(bFrom, bTo) && before(aFrom, bTo) && before(bFrom, aTo)
+}
+
+// emptyWindow reports whether a validity window [from, to) holds no day:
+// both bounds are usable and from is not before to (VALIDITY_EMPTY).
+func emptyWindow(from, to *Date) bool {
+	f, t := usableDate(from), usableDate(to)
+	return f != nil && t != nil && f.compare(*t) >= 0
 }
 
 // usableDate returns d when it is present and a valid date, else nil.

@@ -1,0 +1,97 @@
+{
+  "snapshot": {
+    "version": "validate-reject-rule-extra-dose-product-disease-mismatch",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ A"
+      },
+      {
+        "id": "b",
+        "name": "Bệnh minh hoạ B"
+      }
+    ],
+    "products": [
+      {
+        "id": "p",
+        "name": "Vắc xin minh hoạ",
+        "diseases": [
+          "a"
+        ],
+        "live": false
+      },
+      {
+        "id": "q",
+        "name": "Vắc xin minh hoạ",
+        "diseases": [
+          "b"
+        ],
+        "live": true
+      }
+    ],
+    "series": [
+      {
+        "id": "a-1",
+        "disease": "a",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b-1",
+        "disease": "b",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "x",
+        "kind": "extraDose",
+        "disease": "a",
+        "products": [
+          "p",
+          "q"
+        ],
+        "maxAgeAtDose": "P1M"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "code": "PRODUCT_DISEASE_MISMATCH",
+      "severity": "reject",
+      "path": "/rules/0/products/1",
+      "params": {
+        "disease": "a",
+        "product": "q"
+      }
+    }
+  ]
+}

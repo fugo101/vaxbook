@@ -280,6 +280,11 @@ func TestProblemCodeStrings(t *testing.T) {
 		ValidityEmpty:            "VALIDITY_EMPTY",
 		CatchUpAfterMaxAge:       "CATCH_UP_AFTER_MAX_AGE",
 		ToleranceNotBelowMinimum: "TOLERANCE_NOT_BELOW_MINIMUM",
+		// #63: one Reject, three Warns.
+		AfterSeriesNotInEffect:    "AFTER_SERIES_NOT_IN_EFFECT",
+		RuleValidityBounded:       "RULE_VALIDITY_BOUNDED",
+		DuePastBracketMax:         "DUE_PAST_BRACKET_MAX",
+		PrePregnancyNoLiveProduct: "PRE_PREGNANCY_NO_LIVE_PRODUCT",
 	}
 	for c, s := range want {
 		if string(c) != s {

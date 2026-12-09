@@ -225,6 +225,9 @@ func TestCappedEndsDisagree(t *testing.T) {
 // 2023-01-01 (only q-b is open to them). Different last days are a
 // difference involving a maximum-age cap → ⚪
 // BIRTH_DATE_IMPRECISE{fullBirthDate}, with both cap reasons, latest first.
+// q-a's due date P13M lies past its bracket max P12M and q-b above it has
+// maxAgeComplete: #46's shape, so the rule set gets the issue #63 Warn
+// DUE_PAST_BRACKET_MAX{q-b}.
 func TestCappedSubRangesDifferentLastDays(t *testing.T) {
 	t.Parallel()
 	qa := qSeries(t, "q-a", "", "", "P105W", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, "P13M")})
@@ -232,7 +235,7 @@ func TestCappedSubRangesDifferentLastDays(t *testing.T) {
 	qb := qSeries(t, "q-b", "", "", "P24M", []ruleset.DoseRule{rule(t, "P12M", "", "", ruleset.FromBirth, "P24M")})
 	qb.StartAge = &ruleset.StartAge{Min: *spanOf(t, "P12M"), Max: spanOf(t, "P24M")}
 	s := oneDiseaseSnapshot(nil, qa, qb)
-	e := newEngine(t, s, ruleset.FirstDoseMinAgeAboveStartAge, ruleset.FirstDoseMinAgeDiffers)
+	e := newEngine(t, s, ruleset.DuePastBracketMax, ruleset.FirstDoseMinAgeAboveStartAge, ruleset.FirstDoseMinAgeDiffers)
 	got := assessmentOf(t, e, "q", "2024-12-10", engine.RecalledDate{Value: "2023", Precision: engine.Year})
 	checkAssessment(t, got, engine.Assessment{
 		Disease: "q", Bucket: engine.BucketUnknown, SeriesUsed: []string{"q-a"}, Estimated: true,

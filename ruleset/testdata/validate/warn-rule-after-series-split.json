@@ -1,0 +1,111 @@
+{
+  "snapshot": {
+    "version": "validate-warn-rule-after-series-split",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "tetanus",
+        "name": "Uốn ván (minh hoạ)"
+      }
+    ],
+    "series": [
+      {
+        "id": "tetanus-primary",
+        "disease": "tetanus",
+        "stage": "childhood",
+        "validTo": "2025-01-01",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              },
+              {
+                "minInterval": "P4W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P3M"
+                }
+              },
+              {
+                "minInterval": "P4W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P4M"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tetanus-primary-2",
+        "disease": "tetanus",
+        "stage": "childhood",
+        "validFrom": "2025-01-01",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              },
+              {
+                "minInterval": "P4W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P3M"
+                }
+              },
+              {
+                "minInterval": "P4W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P4M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "tetanus-booster",
+        "kind": "booster",
+        "disease": "tetanus",
+        "validTo": "2025-01-01",
+        "afterSeries": "tetanus-primary",
+        "every": "P10Y",
+        "minInterval": "P5Y",
+        "onLastDoseUnknown": "treatAsDue"
+      },
+      {
+        "id": "tetanus-booster-2",
+        "kind": "booster",
+        "disease": "tetanus",
+        "validFrom": "2025-01-01",
+        "afterSeries": "tetanus-primary-2",
+        "every": "P10Y",
+        "minInterval": "P5Y",
+        "onLastDoseUnknown": "treatAsDue"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "code": "RULE_VALIDITY_BOUNDED",
+      "severity": "warn",
+      "path": "/rules/0/validTo"
+    }
+  ]
+}

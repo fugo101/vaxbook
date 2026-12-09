@@ -1,0 +1,108 @@
+{
+  "snapshot": {
+    "version": "validate-reject-series-info-only-disease",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ A",
+        "scheduling": "infoOnly"
+      },
+      {
+        "id": "b",
+        "name": "Bệnh minh hoạ B",
+        "scheduling": "pregnancyInfoOnly"
+      },
+      {
+        "id": "c",
+        "name": "Bệnh minh hoạ C"
+      }
+    ],
+    "series": [
+      {
+        "id": "a-1",
+        "disease": "a",
+        "stage": "adult",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P18Y",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P18Y"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b-1",
+        "disease": "b",
+        "stage": "adult",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P18Y",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P18Y"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "c-1",
+        "disease": "c",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "a-booster",
+        "kind": "booster",
+        "disease": "a",
+        "afterSeries": "a-1",
+        "every": "P10Y",
+        "minInterval": "P5Y"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "code": "INVALID_VALUE",
+      "severity": "reject",
+      "path": "/series/0/disease"
+    },
+    {
+      "code": "INVALID_VALUE",
+      "severity": "reject",
+      "path": "/series/1/disease"
+    },
+    {
+      "code": "INVALID_VALUE",
+      "severity": "reject",
+      "path": "/rules/0/disease"
+    }
+  ]
+}

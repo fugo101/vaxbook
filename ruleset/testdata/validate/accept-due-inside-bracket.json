@@ -1,0 +1,111 @@
+{
+  "snapshot": {
+    "version": "validate-accept-due-inside-bracket",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "q",
+        "name": "Bệnh minh hoạ Q"
+      },
+      {
+        "id": "r",
+        "name": "Bệnh minh hoạ R"
+      }
+    ],
+    "series": [
+      {
+        "id": "q-a",
+        "disease": "q",
+        "stage": "childhood",
+        "startAge": {
+          "min": "P9Y",
+          "max": "P15Y"
+        },
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P9Y",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P14Y"
+                },
+                "buffer": "P1M"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "q-b2",
+        "disease": "q",
+        "stage": "childhood",
+        "startAge": {
+          "min": "P15Y"
+        },
+        "maxAgeStart": "P186M",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P9Y",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P16Y"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "r-a",
+        "disease": "r",
+        "stage": "childhood",
+        "startAge": {
+          "min": "P9Y",
+          "max": "P15Y"
+        },
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P9Y",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P16Y"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "r-b",
+        "disease": "r",
+        "stage": "childhood",
+        "startAge": {
+          "min": "P15Y"
+        },
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P9Y",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P16Y"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "problems": []
+}

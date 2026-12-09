@@ -1,0 +1,101 @@
+{
+  "snapshot": {
+    "version": "validate-warn-rule-validity-bounded",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ A"
+      }
+    ],
+    "products": [
+      {
+        "id": "p",
+        "name": "Vắc xin minh hoạ",
+        "diseases": [
+          "a"
+        ],
+        "live": true
+      }
+    ],
+    "series": [
+      {
+        "id": "a-1",
+        "disease": "a",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "a-booster",
+        "kind": "booster",
+        "disease": "a",
+        "validTo": "2030-01-01",
+        "afterSeries": "a-1",
+        "every": "P10Y",
+        "minInterval": "P5Y"
+      },
+      {
+        "id": "a-extra",
+        "kind": "extraDose",
+        "disease": "a",
+        "validTo": "2030-01-01",
+        "products": [
+          "p"
+        ],
+        "maxAgeAtDose": "P1M"
+      },
+      {
+        "id": "a-same",
+        "kind": "sameProduct",
+        "disease": "a",
+        "validFrom": "2026-01-01",
+        "validTo": "2030-01-01"
+      },
+      {
+        "id": "a-pre",
+        "kind": "prePregnancy",
+        "disease": "a",
+        "validTo": "2030-01-01",
+        "leadTime": "P3M"
+      },
+      {
+        "id": "a-same-next",
+        "kind": "sameProduct",
+        "disease": "a",
+        "validFrom": "2030-01-01"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "code": "RULE_VALIDITY_BOUNDED",
+      "severity": "warn",
+      "path": "/rules/0/validTo"
+    },
+    {
+      "code": "RULE_VALIDITY_BOUNDED",
+      "severity": "warn",
+      "path": "/rules/1/validTo"
+    },
+    {
+      "code": "RULE_VALIDITY_BOUNDED",
+      "severity": "warn",
+      "path": "/rules/2/validTo"
+    }
+  ]
+}

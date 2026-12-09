@@ -1,0 +1,77 @@
+{
+  "snapshot": {
+    "version": "validate-reject-rule-pre-pregnancy-overlap",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ A"
+      }
+    ],
+    "products": [
+      {
+        "id": "p",
+        "name": "Vắc xin minh hoạ",
+        "diseases": [
+          "a"
+        ],
+        "live": true
+      }
+    ],
+    "series": [
+      {
+        "id": "a-1",
+        "disease": "a",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "x",
+        "kind": "prePregnancy",
+        "disease": "a",
+        "validTo": "2027-01-01",
+        "leadTime": "P3M"
+      },
+      {
+        "id": "y",
+        "kind": "prePregnancy",
+        "disease": "a",
+        "validFrom": "2026-06-01",
+        "leadTime": "P1M"
+      },
+      {
+        "id": "z",
+        "kind": "booster",
+        "disease": "a",
+        "afterSeries": "a-1",
+        "every": "P10Y",
+        "minInterval": "P5Y"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "code": "DUPLICATE_VALUE",
+      "severity": "reject",
+      "path": "/rules/1/disease",
+      "params": {
+        "disease": "a"
+      }
+    }
+  ]
+}

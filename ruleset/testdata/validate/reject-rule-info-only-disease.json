@@ -1,0 +1,88 @@
+{
+  "snapshot": {
+    "version": "validate-reject-rule-info-only-disease",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ A"
+      },
+      {
+        "id": "b",
+        "name": "Bệnh minh hoạ B",
+        "scheduling": "infoOnly"
+      },
+      {
+        "id": "c",
+        "name": "Bệnh minh hoạ C",
+        "scheduling": "pregnancyInfoOnly"
+      }
+    ],
+    "products": [
+      {
+        "id": "p",
+        "name": "Vắc xin minh hoạ",
+        "diseases": [
+          "a",
+          "b",
+          "c"
+        ],
+        "live": false
+      }
+    ],
+    "series": [
+      {
+        "id": "a-1",
+        "disease": "a",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "b-same",
+        "kind": "sameProduct",
+        "disease": "b"
+      },
+      {
+        "id": "c-extra",
+        "kind": "extraDose",
+        "disease": "c",
+        "products": [
+          "p"
+        ],
+        "maxAgeAtDose": "P1M"
+      },
+      {
+        "id": "a-same",
+        "kind": "sameProduct",
+        "disease": "a"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "code": "INVALID_VALUE",
+      "severity": "reject",
+      "path": "/rules/0/disease"
+    },
+    {
+      "code": "INVALID_VALUE",
+      "severity": "reject",
+      "path": "/rules/1/disease"
+    }
+  ]
+}

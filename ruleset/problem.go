@@ -19,7 +19,7 @@ const (
 type ProblemCode string
 
 // The rule set problem catalog (S4c; S6 and S7 add rule cases to existing
-// codes).
+// codes; #63 adds four codes).
 // Renaming a code is a contract change.
 const (
 	// PlanDoseCountMismatch: a plan has a different number of doses from
@@ -42,7 +42,11 @@ const (
 	// InvalidValue: a value is outside its enum or pattern, such as an
 	// invalid span of a rule (since S6; a prePregnancy rule's leadTime since
 	// S7). Params: value. Since S6 also on a booster rule's seasonWindow
-	// when every is present too, with no params.
+	// when every is present too, with no params. Since #63 also on a
+	// booster rule's every that is a valid zero span ("P0D", "P0Y"), with
+	// params value; and, with no params, on a rule's or series' disease
+	// that is infoOnly or pregnancyInfoOnly, and on pregnancyConsider of
+	// a pregnancyInfoOnly disease (Q141).
 	InvalidValue ProblemCode = "INVALID_VALUE"
 	// DuplicateID: an ID is used twice in its scope (diseases, products,
 	// series, the plans of a series, and since S6 rules). Params: id.
@@ -58,12 +62,14 @@ const (
 	Empty ProblemCode = "EMPTY"
 	// DuplicateValue: a product lists a disease twice, or (since S6) a
 	// booster rule's window shares a day with an earlier booster rule's of
-	// the same disease: path the later rule's disease. Params: disease.
-	// Added in S3a.
+	// the same disease: path the later rule's disease. Since #63 the same
+	// for two prePregnancy rules of one disease. Params: disease. Added in
+	// S3a.
 	DuplicateValue ProblemCode = "DUPLICATE_VALUE"
 	// ProductDiseaseMismatch: a series names a product that does not list
-	// the series' disease. Path: the series' product. Params: disease,
-	// product. Added in S3a.
+	// the series' disease. Path: the series' product. Since #63 also an
+	// extraDose rule's product that does not list the rule's disease; path
+	// /rules/i/products/j. Params: disease, product. Added in S3a.
 	ProductDiseaseMismatch ProblemCode = "PRODUCT_DISEASE_MISMATCH"
 	// StartAgeEmpty: a start-age bracket's max is not certainly after its
 	// min (SAD §5.2 span comparison), so the bracket may hold no age. Path:
@@ -136,6 +142,29 @@ const (
 	// lowers becomes vacuous (two doses on one day count). Path: the
 	// tolerance. Added in S4c.
 	ToleranceNotBelowMinimum ProblemCode = "TOLERANCE_NOT_BELOW_MINIMUM"
+	// AfterSeriesNotInEffect: a booster rule's validity window holds a day
+	// on which the series its afterSeries names is not in effect, an absent
+	// bound being unbounded; the engine never applies the rule on such a
+	// day. Skipped when afterSeries has another problem or either window is
+	// empty. Path: the rule's afterSeries. Params: id (the series). Added in
+	// #63.
+	AfterSeriesNotInEffect ProblemCode = "AFTER_SERIES_NOT_IN_EFFECT"
+	// RuleValidityBounded: Warn. A booster, extraDose or sameProduct rule
+	// has a finite validTo, and its window is not empty; the engine judges
+	// these rules only on today's segment (#61). Path: the rule's validTo.
+	// No params. Added in #63.
+	RuleValidityBounded ProblemCode = "RULE_VALIDITY_BOUNDED"
+	// DuePastBracketMax: Warn. A start-age bracket's dose-1 due or overdue
+	// date can lie at or past its max, and a bracket certainly above it in
+	// the same product group, of a series whose validity window overlaps,
+	// has its own maxAgeStart or maxAgeComplete (#46). Path: the series'
+	// startAge max. Params: id (the first such series above, in rule-set
+	// order). Added in #63.
+	DuePastBracketMax ProblemCode = "DUE_PAST_BRACKET_MAX"
+	// PrePregnancyNoLiveProduct: Warn. A prePregnancy rule's known disease
+	// is listed by no live product of the catalog, retired ones included.
+	// Path: the rule's disease. Params: disease. Added in #63.
+	PrePregnancyNoLiveProduct ProblemCode = "PRE_PREGNANCY_NO_LIVE_PRODUCT"
 )
 
 // Problem is one finding of Validate. Path is a JSON pointer (RFC 6901)

@@ -1,0 +1,53 @@
+{
+  "snapshot": {
+    "version": "validate-reject-disease-pregnancy-consider-pregnancy-info-only",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ A",
+        "scheduling": "infoOnly",
+        "pregnancyConsider": true
+      },
+      {
+        "id": "b",
+        "name": "Bệnh minh hoạ B",
+        "scheduling": "pregnancyInfoOnly",
+        "pregnancyConsider": true
+      },
+      {
+        "id": "c",
+        "name": "Bệnh minh hoạ C",
+        "pregnancyConsider": true
+      }
+    ],
+    "series": [
+      {
+        "id": "c-1",
+        "disease": "c",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "problems": [
+    {
+      "code": "INVALID_VALUE",
+      "severity": "reject",
+      "path": "/diseases/1/pregnancyConsider"
+    }
+  ]
+}

@@ -18,6 +18,9 @@ func Validate(s *Snapshot) []Problem {
 		v.reject(Empty, "/diseases", ProblemParams{})
 	}
 	diseases := make(map[string]bool, len(s.Diseases))
+	// infoOnly: the diseases whose scheduling is infoOnly or
+	// pregnancyInfoOnly; for a repeated ID the first disease wins.
+	infoOnly := make(map[string]bool, len(s.Diseases))
 	for i, d := range s.Diseases {
 		p := "/diseases/" + strconv.Itoa(i)
 		if v.id(p+"/id", d.ID) {
@@ -34,10 +37,25 @@ func Validate(s *Snapshot) []Problem {
 		if sc := d.Scheduling; sc != nil && *sc != Scheduled && *sc != InfoOnly && *sc != PregnancyInfoOnly {
 			v.reject(InvalidValue, p+"/scheduling", ProblemParams{Value: string(*sc)})
 		}
+		// An information-only disease stops before the walk (§5.3 step 10
+		// layers 1 and 4), so a series or a rule of it can never apply
+		// (issue #63, Q139 (a)). pregnancyConsider is rejected only on a
+		// pregnancyInfoOnly disease, where layer 4 already gives
+		// inPregnancy; on an infoOnly disease it still adds IN_PREGNANCY to
+		// the infoOnly block (layer 1), so it is valid there (Q141). A
+		// scheduling outside the enum counts as scheduled here: it has its
+		// own Reject.
+		info := informationOnly(d.Scheduling)
+		if d.PregnancyConsider && d.Scheduling != nil && *d.Scheduling == PregnancyInfoOnly {
+			v.reject(InvalidValue, p+"/pregnancyConsider", ProblemParams{})
+		}
+		if _, seen := infoOnly[d.ID]; !seen {
+			infoOnly[d.ID] = info
+		}
 	}
-	products := v.products(s.Products, diseases)
+	products, live := v.products(s.Products, diseases)
 	series := make(map[string]bool, len(s.Series))
-	seriesDisease := make(map[string]string, len(s.Series)) // series ID → its disease, first one wins
+	firstSeries := make(map[string]*Series, len(s.Series)) // series ID → its series, first one wins
 	f := startAgeFindings(s.Series)
 	for i, sr := range s.Series {
 		p := "/series/" + strconv.Itoa(i)
@@ -48,7 +66,7 @@ func Validate(s *Snapshot) []Problem {
 			}
 			v.reject(StartAgeRequired, p, params)
 		}
-		if from, to := usableDate(sr.ValidFrom), usableDate(sr.ValidTo); from != nil && to != nil && from.compare(*to) >= 0 {
+		if emptyWindow(sr.ValidFrom, sr.ValidTo) {
 			v.reject(ValidityEmpty, p, ProblemParams{})
 		}
 		if v.id(p+"/id", sr.ID) {
@@ -57,14 +75,16 @@ func Validate(s *Snapshot) []Problem {
 			}
 			series[sr.ID] = true
 		}
-		if _, ok := seriesDisease[sr.ID]; !ok {
-			seriesDisease[sr.ID] = sr.Disease
+		if _, ok := firstSeries[sr.ID]; !ok {
+			firstSeries[sr.ID] = &s.Series[i]
 		}
 		switch {
 		case sr.Disease == "":
 			v.reject(Required, p+"/disease", ProblemParams{})
 		case !diseases[sr.Disease]:
 			v.reject(UnknownReference, p+"/disease", ProblemParams{Disease: sr.Disease})
+		case infoOnly[sr.Disease]:
+			v.reject(InvalidValue, p+"/disease", ProblemParams{})
 		}
 		if sr.Product != nil {
 			pp := p + "/product"
@@ -85,6 +105,9 @@ func Validate(s *Snapshot) []Problem {
 		}
 		if sa := sr.StartAge; sa != nil {
 			v.startAge(p+"/startAge", *sa, f.overlaps[i])
+			if id := f.duePast[i]; id != "" {
+				v.warn(DuePastBracketMax, p+"/startAge/max", ProblemParams{ID: id})
+			}
 		}
 		v.maxAges(p, sr)
 		v.catchUp(p, sr)
@@ -92,7 +115,7 @@ func Validate(s *Snapshot) []Problem {
 		v.date(p+"/validTo", sr.ValidTo)
 		v.plans(p, sr.Plans, f.warnings(sr, i))
 	}
-	v.rules(s.Rules, diseases, products, seriesDisease)
+	v.rules(s.Rules, diseases, infoOnly, live, products, firstSeries)
 	return v.problems
 }
 
@@ -100,12 +123,16 @@ func Validate(s *Snapshot) []Problem {
 // prePregnancy kind, issue #18 In scope 2). The common
 // members come first, then the members of the rule's kind; members of
 // another kind are not checked. A rule of an unknown kind gets only its
-// common checks.
-func (v *validator) rules(rules []Rule, diseases map[string]bool, products map[string]map[string]bool, seriesDisease map[string]string) {
+// common checks. A rule of an information-only disease (infoOnly) gets
+// INVALID_VALUE on its disease and no overlap check (issue #63). A
+// prePregnancy rule of a known disease that no live product lists (live)
+// gets the PRE_PREGNANCY_NO_LIVE_PRODUCT Warn on its disease, a Warn
+// because live flags are edited apart from rules (issue #63, s7-oos:4c).
+func (v *validator) rules(rules []Rule, diseases, infoOnly, live map[string]bool, products map[string]map[string]bool, firstSeries map[string]*Series) {
 	ids := make(map[string]bool, len(rules))
 	for i, r := range rules {
 		p := "/rules/" + strconv.Itoa(i)
-		if from, to := usableDate(r.ValidFrom), usableDate(r.ValidTo); from != nil && to != nil && from.compare(*to) >= 0 {
+		if emptyWindow(r.ValidFrom, r.ValidTo) {
 			v.reject(ValidityEmpty, p, ProblemParams{})
 		}
 		if v.id(p+"/id", r.ID) {
@@ -124,20 +151,38 @@ func (v *validator) rules(rules []Rule, diseases map[string]bool, products map[s
 			v.reject(Required, p+"/disease", ProblemParams{})
 		case !diseases[r.Disease]:
 			v.reject(UnknownReference, p+"/disease", ProblemParams{Disease: r.Disease})
-		case r.Kind == RuleBooster && slices.ContainsFunc(rules[:i], func(e Rule) bool {
-			return e.Kind == RuleBooster && e.Disease == r.Disease && boundsOverlap(e.ValidFrom, e.ValidTo, r.ValidFrom, r.ValidTo)
+		case infoOnly[r.Disease]:
+			v.reject(InvalidValue, p+"/disease", ProblemParams{})
+		case (r.Kind == RuleBooster || r.Kind == RulePrePregnancy) && slices.ContainsFunc(rules[:i], func(e Rule) bool {
+			return e.Kind == r.Kind && e.Disease == r.Disease && boundsOverlap(e.ValidFrom, e.ValidTo, r.ValidFrom, r.ValidTo)
 		}):
 			// At most one booster rule of a disease is in effect on any
 			// day: step 8 follows "the rule's" onLastDoseUnknown (SAD §5.3).
+			// The same holds for prePregnancy rules since issue #63: step
+			// 10 emits PRE_PREGNANCY once per disease, as for boosters.
+			// Rules of different kinds never clash.
 			v.reject(DuplicateValue, p+"/disease", ProblemParams{Disease: r.Disease})
+		}
+		if r.Kind == RulePrePregnancy && diseases[r.Disease] && !live[r.Disease] {
+			v.warn(PrePregnancyNoLiveProduct, p+"/disease", ProblemParams{Disease: r.Disease})
 		}
 		v.date(p+"/validFrom", r.ValidFrom)
 		v.date(p+"/validTo", r.ValidTo)
+		// The engine judges these kinds on today's segment only and
+		// applies no successor rule to dates past validTo (#61), so a
+		// bounded one is a Warn for the reviewer until #61 lands (issue
+		// #63, Q135 (a)). An empty window has its own Reject.
+		switch r.Kind {
+		case RuleBooster, RuleExtraDose, RuleSameProduct:
+			if usableDate(r.ValidTo) != nil && !emptyWindow(r.ValidFrom, r.ValidTo) {
+				v.warn(RuleValidityBounded, p+"/validTo", ProblemParams{})
+			}
+		}
 		switch r.Kind {
 		case RuleBooster:
-			v.booster(p, r, seriesDisease)
+			v.booster(p, r, firstSeries)
 		case RuleExtraDose:
-			v.extraDose(p, r, products)
+			v.extraDose(p, r, diseases, products)
 		case RulePrePregnancy:
 			v.requiredSpan(p+"/leadTime", r.LeadTime)
 		}
@@ -145,16 +190,33 @@ func (v *validator) rules(rules []Rule, diseases map[string]bool, products map[s
 }
 
 // booster checks the members of a booster rule (issue #17 In scope 2).
-func (v *validator) booster(p string, r Rule, seriesDisease map[string]string) {
-	if r.AfterSeries == "" {
+//
+// Since issue #63 the rule's validity window must lie within the window of
+// the series its afterSeries names (AFTER_SERIES_NOT_IN_EFFECT, Q137): on
+// a day that series is not in effect, step 8 never applies the rule (SAD
+// §5.3), so a series re-issued under a new ID would silently turn an
+// overdue booster into ✅. The check is skipped when afterSeries has
+// another problem or either window is empty (each has its own Reject).
+func (v *validator) booster(p string, r Rule, firstSeries map[string]*Series) {
+	sr, ok := firstSeries[r.AfterSeries]
+	switch {
+	case r.AfterSeries == "":
 		v.reject(Required, p+"/afterSeries", ProblemParams{})
-	} else if d, ok := seriesDisease[r.AfterSeries]; !ok || d != r.Disease {
+	case !ok || sr.Disease != r.Disease:
 		v.reject(UnknownReference, p+"/afterSeries", ProblemParams{ID: r.AfterSeries})
+	case !emptyWindow(r.ValidFrom, r.ValidTo) && !emptyWindow(sr.ValidFrom, sr.ValidTo) &&
+		!within(r.ValidFrom, r.ValidTo, sr.ValidFrom, sr.ValidTo):
+		v.reject(AfterSeriesNotInEffect, p+"/afterSeries", ProblemParams{ID: r.AfterSeries})
 	}
 	if r.Every == nil && r.SeasonWindow == nil {
 		v.reject(Required, p+"/every", ProblemParams{})
 	}
-	v.maxAgeSpan(p+"/every", r.Every)
+	// A zero every would make every dose date the last one again; JSON
+	// "P0D" (any unit) decodes to a valid zero span, a Go-built Span{} is
+	// REQUIRED as before (issue #63, from PR #49).
+	if e, ok := v.maxAgeSpan(p+"/every", r.Every); ok && e.N == 0 {
+		v.reject(InvalidValue, p+"/every", ProblemParams{Value: e.String()})
+	}
 	if sw := r.SeasonWindow; sw != nil {
 		if r.Every != nil {
 			v.reject(InvalidValue, p+"/seasonWindow", ProblemParams{})
@@ -174,7 +236,9 @@ func (v *validator) booster(p string, r Rule, seriesDisease map[string]string) {
 }
 
 // extraDose checks the members of an extraDose rule (issue #17 In scope 2).
-func (v *validator) extraDose(p string, r Rule, products map[string]map[string]bool) {
+// Since issue #63 each known product must list the rule's disease, when
+// that disease is known, as for a series' product.
+func (v *validator) extraDose(p string, r Rule, diseases map[string]bool, products map[string]map[string]bool) {
 	switch {
 	case r.Products == nil:
 		v.reject(Required, p+"/products", ProblemParams{})
@@ -188,6 +252,8 @@ func (v *validator) extraDose(p string, r Rule, products map[string]map[string]b
 			v.reject(Required, pp, ProblemParams{})
 		case products[id] == nil:
 			v.reject(UnknownReference, pp, ProblemParams{Product: id})
+		case diseases[r.Disease] && !products[id][r.Disease]:
+			v.reject(ProductDiseaseMismatch, pp, ProblemParams{Disease: r.Disease, Product: id})
 		}
 	}
 	v.requiredSpan(p+"/maxAgeAtDose", r.MaxAgeAtDose)
@@ -214,6 +280,13 @@ func (v *validator) startAge(p string, sa StartAge, overlaps []string) {
 	for _, id := range overlaps {
 		v.reject(StartAgeOverlap, p, ProblemParams{ID: id})
 	}
+}
+
+// informationOnly reports whether a disease's scheduling is infoOnly or
+// pregnancyInfoOnly: the engine never walks its series or applies its
+// rules (§5.3 step 10 layers 1 and 4).
+func informationOnly(sc *Scheduling) bool {
+	return sc != nil && (*sc == InfoOnly || *sc == PregnancyInfoOnly)
 }
 
 // validBracket reports whether a start-age bracket is present with a
@@ -246,6 +319,13 @@ type startAgeFinding struct {
 	// comparison never reads one, so an invalid one skips only that
 	// series' own Warns (warnings).
 	refs [][]minAgeRef
+	// duePast is, per series, the ID of the first series of the group
+	// (rule-set order) whose window overlaps, whose valid bracket lies
+	// certainly above this series' bracket max and that has a usable
+	// maxAgeStart or maxAgeComplete, when dose 1 of some plan of this
+	// series may be due or overdue at or past its bracket max
+	// (DUE_PAST_BRACKET_MAX, issue #63); else "".
+	duePast []string
 }
 
 // minAgeRef is a dose-1 minimum age to compare with, and its series' ID.
@@ -273,7 +353,7 @@ func startAgeFindings(series []Series) startAgeFinding {
 		groups[k] = append(groups[k], i)
 	}
 	n := len(series)
-	f := startAgeFinding{required: make([]bool, n), overlaps: make([][]string, n), refs: make([][]minAgeRef, n)}
+	f := startAgeFinding{required: make([]bool, n), overlaps: make([][]string, n), refs: make([][]minAgeRef, n), duePast: make([]string, n)}
 	for i, sr := range series {
 		var others []int // the other series of the group whose windows overlap i's
 		for _, e := range groups[keys[i]] {
@@ -307,8 +387,58 @@ func startAgeFindings(series []Series) startAgeFinding {
 				f.overlaps[i] = append(f.overlaps[i], series[e].ID)
 			}
 		}
+		f.duePast[i] = duePastMax(series, sr, others)
 	}
 	return f
+}
+
+// duePastMax returns the ID for the DUE_PAST_BRACKET_MAX Warn of series sr
+// (issue #63, the interim guard of #46), or "". sr's bracket has a max, a
+// series among others (its group, windows overlapping) has a valid bracket
+// certainly above that max and a usable maxAgeStart or maxAgeComplete, and
+// for some plan dose 1's due or overdue date can lie at or past birth +
+// max. With no dose given the engine reads only the chosen bracket's
+// limits (SAD §5.3 step 7, Q121), so it could show a date the limit above
+// rejects. The overdue date is due + max(buffer, 7 days); due ≤ overdue,
+// so testing the overdue date covers the due date. Dose 1 anchored
+// elsewhere than birth, or with an invalid or zero offset, is skipped: it
+// has its own Reject.
+func duePastMax(series []Series, sr Series, others []int) string {
+	if !validBracket(sr.StartAge) || sr.StartAge.Max == nil {
+		return ""
+	}
+	bound := *sr.StartAge.Max
+	limit := ""
+	for _, e := range others {
+		above := series[e]
+		if !validBracket(above.StartAge) || !SpanAtMost(bound, above.StartAge.Min) {
+			continue
+		}
+		_, start := usableMaxAge(above.MaxAgeStart)
+		_, complete := usableMaxAge(above.MaxAgeComplete)
+		if start || complete {
+			limit = above.ID
+			break
+		}
+	}
+	if limit == "" {
+		return ""
+	}
+	grace := Span{N: 7, Unit: Days}
+	for _, pl := range sr.Plans {
+		if len(pl.Doses) == 0 {
+			continue
+		}
+		d := pl.Doses[0]
+		if o := d.Recommended.Offset; d.Recommended.From != FromBirth || o == (Span{}) || !o.valid() {
+			continue
+		}
+		if !certainlyBefore(d.Recommended.Offset, grace, bound) ||
+			d.Buffer != nil && d.Buffer.valid() && !certainlyBefore(d.Recommended.Offset, *d.Buffer, bound) {
+			return limit
+		}
+	}
+	return ""
 }
 
 // firstMinAge returns the dose-1 minimum age of plan 0 of a series, when it
@@ -332,14 +462,34 @@ func windowsOverlap(a, b Series) bool {
 // boundsOverlap reports whether two validity windows [aFrom, aTo) and
 // [bFrom, bTo) share a day: aFrom < bTo and bFrom < aTo, an absent bound
 // being unbounded. A zero or invalid bound counts as absent too: it has its
-// own Reject, and an unbounded window only adds overlaps. Generalized from
-// series windows to rule windows in S6.
+// own Reject, and an unbounded window only adds overlaps. An empty window
+// shares no day with any window: it has its own VALIDITY_EMPTY (issue #63).
+// Generalized from series windows to rule windows in S6.
 func boundsOverlap(aFrom, aTo, bFrom, bTo *Date) bool {
 	before := func(from, to *Date) bool {
 		f, t := usableDate(from), usableDate(to)
 		return f == nil || t == nil || f.compare(*t) < 0
 	}
-	return before(aFrom, bTo) && before(bFrom, aTo)
+	return !emptyWindow(aFrom, aTo) && !emptyWindow(bFrom, bTo) && before(aFrom, bTo) && before(bFrom, aTo)
+}
+
+// emptyWindow reports whether a validity window [from, to) holds no day:
+// both bounds are usable and from is not before to (VALIDITY_EMPTY).
+func emptyWindow(from, to *Date) bool {
+	f, t := usableDate(from), usableDate(to)
+	return f != nil && t != nil && f.compare(*t) >= 0
+}
+
+// within reports whether the validity window [rFrom, rTo) holds no day
+// outside [sFrom, sTo): an absent bound is unbounded, so an absent bound of
+// the first window is outside a present one of the second. A zero or
+// invalid bound counts as absent: it has its own Reject (issue #63).
+func within(rFrom, rTo, sFrom, sTo *Date) bool {
+	rf, rt, sf, st := usableDate(rFrom), usableDate(rTo), usableDate(sFrom), usableDate(sTo)
+	if sf != nil && (rf == nil || rf.compare(*sf) < 0) {
+		return false
+	}
+	return st == nil || rt != nil && rt.compare(*st) <= 0
 }
 
 // usableDate returns d when it is present and a valid date, else nil.
@@ -396,9 +546,12 @@ func (v *validator) dose1(p string, pl Plan, w firstDoseWarnings) {
 }
 
 // products checks the product catalog and returns the diseases each usable
-// product ID lists. For a repeated ID the first product wins.
-func (v *validator) products(products []Product, diseases map[string]bool) map[string]map[string]bool {
+// product ID lists, for a repeated ID the first product's, and the
+// diseases some product with live: true lists, retired ones included, as
+// the engine's hasLive reads them.
+func (v *validator) products(products []Product, diseases map[string]bool) (listing map[string]map[string]bool, live map[string]bool) {
 	out := make(map[string]map[string]bool, len(products))
+	live = make(map[string]bool)
 	for i, pr := range products {
 		p := "/products/" + strconv.Itoa(i)
 		listed := make(map[string]bool, len(pr.Diseases))
@@ -426,9 +579,12 @@ func (v *validator) products(products []Product, diseases map[string]bool) map[s
 				v.reject(DuplicateValue, dp, ProblemParams{Disease: d})
 			}
 			listed[d] = true
+			if pr.Live {
+				live[d] = true
+			}
 		}
 	}
-	return out
+	return out, live
 }
 
 type validator struct {

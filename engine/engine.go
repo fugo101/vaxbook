@@ -870,6 +870,7 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 			applied = append(applied, dz.sameProduct...)
 		}
 		ev := dz.evaluate(arr, cands, today, free, false)
+		ev.pregnant = pc.preg.state == statePregnant
 		// Every implied dose counts as an unknown product (issue #15 In scope
 		// 6, Q30), as in the candidate rule above: one numbered above every
 		// candidate's length widens the candidates although
@@ -955,9 +956,11 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 	a.Estimated = a.Estimated || res.estimated
 	// seriesUsed is the final result's candidates: the latest birth date's
 	// when the results differ (Q40), none for an outOfAge with no dose given
-	// (with doses given the doses fixed the candidates, Q74).
+	// (with doses given the doses fixed the candidates, Q74). While pregnant
+	// the live candidates the next dose skipped are left out (used, issue
+	// #64 part 2).
 	if res.block != BlockOutOfAge || len(doses) > 0 {
-		for _, c := range res.series {
+		for _, c := range res.used() {
 			a.SeriesUsed = append(a.SeriesUsed, dz.series[c].id)
 		}
 	}

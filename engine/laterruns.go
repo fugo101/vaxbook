@@ -139,6 +139,7 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses [
 			cands, _ := dzB.byAgeAtDoseOne(arr, dzB.candidates(doses, implied), birth, today)
 			ev := dzB.evaluateAt(arr, cands, today, B, free, false)
 			ev.unknownProduct = dzB.anyUnknownProduct(doses, implied)
+			ev.pregnant = cfg.pregnant
 			f = ev.at
 		default:
 			f = func(b birthEnd) endResult { return dzB.noDoseResult(arr, b, today, B, cfg.pregnant) }
@@ -329,11 +330,12 @@ func runKey(B Date, dzB diseaseModel, series []int) string {
 // in runs[1:] (runs[0] is today's run), each on its segment's model, sorted
 // without repeats; nil when there is none. Layer 3 reads them (issue #53,
 // Q131 (a)): the shown dates are checked against those series, so a
-// suspension of one covers the result.
+// suspension of one covers the result. A live candidate a run dropped
+// while pregnant is not one (endResult.used, issue #64 part 2).
 func joinedSeries(runs []laterRun) []string {
 	var ids []string
 	for _, lr := range runs[1:] {
-		for _, c := range lr.r.series {
+		for _, c := range lr.r.used() {
 			ids = append(ids, lr.dz.series[c].id)
 		}
 	}

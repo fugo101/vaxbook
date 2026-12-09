@@ -17,7 +17,11 @@ type endResult struct {
 	reasons  []Reason
 	products []string          // the products for next; set with hasNext
 	cands    []candidateResult // per candidate series, for later merges (S4)
-	series   []int             // the end's candidate series, in rule-set order (seriesUsed)
+	series   []int             // the end's candidate series, in rule-set order (seriesUsed from used)
+	// dropped marks, parallel to series, the live candidates that the next
+	// dose skips while pregnant (liveDrop, issue #64 part 2); nil when none
+	// is. used then leaves them out of seriesUsed and layer 3.
+	dropped []bool
 	// disagreeing are the records whose DOSE_AFTER_MAX_AGE a maximum-age
 	// disagreement dropped (issue #15 In scope 5), by ID; for compared
 	// results, those of every result. This is narrower than S4b's
@@ -78,6 +82,21 @@ type endResult struct {
 	item pregnantItem
 }
 
+// used returns the result's candidate series without the dropped ones
+// (endResult.dropped): the series seriesUsed lists and layer 3 reads.
+func (r endResult) used() []int {
+	if r.dropped == nil {
+		return r.series
+	}
+	var out []int
+	for i, c := range r.series {
+		if !r.dropped[i] {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // class is the result as the user sees it: ⚪ whenever a reason blocks, and
 // ✅ complete told apart from ✅ ON_TRACK.
 func (r endResult) class() string {
@@ -128,7 +147,8 @@ func distanceOnly(class string) bool {
 // With doses given the ends share their limits, so only the code can differ.
 // Agreement is an equivalence, so the results all agree when each agrees
 // with the latest one. Then the latest result is used, with its series
-// (seriesUsed) and products (issue #23 Q40, amended in PR #27), and it also
+// (seriesUsed, without the live candidates dropped while pregnant: used)
+// and products (issue #23 Q40, amended in PR #27), and it also
 // carries the candidate series of every result and of every result's joined
 // later runs (subSeries, laterSeries), which layer 3 reads: a series
 // suspension then covers a sub-range whose series the shown dates agree
@@ -186,7 +206,7 @@ func compareResults(rs []endResult, hint Hint) endResult {
 		var sub []int
 		var ls []string
 		for _, r := range rs {
-			sub = append(sub, r.series...)
+			sub = append(sub, r.used()...)
 			sub = append(sub, r.subSeries...)
 			ls = append(ls, r.laterSeries...)
 		}
@@ -212,7 +232,7 @@ func compareResults(rs []endResult, hint Hint) endResult {
 	if limit {
 		hint = HintFullBirthDate
 	}
-	res := endResult{bucket: BucketUnknown, k: later.k, series: later.series, disagreeing: disagreeing}
+	res := endResult{bucket: BucketUnknown, k: later.k, series: later.series, dropped: later.dropped, disagreeing: disagreeing}
 	add(&res, Reason{Code: ReasonBirthDateImprecise, Params: ReasonParams{Hint: hint}})
 	for i := len(rs) - 1; i >= 0; i-- {
 		for _, r := range rs[i].reasons {

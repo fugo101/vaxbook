@@ -1,0 +1,78 @@
+{
+  "ruleset": "illustrative-history",
+  "input": {
+    "today": "2026-02-20",
+    "profile": {
+      "birth": {
+        "value": "2026-01-01",
+        "precision": "day"
+      }
+    },
+    "doses": [],
+    "declarations": [
+      {
+        "disease": "pertussis",
+        "kind": "unknown",
+        "createdAt": "2026-05-01"
+      },
+      {
+        "disease": "hepb",
+        "kind": "unknown",
+        "createdAt": "2026-05-01"
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-history-s5",
+    "today": "2026-02-20",
+    "assessments": [
+      {
+        "disease": "pertussis",
+        "bucket": "due",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2026-02-12",
+          "due": "2026-03-01",
+          "overdue": "2026-03-08"
+        },
+        "seriesUsed": [
+          "pertussis-primary"
+        ]
+      },
+      {
+        "disease": "hepb",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "hepb-primary"
+        ],
+        "reasons": [
+          {
+            "code": "DECLARED_UNKNOWN"
+          }
+        ]
+      },
+      {
+        "disease": "rota",
+        "bucket": "due",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2026-02-12",
+          "due": "2026-03-01",
+          "overdue": "2026-03-08"
+        },
+        "seriesUsed": [
+          "rota-primary"
+        ]
+      },
+      {
+        "disease": "rabies",
+        "block": "infoOnly",
+        "reasons": [
+          {
+            "code": "INFO_ONLY"
+          }
+        ]
+      }
+    ]
+  }
+}

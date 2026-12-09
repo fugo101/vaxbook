@@ -781,9 +781,10 @@ const (
 	ReasonPregnancyDeferred ReasonCode = "PREGNANCY_DEFERRED"
 	// ReasonPostpartumAskDoctor: informational. "sau sinh — hỏi bác sĩ"
 	// ("after delivery — ask a doctor"): a next dose that lists only live
-	// products falls by the delivery month while pregnant, or is shown
-	// within 3 months after the delivery date (after layer 8). No params.
-	// Added in S7 (issue #18).
+	// products falls by the delivery month while pregnant (with an
+	// imprecise birth date, at the earliest birth date compared; issue #64
+	// part 2), or is shown within 3 months after the delivery date (after
+	// layer 8). No params. Added in S7 (issue #18).
 	ReasonPostpartumAskDoctor ReasonCode = "POSTPARTUM_ASK_DOCTOR"
 	// ReasonDosePossiblyExtra: blocking, a layer-7 data ⚪. A dose record
 	// that an extraDose rule may or may not make an allowed additional dose

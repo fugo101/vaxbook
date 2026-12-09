@@ -80,6 +80,11 @@ type endResult struct {
 	// D8). assessBase sets it on each evaluated date only while pregnant;
 	// its zero value means not pregnant.
 	item pregnantItem
+	// liveDue is, while pregnant with a birth-date range, the earliest due
+	// date over the compared results that are live items (zero when none
+	// is): the F05.7 month test reads it per birth date (afterLayerEight,
+	// issue #64 part 2 D5). assessBase sets it after step 4.
+	liveDue Date
 }
 
 // used returns the result's candidate series without the dropped ones

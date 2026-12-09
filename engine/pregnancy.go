@@ -134,11 +134,16 @@ func (dz diseaseModel) pregnancyNotes(a Assessment, doses []givenDose, pc profil
 //     item in 🔴, 🟠 or 🟡 becomes pregnancyDeferred, with
 //     PREGNANCY_DEFERRED last and no next dose; a live item in
 //     notYetScheduled, or in ✅ with ON_TRACK, gets POSTPARTUM_ASK_DOCTOR
-//     when the month of its due date is on or before the month of dueDate.
+//     when the month of its due date, or of liveDue when earlier, is on or
+//     before the month of dueDate. liveDue is the earliest due date over
+//     the birth dates step 4 compared that are live items (zero for none):
+//     with an imprecise birth date the month test runs per birth date, so
+//     an older date whose dose falls by the delivery month gets the note
+//     too (issue #64 part 2 D5, finding 1-4).
 //   - Postpartum: a live item gets POSTPARTUM_ASK_DOCTOR, products kept,
 //     until the disease has a record certainly after the delivery date
 //     (R.Lo > dueDate).
-func (dz diseaseModel) afterLayerEight(a Assessment, doses []givenDose, pc profileContext) Assessment {
+func (dz diseaseModel) afterLayerEight(a Assessment, doses []givenDose, pc profileContext, liveDue Date) Assessment {
 	if a.NextDose == nil {
 		return a
 	}
@@ -156,7 +161,11 @@ func (dz diseaseModel) afterLayerEight(a Assessment, doses []givenDose, pc profi
 			a.NextDose, a.Products = nil, nil
 			a.Reasons = append(a.Reasons, Reason{Code: ReasonPregnancyDeferred})
 		case a.Block == BlockNotYetScheduled || a.Bucket == BucketComplete && hasReason(a.Reasons, ReasonOnTrack):
-			if monthIndex(a.NextDose.Due) <= monthIndex(pc.preg.dueDate) {
+			due := a.NextDose.Due
+			if !liveDue.IsZero() {
+				due = minDate(due, liveDue)
+			}
+			if monthIndex(due) <= monthIndex(pc.preg.dueDate) {
 				a.Reasons = append(a.Reasons, Reason{Code: ReasonPostpartumAskDoctor})
 			}
 		}
@@ -185,8 +194,11 @@ func (dz diseaseModel) afterLayerEight(a Assessment, doses []givenDose, pc profi
 //     dropped, the first kept (pr51:6).
 //
 // It runs on every path of assess and changes nothing else: seriesUsed, the
-// dates, the cap and the bucket stay as layer 8 and layers 1–4 decided them
-// (issue #50). All three codes are informational, so no verdict changes.
+// dates, the cap and the bucket stay as layer 8 and layers 1–4 decided them.
+// While pregnant those already leave out the live candidates when a
+// non-live one is left (noDoseResult, liveDrop; issue #64 part 2), and this
+// removal covers the dates where none is. All three codes are
+// informational, so no verdict changes.
 func (dz diseaseModel) noLiveCandidates(a Assessment, pc profileContext) Assessment {
 	if pc.preg.state != statePregnant || !slices.ContainsFunc(a.Reasons, dz.namesLive) {
 		return a

@@ -41,7 +41,7 @@ const adultAgeYears = 18
 // declaration and no suspension: the behaviour of main before S5.
 type profileContext struct {
 	status HistoryStatus // "" when absent
-	at     Date          // historyStatusAt
+	at     Date          // historyStatusAt, read as today when after today
 	// adult: the person is at least adultAgeYears old at the latest birth
 	// date, so certainly an adult; never with no birth date.
 	adult bool
@@ -56,9 +56,13 @@ type profileContext struct {
 
 // profileOf builds the profile context of a validated input with the birth
 // range prepare made from it. It keeps only the declarations e reads
-// (Engine.applies, issue #62).
+// (Engine.applies, issue #62), and reads a historyStatusAt or a declaration
+// createdAt after today as today (notAfter, issue #62): layers 6 and 7 mask
+// the milestones due before the day, a set that only grows with the day,
+// so this masks at least as much as the true day, which is at most today,
+// would.
 func (e *Engine) profileOf(in Input, birth birthRange) profileContext {
-	pc := profileContext{at: in.Profile.HistoryStatusAt, preg: pregnancyOf(in.Profile.Pregnancy, in.Today)}
+	pc := profileContext{at: notAfter(in.Profile.HistoryStatusAt, in.Today), preg: pregnancyOf(in.Profile.Pregnancy, in.Today)}
 	if s := in.Profile.HistoryStatus; s != nil {
 		pc.status = *s
 	}
@@ -70,6 +74,7 @@ func (e *Engine) profileOf(in Input, birth birthRange) profileContext {
 		if pc.decls == nil {
 			pc.decls = make(map[string]Declaration, len(in.Declarations))
 		}
+		d.CreatedAt = notAfter(d.CreatedAt, in.Today)
 		pc.decls[d.Disease] = d
 	}
 	for _, s := range in.Suspensions {

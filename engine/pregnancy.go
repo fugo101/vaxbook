@@ -39,7 +39,10 @@ type pregnancyContext struct {
 }
 
 // pregnancyOf decides the pregnancy state of the flag p at today (issue #18
-// In scope 4). Validate requires dueDate and setAt with status pregnant.
+// In scope 4). Validate requires dueDate and setAt with status pregnant. A
+// setAt after today is read as today (issue #62, Q133 (a)): the true day is
+// at most today. With today ≤ dueDate in the pregnant state, setAt ≤
+// dueDate then always holds, so a dueDate before setAt needs no handling.
 func pregnancyOf(p *Pregnancy, today Date) pregnancyContext {
 	if p == nil {
 		return pregnancyContext{}
@@ -48,7 +51,7 @@ func pregnancyOf(p *Pregnancy, today Date) pregnancyContext {
 	case PregnancyPlanning:
 		return pregnancyContext{state: statePlanning}
 	case PregnancyPregnant:
-		pg := pregnancyContext{dueDate: p.DueDate, setAt: p.SetAt}
+		pg := pregnancyContext{dueDate: p.DueDate, setAt: notAfter(p.SetAt, today)}
 		switch {
 		case !today.After(p.DueDate):
 			pg.state = statePregnant

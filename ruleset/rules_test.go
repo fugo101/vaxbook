@@ -283,9 +283,11 @@ const infoOnlyCase = `{
   }]
 }`
 
-// TestValidateInfoOnly: a rule of any kind, a series and pregnancyConsider
-// on an infoOnly or pregnancyInfoOnly disease are rejected with
-// INVALID_VALUE and no params (issue #63, Q139 (a)). A scheduling outside
+// TestValidateInfoOnly: a rule of any kind and a series on an infoOnly or
+// pregnancyInfoOnly disease are rejected with INVALID_VALUE and no params
+// (issue #63, Q139 (a)); pregnancyConsider is rejected only on a
+// pregnancyInfoOnly disease and is valid on an infoOnly one, where it adds
+// IN_PREGNANCY to the infoOnly block (Q141). A scheduling outside
 // the enum counts as scheduled here (it has its own Reject), and for a
 // repeated disease ID the first disease wins.
 func TestValidateInfoOnly(t *testing.T) {
@@ -326,8 +328,6 @@ func TestValidateInfoOnly(t *testing.T) {
 			[]Problem{invalid("/rules/0/disease"),
 				{Code: PrePregnancyNoLiveProduct, Severity: Warn, Path: "/rules/0/disease", Params: ProblemParams{Disease: "i"}}}},
 		{"series alone", change{series: true}, []Problem{invalid("/series/1/disease")}},
-		{"pregnancyConsider", change{mutate: func(s *Snapshot) { s.Diseases[1].PregnancyConsider = true }},
-			[]Problem{invalid("/diseases/1/pregnancyConsider")}},
 		{"rule on the scheduled disease", change{rules: []Rule{{ID: "sp", Kind: RuleSameProduct, Disease: "d"}}}, nil},
 	}
 	for _, sc := range []Scheduling{InfoOnly, PregnancyInfoOnly} {
@@ -348,6 +348,19 @@ func TestValidateInfoOnly(t *testing.T) {
 				}
 			})
 		}
+		t.Run(string(sc)+"/pregnancyConsider", func(t *testing.T) {
+			t.Parallel()
+			s := mustDecode(t, infoOnlyCase)
+			s.Diseases[1].Scheduling = &sc
+			s.Diseases[1].PregnancyConsider = true
+			var want []Problem
+			if sc == PregnancyInfoOnly {
+				want = []Problem{invalid("/diseases/1/pregnancyConsider")}
+			}
+			if got := Validate(s); !reflect.DeepEqual(got, want) {
+				t.Errorf("Validate =\n  %v\nwant\n  %v", got, want)
+			}
+		})
 	}
 	other := []struct {
 		name     string

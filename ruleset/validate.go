@@ -38,11 +38,15 @@ func Validate(s *Snapshot) []Problem {
 			v.reject(InvalidValue, p+"/scheduling", ProblemParams{Value: string(*sc)})
 		}
 		// An information-only disease stops before the walk (§5.3 step 10
-		// layers 1 and 4), so a series, a rule or pregnancyConsider of it
-		// can never apply (issue #63, Q139 (a)). A scheduling outside the
-		// enum counts as scheduled here: it has its own Reject.
+		// layers 1 and 4), so a series or a rule of it can never apply
+		// (issue #63, Q139 (a)). pregnancyConsider is rejected only on a
+		// pregnancyInfoOnly disease, where layer 4 already gives
+		// inPregnancy; on an infoOnly disease it still adds IN_PREGNANCY to
+		// the infoOnly block (layer 1), so it is valid there (Q141). A
+		// scheduling outside the enum counts as scheduled here: it has its
+		// own Reject.
 		info := informationOnly(d.Scheduling)
-		if info && d.PregnancyConsider {
+		if d.PregnancyConsider && d.Scheduling != nil && *d.Scheduling == PregnancyInfoOnly {
 			v.reject(InvalidValue, p+"/pregnancyConsider", ProblemParams{})
 		}
 		if _, seen := infoOnly[d.ID]; !seen {

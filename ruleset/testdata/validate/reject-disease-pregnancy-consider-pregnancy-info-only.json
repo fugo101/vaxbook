@@ -1,6 +1,6 @@
 {
   "snapshot": {
-    "version": "validate-reject-disease-pregnancy-consider-info-only",
+    "version": "validate-reject-disease-pregnancy-consider-pregnancy-info-only",
     "illustrative": true,
     "diseases": [
       {
@@ -44,11 +44,6 @@
     ]
   },
   "problems": [
-    {
-      "code": "INVALID_VALUE",
-      "severity": "reject",
-      "path": "/diseases/0/pregnancyConsider"
-    },
     {
       "code": "INVALID_VALUE",
       "severity": "reject",

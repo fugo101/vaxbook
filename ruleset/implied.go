@@ -51,6 +51,28 @@ func spanLess(a, b Span) bool {
 	return of(a).less(of(b))
 }
 
+// certainlyBefore reports whether birth + offset + add < birth + bound for
+// every birth date (issue #63, DUE_PAST_BRACKET_MAX). When offset and bound
+// are in one unit family, the common part is taken off first: birth + bound
+// is at least (birth + offset) + k, k = bound − offset in that family, so
+// it holds when k > 0 and add < k for every month length. Otherwise it is
+// the SAD §5.2 span comparison of offset + add with bound. Taking the
+// common part off keeps P14Y + 7 days before P15Y, which the plain 31/28
+// rule cannot show (168·31 + 7 ≥ 180·28).
+func certainlyBefore(offset, add, bound Span) bool {
+	o, m := of(offset), of(bound)
+	switch {
+	case o.days == 0 && m.days == 0:
+		k := m.months - o.months
+		return k > 0 && of(add).less(monthsDays{months: k})
+	case o.months == 0 && m.months == 0:
+		k := m.days - o.days
+		return k > 0 && of(add).less(monthsDays{days: k})
+	}
+	o.add(&add)
+	return o.less(m)
+}
+
 // spanEqual reports whether a and b are the same span within one unit
 // family (P1Y = P12M, P1W = P7D). Spans of different families are never
 // equal, except that zero equals zero (issue #23, FIRST_DOSE_MIN_AGE_DIFFERS).

@@ -101,6 +101,9 @@ func Validate(s *Snapshot) []Problem {
 		}
 		if sa := sr.StartAge; sa != nil {
 			v.startAge(p+"/startAge", *sa, f.overlaps[i])
+			if id := f.duePast[i]; id != "" {
+				v.warn(DuePastBracketMax, p+"/startAge/max", ProblemParams{ID: id})
+			}
 		}
 		v.maxAges(p, sr)
 		v.catchUp(p, sr)
@@ -306,6 +309,13 @@ type startAgeFinding struct {
 	// comparison never reads one, so an invalid one skips only that
 	// series' own Warns (warnings).
 	refs [][]minAgeRef
+	// duePast is, per series, the ID of the first series of the group
+	// (rule-set order) whose window overlaps, whose valid bracket lies
+	// certainly above this series' bracket max and that has a usable
+	// maxAgeStart or maxAgeComplete, when dose 1 of some plan of this
+	// series may be due or overdue at or past its bracket max
+	// (DUE_PAST_BRACKET_MAX, issue #63); else "".
+	duePast []string
 }
 
 // minAgeRef is a dose-1 minimum age to compare with, and its series' ID.
@@ -333,7 +343,7 @@ func startAgeFindings(series []Series) startAgeFinding {
 		groups[k] = append(groups[k], i)
 	}
 	n := len(series)
-	f := startAgeFinding{required: make([]bool, n), overlaps: make([][]string, n), refs: make([][]minAgeRef, n)}
+	f := startAgeFinding{required: make([]bool, n), overlaps: make([][]string, n), refs: make([][]minAgeRef, n), duePast: make([]string, n)}
 	for i, sr := range series {
 		var others []int // the other series of the group whose windows overlap i's
 		for _, e := range groups[keys[i]] {
@@ -367,8 +377,58 @@ func startAgeFindings(series []Series) startAgeFinding {
 				f.overlaps[i] = append(f.overlaps[i], series[e].ID)
 			}
 		}
+		f.duePast[i] = duePastMax(series, sr, others)
 	}
 	return f
+}
+
+// duePastMax returns the ID for the DUE_PAST_BRACKET_MAX Warn of series sr
+// (issue #63, the interim guard of #46), or "". sr's bracket has a max, a
+// series among others (its group, windows overlapping) has a valid bracket
+// certainly above that max and a usable maxAgeStart or maxAgeComplete, and
+// for some plan dose 1's due or overdue date can lie at or past birth +
+// max. With no dose given the engine reads only the chosen bracket's
+// limits (SAD §5.3 step 7, Q121), so it could show a date the limit above
+// rejects. The overdue date is due + max(buffer, 7 days); due ≤ overdue,
+// so testing the overdue date covers the due date. Dose 1 anchored
+// elsewhere than birth, or with an invalid or zero offset, is skipped: it
+// has its own Reject.
+func duePastMax(series []Series, sr Series, others []int) string {
+	if !validBracket(sr.StartAge) || sr.StartAge.Max == nil {
+		return ""
+	}
+	bound := *sr.StartAge.Max
+	limit := ""
+	for _, e := range others {
+		above := series[e]
+		if !validBracket(above.StartAge) || !SpanAtMost(bound, above.StartAge.Min) {
+			continue
+		}
+		_, start := usableMaxAge(above.MaxAgeStart)
+		_, complete := usableMaxAge(above.MaxAgeComplete)
+		if start || complete {
+			limit = above.ID
+			break
+		}
+	}
+	if limit == "" {
+		return ""
+	}
+	grace := Span{N: 7, Unit: Days}
+	for _, pl := range sr.Plans {
+		if len(pl.Doses) == 0 {
+			continue
+		}
+		d := pl.Doses[0]
+		if o := d.Recommended.Offset; d.Recommended.From != FromBirth || o == (Span{}) || !o.valid() {
+			continue
+		}
+		if !certainlyBefore(d.Recommended.Offset, grace, bound) ||
+			d.Buffer != nil && d.Buffer.valid() && !certainlyBefore(d.Recommended.Offset, *d.Buffer, bound) {
+			return limit
+		}
+	}
+	return ""
 }
 
 // firstMinAge returns the dose-1 minimum age of plan 0 of a series, when it

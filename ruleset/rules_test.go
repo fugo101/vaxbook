@@ -129,6 +129,15 @@ func TestValidateRules(t *testing.T) {
 		{"invalid leadTime", func(r []Rule) []Rule {
 			return append(r, Rule{ID: "pp", Kind: RulePrePregnancy, Disease: "d", LeadTime: &Span{N: 1000, Unit: Years}})
 		}, []Problem{invalid("/rules/3/leadTime", Span{N: 1000, Unit: Years}.String())}},
+		// A prePregnancy rule of an unknown or missing disease keeps only
+		// its Reject: the PRE_PREGNANCY_NO_LIVE_PRODUCT Warn needs a known
+		// disease (issue #63).
+		{"prePregnancy of an unknown disease", func(r []Rule) []Rule {
+			return append(r, Rule{ID: "pp", Kind: RulePrePregnancy, Disease: "zz", LeadTime: &Span{N: 3, Unit: Months}})
+		}, []Problem{{Code: UnknownReference, Severity: Reject, Path: "/rules/3/disease", Params: ProblemParams{Disease: "zz"}}}},
+		{"prePregnancy without a disease", func(r []Rule) []Rule {
+			return append(r, Rule{ID: "pp", Kind: RulePrePregnancy, LeadTime: &Span{N: 3, Unit: Months}})
+		}, []Problem{required("/rules/3/disease")}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -180,6 +189,10 @@ func TestValidateAfterSeriesInEffect(t *testing.T) {
 		{"rule with no validTo", "2025-01-01", "", "2025-01-01", "2030-01-01", "s", []Problem{notInEffect}},
 		{"unwindowed rule after a series with only validTo", "", "", "", "2025-01-01", "s", []Problem{notInEffect}},
 		{"rule window empty", "2026-01-01", "2026-01-01", "2025-01-01", "2030-01-01", "s",
+			[]Problem{{Code: ValidityEmpty, Severity: Reject, Path: "/rules/0"}}},
+		// An empty rule window outside the series window: only the skip
+		// keeps AFTER_SERIES_NOT_IN_EFFECT off.
+		{"rule window empty outside the series window", "2024-01-01", "2024-01-01", "2025-01-01", "2030-01-01", "s",
 			[]Problem{{Code: ValidityEmpty, Severity: Reject, Path: "/rules/0"}}},
 		{"series window empty", "", "", "2026-01-01", "2026-01-01", "s",
 			[]Problem{{Code: ValidityEmpty, Severity: Reject, Path: "/series/0"}}},

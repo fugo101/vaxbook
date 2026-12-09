@@ -454,6 +454,12 @@ func TestValidatePregnancy(t *testing.T) {
 		{"setAt after 2199", func(p *engine.Profile) { p.Pregnancy.SetAt = mustDate(t, "2200-01-01") },
 			problem(engine.OutOfRange, "/profile/pregnancy/setAt", "")},
 		{"pregnant with sex male", sex(engine.SexMale), nil},
+		// g1's today is 2026-06-01. A setAt after today is read as today,
+		// and a dueDate before setAt needs no handling (#62, Q133 (a)).
+		{"setAt after today", func(p *engine.Profile) { p.Pregnancy.SetAt = mustDate(t, "2026-07-01") }, nil},
+		{"dueDate before setAt", func(p *engine.Profile) {
+			p.Pregnancy.DueDate, p.Pregnancy.SetAt = mustDate(t, "2026-07-01"), mustDate(t, "2026-07-31")
+		}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

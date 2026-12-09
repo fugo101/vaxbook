@@ -1,7 +1,6 @@
 package engine_test
 
 import (
-	"errors"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -97,19 +96,20 @@ func suspendRule(in engine.Input, id string) engine.Input {
 	return in
 }
 
-// TestAlreadyImmuneNotSelectable (In scope 3, F13.2 spec:578): an immune
-// declaration on a disease with a booster rule is INVALID_VALUE at its
-// kind, an input error, whatever the rule's window; on a disease with no
-// booster rule it is the S5 acknowledged result. Pins the booster-disease
-// check in engine.Validate's declarations.
-func TestAlreadyImmuneNotSelectable(t *testing.T) {
+// TestStoredImmuneOnBoosterDiseaseIgnored (#62, Q133 (a); F13.2 spec:578):
+// a stored immune declaration on a disease with a booster rule, whatever
+// the rule's window, is ignored, so the engine advises: Validate reports
+// nothing and the output is the output without the declaration. F13.2
+// spec:578's non-selectability is a write-side rule. On a disease with no
+// booster rule an immune declaration is the S5 acknowledged result.
+func TestStoredImmuneOnBoosterDiseaseIgnored(t *testing.T) {
 	t.Parallel()
+	base := goldenInput(t, "booster-every-n-overdue")
 	immune := func(disease string) engine.Input {
 		in := goldenInput(t, "booster-every-n-overdue")
 		in.Declarations = []engine.Declaration{declaration(t, disease, engine.DeclaredImmune, "2026-06-01", "")}
 		return in
 	}
-	want := []engine.Problem{{Code: engine.InvalidValue, Path: "/declarations/0/kind", Params: engine.ProblemParams{Value: "immune"}, Scope: engine.ScopeInput}}
 	ended := ruleVariant(t, "illustrative-boosters", func(s *ruleset.Snapshot) {
 		ruleIn(t, s, "tetanus-booster").ValidTo = rulesetDate(t, "2020-01-01")
 	})
@@ -125,12 +125,20 @@ func TestAlreadyImmuneNotSelectable(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			in := immune(c.disease)
-			if got := c.e.Validate(in); !reflect.DeepEqual(got, want) {
-				t.Errorf("Validate =\n  %v\nwant\n  %v", got, want)
+			if got := c.e.Validate(in); got != nil {
+				t.Errorf("Validate = %v, want no problem", got)
 			}
-			var ie *engine.InputError
-			if _, err := c.e.Evaluate(in); !errors.As(err, &ie) {
-				t.Errorf("Evaluate error %v, want an *InputError", err)
+			got, want := historyOutput(t, c.e, in), historyOutput(t, c.e, base)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("output\n  %+v\nwant the output without the declaration\n  %+v", got, want)
+			}
+			a, w := pick(t, got, c.disease), pick(t, want, c.disease)
+			if a.Block == engine.BlockAcknowledged {
+				t.Errorf("%s is acknowledged: %+v", c.disease, a)
+			}
+			boosterDue := func(r engine.Reason) bool { return r.Code == engine.ReasonBoosterDue }
+			if slices.ContainsFunc(w.Reasons, boosterDue) && !slices.ContainsFunc(a.Reasons, boosterDue) {
+				t.Errorf("%s lost BOOSTER_DUE: %+v", c.disease, a)
 			}
 		})
 	}

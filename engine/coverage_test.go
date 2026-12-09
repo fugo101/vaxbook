@@ -128,7 +128,7 @@ var coverageManifest = []coverageRow{
 	{row: "spec:575", what: "45 years, option 1 or 2", goldens: []string{"f13-adult-quick-button-option-1", "f13-adult-quick-button-option-2"}},
 	{row: "spec:576", what: "45 years, option 3", goldens: []string{"f13-adult-option-3-computed-normally"}},
 	{row: "spec:577", what: "\"Đang theo phác đồ\" (\"On series\")", goldens: []string{"f13-on-track", "f13-no-birth-measles-dose-2"}},
-	{row: "spec:578", what: "\"Đã có miễn dịch\" (\"Already immune\") not selectable for tetanus", testFile: "engine/booster_test.go", testFunc: "TestAlreadyImmuneNotSelectable"},
+	{row: "spec:578", what: "\"Đã có miễn dịch\" (\"Already immune\") not selectable for tetanus; a stored one is ignored", testFile: "engine/booster_test.go", testFunc: "TestStoredImmuneOnBoosterDiseaseIgnored"},
 	{row: "spec:579", what: "buffer 0", goldens: []string{"f13-buffer0-due-on-due-date", "f13-buffer0-overdue-at-due-plus-7"}},
 	{row: "spec:580", what: "first milestone > 6 months", goldens: []string{"f13-no-dose-not-yet-scheduled"}},
 	{row: "spec:581", what: "max age to complete caps", goldens: []string{"f13-max-age-complete-capped", "f13-max-age-complete-capped-last-day", "f13-max-age-complete-month-birth"}},

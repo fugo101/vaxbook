@@ -842,6 +842,75 @@ func TestOptionTwoMixedStages(t *testing.T) {
 		unknownAt("late", []string{"late-adult", "late-child"}, false, safest("", "late-adult", "pl", "late-child"), forgot))
 }
 
+// TestFutureDayReadAsToday (#62, Q133 (a)): a historyStatusAt, a
+// declaration createdAt or a pregnancy setAt after today is read as today.
+// The true day is at most today, so this masks at least as much as the
+// true day would (P1). Each row's output equals the output of the same
+// input with the member set to today, and shows the hand-derived fact that
+// reading the future day as given would lose (golden README, #62 goldens).
+// The last row is pregnant with dueDate before setAt, both after today:
+// setAt is then read as today ≤ dueDate, with no special handling.
+func TestFutureDayReadAsToday(t *testing.T) {
+	t.Parallel()
+	hist, preg := loadEngine(t, "illustrative-history"), loadEngine(t, "illustrative-pregnancy")
+	golden := func(name string) func() engine.Input {
+		return func() engine.Input { return goldenInput(t, name) }
+	}
+	dueBeforeSet := func() engine.Input {
+		in := goldenInput(t, "pregnant-future-set-at-read-as-today")
+		in.Profile.Pregnancy.DueDate = mustDate(t, "2026-08-01")
+		return in
+	}
+	statusAt := func(in *engine.Input) *engine.Date { return &in.Profile.HistoryStatusAt }
+	createdAt := func(i int) func(in *engine.Input) *engine.Date {
+		return func(in *engine.Input) *engine.Date { return &in.Declarations[i].CreatedAt }
+	}
+	setAt := func(in *engine.Input) *engine.Date { return &in.Profile.Pregnancy.SetAt }
+	due := func(a engine.Assessment) bool { return a.Bucket == engine.BucketDue }
+	liveBefore := func(a engine.Assessment) bool {
+		return slices.ContainsFunc(a.Reasons, func(r engine.Reason) bool { return r.Code == engine.ReasonLiveVaccineBeforePregnancy })
+	}
+	for _, c := range []struct {
+		name    string
+		e       *engine.Engine
+		input   func() engine.Input
+		members []func(*engine.Input) *engine.Date
+		disease string
+		fact    string
+		holds   func(engine.Assessment) bool
+	}{
+		{"historyStatusAt", hist, golden("not-entered-future-status-day-read-as-today"),
+			[]func(*engine.Input) *engine.Date{statusAt}, "pertussis", "🟠, not masked by NOT_ENTERED", due},
+		{"createdAt", hist, golden("declared-unknown-future-created-at-read-as-today"),
+			[]func(*engine.Input) *engine.Date{createdAt(0), createdAt(1)}, "pertussis", "🟠, not masked by DECLARED_UNKNOWN", due},
+		{"setAt", preg, golden("pregnant-future-set-at-read-as-today"),
+			[]func(*engine.Input) *engine.Date{setAt}, "measles", "LIVE_VACCINE_BEFORE_PREGNANCY", liveBefore},
+		{"setAt after dueDate", preg, dueBeforeSet,
+			[]func(*engine.Input) *engine.Date{setAt}, "measles", "LIVE_VACCINE_BEFORE_PREGNANCY", liveBefore},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			in, asToday := c.input(), c.input()
+			for _, m := range c.members {
+				if !m(&in).After(in.Today) {
+					t.Fatalf("the member is %v, want a day after today %v", *m(&in), in.Today)
+				}
+				*m(&asToday) = asToday.Today
+			}
+			if got := c.e.Validate(in); got != nil {
+				t.Errorf("Validate = %v, want no problem", got)
+			}
+			got, want := historyOutput(t, c.e, in), historyOutput(t, c.e, asToday)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("output\n  %+v\nwant the output with the member read as today\n  %+v", got, want)
+			}
+			if a := pick(t, got, c.disease); !c.holds(a) {
+				t.Errorf("%s: want %s, got %+v", c.disease, c.fact, a)
+			}
+		})
+	}
+}
+
 // TestValidateHistoryInputs (In scope 2): each row is b0 with one fault and
 // Validate reports exactly that problem, as an input error; an unknown
 // suspension id is never a problem.
@@ -885,8 +954,16 @@ func TestValidateHistoryInputs(t *testing.T) {
 		{"status day out of range", []func(*engine.Input){status(engine.HistoryNotFinished),
 			func(in *engine.Input) { in.Profile.HistoryStatusAt = mustDate(t, "1899-12-31") }},
 			problem(engine.OutOfRange, "/profile/historyStatusAt", engine.ProblemParams{})},
-		{"declaration of an unknown disease", []func(*engine.Input){declare(decl("nope", engine.DeclaredDeclined, "2026-07-01", ""))},
-			problem(engine.UnknownDisease, "/declarations/0/disease", engine.ProblemParams{Disease: "nope"})},
+		// A well-formed disease ID the snapshot lacks is ignored, as an
+		// unknown suspension ID is (#62, Q133 (a), F11.5); one that is not
+		// an ID is still UNKNOWN_DISEASE (the schema's Id pattern).
+		{"declaration of a disease the snapshot lacks", []func(*engine.Input){declare(decl("nope", engine.DeclaredDeclined, "2026-07-01", ""))}, nil},
+		{"declaration of a malformed disease ID", []func(*engine.Input){declare(decl("Nope", engine.DeclaredDeclined, "2026-07-01", ""))},
+			problem(engine.UnknownDisease, "/declarations/0/disease", engine.ProblemParams{Disease: "Nope"})},
+		// A day after today is read as today, never an input error (#62).
+		{"historyStatusAt after today", []func(*engine.Input){status(engine.HistoryNotFinished),
+			func(in *engine.Input) { in.Profile.HistoryStatusAt = in.Today.AddDays(30) }}, nil},
+		{"createdAt after today", []func(*engine.Input){declare(decl("pertussis", engine.DeclaredDeclined, "2026-07-31", ""))}, nil},
 		{"declaration kind not in the enum", []func(*engine.Input){declare(decl("pertussis", "maybe", "2026-07-01", ""))},
 			problem(engine.InvalidValue, "/declarations/0/kind", engine.ProblemParams{Value: "maybe"})},
 		{"postponedUntil without until", []func(*engine.Input){declare(decl("pertussis", engine.DeclaredPostponedUntil, "2026-07-01", ""))},

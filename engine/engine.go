@@ -883,14 +883,17 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 		// No dose given: each birth date chooses its brackets from its own
 		// age today (EQ10); a date with none left is outOfAge (Q24). Since
 		// S4b the candidates already out of age are removed (A3).
-		at = func(b birthEnd) endResult { return dz.noDoseResult(arr, b, today, today) }
+		// While pregnant, A3 runs on the non-live candidates first (issue
+		// #64 part 2, Q134 (a)).
+		pregnant := pc.preg.state == statePregnant
+		at = func(b birthEnd) endResult { return dz.noDoseResult(arr, b, today, today, pregnant) }
 	}
 	// Step 7, later segments: each evaluated date's clean next dose is
 	// checked against the later segments that start by its overdue date
 	// (laterRuns, issue #36).
 	if later != nil {
 		c := *later
-		c.noDose = len(doses) == 0
+		c.noDose, c.pregnant = len(doses) == 0, pc.preg.state == statePregnant
 		later = &c
 		runAt := later.runner(arr, birth, today, doses, implied, free)
 		todayRun := at
@@ -939,7 +942,11 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 		dates := slices.SortedFunc(maps.Keys(points), Date.Compare)
 		rs := make([]endResult, 0, len(dates))
 		for _, p := range dates {
-			rs = append(rs, points[p])
+			r := points[p]
+			if pc.preg.state == statePregnant {
+				r.item = dz.itemOf(r) // step 4 while pregnant (issue #64 part 2 D8)
+			}
+			rs = append(rs, r)
 		}
 		res = compareResults(rs, hint)
 	}

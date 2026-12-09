@@ -71,6 +71,11 @@ type endResult struct {
 	// dated dose (boosterOverHistory), which assessBase reports as
 	// estimated (issue #17 In scope 8).
 	estimated bool
+	// item is, while pregnant, whether this evaluated date's result is a
+	// live item, which step 4 compares (compareResults, issue #64 part 2
+	// D8). assessBase sets it on each evaluated date only while pregnant;
+	// its zero value means not pregnant.
+	item pregnantItem
 }
 
 // class is the result as the user sees it: ⚪ whenever a reason blocks, and
@@ -107,7 +112,11 @@ func distanceOnly(class string) bool {
 // ✅ ON_TRACK}. The later-run key is skipped when the latest result is ⚪:
 // a ⚪ agrees with no other class, so then neither result shows dates, and
 // two ⚪ with the same blocking reasons agree whatever runs they made
-// (issue #47, Q130 (a)). Two outOfAge results agree on
+// (issue #47, Q130 (a)). While pregnant, two results that are not ⚪ also
+// agree only when both are live items or neither is (endResult.item; issue
+// #64 part 2 D8): one end can keep a non-live product while another is
+// left with live ones only, and showing the latter's dates would hide a
+// dose the former can be given now (P1). Two outOfAge results agree on
 // the block alone: their masked reasons are not compared, and the merged
 // reasons are put in the reason order (reasonRank), which keeps the per-dose
 // group latest-first. Dates alone never make results differ: the dates
@@ -132,8 +141,10 @@ func distanceOnly(class string) bool {
 // followed by every result's reasons, from the latest birth date down,
 // without repeats. It keeps the latest result's candidate series
 // (seriesUsed, Q40) but not its products. When any of the results has an
-// age-limit reason (ageLimit), the hint is fullBirthDate whatever the birth
-// precision (SAD §5.3 step 4: an end hits an age limit; issue #15 Q58). On
+// age-limit reason (ageLimit), or while pregnant two results that are not
+// ⚪ differ in being live items, the hint is fullBirthDate whatever the
+// birth precision (SAD §5.3 step 4: an end hits an age limit; issue #15
+// Q58; the live-item difference comes from A3 or a start-age bracket). On
 // S3b's inputs this is "some result is outOfAge and another is not": two
 // outOfAge results agree. Later runs that differ give the hint as usual.
 func compareResults(rs []endResult, hint Hint) endResult {
@@ -144,12 +155,14 @@ func compareResults(rs []endResult, hint Hint) endResult {
 		co, cl := r.class(), later.class()
 		bothOut := r.block == BlockOutOfAge && outOfAge
 		outOfAge = bothOut
+		otherItem := r.bucket != BucketUnknown && later.bucket != BucketUnknown && r.item != later.item
 		agree = agree && (bothOut || r.k == later.k &&
 			slices.EqualFunc(blockingOnly(r.reasons), blockingOnly(later.reasons), sameReason) &&
 			capKey(r.reasons) == capKey(later.reasons) &&
 			(later.bucket == BucketUnknown || r.ranKey == later.ranKey) &&
+			!otherItem &&
 			(co == cl || distanceOnly(co) && distanceOnly(cl)))
-		limit = limit || ageLimit(r.reasons)
+		limit = limit || ageLimit(r.reasons) || otherItem
 	}
 	// listed holds the reasons already in res.reasons, so that removing
 	// duplicates stays linear in the number of reasons (one DOSE_INVALID

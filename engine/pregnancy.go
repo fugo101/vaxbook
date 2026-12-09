@@ -142,7 +142,7 @@ func (dz diseaseModel) afterLayerEight(a Assessment, doses []givenDose, pc profi
 	if a.NextDose == nil {
 		return a
 	}
-	liveItem := len(a.Products) > 0 && !slices.ContainsFunc(a.Products, func(p string) bool { return !dz.live[p] })
+	liveItem := dz.allLive(a.Products)
 	switch pc.preg.state {
 	case statePregnant:
 		a.Products = slices.DeleteFunc(slices.Clone(a.Products), func(p string) bool { return dz.live[p] })
@@ -236,6 +236,57 @@ func (dz diseaseModel) namesLive(r Reason) bool {
 // catalog product. A generic series (no product) is never one.
 func (dz diseaseModel) liveSeries(id string) bool {
 	return slices.ContainsFunc(dz.series, func(s seriesModel) bool { return s.id == id && s.product != "" && dz.live[s.product] })
+}
+
+// liveCand reports whether the series c of dz is a live candidate: its own
+// product is a live catalog product, retired included (issue #64 part 2,
+// as liveSeries). A generic series (no product) is never one.
+func (dz diseaseModel) liveCand(c int) bool {
+	s := dz.series[c]
+	return s.product != "" && dz.live[s.product]
+}
+
+// nonLive returns the candidates of cands that are not live candidates
+// (liveCand), in order.
+func (dz diseaseModel) nonLive(cands []int) []int {
+	var out []int
+	for _, c := range cands {
+		if !dz.liveCand(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// allLive reports whether products are non-empty and all live: the
+// products of a live item (afterLayerEight).
+func (dz diseaseModel) allLive(products []string) bool {
+	return len(products) > 0 && !slices.ContainsFunc(products, func(p string) bool { return !dz.live[p] })
+}
+
+// pregnantItem is what step 4 compares while pregnant besides F05.5's
+// rules (compareResults, issue #64 part 2 D8): whether an evaluated date's
+// result is a live item. Its zero value is "not pregnant", which step 4
+// never reads.
+type pregnantItem uint8
+
+const (
+	_ pregnantItem = iota // not pregnant: step 4 does not compare items
+	// itemNotLive: pregnant, and the result has no next dose or a product
+	// that is not live.
+	itemNotLive
+	// itemLive: pregnant, and the result has a next dose whose products
+	// are non-empty and all live.
+	itemLive
+)
+
+// itemOf returns the pregnantItem of r, the result of one evaluated date
+// while pregnant.
+func (dz diseaseModel) itemOf(r endResult) pregnantItem {
+	if r.hasNext && dz.allLive(r.products) {
+		return itemLive
+	}
+	return itemNotLive
 }
 
 // monthIndex is d's calendar month as one number, for comparing months.

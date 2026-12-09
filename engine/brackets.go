@@ -79,6 +79,12 @@ func (dz diseaseModel) noDosePoints(r Range, today Date) []Date {
 // it. Since S4b the maximum ages remove candidates as the birth date grows
 // inside a sub-range (A3, issue #28 Q65); a day inside then keeps a
 // superset of the later end's candidates, which only adds product options.
+// While pregnant this holds within each of noDoseResult's two passes, not
+// across them: the non-live candidates A3 keeps shrink too as the birth
+// date grows (F grows against b_old's fixed limits), so a day inside takes
+// the non-live pass when the later end does and falls back when the older
+// end does. Ends whose results differ in being live items then disagree in
+// step 4 (compareResults, issue #64 part 2 D8).
 func (dz diseaseModel) noDoseSubRanges(r Range, today Date) []Range {
 	var cs []Date
 	for _, s := range dz.series {
@@ -126,10 +132,20 @@ func (dz diseaseModel) noDoseSubRanges(r Range, today Date) []Range {
 // some birth date of the range, so catchUp reads its catch-up age too
 // (evaluation.doubt, Q108).
 //
+// While pregnant (pregnant, the profile's state at the real today) and the
+// choice holds both live candidates (liveCand) and others, A3 first runs
+// on the non-live candidates alone (SAD §5.3 step 10 "Pregnancy"; issue
+// #64 part 2, Q134 (a)). When it keeps one, the result is evaluated over
+// those it keeps, so SAFEST_SERIES, products, the merge, the dates and the
+// S4b cap read no live candidate. When it keeps none, no non-live
+// candidate is left at b and the result is the one above, over every
+// candidate with the Q72 retry: A3 over fewer candidates removes no more
+// of them, so that pass keeps no non-live candidate either.
+//
 // today is the evaluation date (bracket openness, A3's filter, steps 7 and
 // 9) and facts the facts date of the walk; they differ only in a later run
 // at boundary B, where today is B (evaluation.facts, issue #36 Q104 (a)).
-func (dz diseaseModel) noDoseResult(arr placement, b birthEnd, facts, today Date) endResult {
+func (dz diseaseModel) noDoseResult(arr placement, b birthEnd, facts, today Date, pregnant bool) endResult {
 	primary, all := dz.openAt(dz.noDose, b.date, today), dz.openAt(dz.all, b.date, today)
 	cands := primary
 	if len(cands) == 0 {
@@ -138,15 +154,25 @@ func (dz diseaseModel) noDoseResult(arr placement, b birthEnd, facts, today Date
 	if len(cands) == 0 {
 		return dz.evaluateAt(arr, nil, facts, today, nil, true).at(b)
 	}
+	evaluateKept := func(kept []int, doubt []removed) endResult {
+		ev := dz.evaluateAt(arr, kept, facts, today, nil, true)
+		ev.doubt = doubt
+		return ev.at(b)
+	}
+	if pregnant {
+		if nl := dz.nonLive(cands); len(nl) > 0 && len(nl) < len(cands) {
+			if kept, _, doubt := dz.filterOutOfAge(arr, nl, b, facts, today); len(kept) > 0 {
+				return evaluateKept(kept, doubt)
+			}
+		}
+	}
 	kept, certain, doubt := dz.filterOutOfAge(arr, cands, b, facts, today)
 	if len(kept) == 0 && len(primary) > 0 && !slices.Equal(primary, all) {
 		kept, certain, doubt = dz.filterOutOfAge(arr, all, b, facts, today)
 	}
 	switch {
 	case len(kept) > 0:
-		ev := dz.evaluateAt(arr, kept, facts, today, nil, true)
-		ev.doubt = doubt
-		return ev.at(b)
+		return evaluateKept(kept, doubt)
 	case certain:
 		return endResult{block: BlockOutOfAge, reasons: []Reason{{Code: ReasonOutOfAge}}}
 	}

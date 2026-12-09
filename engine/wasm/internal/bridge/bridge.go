@@ -44,6 +44,17 @@ func fail(kind, message string, problems any) []byte {
 	return b
 }
 
+// NotWellFormed is the result of a call whose argument is a JavaScript
+// string that is not well-formed UTF-16 (it has an unpaired surrogate): a
+// decode error, as native decoding rejects such text (SAD §5.1, I-JSON),
+// never a replaced character (issue #62). Converting such a string to Go
+// would replace each unpaired surrogate with U+FFFD, so the caller checks
+// before converting and never calls LoadRuleSet or Evaluate; a rule set
+// already loaded stays loaded.
+func NotWellFormed() []byte {
+	return fail(kindDecode, "the argument is not well-formed UTF-16: it has an unpaired surrogate", nil)
+}
+
 // LoadRuleSet decodes and validates a snapshot and makes it the current rule
 // set. It returns {"ok":true} or {"error":{kind, message?, problems?}}; on
 // error the previous rule set stays loaded.

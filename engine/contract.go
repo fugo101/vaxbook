@@ -765,9 +765,9 @@ const (
 	ReasonInPregnancy ReasonCode = "IN_PREGNANCY"
 	// ReasonLiveVaccineBeforePregnancy: informational. The profile is
 	// pregnant and a dose record of the disease is possibly live and
-	// possibly within the 3 months before the pregnant flag was set. Emitted
-	// once before layers 1–4; it never changes the bucket. No params. Added
-	// in S7 (issue #18).
+	// possibly within the 3 months before the pregnant flag was set, or
+	// since (issue #64 part 2). Emitted once before layers 1–4; it never
+	// changes the bucket. No params. Added in S7 (issue #18).
 	ReasonLiveVaccineBeforePregnancy ReasonCode = "LIVE_VACCINE_BEFORE_PREGNANCY"
 	// ReasonPrePregnancy: informational. The profile is planning a
 	// pregnancy, a prePregnancy rule of the disease is in effect today, and

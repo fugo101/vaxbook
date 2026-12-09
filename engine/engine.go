@@ -627,7 +627,7 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 // owner decision 2026-12-06, issue #64 part 1).
 func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult) {
 	a, res, applied := dz.assessBase(birth, today, doses, pc, later)
-	a, applied = dz.pregnancyNotes(a, doses, pc, applied)
+	a, applied = dz.pregnancyNotes(a, doses, pc, today, applied)
 	return dz.noLiveCandidates(dz.afterLayerEight(dz.topLayers(a, pc, today, applied, dz.influencing(a, res)), doses, pc), pc), res
 }
 

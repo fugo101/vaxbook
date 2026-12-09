@@ -74,9 +74,10 @@ func (dz diseaseModel) recordOnly() bool {
 }
 
 // liveLookBackMonths is how long before setAt a live dose is in the window
-// of LIVE_VACCINE_BEFORE_PREGNANCY: [setAt − 3 months, setAt] (spec F05.7,
-// SAD §5.1 display constants). It is an engine constant next to
-// postpartumMonths, not a rule field (issue #18 In scope 6).
+// of LIVE_VACCINE_BEFORE_PREGNANCY: [setAt − 3 months, today] (spec F05.7,
+// SAD §5.1 display constants; issue #64 part 2, Q138 (a)). It is an engine
+// constant next to postpartumMonths, not a rule field (issue #18 In scope
+// 6).
 const liveLookBackMonths = 3
 
 // pregnancyNotes appends the notes decided before layers 1–4 to the
@@ -90,18 +91,21 @@ const liveLookBackMonths = 3
 //
 //   - LIVE_VACCINE_BEFORE_PREGNANCY, once: the profile is pregnant at today
 //     and some record with no step-1 problem is possibly live and possibly
-//     in the window [setAt − liveLookBackMonths, setAt]. Possibly live: its
-//     product is a live catalog product (any disease, retired included), or
-//     it has no catalog product (none, or a freeProduct) while some catalog
-//     product that lists the disease is live. Possibly in the window: its
-//     date range overlaps it, or it is a level-4 record. An unknown product
-//     or date is never read as safer than a known one (P1).
+//     in the window [setAt − liveLookBackMonths, today]: in the months
+//     before the flag was set, or since (issue #64 part 2, Q138 (a)); a
+//     record after today is a step-1 problem, so it never counts. Possibly
+//     live: its product is a live catalog product (any disease, retired
+//     included), or it has no catalog product (none, or a freeProduct)
+//     while some catalog product that lists the disease is live. Possibly
+//     in the window: its date range overlaps it, or it is a level-4 record.
+//     An unknown product or date is never read as safer than a known one
+//     (P1).
 //   - PRE_PREGNANCY, once: the profile is planning, a prePregnancy rule of
 //     the disease is in effect today, and a has a next dose.
-func (dz diseaseModel) pregnancyNotes(a Assessment, doses []givenDose, pc profileContext, applied []string) (Assessment, []string) {
+func (dz diseaseModel) pregnancyNotes(a Assessment, doses []givenDose, pc profileContext, today Date, applied []string) (Assessment, []string) {
 	switch pc.preg.state {
 	case statePregnant:
-		window := Range{Lo: pc.preg.setAt.AddMonths(-liveLookBackMonths), Hi: pc.preg.setAt}
+		window := Range{Lo: pc.preg.setAt.AddMonths(-liveLookBackMonths), Hi: today}
 		if slices.ContainsFunc(doses, func(g givenDose) bool {
 			live := dz.live[g.product] || g.product == "" && dz.hasLive
 			return len(g.problems) == 0 && live && (!g.dated || g.date.Intersects(window))

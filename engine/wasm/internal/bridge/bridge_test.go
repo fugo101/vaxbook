@@ -79,6 +79,9 @@ func TestBridgeErrors(t *testing.T) {
 	if r := errorKind(t, b.LoadRuleSet([]byte(`{"version": 1}`))); r.Error.Kind != "decode" || r.Error.Message == "" {
 		t.Errorf("bad snapshot: %+v", r)
 	}
+	if r := errorKind(t, NotWellFormed()); r.Error.Kind != "decode" || r.Error.Message == "" || r.Error.Problems != nil {
+		t.Errorf("NotWellFormed: %+v", r)
+	}
 	rejected := read(t, filepath.Join("..", "..", "..", "..", "ruleset", "testdata", "validate", "reject-reports-every-problem.json"))
 	var c struct {
 		Snapshot jsontext.Value `json:"snapshot"`

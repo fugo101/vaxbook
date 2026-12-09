@@ -110,8 +110,9 @@ type coverageRow struct {
 	testFunc string
 }
 
-// coverageManifest is issue #19's Manifest. spec:578 and spec:584 have no
-// golden: a rejected input or rule set produces no Output (#19 In scope 1).
+// coverageManifest is issue #19's Manifest. spec:584 has no golden: a
+// rejected rule set produces no Output (#19 In scope 1). spec:578 is a
+// write-side rule; the engine ignores a stored one (issue #62).
 var coverageManifest = []coverageRow{
 	{row: "spec:563", what: "hepatitis B + 6in1 × 3", goldens: []string{"f13-hepb-birth-dose-6in1-complete"}},
 	{row: "spec:564", what: "Rota, unknown product", goldens: []string{"f13-rota-unknown-product-safest-series"}},
@@ -128,7 +129,7 @@ var coverageManifest = []coverageRow{
 	{row: "spec:575", what: "45 years, option 1 or 2", goldens: []string{"f13-adult-quick-button-option-1", "f13-adult-quick-button-option-2"}},
 	{row: "spec:576", what: "45 years, option 3", goldens: []string{"f13-adult-option-3-computed-normally"}},
 	{row: "spec:577", what: "\"Đang theo phác đồ\" (\"On series\")", goldens: []string{"f13-on-track", "f13-no-birth-measles-dose-2"}},
-	{row: "spec:578", what: "\"Đã có miễn dịch\" (\"Already immune\") not selectable for tetanus", testFile: "engine/booster_test.go", testFunc: "TestAlreadyImmuneNotSelectable"},
+	{row: "spec:578", what: "\"Đã có miễn dịch\" (\"Already immune\") not selectable for tetanus; a stored one is ignored", testFile: "engine/booster_test.go", testFunc: "TestStoredImmuneOnBoosterDiseaseIgnored"},
 	{row: "spec:579", what: "buffer 0", goldens: []string{"f13-buffer0-due-on-due-date", "f13-buffer0-overdue-at-due-plus-7"}},
 	{row: "spec:580", what: "first milestone > 6 months", goldens: []string{"f13-no-dose-not-yet-scheduled"}},
 	{row: "spec:581", what: "max age to complete caps", goldens: []string{"f13-max-age-complete-capped", "f13-max-age-complete-capped-last-day", "f13-max-age-complete-month-birth"}},

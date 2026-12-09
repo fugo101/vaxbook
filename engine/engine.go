@@ -20,9 +20,18 @@ type Engine struct {
 	known    map[string]bool
 	products map[string]bool // every catalog product ID, retired ones included
 	// boosters are the diseases with a booster rule in the snapshot,
-	// whatever its window: an immune declaration on one is not selectable
-	// (issue #17 In scope 3).
+	// whatever its window: an immune declaration on one is ignored (issue
+	// #62); F13.2 makes it not selectable (issue #17 In scope 3).
 	boosters map[string]bool
+}
+
+// applies reports whether the declaration d is read (issue #62, Q133 (a)):
+// its disease is in the snapshot, and it is not immune on a disease with a
+// booster rule. Validate accepts the others, so that stored data that no
+// longer fits the snapshot never blanks a profile; ignoring one only removes
+// a block, so the engine advises.
+func (e *Engine) applies(d Declaration) bool {
+	return e.known[d.Disease] && (d.Kind != DeclaredImmune || !e.boosters[d.Disease])
 }
 
 type diseaseModel struct {
@@ -524,7 +533,11 @@ type birthRange struct {
 
 // Evaluate assesses every disease of the rule set for one profile, in the
 // rule set's disease order. It is pure: no clock reads, no I/O, and it never
-// coerces input values.
+// coerces input values, except that a historyStatusAt, a declaration
+// createdAt or a pregnancy setAt after today is read as today (issue #62).
+// Stored data that no longer fits the snapshot is ignored, never an input
+// error: a declaration Engine.applies does not read, and a suspension ID the
+// snapshot does not have.
 //
 // It returns an *InputError holding the ScopeInput problems of Validate when
 // there are any. A ScopeRecord problem (a dose date that is unparseable, out
@@ -537,7 +550,7 @@ func (e *Engine) Evaluate(in Input) (Output, error) {
 		return Output{}, err
 	}
 	out := Output{RuleSetVersion: e.version, Today: in.Today, Assessments: make([]Assessment, 0, len(e.diseases))}
-	pc := profileOf(in, birth)
+	pc := e.profileOf(in, birth)
 	for i := range e.diseases {
 		tl := &e.diseases[i]
 		a, _ := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], pc, &laterCfg{tl: tl})

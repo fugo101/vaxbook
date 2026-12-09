@@ -21,9 +21,9 @@ const (
 	// InvalidValue: a value is outside its enum, including the level-4
 	// precision of the other field ("none" on a dose record, "unknown" on
 	// the birth date), and since S5 a history status, declaration kind or
-	// suspension kind (issue #16). Since S6 also an immune declaration on a
-	// disease with a booster rule, which cannot be selected (issue #17).
-	// Since S7 also a sex or a pregnancy status outside its enum
+	// suspension kind (issue #16). An immune declaration on a disease with
+	// a booster rule is ignored, never INVALID_VALUE (issue #62). Since S7
+	// also a sex or a pregnancy status outside its enum
 	// (/profile/sex, /profile/pregnancy/status; issue #18). Params: value.
 	InvalidValue ProblemCode = "INVALID_VALUE"
 	// UnsupportedPrecision: a date precision this engine version cannot
@@ -55,8 +55,10 @@ const (
 	// UnknownReference: a doseNumbers key that is not one of the record's
 	// diseases. Params: disease.
 	UnknownReference ProblemCode = "UNKNOWN_REFERENCE"
-	// UnknownDisease: a dose record or, since S5, a declaration names a
-	// disease the rule set does not have. Params: disease.
+	// UnknownDisease: a dose record names a disease the rule set does not
+	// have, or (since S5) a declaration names one that is not an ID; a
+	// well-formed one the rule set lacks is ignored (issue #62). Params:
+	// disease.
 	UnknownDisease ProblemCode = "UNKNOWN_DISEASE"
 	// DuplicateID: two dose records share an ID. Params: id.
 	DuplicateID ProblemCode = "DUPLICATE_ID"

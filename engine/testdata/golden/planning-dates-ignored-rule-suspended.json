@@ -1,0 +1,96 @@
+{
+  "ruleset": "illustrative-pregnancy",
+  "input": {
+    "today": "2026-06-01",
+    "profile": {
+      "birth": {
+        "value": "1996-03-10",
+        "precision": "day"
+      },
+      "sex": "female",
+      "historyStatus": "finished",
+      "pregnancy": {
+        "status": "planning",
+        "dueDate": "2026-03-01",
+        "setAt": "2026-09-01"
+      }
+    },
+    "doses": [],
+    "declarations": [
+      {
+        "disease": "je",
+        "kind": "confirmedNotVaccinated",
+        "createdAt": "2026-05-01"
+      }
+    ],
+    "suspensions": [
+      {
+        "kind": "rule",
+        "id": "measles-pre-pregnancy"
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-pregnancy-s7",
+    "today": "2026-06-01",
+    "assessments": [
+      {
+        "disease": "measles",
+        "bucket": "unknown",
+        "seriesUsed": [
+          "measles-adult"
+        ],
+        "reasons": [
+          {
+            "code": "PRE_PREGNANCY"
+          },
+          {
+            "code": "SUSPENDED"
+          }
+        ]
+      },
+      {
+        "disease": "je",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2014-03-10",
+          "due": "2014-03-10",
+          "overdue": "2014-03-17"
+        },
+        "seriesUsed": [
+          "je-adult"
+        ],
+        "products": [
+          "je-inactivated",
+          "je-live"
+        ]
+      },
+      {
+        "disease": "pertussis",
+        "bucket": "overdue",
+        "nextDose": {
+          "number": 1,
+          "earliest": "2014-03-10",
+          "due": "2014-03-10",
+          "overdue": "2014-03-17"
+        },
+        "seriesUsed": [
+          "pertussis-adult"
+        ],
+        "products": [
+          "tdap"
+        ]
+      },
+      {
+        "disease": "rsv",
+        "block": "infoOnly",
+        "reasons": [
+          {
+            "code": "INFO_ONLY"
+          }
+        ]
+      }
+    ]
+  }
+}

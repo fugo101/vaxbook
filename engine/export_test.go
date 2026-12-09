@@ -15,7 +15,7 @@ func DisagreeingRecords(e *Engine, in Input) (map[string][]string, error) {
 		return nil, err
 	}
 	out := map[string][]string{}
-	pc := profileOf(in, birth)
+	pc := e.profileOf(in, birth)
 	for i := range e.diseases {
 		tl := &e.diseases[i]
 		if _, res := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], pc, &laterCfg{tl: tl}); len(res.disagreeing) > 0 {
@@ -39,7 +39,7 @@ func InfluencingSeries(e *Engine, in Input) (map[string][]string, error) {
 		return nil, err
 	}
 	out := map[string][]string{}
-	pc := profileOf(in, birth)
+	pc := e.profileOf(in, birth)
 	for i := range e.diseases {
 		tl := &e.diseases[i]
 		dz := tl.at(in.Today)
@@ -63,7 +63,7 @@ func LatestEndSeries(e *Engine, in Input) (map[string][]string, error) {
 		return nil, err
 	}
 	out := map[string][]string{}
-	pc := profileOf(in, birth)
+	pc := e.profileOf(in, birth)
 	for i := range e.diseases {
 		tl := &e.diseases[i]
 		a, res := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], pc, &laterCfg{tl: tl})
@@ -134,7 +134,7 @@ func EvaluateWithoutLaterRuns(e *Engine, in Input) (Output, error) {
 		return Output{}, err
 	}
 	out := Output{RuleSetVersion: e.version, Today: in.Today, Assessments: make([]Assessment, 0, len(e.diseases))}
-	pc := profileOf(in, birth)
+	pc := e.profileOf(in, birth)
 	for _, tl := range e.diseases {
 		a, _ := tl.at(in.Today).assess(birth, in.Today, byDisease[tl.id], pc, nil)
 		out.Assessments = append(out.Assessments, a)
@@ -157,7 +157,7 @@ func CleanOverdues(e *Engine, in Input) (map[string][]Date, error) {
 		return nil, err
 	}
 	out := map[string][]Date{}
-	pc := profileOf(in, birth)
+	pc := e.profileOf(in, birth)
 	for i := range e.diseases {
 		tl := &e.diseases[i]
 		var ds []Date
@@ -201,7 +201,7 @@ func ResultViews(e *Engine, in Input) (map[string]ResultView, error) {
 		return out
 	}
 	out := map[string]ResultView{}
-	pc := profileOf(in, birth)
+	pc := e.profileOf(in, birth)
 	for i := range e.diseases {
 		tl := &e.diseases[i]
 		dz := tl.at(in.Today)

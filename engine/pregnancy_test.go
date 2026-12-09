@@ -429,7 +429,8 @@ func TestPrePregnancyScope(t *testing.T) {
 
 // TestValidatePregnancy (In scope 3): engine.Validate reports exactly one
 // problem per broken member of sex and the pregnancy flag, and accepts a
-// pregnant flag with sex male. Pins the input checks.
+// pregnant flag with sex male, a setAt after today and a dueDate before
+// setAt (issue #62). Pins the input checks.
 func TestValidatePregnancy(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-pregnancy")
@@ -454,6 +455,12 @@ func TestValidatePregnancy(t *testing.T) {
 		{"setAt after 2199", func(p *engine.Profile) { p.Pregnancy.SetAt = mustDate(t, "2200-01-01") },
 			problem(engine.OutOfRange, "/profile/pregnancy/setAt", "")},
 		{"pregnant with sex male", sex(engine.SexMale), nil},
+		// g1's today is 2026-06-01. A setAt after today is read as today,
+		// and a dueDate before setAt needs no handling (#62, Q133 (a)).
+		{"setAt after today", func(p *engine.Profile) { p.Pregnancy.SetAt = mustDate(t, "2026-07-01") }, nil},
+		{"dueDate before setAt", func(p *engine.Profile) {
+			p.Pregnancy.DueDate, p.Pregnancy.SetAt = mustDate(t, "2026-07-01"), mustDate(t, "2026-07-31")
+		}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

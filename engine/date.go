@@ -220,6 +220,17 @@ func maxDate(a, b Date) Date {
 	return b
 }
 
+// notAfter returns d, or today when d is after today (issue #62, Q133 (a)).
+// It reads a stored day that cannot truly be later than today, such as one
+// written by a device whose clock ran ahead, as today: the true day is at
+// most today. The zero Date is before every day, so it stays zero.
+func notAfter(d, today Date) Date {
+	if d.After(today) {
+		return today
+	}
+	return d
+}
+
 func minDate(a, b Date) Date {
 	if a.Before(b) {
 		return a

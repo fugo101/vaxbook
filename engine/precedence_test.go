@@ -671,7 +671,9 @@ func TestHistoryLayersJoinedRunDue(t *testing.T) {
 // 102w: g-2025 (until 2026-01-01; one dose minAge 6w due birth + 2y); from
 // 2026-01-01 to 2026-01-05 s-young [6w, 2y) (due birth + 2y) and s-old [2y,
 // —) (due birth + 102w); nothing from 2026-01-05. Birth 2024-01-01, day
-// (6w@b = 2024-02-12, 102w@b = 2025-12-15), no dose, today 2025-12-15.
+// (6w@b = 2024-02-12, 102w@b = 2025-12-15), no dose, today 2025-12-16
+// (one day after Du_B, so that the cut-offs below are today: issue #62
+// reads a cut-off after today as today).
 //   - Today's run (g-2025): E = 2024-02-12, Du = 2026-01-01, O = 01-08.
 //     The run at 01-01 (age 2y at B → s-old): Du_B = 2025-12-15, clean, k =
 //     1, so it joins. The run at 01-05 has no series → the merge fails → ⚪
@@ -679,9 +681,9 @@ func TestHistoryLayersJoinedRunDue(t *testing.T) {
 //     [s-old]}].
 //   - {series s-old} suspension → ⚪ [RULE_CHANGE_PENDING, SUSPENDED]: s-old
 //     joined before the failing run.
-//   - notFinished at 2025-12-16: the joined run's Du_B 2025-12-15 < 12-16 →
-//     ⚪ [RULE_CHANGE_PENDING, NOT_ENTERED], pending [q].
-//   - {q, unknown, createdAt 2025-12-16} → ⚪ [RULE_CHANGE_PENDING,
+//   - notFinished at 2025-12-16 (today): the joined run's Du_B 2025-12-15 <
+//     12-16 → ⚪ [RULE_CHANGE_PENDING, NOT_ENTERED], pending [q].
+//   - {q, unknown, createdAt 2025-12-16 (today)} → ⚪ [RULE_CHANGE_PENDING,
 //     DECLARED_UNKNOWN], not pending.
 //   - Control, notFinished at 2025-12-16 with the later runs switched off:
 //     today's run alone, 🟠 {1, 2024-02-12, 2026-01-01, 2026-01-08}, not
@@ -698,11 +700,11 @@ func TestHistoryLayersFailedMergeRun(t *testing.T) {
 	)
 	e := newEngine(t, snap, warnCodes(snap)...)
 	used, birth := []string{"g-2025"}, dayDate("2024-01-01")
-	in := engine.Input{Today: mustDate(t, "2025-12-15"), Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
+	in := engine.Input{Today: mustDate(t, "2025-12-16"), Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
 	out := historyOutput(t, e, in)
 	checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, rulePending))
 	checkPending(t, out)
-	laterRunsAre(t, e, "2025-12-15", birth, []engine.LaterView{{B: mustDate(t, "2026-01-01"), AtK: []string{"s-old"}}})
+	laterRunsAre(t, e, "2025-12-16", birth, []engine.LaterView{{B: mustDate(t, "2026-01-01"), AtK: []string{"s-old"}}})
 
 	suspendOld := in
 	suspendOld.Suspensions = []engine.Suspension{{Kind: engine.SuspendSeries, ID: "s-old"}}
@@ -728,12 +730,15 @@ func TestHistoryLayersFailedMergeRun(t *testing.T) {
 	checkPending(t, off)
 }
 
-// TestHistoryLayersCappedDue (issue #50, from PR #48): layers 6 and 7
-// compare the shown, capped due date with the cut-off, strictly (sad:396,
-// sad:402). A cap only lowers a due date, so each case pairs a cut-off in
-// (capped Du, uncapped Du], which masks, with its mirror at the boundary,
-// cut-off = capped Du, which does not. A lowered due date is never before
-// today, so the cut-offs lie after today (Validate only range-checks them).
+// TestHistoryLayersCappedDue (issue #50, from PR #48; issue #62): layers 6
+// and 7 compare the shown, capped due date with the cut-off, strictly
+// (sad:396, sad:402). A cap only lowers a due date, and a lowered due date
+// is never before today, so a cut-off in (capped Du, uncapped Du] lies after
+// today. Issue #62 (Q133 (a)) reads a historyStatusAt or a createdAt after
+// today as today, so a capped due date is never masked: each case pairs a
+// cut-off in (capped Du, uncapped Du], which before #62 masked, with its
+// mirror at the boundary, cut-off = capped Du, and both now show the
+// result unchanged.
 //
 // No later runs. Series c of disease q (generic, childhood, maxAgeComplete
 // 2y; one dose minAge 1y due birth + 3y). Birth 2024-03-01, day, no dose,
@@ -741,10 +746,9 @@ func TestHistoryLayersFailedMergeRun(t *testing.T) {
 // = 2027-03-01; L = 2y@b − 1d = 2026-02-28 and F = today ≤ L → Du = O =
 // 02-28 with DUE_CAPPED_BY_MAX_AGE{2026-02-28}; Du ∈ (T30, T6m] → 🟡 {1,
 // 2025-03-01, 2026-02-28, 2026-02-28}.
-//   - notFinished at 2026-03-01 → ⚪ [DUE_CAPPED_BY_MAX_AGE{2026-02-28},
-//     NOT_ENTERED], pending [q] (the uncapped 2027-03-01 would not mask);
-//     {q, unknown, createdAt 2026-03-01} → ⚪
-//     [DUE_CAPPED_BY_MAX_AGE{2026-02-28}, DECLARED_UNKNOWN].
+//   - notFinished at 2026-03-01, read as today 2025-10-01: 02-28 is not
+//     before 10-01 → 🟡 unchanged, not pending; {q, unknown, createdAt
+//     2026-03-01} → 🟡 unchanged.
 //   - Mirror: notFinished at 2026-02-28, and unknown with createdAt
 //     2026-02-28 → 🟡 unchanged, not pending.
 //
@@ -753,8 +757,8 @@ func TestHistoryLayersFailedMergeRun(t *testing.T) {
 // 2026-01-15; the run at B is capped at 01-14; merged 🟡 {2, 2025-12-18,
 // 2026-01-14, 2026-01-14}, [DUE_CAPPED_BY_MAX_AGE{2026-01-14}].
 //   - notFinished at 2026-01-15 (merged capped 01-14 < 01-15 ≤ today's
-//     uncapped 01-15) → ⚪ [DUE_CAPPED_BY_MAX_AGE{2026-01-14}, NOT_ENTERED],
-//     pending [q] (a dose record, so no variant).
+//     uncapped 01-15), read as today 2025-12-01: neither 01-14 nor 01-15 is
+//     before 12-01 → 🟡 unchanged, not pending.
 //   - Mirror: notFinished at 2026-01-14 → 🟡 unchanged, not pending.
 func TestHistoryLayersCappedDue(t *testing.T) {
 	t.Parallel()
@@ -774,10 +778,10 @@ func TestHistoryLayersCappedDue(t *testing.T) {
 		out := historyOutput(t, e, in)
 		checkAssessment(t, pick(t, out, "q"), shown)
 		out = historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2026-03-01"))
-		checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, lastDay, notEntered))
-		checkPending(t, out, "q")
+		checkAssessment(t, pick(t, out, "q"), shown)
+		checkPending(t, out)
 		out = historyOutput(t, e, unknownDecl("2026-03-01"))
-		checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, lastDay, declUnknown))
+		checkAssessment(t, pick(t, out, "q"), shown)
 
 		out = historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2026-02-28"))
 		checkAssessment(t, pick(t, out, "q"), shown)
@@ -795,13 +799,14 @@ func TestHistoryLayersCappedDue(t *testing.T) {
 		in := engine.Input{Today: mustDate(t, "2025-12-01"), Profile: engine.Profile{Birth: dayDate("2024-05-15")},
 			Doses: []engine.DoseRecord{qDose("r1", "2025-11-20")}}
 
+		shown := upcoming(t, used, false, nextDose(t, 2, "2025-12-18", "2026-01-14", "2026-01-14"), lastDay)
+
 		out := historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2026-01-15"))
-		checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, lastDay, notEntered))
-		checkPending(t, out, "q")
+		checkAssessment(t, pick(t, out, "q"), shown)
+		checkPending(t, out)
 
 		out = historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2026-01-14"))
-		checkAssessment(t, pick(t, out, "q"),
-			upcoming(t, used, false, nextDose(t, 2, "2025-12-18", "2026-01-14", "2026-01-14"), lastDay))
+		checkAssessment(t, pick(t, out, "q"), shown)
 		checkPending(t, out)
 	})
 }
@@ -840,6 +845,113 @@ func TestOptionTwoMixedStages(t *testing.T) {
 		Doses: []engine.DoseRecord{}}, engine.HistoryForgotChildhood, "2026-01-01")
 	checkAssessment(t, pick(t, historyOutput(t, e, in), "late"),
 		unknownAt("late", []string{"late-adult", "late-child"}, false, safest("", "late-adult", "pl", "late-child"), forgot))
+}
+
+// TestFutureDayReadAsToday (#62, Q133 (a)): a historyStatusAt, a
+// declaration createdAt or a pregnancy setAt after today is read as today.
+// The true day is at most today, so this masks at least as much as the
+// true day would (P1). Each row's output equals the output of the same
+// input with the member set to today, and shows the hand-derived fact that
+// reading the future day as given would lose (golden README, #62 goldens).
+// The "setAt after dueDate" row is pregnant with dueDate before setAt, both
+// after today: setAt is then read as today ≤ dueDate, with no special
+// handling.
+//
+// The "today − 1" rows pin the day read at exactly today, not earlier: a
+// milestone or a live dose falls on the one day that only today's reading
+// covers, so reading the member as yesterday, which masks less, would
+// change the output.
+//   - historyStatusAt and createdAt: the two history goldens with birth
+//     2025-12-19 (day), today 2026-02-20. pertussis dose 1: E = birth + 6w
+//     = 2026-01-30, Du = birth + 2m = 2026-02-19 = today − 1. Read as today,
+//     Du < 02-20 → ⚪ [NOT_ENTERED] (pending), and ⚪ [DECLARED_UNKNOWN] for
+//     the unknown declaration; read as 02-19, Du is not before it → 🟠.
+//   - setAt: the pregnancy golden with m1 given today, 2026-06-01. Read as
+//     today, the window [2026-03-01, 2026-06-01] holds m1 →
+//     LIVE_VACCINE_BEFORE_PREGNANCY; read as 05-31, the window ends before
+//     m1 and the note is lost.
+func TestFutureDayReadAsToday(t *testing.T) {
+	t.Parallel()
+	hist, preg := loadEngine(t, "illustrative-history"), loadEngine(t, "illustrative-pregnancy")
+	golden := func(name string) func() engine.Input {
+		return func() engine.Input { return goldenInput(t, name) }
+	}
+	dueBeforeSet := func() engine.Input {
+		in := goldenInput(t, "pregnant-future-set-at-read-as-today")
+		in.Profile.Pregnancy.DueDate = mustDate(t, "2026-08-01")
+		return in
+	}
+	statusAt := func(in *engine.Input) *engine.Date { return &in.Profile.HistoryStatusAt }
+	createdAt := func(i int) func(in *engine.Input) *engine.Date {
+		return func(in *engine.Input) *engine.Date { return &in.Declarations[i].CreatedAt }
+	}
+	dueYesterday := func(name string) func() engine.Input {
+		return func() engine.Input {
+			in := goldenInput(t, name)
+			in.Profile.Birth = dayDate("2025-12-19")
+			return in
+		}
+	}
+	liveToday := func() engine.Input {
+		in := goldenInput(t, "pregnant-future-set-at-read-as-today")
+		in.Doses[0].Date = dayDate("2026-06-01")
+		return in
+	}
+	setAt := func(in *engine.Input) *engine.Date { return &in.Profile.Pregnancy.SetAt }
+	due := func(a engine.Assessment) bool { return a.Bucket == engine.BucketDue }
+	masked := func(code engine.ReasonCode) func(engine.Assessment) bool {
+		return func(a engine.Assessment) bool {
+			return a.Bucket == engine.BucketUnknown && len(a.Reasons) > 0 && a.Reasons[len(a.Reasons)-1].Code == code
+		}
+	}
+	liveBefore := func(a engine.Assessment) bool {
+		return slices.ContainsFunc(a.Reasons, func(r engine.Reason) bool { return r.Code == engine.ReasonLiveVaccineBeforePregnancy })
+	}
+	for _, c := range []struct {
+		name    string
+		e       *engine.Engine
+		input   func() engine.Input
+		members []func(*engine.Input) *engine.Date
+		disease string
+		fact    string
+		holds   func(engine.Assessment) bool
+	}{
+		{"historyStatusAt", hist, golden("not-entered-future-status-day-read-as-today"),
+			[]func(*engine.Input) *engine.Date{statusAt}, "pertussis", "🟠, not masked by NOT_ENTERED", due},
+		{"createdAt", hist, golden("declared-unknown-future-created-at-read-as-today"),
+			[]func(*engine.Input) *engine.Date{createdAt(0), createdAt(1)}, "pertussis", "🟠, not masked by DECLARED_UNKNOWN", due},
+		{"setAt", preg, golden("pregnant-future-set-at-read-as-today"),
+			[]func(*engine.Input) *engine.Date{setAt}, "measles", "LIVE_VACCINE_BEFORE_PREGNANCY", liveBefore},
+		{"setAt after dueDate", preg, dueBeforeSet,
+			[]func(*engine.Input) *engine.Date{setAt}, "measles", "LIVE_VACCINE_BEFORE_PREGNANCY", liveBefore},
+		{"historyStatusAt, due today − 1", hist, dueYesterday("not-entered-future-status-day-read-as-today"),
+			[]func(*engine.Input) *engine.Date{statusAt}, "pertussis", "⚪ NOT_ENTERED", masked(engine.ReasonNotEntered)},
+		{"createdAt, due today − 1", hist, dueYesterday("declared-unknown-future-created-at-read-as-today"),
+			[]func(*engine.Input) *engine.Date{createdAt(0), createdAt(1)}, "pertussis", "⚪ DECLARED_UNKNOWN", masked(engine.ReasonDeclaredUnknown)},
+		{"setAt, live dose today", preg, liveToday,
+			[]func(*engine.Input) *engine.Date{setAt}, "measles", "LIVE_VACCINE_BEFORE_PREGNANCY", liveBefore},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			in, asToday := c.input(), c.input()
+			for _, m := range c.members {
+				if !m(&in).After(in.Today) {
+					t.Fatalf("the member is %v, want a day after today %v", *m(&in), in.Today)
+				}
+				*m(&asToday) = asToday.Today
+			}
+			if got := c.e.Validate(in); got != nil {
+				t.Errorf("Validate = %v, want no problem", got)
+			}
+			got, want := historyOutput(t, c.e, in), historyOutput(t, c.e, asToday)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("output\n  %+v\nwant the output with the member read as today\n  %+v", got, want)
+			}
+			if a := pick(t, got, c.disease); !c.holds(a) {
+				t.Errorf("%s: want %s, got %+v", c.disease, c.fact, a)
+			}
+		})
+	}
 }
 
 // TestValidateHistoryInputs (In scope 2): each row is b0 with one fault and
@@ -885,8 +997,29 @@ func TestValidateHistoryInputs(t *testing.T) {
 		{"status day out of range", []func(*engine.Input){status(engine.HistoryNotFinished),
 			func(in *engine.Input) { in.Profile.HistoryStatusAt = mustDate(t, "1899-12-31") }},
 			problem(engine.OutOfRange, "/profile/historyStatusAt", engine.ProblemParams{})},
-		{"declaration of an unknown disease", []func(*engine.Input){declare(decl("nope", engine.DeclaredDeclined, "2026-07-01", ""))},
-			problem(engine.UnknownDisease, "/declarations/0/disease", engine.ProblemParams{Disease: "nope"})},
+		// A well-formed disease ID the snapshot lacks is ignored, as an
+		// unknown suspension ID is (#62, Q133 (a), F11.5); one that is not
+		// an ID is still UNKNOWN_DISEASE (the schema's Id pattern).
+		{"declaration of a disease the snapshot lacks", []func(*engine.Input){declare(decl("nope", engine.DeclaredDeclined, "2026-07-01", ""))}, nil},
+		// An ignored declaration still has its other members checked (#62
+		// A1 Default): one per disease, createdAt, until with postponedUntil.
+		{"second declaration of a disease the snapshot lacks", []func(*engine.Input){declare(decl("nope", engine.DeclaredDeclined, "2026-07-01", ""),
+			decl("nope", engine.DeclaredUnknown, "2026-07-01", ""))},
+			problem(engine.DuplicateValue, "/declarations/1/disease", engine.ProblemParams{Disease: "nope"})},
+		{"ignored declaration without createdAt", []func(*engine.Input){declare(decl("nope", engine.DeclaredDeclined, "", ""))},
+			problem(engine.Required, "/declarations/0/createdAt", engine.ProblemParams{})},
+		{"ignored declaration with createdAt out of range", []func(*engine.Input){declare(decl("nope", engine.DeclaredDeclined, "2200-01-01", ""))},
+			problem(engine.OutOfRange, "/declarations/0/createdAt", engine.ProblemParams{})},
+		{"ignored postponedUntil without until", []func(*engine.Input){declare(decl("nope", engine.DeclaredPostponedUntil, "2026-07-01", ""))},
+			problem(engine.Required, "/declarations/0/until", engine.ProblemParams{})},
+		{"ignored declaration kind not in the enum", []func(*engine.Input){declare(decl("nope", "maybe", "2026-07-01", ""))},
+			problem(engine.InvalidValue, "/declarations/0/kind", engine.ProblemParams{Value: "maybe"})},
+		{"declaration of a malformed disease ID", []func(*engine.Input){declare(decl("Nope", engine.DeclaredDeclined, "2026-07-01", ""))},
+			problem(engine.UnknownDisease, "/declarations/0/disease", engine.ProblemParams{Disease: "Nope"})},
+		// A day after today is read as today, never an input error (#62).
+		{"historyStatusAt after today", []func(*engine.Input){status(engine.HistoryNotFinished),
+			func(in *engine.Input) { in.Profile.HistoryStatusAt = in.Today.AddDays(30) }}, nil},
+		{"createdAt after today", []func(*engine.Input){declare(decl("pertussis", engine.DeclaredDeclined, "2026-07-31", ""))}, nil},
 		{"declaration kind not in the enum", []func(*engine.Input){declare(decl("pertussis", "maybe", "2026-07-01", ""))},
 			problem(engine.InvalidValue, "/declarations/0/kind", engine.ProblemParams{Value: "maybe"})},
 		{"postponedUntil without until", []func(*engine.Input){declare(decl("pertussis", engine.DeclaredPostponedUntil, "2026-07-01", ""))},

@@ -334,6 +334,8 @@ func historySpan(in engine.Input, disease string) (lower engine.Date, unbounded 
 // and no later run takes place: the output must be byte-equal to the
 // windowless one. A counter fails the test when no window starts after the
 // birth date's earliest day, the case a lower bound at birth would miss.
+// A booster rule gets the window of the series its afterSeries names: a
+// rule window outside it is the issue #63 Reject AFTER_SERIES_NOT_IN_EFFECT.
 func TestPropertyWindowsCoveringHistoryChangeNothing(t *testing.T) {
 	t.Parallel()
 	compared, afterBirth := 0, 0
@@ -375,6 +377,12 @@ func TestPropertyWindowsCoveringHistoryChangeNothing(t *testing.T) {
 				}
 				if rng.IntN(4) != 0 {
 					v.Series[i].ValidTo = rdate(upper.AddDays(1 + rng.IntN(400)))
+				}
+			}
+			v.Rules = slices.Clone(fx.snap.Rules)
+			for j, r := range v.Rules {
+				if k := slices.IndexFunc(v.Series, func(sr ruleset.Series) bool { return sr.ID == r.AfterSeries }); r.Kind == ruleset.RuleBooster && k >= 0 {
+					v.Rules[j].ValidFrom, v.Rules[j].ValidTo = v.Series[k].ValidFrom, v.Series[k].ValidTo
 				}
 			}
 			e := newEngine(t, v, warnCodes(fx.snap)...)

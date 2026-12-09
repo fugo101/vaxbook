@@ -51,7 +51,7 @@ func Validate(s *Snapshot) []Problem {
 	}
 	products := v.products(s.Products, diseases)
 	series := make(map[string]bool, len(s.Series))
-	seriesDisease := make(map[string]string, len(s.Series)) // series ID → its disease, first one wins
+	firstSeries := make(map[string]*Series, len(s.Series)) // series ID → its series, first one wins
 	f := startAgeFindings(s.Series)
 	for i, sr := range s.Series {
 		p := "/series/" + strconv.Itoa(i)
@@ -71,8 +71,8 @@ func Validate(s *Snapshot) []Problem {
 			}
 			series[sr.ID] = true
 		}
-		if _, ok := seriesDisease[sr.ID]; !ok {
-			seriesDisease[sr.ID] = sr.Disease
+		if _, ok := firstSeries[sr.ID]; !ok {
+			firstSeries[sr.ID] = &s.Series[i]
 		}
 		switch {
 		case sr.Disease == "":
@@ -108,7 +108,7 @@ func Validate(s *Snapshot) []Problem {
 		v.date(p+"/validTo", sr.ValidTo)
 		v.plans(p, sr.Plans, f.warnings(sr, i))
 	}
-	v.rules(s.Rules, diseases, infoOnly, products, seriesDisease)
+	v.rules(s.Rules, diseases, infoOnly, products, firstSeries)
 	return v.problems
 }
 
@@ -118,7 +118,7 @@ func Validate(s *Snapshot) []Problem {
 // another kind are not checked. A rule of an unknown kind gets only its
 // common checks. A rule of an information-only disease (infoOnly) gets
 // INVALID_VALUE on its disease and no overlap check (issue #63).
-func (v *validator) rules(rules []Rule, diseases, infoOnly map[string]bool, products map[string]map[string]bool, seriesDisease map[string]string) {
+func (v *validator) rules(rules []Rule, diseases, infoOnly map[string]bool, products map[string]map[string]bool, firstSeries map[string]*Series) {
 	ids := make(map[string]bool, len(rules))
 	for i, r := range rules {
 		p := "/rules/" + strconv.Itoa(i)
@@ -157,7 +157,7 @@ func (v *validator) rules(rules []Rule, diseases, infoOnly map[string]bool, prod
 		v.date(p+"/validTo", r.ValidTo)
 		switch r.Kind {
 		case RuleBooster:
-			v.booster(p, r, seriesDisease)
+			v.booster(p, r, firstSeries)
 		case RuleExtraDose:
 			v.extraDose(p, r, diseases, products)
 		case RulePrePregnancy:
@@ -167,11 +167,23 @@ func (v *validator) rules(rules []Rule, diseases, infoOnly map[string]bool, prod
 }
 
 // booster checks the members of a booster rule (issue #17 In scope 2).
-func (v *validator) booster(p string, r Rule, seriesDisease map[string]string) {
-	if r.AfterSeries == "" {
+//
+// Since issue #63 the rule's validity window must lie within the window of
+// the series its afterSeries names (AFTER_SERIES_NOT_IN_EFFECT, Q137): on
+// a day that series is not in effect, step 8 never applies the rule (SAD
+// §5.3), so a series re-issued under a new ID would silently turn an
+// overdue booster into ✅. The check is skipped when afterSeries has
+// another problem or either window is empty (each has its own Reject).
+func (v *validator) booster(p string, r Rule, firstSeries map[string]*Series) {
+	sr, ok := firstSeries[r.AfterSeries]
+	switch {
+	case r.AfterSeries == "":
 		v.reject(Required, p+"/afterSeries", ProblemParams{})
-	} else if d, ok := seriesDisease[r.AfterSeries]; !ok || d != r.Disease {
+	case !ok || sr.Disease != r.Disease:
 		v.reject(UnknownReference, p+"/afterSeries", ProblemParams{ID: r.AfterSeries})
+	case !emptyWindow(r.ValidFrom, r.ValidTo) && !emptyWindow(sr.ValidFrom, sr.ValidTo) &&
+		!within(r.ValidFrom, r.ValidTo, sr.ValidFrom, sr.ValidTo):
+		v.reject(AfterSeriesNotInEffect, p+"/afterSeries", ProblemParams{ID: r.AfterSeries})
 	}
 	if r.Every == nil && r.SeasonWindow == nil {
 		v.reject(Required, p+"/every", ProblemParams{})
@@ -386,6 +398,18 @@ func boundsOverlap(aFrom, aTo, bFrom, bTo *Date) bool {
 func emptyWindow(from, to *Date) bool {
 	f, t := usableDate(from), usableDate(to)
 	return f != nil && t != nil && f.compare(*t) >= 0
+}
+
+// within reports whether the validity window [rFrom, rTo) holds no day
+// outside [sFrom, sTo): an absent bound is unbounded, so an absent bound of
+// the first window is outside a present one of the second. A zero or
+// invalid bound counts as absent: it has its own Reject (issue #63).
+func within(rFrom, rTo, sFrom, sTo *Date) bool {
+	rf, rt, sf, st := usableDate(rFrom), usableDate(rTo), usableDate(sFrom), usableDate(sTo)
+	if sf != nil && (rf == nil || rf.compare(*sf) < 0) {
+		return false
+	}
+	return st == nil || rt != nil && rt.compare(*st) <= 0
 }
 
 // usableDate returns d when it is present and a valid date, else nil.

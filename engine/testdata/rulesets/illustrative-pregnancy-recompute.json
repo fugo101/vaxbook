@@ -1,0 +1,146 @@
+{
+  "version": "illustrative-pregnancy-recompute-i64",
+  "illustrative": true,
+  "diseases": [
+    {
+      "id": "je",
+      "name": "Viêm não Nhật Bản"
+    },
+    {
+      "id": "zoster",
+      "name": "Zona"
+    }
+  ],
+  "products": [
+    {
+      "id": "je-inactivated",
+      "name": "Vắc xin viêm não Nhật Bản bất hoạt minh hoạ",
+      "diseases": [
+        "je"
+      ],
+      "live": false
+    },
+    {
+      "id": "je-live",
+      "name": "Vắc xin viêm não Nhật Bản sống minh hoạ",
+      "diseases": [
+        "je"
+      ],
+      "live": true
+    },
+    {
+      "id": "zoster-recombinant",
+      "name": "Vắc xin zona tái tổ hợp minh hoạ",
+      "diseases": [
+        "zoster"
+      ],
+      "live": false
+    },
+    {
+      "id": "zoster-live",
+      "name": "Vắc xin zona sống minh hoạ",
+      "diseases": [
+        "zoster"
+      ],
+      "live": true
+    }
+  ],
+  "series": [
+    {
+      "id": "je-inact",
+      "disease": "je",
+      "product": "je-inactivated",
+      "stage": "adult",
+      "maxAgeStart": "P28Y",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18Y"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "je-live-s",
+      "disease": "je",
+      "product": "je-live",
+      "stage": "adult",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P28Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P28Y"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoster-rec",
+      "disease": "zoster",
+      "product": "zoster-recombinant",
+      "stage": "adult",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18Y"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "previousDose",
+                "offset": "P2M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zoster-live-s",
+      "disease": "zoster",
+      "product": "zoster-live",
+      "stage": "adult",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P18Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18Y"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "previousDose",
+                "offset": "P6M"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": []
+}

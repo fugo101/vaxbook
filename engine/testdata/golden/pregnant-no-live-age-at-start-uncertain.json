@@ -40,8 +40,7 @@
           "overdue": "2015-06-22"
         },
         "seriesUsed": [
-          "je-inact",
-          "je-live-s"
+          "je-inact"
         ],
         "products": [
           "je-inactivated"
@@ -65,7 +64,6 @@
           "overdue": "2027-10-08"
         },
         "seriesUsed": [
-          "zoster-live-young",
           "zoster-rec-young"
         ],
         "products": [
@@ -107,8 +105,7 @@
         },
         "seriesUsed": [
           "flu-a-s",
-          "flu-b-s",
-          "flu-live-old"
+          "flu-b-s"
         ],
         "products": [
           "flu-a",

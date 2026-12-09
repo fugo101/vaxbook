@@ -1,10 +1,13 @@
 package engine_test
 
 import (
+	"fmt"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/fugo101/vaxbook/engine"
 	"github.com/fugo101/vaxbook/ruleset"
@@ -21,7 +24,7 @@ import (
 //     2026-11-20, setAt 2026-04-15);
 //   - g2: pregnant-live-dose-before-flag-on-track (m1 mmr [measles]
 //     2026-03-01; pregnant, dueDate 2027-01-20, setAt 2026-05-15, so the
-//     look-back window is [2026-02-15, 2026-05-15]);
+//     look-back window is [2026-02-15, today 2026-06-01], Q138 (a));
 //   - g3: pregnancy-postpartum-note (no record; dueDate 2026-05-10, so
 //     postpartum at today);
 //   - g4: planning-pre-pregnancy-note (no record; planning).
@@ -32,6 +35,11 @@ import (
 // (historyOutput). Each test's doc names the logic it pins: removing that
 // logic makes it fail, except where the doc says the test guards against
 // over-applying a rule.
+//
+// The tests of issue #64 part 2 (recompute without live candidates while
+// pregnant, Q134 (a)) at the end of the file use illustrative-pregnancy-recompute
+// or in-test variants of it, with the notation of the golden README's
+// "#64 part 2 derivations".
 
 const (
 	g1Name = "f13-pregnant-live-vaccine-deferred"
@@ -307,10 +315,13 @@ func TestPostpartumNoteConditions(t *testing.T) {
 }
 
 // TestLiveDoseWindow (In scope 6) on g2's input, window [2026-02-15,
-// 2026-05-15]: LIVE_VACCINE_BEFORE_PREGNANCY iff pregnant and some record
-// of the disease is possibly live and possibly in the window. Each row
+// today 2026-06-01] (setAt − 3 months to today, issue #64 part 2, Q138
+// (a)): LIVE_VACCINE_BEFORE_PREGNANCY iff pregnant and some record of the
+// disease is possibly live and possibly in the window. Each row
 // gives the full measles result (main's dates; the S7 parts by In scope 6
-// and 7). Pins the window bounds, the overlap of an imprecise or level-4
+// and 7). A live dose after setAt (2026-05-16) and one on today are in the
+// window; their due dates, in 2027-03 and 2027-04, are after the month of
+// dueDate, so no POSTPARTUM_ASK_DOCTOR. Pins the window bounds, the overlap of an imprecise or level-4
 // date, a record with no product or a freeProduct read as possibly live,
 // a retired live product read as live, a record with a step-1 problem
 // (INVALID_DATE: ⚪ with no seriesUsed) never matching, the record's own
@@ -344,7 +355,9 @@ func TestLiveDoseWindow(t *testing.T) {
 		{"day before the window", withMeasles(goldenInput(t, g2Name), dayDate("2026-02-14"), "mmr"),
 			complete(false, "2026-03-14", "2026-12-14", "2026-12-21", onTrack, postpartum)},
 		{"day after setAt", withMeasles(goldenInput(t, g2Name), dayDate("2026-05-16"), "mmr"),
-			complete(false, "2026-06-13", "2027-03-16", "2027-03-23", onTrack)},
+			complete(false, "2026-06-13", "2027-03-16", "2027-03-23", onTrack, liveBefore)},
+		{"on today", withMeasles(goldenInput(t, g2Name), dayDate("2026-06-01"), "mmr"),
+			complete(false, "2026-06-29", "2027-04-01", "2027-04-08", onTrack, liveBefore)},
 		{"month overlapping the window", withMeasles(goldenInput(t, g2Name), monthDate("2026-02"), "mmr"),
 			complete(true, "2026-03-28", "2026-12-28", "2027-01-04", onTrack, liveBefore, postpartum)},
 		{"level 4", withMeasles(goldenInput(t, g2Name), unknownDate, "mmr"),
@@ -497,16 +510,21 @@ func jeVariant(t testing.TB, generic bool) *engine.Engine {
 	})
 }
 
-// TestNoLiveCandidateWhilePregnant (owner decision 2026-12-06, PR #51) on
-// jeVariant and g1's input: while pregnant, every SAFEST_SERIES reason,
-// masked ones included, drops each candidate whose product is a live
-// catalog product, a generic candidate (no product) staying, and is dropped
-// itself when fewer than two candidates are left. seriesUsed, the dates
-// and the bucket stay; je-live is removed from products as before (a mixed
+// TestNoLiveCandidateWhilePregnant (owner decision 2026-12-06, PR #51;
+// issue #64 part 2, Q134 (a)) on jeVariant and g1's input: while pregnant,
+// with no dose given, A3 runs on the non-live candidates (a generic one
+// stays, D1) and keeps them all, so the live candidate je-adult-live is
+// dropped before the merge: seriesUsed loses it, and SAFEST_SERIES, masked
+// ones included, lists only the non-live candidates and is dropped when
+// fewer than two are left. The dates and the bucket stay (the series have
+// the same doses); je-live is removed from products as before (a mixed
 // item, so not deferred). Not pregnant (no flag, or postpartum on g3's
-// input) SAFEST_SERIES lists every candidate. A disease suspension of je
-// gives ⚪ with SAFEST_SERIES masked before SUSPENDED. Pins the candidate
-// filter on every path of assess and its pregnant condition.
+// input) seriesUsed and SAFEST_SERIES list every candidate. A disease
+// suspension of je gives ⚪ with SAFEST_SERIES masked before SUSPENDED. A
+// series suspension of je-adult-live (layer 3) suspends the item only when
+// not pregnant: while pregnant the dropped live series does not produce it
+// (acceptance 9). Pins the candidate filter on every path of assess, the
+// no-dose recompute and their pregnant condition.
 func TestNoLiveCandidateWhilePregnant(t *testing.T) {
 	t.Parallel()
 	generic := engine.SeriesRef{Series: "je-adult"}
@@ -520,16 +538,20 @@ func TestNoLiveCandidateWhilePregnant(t *testing.T) {
 		in.Profile.Pregnancy = nil
 		return []engine.Input{in, goldenInput(t, g3Name)}
 	}
+	suspendLive := func(in engine.Input) engine.Input {
+		in.Suspensions = []engine.Suspension{{Kind: engine.SuspendSeries, ID: "je-adult-live"}}
+		return in
+	}
 	for _, c := range []struct {
 		name               string
 		generic            bool
-		used               []string
+		mainUsed, used     []string
 		mainSafest, safest []engine.Reason
 	}{
 		{"generic, inactivated and live", true, []string{"je-adult", "je-adult-inactivated", "je-adult-live"},
-			safest(generic, inactivated, live), safest(generic, inactivated)},
+			[]string{"je-adult", "je-adult-inactivated"}, safest(generic, inactivated, live), safest(generic, inactivated)},
 		{"inactivated and live", false, []string{"je-adult-inactivated", "je-adult-live"},
-			safest(inactivated, live), nil},
+			[]string{"je-adult-inactivated"}, safest(inactivated, live), nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -545,13 +567,276 @@ func TestNoLiveCandidateWhilePregnant(t *testing.T) {
 			checkAssessment(t, pick(t, out, "je"), overdueNoDose(t, "je", c.used, []string{"je-inactivated"}, c.safest...))
 			checkAssessment(t, pick(t, historyOutput(t, e, suspend(goldenInput(t, g1Name))), "je"),
 				unknownAt("je", c.used, false, append(slices.Clone(c.safest), suspended)...))
+			checkAssessment(t, pick(t, historyOutput(t, e, suspendLive(goldenInput(t, g1Name))), "je"),
+				overdueNoDose(t, "je", c.used, []string{"je-inactivated"}, c.safest...))
 
 			for _, in := range notPregnant(t) {
 				checkAssessment(t, pick(t, historyOutput(t, e, in), "je"),
-					overdueNoDose(t, "je", c.used, []string{"je-inactivated", "je-live"}, c.mainSafest...))
+					overdueNoDose(t, "je", c.mainUsed, []string{"je-inactivated", "je-live"}, c.mainSafest...))
 				checkAssessment(t, pick(t, historyOutput(t, e, suspend(in)), "je"),
-					unknownAt("je", c.used, false, append(slices.Clone(c.mainSafest), suspended)...))
+					unknownAt("je", c.mainUsed, false, append(slices.Clone(c.mainSafest), suspended)...))
+				checkAssessment(t, pick(t, historyOutput(t, e, suspendLive(in)), "je"),
+					unknownAt("je", c.mainUsed, false, append(slices.Clone(c.mainSafest), suspended)...))
 			}
 		})
 	}
+}
+
+// The goldens of issue #64 part 2 on illustrative-pregnancy-recompute whose
+// inputs the tests below start from (golden README, "#64 part 2
+// derivations"); both are pregnant at today 2026-06-01 (dueDate 2027-01-20,
+// setAt 2026-05-15):
+//   - e2Name: birth 1998-08-01, no record;
+//   - dgName: birth 1990-01-01, z1 [zoster] with no product 2026-01-10.
+const (
+	recomputeFixture = "illustrative-pregnancy-recompute"
+	e2Name           = "pregnant-recompute-non-live-kept"
+	dgName           = "pregnant-recompute-doses-given-dates"
+)
+
+// recomputeSeries returns the series id of s.
+func recomputeSeries(t testing.TB, s *ruleset.Snapshot, id string) *ruleset.Series {
+	t.Helper()
+	i := slices.IndexFunc(s.Series, func(sr ruleset.Series) bool { return sr.ID == id })
+	if i < 0 {
+		t.Fatalf("no series %s", id)
+	}
+	return &s.Series[i]
+}
+
+// withZoster returns in with its doses replaced by zoster records z1, z2,
+// … on dates, each with product ("" is none).
+func withZoster(in engine.Input, product string, dates ...string) engine.Input {
+	in.Doses = nil
+	for i, d := range dates {
+		in.Doses = append(in.Doses, doseOf("zoster", fmt.Sprintf("z%d", i+1), dayDate(d), product))
+	}
+	return in
+}
+
+// notPregnantIn returns in with no pregnancy flag.
+func notPregnantIn(in engine.Input) engine.Input {
+	in.Profile.Pregnancy = nil
+	return in
+}
+
+// suspendSeries returns in with one series suspension.
+func suspendSeries(in engine.Input, id string) engine.Input {
+	in.Suspensions = []engine.Suspension{{Kind: engine.SuspendSeries, ID: id}}
+	return in
+}
+
+// zosterSafest is SAFEST_SERIES over zoster-rec and zoster-live-s.
+var zosterSafest = engine.Reason{Code: engine.ReasonSafestSeries, Params: engine.ReasonParams{Candidates: []engine.SeriesRef{
+	{Product: "zoster-recombinant", Series: "zoster-rec"}, {Product: "zoster-live", Series: "zoster-live-s"},
+}}}
+
+// TestPregnantUnknownProductKeepsLiveValidation (issue #64 part 2
+// acceptance 8, P1; Default D3) on a variant of illustrative-pregnancy-recompute
+// whose zoster-live-s dose 2 has minInterval 8w, with dgName's profile and
+// z1 2025-10-01, z2 2025-11-12 (six weeks apart): z2 meets zoster-rec's 4w
+// (z1 + 4w = 10-29) but not zoster-live-s's 8w (z1 + 8w = 11-26).
+//   - No product: both series are candidates and dose validity reads every
+//     candidate, so ⚪ [DOSE_INVALID{minInterval, z2, 2}], seriesUsed
+//     [zoster-rec, zoster-live-s]; the doses-given SAFEST_SERIES is
+//     dropped by part 1's filter (one candidate left).
+//   - zoster-live: its own series only, the same ⚪, seriesUsed
+//     [zoster-live-s].
+//   - zoster-recombinant: its own series only, ✅ [COMPLETE].
+//
+// So an unknown product is never less safe than a named live one. It
+// guards against over-applying the recompute: dropping the live
+// candidates before validation would give ✅ COMPLETE with no product. It
+// passes on main.
+func TestPregnantUnknownProductKeepsLiveValidation(t *testing.T) {
+	t.Parallel()
+	e := ruleVariant(t, recomputeFixture, func(s *ruleset.Snapshot) {
+		recomputeSeries(t, s, "zoster-live-s").Plans[0].Doses[1].MinInterval = spanOf(t, "P8W")
+	})
+	invalid := engine.Reason{Code: engine.ReasonDoseInvalid, Params: engine.ReasonParams{Checks: []engine.Check{engine.CheckMinInterval}, Dose: "z2", Number: 2}}
+	for _, c := range []struct {
+		product string
+		want    engine.Assessment
+	}{
+		{"", unknownAt("zoster", []string{"zoster-rec", "zoster-live-s"}, false, invalid)},
+		{"zoster-live", unknownAt("zoster", []string{"zoster-live-s"}, false, invalid)},
+		{"zoster-recombinant", at(t, "zoster", engine.BucketComplete, nil, []string{"zoster-rec"}, false, completeR)},
+	} {
+		t.Run("product "+c.product, func(t *testing.T) {
+			t.Parallel()
+			in := withZoster(goldenInput(t, dgName), c.product, "2025-10-01", "2025-11-12")
+			checkAssessment(t, pick(t, historyOutput(t, e, in), "zoster"), c.want)
+		})
+	}
+}
+
+// TestPregnantLiveSeriesSuspension (issue #64 part 2 acceptance 9, pr51:5)
+// on e2Name's input with a series suspension of zoster-live-s. Pregnant,
+// the non-live pass keeps zoster-rec, so zoster-live-s is dropped from
+// seriesUsed and from layer 3, and the suspension does not suspend the
+// item: zoster is e2Name's 🔴 {1, 2016-08-01, 2016-08-01, 2016-08-08}
+// [zoster-rec] [zoster-recombinant]. Not pregnant, zoster-live-s is a
+// candidate: ⚪ [SAFEST_SERIES{zoster-rec, zoster-live-s}, SUSPENDED],
+// seriesUsed [zoster-rec, zoster-live-s], as on main. Pins layer 3 reading
+// only the non-live series while pregnant (main gives ⚪ [SUSPENDED]).
+func TestPregnantLiveSeriesSuspension(t *testing.T) {
+	t.Parallel()
+	e := loadEngine(t, recomputeFixture)
+	in := suspendSeries(goldenInput(t, e2Name), "zoster-live-s")
+	checkAssessment(t, pick(t, historyOutput(t, e, in), "zoster"), pick(t, goldenOutput(t, e2Name), "zoster"))
+	checkAssessment(t, pick(t, historyOutput(t, e, notPregnantIn(in)), "zoster"),
+		unknownAt("zoster", []string{"zoster-rec", "zoster-live-s"}, false, zosterSafest, suspended))
+}
+
+// TestPregnantCompleteLiveCandidateDropped (issue #64 part 2 acceptance 19,
+// design audit F2) on a variant of illustrative-pregnancy-recompute whose
+// zoster-live-s has dose 1 only, with dgName's input (z1 with no product
+// 2026-01-10). z1 counts as dose 1 in both series, so zoster-live-s is
+// complete and zoster-rec is at k = 2, not out of age.
+//   - Pregnant: the live candidate is dropped although it is not at k, so
+//     seriesUsed and layer 3 read zoster-rec alone: 🔴 {2, z1 + 4w =
+//     2026-02-07, z1 + 2m = 2026-03-10, 2026-03-17}, seriesUsed
+//     [zoster-rec], products [zoster-recombinant], no reasons; the same
+//     with a series suspension of zoster-live-s.
+//   - Not pregnant (as on main): the same 🔴 with seriesUsed [zoster-rec,
+//     zoster-live-s] and [SAFEST_SERIES{zoster-rec, zoster-live-s}]; with
+//     the suspension ⚪ [SAFEST_SERIES, SUSPENDED].
+//
+// Pins the drop trigger "any live candidate" (main and a trigger on "a live
+// candidate at k" keep zoster-live-s in seriesUsed and give ⚪ [SUSPENDED]
+// with the suspension).
+func TestPregnantCompleteLiveCandidateDropped(t *testing.T) {
+	t.Parallel()
+	e := ruleVariant(t, recomputeFixture, func(s *ruleset.Snapshot) {
+		sr := recomputeSeries(t, s, "zoster-live-s")
+		sr.Plans[0].Doses = sr.Plans[0].Doses[:1]
+	})
+	nd := nextDose(t, 2, "2026-02-07", "2026-03-10", "2026-03-17")
+	overdue := func(used []string, reasons ...engine.Reason) engine.Assessment {
+		a := at(t, "zoster", engine.BucketOverdue, nd, used, false, reasons...)
+		a.Products = []string{"zoster-recombinant"}
+		return a
+	}
+	in := goldenInput(t, dgName)
+	for _, c := range []struct {
+		name string
+		in   engine.Input
+		want engine.Assessment
+	}{
+		{"pregnant", in, overdue([]string{"zoster-rec"})},
+		{"pregnant, live series suspended", suspendSeries(in, "zoster-live-s"), overdue([]string{"zoster-rec"})},
+		{"not pregnant", notPregnantIn(in), overdue([]string{"zoster-rec", "zoster-live-s"}, zosterSafest)},
+		{"not pregnant, live series suspended", notPregnantIn(suspendSeries(in, "zoster-live-s")),
+			unknownAt("zoster", []string{"zoster-rec", "zoster-live-s"}, false, zosterSafest, suspended)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			checkAssessment(t, pick(t, historyOutput(t, e, c.in), "zoster"), c.want)
+		})
+	}
+}
+
+// TestPregnantMixedEnds (issue #64 part 2 acceptance 18, Default D8, design
+// audit F1) on a variant of illustrative-pregnancy-recompute: je-inact
+// maxAgeStart 222m (18y 6m), je-live-s dose 1 min age 18y at 19y. Today
+// 2025-11-01 (T30 = 12-01, T6m = 2026-05-01), no record, pregnant
+// {dueDate 2026-06-20, setAt 2025-10-15}.
+//   - Birth 2008 (year): b_old = 2008-01-01, so je-inact's limit date is
+//     2026-07-01 (last day 2026-06-30) at every date; no bracket splits the
+//     range, so the dates are 2008-01-01 and 2008-12-31. Older end: the
+//     non-live pass keeps je-inact (F = max(today, 18y@b) = 2026-01-01 <
+//     2026-07-01): E = Du = 2026-01-01, O = 01-08, nothing capped, Du ∈
+//     (T30, T6m] → 🟡 [je-inactivated], not a live item. Later end: F =
+//     2026-12-31 ≥ 2026-07-01 removes je-inact, so main's pass: A3 over
+//     both keeps je-live-s: E = 2026-12-31, Du = 2027-12-31, O =
+//     2028-01-07 → notYetScheduled [je-live], a live item. A live item and
+//     one that is not never agree → ⚪ [BIRTH_DATE_IMPRECISE{fullBirthDate}],
+//     seriesUsed of the later end [je-live-s], estimated; neither end has a
+//     reason to add.
+//   - Exact births, pregnant: 2008-01-01 → 🟡 {1, 2026-01-01, 2026-01-01,
+//     2026-01-08} [je-inact] [je-inactivated]; 2008-12-31 (its own b_old:
+//     limit date 2027-06-30) → notYetScheduled {1, 2026-12-31, 2026-12-31,
+//     2027-01-07} [je-inact] [je-inactivated].
+//   - Not pregnant, birth 2008 (as on main): ⚪ [BIRTH_DATE_IMPRECISE{fullBirthDate},
+//     SAFEST_SERIES{je-inact, je-live-s}, DUE_CAPPED_BY_MAX_AGE{2026-06-30}],
+//     seriesUsed [je-live-s], estimated.
+//
+// So the year birth is never shown later than every exact birth in its
+// range (P1). Pins the step-4 live-item rule while pregnant (without it the
+// two ends agree as distance only and the later end's notYetScheduled due
+// 2027-12-31 is shown).
+func TestPregnantMixedEnds(t *testing.T) {
+	t.Parallel()
+	e := ruleVariant(t, recomputeFixture, func(s *ruleset.Snapshot) {
+		recomputeSeries(t, s, "je-inact").MaxAgeStart = spanOf(t, "P222M")
+		d := &recomputeSeries(t, s, "je-live-s").Plans[0].Doses[0]
+		d.MinAge, d.Recommended.Offset = spanOf(t, "P18Y"), *spanOf(t, "P19Y")
+	})
+	input := func(birth engine.RecalledDate, pregnant bool) engine.Input {
+		in := engine.Input{Today: mustDate(t, "2025-11-01"), Profile: engine.Profile{Birth: birth}}
+		if pregnant {
+			in.Profile.Pregnancy = &engine.Pregnancy{Status: engine.PregnancyPregnant, DueDate: mustDate(t, "2026-06-20"), SetAt: mustDate(t, "2025-10-15")}
+		}
+		return in
+	}
+	year := engine.RecalledDate{Value: "2008", Precision: engine.Year}
+	imprecise := engine.Reason{Code: engine.ReasonBirthDateImprecise, Params: engine.ReasonParams{Hint: engine.HintFullBirthDate}}
+	upcoming := at(t, "je", engine.BucketUpcoming, nextDose(t, 1, "2026-01-01", "2026-01-01", "2026-01-08"), []string{"je-inact"}, false)
+	upcoming.Products = []string{"je-inactivated"}
+	notYet := engine.Assessment{Disease: "je", Block: engine.BlockNotYetScheduled, NextDose: nextDose(t, 1, "2026-12-31", "2026-12-31", "2027-01-07"),
+		SeriesUsed: []string{"je-inact"}, Products: []string{"je-inactivated"}}
+	safest := engine.Reason{Code: engine.ReasonSafestSeries, Params: engine.ReasonParams{Candidates: []engine.SeriesRef{
+		{Product: "je-inactivated", Series: "je-inact"}, {Product: "je-live", Series: "je-live-s"},
+	}}}
+	capped := engine.Reason{Code: engine.ReasonDueCappedByMaxAge, Params: engine.ReasonParams{LastDay: mustDate(t, "2026-06-30")}}
+	for _, c := range []struct {
+		name string
+		in   engine.Input
+		want engine.Assessment
+	}{
+		{"year, pregnant", input(year, true), unknownAt("je", []string{"je-live-s"}, true, imprecise)},
+		{"2008-01-01, pregnant", input(dayDate("2008-01-01"), true), upcoming},
+		{"2008-12-31, pregnant", input(dayDate("2008-12-31"), true), notYet},
+		{"year, not pregnant", input(year, false), unknownAt("je", []string{"je-live-s"}, true, imprecise, safest, capped)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			checkAssessment(t, pick(t, historyOutput(t, e, c.in), "je"), c.want)
+		})
+	}
+}
+
+// TestPregnantRecomputeLinear (issue #64 part 2 acceptance 11): the
+// recompute without live candidates stays linear in the number of records.
+// illustrative-pregnancy-recompute, birth 1960-01-01, today 2026-06-01,
+// pregnant (dueDate 2027-01-20, setAt 2026-05-15); n zoster records with no
+// product, one a day from 18y@b = 1978-01-01, so the 4n = 8000 records of
+// the large run all lie before today. The first is dose 1 in both
+// candidates and each later one is DOSE_INVALID{minInterval} against its
+// neighbour, so k = 2 for both and the non-live merge runs with the
+// counted view: seriesUsed is [zoster-rec].
+func TestPregnantRecomputeLinear(t *testing.T) {
+	if testing.Short() || runtime.GOOS == "js" {
+		t.Skip("timing test")
+	}
+	e := loadEngine(t, recomputeFixture)
+	first := mustDate(t, "1978-01-01")
+	pregnancy := &engine.Pregnancy{Status: engine.PregnancyPregnant, DueDate: mustDate(t, "2027-01-20"), SetAt: mustDate(t, "2026-05-15")}
+	assertLinear(t, 2000, func(n int) time.Duration {
+		doses := make([]engine.DoseRecord, n)
+		for i := range doses {
+			doses[i] = doseOf("zoster", fmt.Sprintf("z%05d", i), dayDate(first.AddDays(i).String()), "")
+		}
+		in := engine.Input{Today: mustDate(t, "2026-06-01"), Profile: engine.Profile{Birth: dayDate("1960-01-01"), Pregnancy: pregnancy}, Doses: doses}
+		began := time.Now()
+		out, err := e.Evaluate(in)
+		d := time.Since(began)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a := pick(t, out, "zoster"); !slices.Equal(a.SeriesUsed, []string{"zoster-rec"}) || len(reasonsWith(a, engine.ReasonDoseInvalid)) != n-1 {
+			t.Errorf("n = %d: zoster seriesUsed %v with %d DOSE_INVALID, want [zoster-rec] with %d", n, a.SeriesUsed, len(reasonsWith(a, engine.ReasonDoseInvalid)), n-1)
+		}
+		return d
+	})
 }

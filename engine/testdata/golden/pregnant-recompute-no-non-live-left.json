@@ -1,0 +1,60 @@
+{
+  "ruleset": "illustrative-pregnancy-recompute",
+  "input": {
+    "today": "2026-06-01",
+    "profile": {
+      "birth": {
+        "value": "1996-03-10",
+        "precision": "day"
+      },
+      "pregnancy": {
+        "status": "pregnant",
+        "dueDate": "2027-01-20",
+        "setAt": "2026-05-15"
+      }
+    },
+    "doses": [
+      {
+        "id": "z1",
+        "diseases": [
+          "zoster"
+        ],
+        "product": "zoster-live",
+        "date": {
+          "value": "2025-06-01",
+          "precision": "day"
+        }
+      }
+    ]
+  },
+  "output": {
+    "ruleSetVersion": "illustrative-pregnancy-recompute-i64",
+    "today": "2026-06-01",
+    "assessments": [
+      {
+        "disease": "je",
+        "block": "pregnancyDeferred",
+        "seriesUsed": [
+          "je-live-s"
+        ],
+        "reasons": [
+          {
+            "code": "PREGNANCY_DEFERRED"
+          }
+        ]
+      },
+      {
+        "disease": "zoster",
+        "block": "pregnancyDeferred",
+        "seriesUsed": [
+          "zoster-live-s"
+        ],
+        "reasons": [
+          {
+            "code": "PREGNANCY_DEFERRED"
+          }
+        ]
+      }
+    ]
+  }
+}

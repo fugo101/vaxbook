@@ -29,8 +29,7 @@
           "overdue": "2016-01-07"
         },
         "seriesUsed": [
-          "je-inact",
-          "je-live-s"
+          "je-inact"
         ],
         "products": [
           "je-inactivated"
@@ -55,7 +54,6 @@
           "overdue": "2015-01-07"
         },
         "seriesUsed": [
-          "zoster-live-young",
           "zoster-rec-young"
         ],
         "products": [
@@ -68,8 +66,7 @@
         "bucket": "unknown",
         "seriesUsed": [
           "flu-a-s",
-          "flu-b-s",
-          "flu-live-young"
+          "flu-b-s"
         ],
         "estimated": true,
         "reasons": [

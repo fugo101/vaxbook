@@ -155,6 +155,16 @@ func (v *validator) rules(rules []Rule, diseases, infoOnly map[string]bool, prod
 		}
 		v.date(p+"/validFrom", r.ValidFrom)
 		v.date(p+"/validTo", r.ValidTo)
+		// The engine judges these kinds on today's segment only and
+		// applies no successor rule to dates past validTo (#61), so a
+		// bounded one is a Warn for the reviewer until #61 lands (issue
+		// #63, Q135 (a)). An empty window has its own Reject.
+		switch r.Kind {
+		case RuleBooster, RuleExtraDose, RuleSameProduct:
+			if usableDate(r.ValidTo) != nil && !emptyWindow(r.ValidFrom, r.ValidTo) {
+				v.warn(RuleValidityBounded, p+"/validTo", ProblemParams{})
+			}
+		}
 		switch r.Kind {
 		case RuleBooster:
 			v.booster(p, r, firstSeries)

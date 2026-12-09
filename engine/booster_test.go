@@ -51,13 +51,21 @@ func goldenInput(t testing.TB, name string) engine.Input {
 }
 
 // ruleVariant loads the fixture, changes it with mutate, checks that the
-// variant is still a valid rule set and returns its engine.
-func ruleVariant(t testing.TB, fixture string, mutate func(*ruleset.Snapshot)) *engine.Engine {
+// variant is still a valid rule set whose Validate Warns have exactly the
+// codes warns, in order, as newEngine does, and returns its engine.
+func ruleVariant(t testing.TB, fixture string, mutate func(*ruleset.Snapshot), warns ...ruleset.ProblemCode) *engine.Engine {
 	t.Helper()
 	s := loadSnapshot(t, fixture)
 	mutate(s)
-	if ps := ruleset.Validate(s); len(ps) > 0 {
-		t.Fatalf("variant of %s: %v", fixture, ps)
+	var got []ruleset.ProblemCode
+	for _, p := range ruleset.Validate(s) {
+		if p.Severity == ruleset.Reject {
+			t.Fatalf("variant of %s rejected: %v", fixture, p)
+		}
+		got = append(got, p.Code)
+	}
+	if !slices.Equal(got, warns) {
+		t.Fatalf("variant of %s: Validate gives %v, want %v", fixture, got, warns)
 	}
 	e, err := engine.New(s)
 	if err != nil {
@@ -101,7 +109,9 @@ func suspendRule(in engine.Input, id string) engine.Input {
 // the rule's window, is ignored, so the engine advises: Validate reports
 // nothing and the output is the output without the declaration. F13.2
 // spec:578's non-selectability is a write-side rule. On a disease with no
-// booster rule an immune declaration is the S5 acknowledged result.
+// booster rule an immune declaration is the S5 acknowledged result. The
+// ended rule's rule set gets only the RULE_VALIDITY_BOUNDED Warn (issue
+// #63).
 func TestStoredImmuneOnBoosterDiseaseIgnored(t *testing.T) {
 	t.Parallel()
 	base := goldenInput(t, "booster-every-n-overdue")
@@ -112,7 +122,7 @@ func TestStoredImmuneOnBoosterDiseaseIgnored(t *testing.T) {
 	}
 	ended := ruleVariant(t, "illustrative-boosters", func(s *ruleset.Snapshot) {
 		ruleIn(t, s, "tetanus-booster").ValidTo = rulesetDate(t, "2020-01-01")
-	})
+	}, ruleset.RuleValidityBounded)
 	for _, c := range []struct {
 		name    string
 		e       *engine.Engine
@@ -246,11 +256,12 @@ func TestRuleWindows(t *testing.T) {
 	for _, c := range []struct {
 		name     string
 		validity func(*ruleset.Rule)
+		warns    []ruleset.ProblemCode // a finite validTo is the issue #63 Warn
 	}{
-		{"validTo today", func(r *ruleset.Rule) { r.ValidTo = rulesetDate(t, "2026-06-01") }},
-		{"validFrom after today, before overdue", func(r *ruleset.Rule) { r.ValidFrom = rulesetDate(t, "2026-06-15") }},
+		{"validTo today", func(r *ruleset.Rule) { r.ValidTo = rulesetDate(t, "2026-06-01") }, []ruleset.ProblemCode{ruleset.RuleValidityBounded}},
+		{"validFrom after today, before overdue", func(r *ruleset.Rule) { r.ValidFrom = rulesetDate(t, "2026-06-15") }, nil},
 	} {
-		e := ruleVariant(t, "illustrative-switch", func(s *ruleset.Snapshot) { c.validity(ruleIn(t, s, "rota-same-product")) })
+		e := ruleVariant(t, "illustrative-switch", func(s *ruleset.Snapshot) { c.validity(ruleIn(t, s, "rota-same-product")) }, c.warns...)
 		got := pick(t, historyOutput(t, e, g2), "rota")
 		if !reflect.DeepEqual(got, mainRota) {
 			t.Errorf("%s: rota\n  %+v\nwant main's\n  %+v", c.name, got, mainRota)

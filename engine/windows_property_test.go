@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/fugo101/vaxbook/engine"
@@ -335,13 +336,21 @@ func historySpan(in engine.Input, disease string) (lower engine.Date, unbounded 
 // windowless one. A counter fails the test when no window starts after the
 // birth date's earliest day, the case a lower bound at birth would miss.
 // A booster rule gets the window of the series its afterSeries names: a
-// rule window outside it is the issue #63 Reject AFTER_SERIES_NOT_IN_EFFECT.
+// rule window outside it is the issue #63 Reject AFTER_SERIES_NOT_IN_EFFECT,
+// and one with a validTo gets the issue #63 Warn RULE_VALIDITY_BOUNDED.
 func TestPropertyWindowsCoveringHistoryChangeNothing(t *testing.T) {
 	t.Parallel()
 	compared, afterBirth := 0, 0
 	for _, fx := range fixtures(t) {
 		if windowed(fx.snap) {
 			continue
+		}
+		// The RULE_VALIDITY_BOUNDED Warns are appended after the fixture's
+		// own Warns, so those must all lie before /rules.
+		for _, p := range ruleset.Validate(fx.snap) {
+			if strings.HasPrefix(p.Path, "/rules/") {
+				t.Fatalf("%s: rule problem %v", fx.name, p)
+			}
 		}
 		rng := rand.New(rand.NewPCG(67, uint64(len(fx.name))))
 		for range propertyRuns / 2 {
@@ -380,12 +389,16 @@ func TestPropertyWindowsCoveringHistoryChangeNothing(t *testing.T) {
 				}
 			}
 			v.Rules = slices.Clone(fx.snap.Rules)
+			warns := warnCodes(fx.snap)
 			for j, r := range v.Rules {
 				if k := slices.IndexFunc(v.Series, func(sr ruleset.Series) bool { return sr.ID == r.AfterSeries }); r.Kind == ruleset.RuleBooster && k >= 0 {
 					v.Rules[j].ValidFrom, v.Rules[j].ValidTo = v.Series[k].ValidFrom, v.Series[k].ValidTo
+					if v.Rules[j].ValidTo != nil {
+						warns = append(warns, ruleset.RuleValidityBounded)
+					}
 				}
 			}
-			e := newEngine(t, v, warnCodes(fx.snap)...)
+			e := newEngine(t, v, warns...)
 			if _, got := evaluate(t, e, in); !bytes.Equal(got, want) {
 				t.Fatalf("%s: covering windows changed the output\nwindowless %s\nwindowed   %s\ninput %+v", fx.name, want, got, in)
 			}

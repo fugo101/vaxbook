@@ -105,14 +105,19 @@ func TestValidateRules(t *testing.T) {
 		{"empty extraDose product", func(r []Rule) []Rule { r[1].Products = []string{""}; return r },
 			[]Problem{required("/rules/1/products/0")}},
 		// Disjoint windows may follow each other (In scope 2 Default).
+		// A booster with a finite validTo also gets the RULE_VALIDITY_BOUNDED
+		// Warn (issue #63).
 		{"booster successor", func(r []Rule) []Rule {
 			r[0].ValidTo = date("2026-01-01")
 			return append(r, successor("2026-01-01"))
-		}, nil},
+		}, []Problem{{Code: RuleValidityBounded, Severity: Warn, Path: "/rules/0/validTo"}}},
 		{"booster windows sharing one day", func(r []Rule) []Rule {
 			r[0].ValidTo = date("2026-01-02")
 			return append(r, successor("2026-01-01"))
-		}, []Problem{{Code: DuplicateValue, Severity: Reject, Path: "/rules/3/disease", Params: ProblemParams{Disease: "d"}}}},
+		}, []Problem{
+			{Code: RuleValidityBounded, Severity: Warn, Path: "/rules/0/validTo"},
+			{Code: DuplicateValue, Severity: Reject, Path: "/rules/3/disease", Params: ProblemParams{Disease: "d"}},
+		}},
 		// A prePregnancy rule's leadTime (issue #18 In scope 2): the zero and
 		// the invalid Span reach Validate only from Go; the missing one is
 		// testdata/validate/reject-rule-pre-pregnancy-lead-time.json.

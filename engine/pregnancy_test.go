@@ -429,7 +429,8 @@ func TestPrePregnancyScope(t *testing.T) {
 
 // TestValidatePregnancy (In scope 3): engine.Validate reports exactly one
 // problem per broken member of sex and the pregnancy flag, and accepts a
-// pregnant flag with sex male. Pins the input checks.
+// pregnant flag with sex male, a setAt after today and a dueDate before
+// setAt (issue #62). Pins the input checks.
 func TestValidatePregnancy(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-pregnancy")

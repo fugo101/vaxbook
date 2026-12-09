@@ -54,7 +54,8 @@ type Profile struct {
 	HistoryStatus *HistoryStatus `json:"historyStatus,omitzero"`
 	// HistoryStatusAt is the calendar day in Asia/Ho_Chi_Minh on which the
 	// history status was chosen; required with HistoryNotFinished and
-	// HistoryForgotChildhood. Added in S5 (issue #16).
+	// HistoryForgotChildhood. A day after today is read as today (issue
+	// #62). Added in S5 (issue #16).
 	HistoryStatusAt Date `json:"historyStatusAt,omitzero"`
 	// Pregnancy is the pregnancy flag of the profile (GLOSSARY "Pregnancy
 	// status", F05.7); absent, no pregnancy state applies. Added in S7
@@ -81,7 +82,8 @@ type Pregnancy struct {
 	// Asia/Ho_Chi_Minh; required with PregnancyPregnant.
 	DueDate Date `json:"dueDate,omitzero"`
 	// SetAt is the calendar day in Asia/Ho_Chi_Minh on which the pregnant
-	// flag was turned on; required with PregnancyPregnant.
+	// flag was turned on; required with PregnancyPregnant. A day after
+	// today is read as today (issue #62).
 	SetAt Date `json:"setAt,omitzero"`
 }
 
@@ -115,11 +117,14 @@ const (
 )
 
 // Declaration is a disease declaration of the profile (SAD §5.2
-// DiseaseDeclaration, F04.6, EQ23). Added in S5 (issue #16).
+// DiseaseDeclaration, F04.6, EQ23). Added in S5 (issue #16). One whose
+// disease the snapshot does not have, or an immune one on a disease with a
+// booster rule, is ignored (issue #62).
 type Declaration struct {
 	Disease string          `json:"disease"`
 	Kind    DeclarationKind `json:"kind"`
-	// CreatedAt is the calendar day the declaration was made.
+	// CreatedAt is the calendar day the declaration was made. A day after
+	// today is read as today (issue #62).
 	CreatedAt Date `json:"createdAt"`
 	// Until is the day a DeclaredPostponedUntil declaration expires: it is
 	// active iff today < Until. Required with that kind.

@@ -110,8 +110,9 @@ type coverageRow struct {
 	testFunc string
 }
 
-// coverageManifest is issue #19's Manifest. spec:578 and spec:584 have no
-// golden: a rejected input or rule set produces no Output (#19 In scope 1).
+// coverageManifest is issue #19's Manifest. spec:584 has no golden: a
+// rejected rule set produces no Output (#19 In scope 1). spec:578 is a
+// write-side rule; the engine ignores a stored one (issue #62).
 var coverageManifest = []coverageRow{
 	{row: "spec:563", what: "hepatitis B + 6in1 × 3", goldens: []string{"f13-hepb-birth-dose-6in1-complete"}},
 	{row: "spec:564", what: "Rota, unknown product", goldens: []string{"f13-rota-unknown-product-safest-series"}},

@@ -55,8 +55,10 @@ const (
 	// UnknownReference: a doseNumbers key that is not one of the record's
 	// diseases. Params: disease.
 	UnknownReference ProblemCode = "UNKNOWN_REFERENCE"
-	// UnknownDisease: a dose record or, since S5, a declaration names a
-	// disease the rule set does not have. Params: disease.
+	// UnknownDisease: a dose record names a disease the rule set does not
+	// have, or (since S5) a declaration names one that is not an ID; a
+	// well-formed one the rule set lacks is ignored (issue #62). Params:
+	// disease.
 	UnknownDisease ProblemCode = "UNKNOWN_DISEASE"
 	// DuplicateID: two dose records share an ID. Params: id.
 	DuplicateID ProblemCode = "DUPLICATE_ID"

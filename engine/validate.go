@@ -23,7 +23,10 @@ func inInputRange(d Date) bool { return !d.Before(minInputDate) && !d.After(maxI
 // /profile/historyStatusAt and /profile/pregnancy, then each dose record, each declaration and each suspension in index order.
 // The server and guest import run it before Evaluate, and saving a record
 // (F04.4) is blocked by any problem. Evaluate succeeds iff no problem has ScopeInput; a
-// ScopeRecord problem makes its record's diseases ⚪ instead.
+// ScopeRecord problem makes its record's diseases ⚪ instead. A day after
+// today is not a problem for historyStatusAt, a declaration's createdAt or
+// until, or the pregnancy setAt and dueDate (issue #62): Evaluate reads the
+// first three as today, and until and dueDate as given.
 func (e *Engine) Validate(in Input) []Problem { return e.validate(in).problems }
 
 // validation is the result of validate: every problem, and the codes of the

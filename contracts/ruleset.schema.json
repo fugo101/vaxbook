@@ -165,7 +165,7 @@
         "today": {"$ref": "#/$defs/Date"},
         "profile": {"$ref": "#/$defs/Profile"},
         "doses": {"type": "array", "items": {"$ref": "#/$defs/DoseRecord"}},
-        "declarations": {"description": "The profile's disease declarations; added in engine slice S5. engine.Validate reports an unknown disease as UNKNOWN_DISEASE and a second declaration of one disease as DUPLICATE_VALUE.", "type": "array", "items": {"$ref": "#/$defs/Declaration"}},
+        "declarations": {"description": "The profile's disease declarations; added in engine slice S5. engine.Validate ignores a declaration whose disease the rule set does not have and an immune declaration on a disease with a booster rule; it reports a disease that is not an ID as UNKNOWN_DISEASE and a second declaration of one disease as DUPLICATE_VALUE.", "type": "array", "items": {"$ref": "#/$defs/Declaration"}},
         "suspensions": {"description": "The admin suspensions in force, kept outside the rule set; added in engine slice S5.", "type": "array", "items": {"$ref": "#/$defs/Suspension"}}
       }
     },
@@ -177,7 +177,7 @@
         "birth": {"$ref": "#/$defs/RecalledDate"},
         "sex": {"description": "The person's sex; absent means blank. Carried and validated, but read by no rule. Added in engine slice S7.", "enum": ["male", "female"]},
         "historyStatus": {"description": "The history status; added in engine slice S5. engine.Validate requires historyStatusAt with notFinished and forgotChildhood.", "enum": ["notFinished", "forgotChildhood", "notVaccinated", "finished"]},
-        "historyStatusAt": {"description": "The calendar day in Asia/Ho_Chi_Minh on which the history status was chosen; added in engine slice S5.", "$ref": "#/$defs/Date"},
+        "historyStatusAt": {"description": "The calendar day in Asia/Ho_Chi_Minh on which the history status was chosen; added in engine slice S5. A day after today is read as today.", "$ref": "#/$defs/Date"},
         "pregnancy": {"description": "The pregnancy flag; absent, no pregnancy state applies. Added in engine slice S7.", "$ref": "#/$defs/Pregnancy"}
       }
     },
@@ -189,11 +189,11 @@
       "properties": {
         "status": {"enum": ["pregnant", "planning"]},
         "dueDate": {"description": "The estimated delivery date, a calendar day in Asia/Ho_Chi_Minh.", "$ref": "#/$defs/Date"},
-        "setAt": {"description": "The calendar day in Asia/Ho_Chi_Minh on which the pregnant flag was turned on.", "$ref": "#/$defs/Date"}
+        "setAt": {"description": "The calendar day in Asia/Ho_Chi_Minh on which the pregnant flag was turned on. A day after today is read as today.", "$ref": "#/$defs/Date"}
       }
     },
     "Declaration": {
-      "description": "A disease declaration (SAD §5.2 DiseaseDeclaration); added in engine slice S5. engine.Validate requires until with postponedUntil.",
+      "description": "A disease declaration (SAD §5.2 DiseaseDeclaration); added in engine slice S5. engine.Validate requires until with postponedUntil. A createdAt after today is read as today.",
       "type": "object",
       "additionalProperties": false,
       "required": ["disease", "kind", "createdAt"],

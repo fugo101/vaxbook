@@ -533,7 +533,11 @@ type birthRange struct {
 
 // Evaluate assesses every disease of the rule set for one profile, in the
 // rule set's disease order. It is pure: no clock reads, no I/O, and it never
-// coerces input values.
+// coerces input values, except that a historyStatusAt, a declaration
+// createdAt or a pregnancy setAt after today is read as today (issue #62).
+// Stored data that no longer fits the snapshot is ignored, never an input
+// error: a declaration Engine.applies does not read, and a suspension ID the
+// snapshot does not have.
 //
 // It returns an *InputError holding the ScopeInput problems of Validate when
 // there are any. A ScopeRecord problem (a dose date that is unparseable, out

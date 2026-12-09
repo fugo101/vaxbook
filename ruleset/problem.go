@@ -19,7 +19,7 @@ const (
 type ProblemCode string
 
 // The rule set problem catalog (S4c; S6 and S7 add rule cases to existing
-// codes).
+// codes; #63 adds four codes).
 // Renaming a code is a contract change.
 const (
 	// PlanDoseCountMismatch: a plan has a different number of doses from
@@ -136,6 +136,29 @@ const (
 	// lowers becomes vacuous (two doses on one day count). Path: the
 	// tolerance. Added in S4c.
 	ToleranceNotBelowMinimum ProblemCode = "TOLERANCE_NOT_BELOW_MINIMUM"
+	// AfterSeriesNotInEffect: a booster rule's validity window holds a day
+	// on which the series its afterSeries names is not in effect, an absent
+	// bound being unbounded; the engine never applies the rule on such a
+	// day. Skipped when afterSeries has another problem or either window is
+	// empty. Path: the rule's afterSeries. Params: id (the series). Added in
+	// #63.
+	AfterSeriesNotInEffect ProblemCode = "AFTER_SERIES_NOT_IN_EFFECT"
+	// RuleValidityBounded: Warn. A booster, extraDose or sameProduct rule
+	// has a finite validTo, and its window is not empty; the engine judges
+	// these rules only on today's segment (#61). Path: the rule's validTo.
+	// No params. Added in #63.
+	RuleValidityBounded ProblemCode = "RULE_VALIDITY_BOUNDED"
+	// DuePastBracketMax: Warn. A start-age bracket's dose-1 due or overdue
+	// date can lie at or past its max, and a bracket certainly above it in
+	// the same product group, of a series whose validity window overlaps,
+	// has its own maxAgeStart or maxAgeComplete (#46). Path: the series'
+	// startAge max. Params: id (the first such series above, in rule-set
+	// order). Added in #63.
+	DuePastBracketMax ProblemCode = "DUE_PAST_BRACKET_MAX"
+	// PrePregnancyNoLiveProduct: Warn. A prePregnancy rule's known disease
+	// is listed by no live product of the catalog, retired ones included.
+	// Path: the rule's disease. Params: disease. Added in #63.
+	PrePregnancyNoLiveProduct ProblemCode = "PRE_PREGNANCY_NO_LIVE_PRODUCT"
 )
 
 // Problem is one finding of Validate. Path is a JSON pointer (RFC 6901)

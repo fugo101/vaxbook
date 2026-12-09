@@ -263,3 +263,152 @@ func TestSpanComparison(t *testing.T) {
 		}
 	}
 }
+
+// TestValidateDuePastBracketMax: the DUE_PAST_BRACKET_MAX Warn (issue #63,
+// #46 interim guard, Q135 (a)). A bracket's dose-1 due date (birth +
+// offset) or overdue date (+ max(buffer, 7 days)) can lie at or past its
+// max, and a bracket certainly above it in the same product group, of a
+// series whose window overlaps, has its own maxAgeStart or maxAgeComplete.
+// "Certainly before" subtracts the common unit family first: with offset
+// and max in one family, k = max − offset must be positive and the grace
+// and the buffer each certainly below k; otherwise offset + add is compared
+// with max by the 31/28 rule. id is the first such series in rule-set
+// order.
+func TestValidateDuePastBracketMax(t *testing.T) {
+	t.Parallel()
+	span := func(t *testing.T, s string) *Span {
+		t.Helper()
+		if s == "" {
+			return nil
+		}
+		v, err := ParseSpan(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &v
+	}
+	// bracket is a generic series of d with one plan of one dose: minimum
+	// age minAge, due at birth + offset, with an optional buffer.
+	bracket := func(t *testing.T, id, min, max, minAge, offset, buffer string) Series {
+		t.Helper()
+		sr := Series{ID: id, Disease: "d", Stage: Childhood, StartAge: &StartAge{Min: *span(t, min), Max: span(t, max)}}
+		sr.Plans = []Plan{{ID: "main", Doses: []DoseRule{{
+			MinAge:      span(t, minAge),
+			Recommended: Milestone{From: FromBirth, Offset: *span(t, offset)},
+			Buffer:      span(t, buffer),
+		}}}}
+		return sr
+	}
+	limitStart := func(t *testing.T, sr Series, max string) Series { sr.MaxAgeStart = span(t, max); return sr }
+	due := func(i int, id string) Problem {
+		return Problem{Code: DuePastBracketMax, Severity: Warn, Path: "/series/" + strconv.Itoa(i) + "/startAge/max", Params: ProblemParams{ID: id}}
+	}
+	// lowerUpper is the weekly pair: lower [P10W, P20W) due at offset with
+	// buffer, upper [P20W, —) with maxAgeStart P30W.
+	lowerUpper := func(t *testing.T, offset, buffer string) []Series {
+		return []Series{
+			bracket(t, "lo", "P10W", "P20W", "P10W", offset, buffer),
+			limitStart(t, bracket(t, "up", "P20W", "", "P10W", "P25W", ""), "P30W"),
+		}
+	}
+	type s = []Series
+	cases := []struct {
+		name   string
+		series func(t *testing.T) s
+		want   []Problem
+	}{
+		// One family (weeks and days): k = P20W − offset.
+		{"P13W: 91 + 7 < 140", func(t *testing.T) s { return lowerUpper(t, "P13W", "") }, nil},
+		{"P19W: 133 + 7 = 140", func(t *testing.T) s { return lowerUpper(t, "P19W", "") }, []Problem{due(0, "up")}},
+		{"P132D: 132 + 7 < 140", func(t *testing.T) s { return lowerUpper(t, "P132D", "") }, nil},
+		{"P133D: 133 + 7 = 140", func(t *testing.T) s { return lowerUpper(t, "P133D", "") }, []Problem{due(0, "up")}},
+		{"P13W with buffer P6W: 91 + 42 < 140", func(t *testing.T) s { return lowerUpper(t, "P13W", "P6W") }, nil},
+		{"P13W with buffer P7W: 91 + 49 = 140", func(t *testing.T) s { return lowerUpper(t, "P13W", "P7W") }, []Problem{due(0, "up")}},
+		{"offset past max", func(t *testing.T) s { return lowerUpper(t, "P21W", "") }, []Problem{due(0, "up")}},
+		// One family (months and years): k = 1 month is more than 7 days for
+		// every month length.
+		{"P179M below P15Y", func(t *testing.T) s {
+			return s{bracket(t, "lo", "P9Y", "P15Y", "P9Y", "P179M", ""), limitStart(t, bracket(t, "up", "P15Y", "", "P9Y", "P16Y", ""), "P16Y")}
+		}, nil},
+		{"P180M at P15Y", func(t *testing.T) s {
+			return s{bracket(t, "lo", "P9Y", "P15Y", "P9Y", "P180M", ""), limitStart(t, bracket(t, "up", "P15Y", "", "P9Y", "P16Y", ""), "P16Y")}
+		}, []Problem{due(0, "up")}},
+		// Mixed families: 2 months count 2·31 days on the smaller side.
+		{"P2M below P10W: 62 + 7 < 70", func(t *testing.T) s {
+			return s{bracket(t, "lo", "P4W", "P10W", "P4W", "P2M", ""), limitStart(t, bracket(t, "up", "P10W", "", "P4W", "P12W", ""), "P20W")}
+		}, nil},
+		{"P2M below P9W: 62 + 7 ≥ 63", func(t *testing.T) s {
+			return s{bracket(t, "lo", "P4W", "P9W", "P4W", "P2M", ""), limitStart(t, bracket(t, "up", "P9W", "", "P4W", "P12W", ""), "P20W")}
+		}, []Problem{due(0, "up")}},
+		{"maxAgeComplete above", func(t *testing.T) s {
+			r := lowerUpper(t, "P19W", "")
+			r[1].MaxAgeStart, r[1].MaxAgeComplete = nil, span(t, "P30W")
+			return r
+		}, []Problem{due(0, "up")}},
+		{"no maximum age above", func(t *testing.T) s {
+			r := lowerUpper(t, "P19W", "")
+			r[1].MaxAgeStart = nil
+			return r
+		}, nil},
+		{"upper in a window that does not overlap", func(t *testing.T) s {
+			r := lowerUpper(t, "P19W", "")
+			return s{windowed(t, r[0], "2020-01-01", "2025-01-01"), windowed(t, r[1], "2025-01-01", "")}
+		}, nil},
+		{"upper in a window that overlaps", func(t *testing.T) s {
+			r := lowerUpper(t, "P19W", "")
+			return s{windowed(t, r[0], "2020-01-01", "2025-01-02"), windowed(t, r[1], "2025-01-01", "")}
+		}, []Problem{due(0, "up")}},
+		{"upper in another product group", func(t *testing.T) s {
+			r := lowerUpper(t, "P19W", "")
+			p := "p"
+			r[1].Product = &p
+			return r
+		}, nil},
+		// A gap between the brackets: "up" is still certainly above "lo".
+		{"upper with a gap", func(t *testing.T) s {
+			return s{bracket(t, "lo", "P10W", "P20W", "P10W", "P19W", ""), limitStart(t, bracket(t, "up", "P30W", "", "P10W", "P35W", ""), "P40W")}
+		}, []Problem{due(0, "up")}},
+		// The highest bracket has no bracket above it, whatever its dates;
+		// the one below is due inside its own bracket.
+		{"top bracket due past its max", func(t *testing.T) s {
+			return s{limitStart(t, bracket(t, "lo", "P1W", "P10W", "P1W", "P5W", ""), "P15W"), bracket(t, "top", "P10W", "P20W", "P1W", "P25W", "")}
+		}, nil},
+		{"only the second bracket above has a limit", func(t *testing.T) s {
+			return s{
+				bracket(t, "lo", "P10W", "P20W", "P10W", "P19W", ""),
+				bracket(t, "mid", "P20W", "P30W", "P10W", "P21W", ""),
+				limitStart(t, bracket(t, "up", "P30W", "", "P10W", "P35W", ""), "P40W"),
+			}
+		}, []Problem{due(0, "up")}},
+		// Rule-set order, not bracket order, picks the id.
+		{"two limits above", func(t *testing.T) s {
+			return s{
+				bracket(t, "lo", "P10W", "P20W", "P10W", "P19W", ""),
+				limitStart(t, bracket(t, "up", "P30W", "", "P10W", "P35W", ""), "P40W"),
+				limitStart(t, bracket(t, "mid", "P20W", "P30W", "P10W", "P21W", ""), "P35W"),
+			}
+		}, []Problem{due(0, "up")}},
+		{"one plan of two past max", func(t *testing.T) s {
+			r := lowerUpper(t, "P13W", "")
+			late := r[0].Plans[0]
+			late.ID, late.Doses = "late", []DoseRule{late.Doses[0]}
+			late.Doses[0].Recommended.Offset = Span{N: 19, Unit: Weeks}
+			r[0].Plans = append(r[0].Plans, late)
+			return r
+		}, []Problem{due(0, "up")}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			snap := &Snapshot{
+				Version:  "v1",
+				Diseases: []Disease{{ID: "d", Name: "D"}},
+				Products: []Product{{ID: "p", Name: "P", Diseases: []string{"d"}}},
+				Series:   tc.series(t),
+			}
+			if got := Validate(snap); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Validate =\n  %v\nwant\n  %v", got, tc.want)
+			}
+		})
+	}
+}

@@ -1,0 +1,60 @@
+{
+  "snapshot": {
+    "version": "validate-accept-rule-booster-buffer",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "tetanus",
+        "name": "Uốn ván (minh hoạ)"
+      }
+    ],
+    "series": [
+      {
+        "id": "tetanus-primary",
+        "disease": "tetanus",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              },
+              {
+                "minInterval": "P4W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P3M"
+                }
+              },
+              {
+                "minInterval": "P4W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P4M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "tetanus-booster",
+        "kind": "booster",
+        "disease": "tetanus",
+        "afterSeries": "tetanus-primary",
+        "every": "P10Y",
+        "minInterval": "P5Y",
+        "buffer": "P1M",
+        "onLastDoseUnknown": "treatAsDue"
+      }
+    ]
+  },
+  "problems": []
+}

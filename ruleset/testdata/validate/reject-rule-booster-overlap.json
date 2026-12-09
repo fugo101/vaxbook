@@ -85,6 +85,11 @@
   },
   "problems": [
     {
+      "code": "RULE_VALIDITY_BOUNDED",
+      "severity": "warn",
+      "path": "/rules/0/validTo"
+    },
+    {
       "code": "DUPLICATE_VALUE",
       "severity": "reject",
       "path": "/rules/1/disease",

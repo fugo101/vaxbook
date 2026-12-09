@@ -1,0 +1,92 @@
+{
+  "snapshot": {
+    "version": "validate-reject-rule-booster-every-zero",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ A"
+      },
+      {
+        "id": "b",
+        "name": "Bệnh minh hoạ B"
+      }
+    ],
+    "series": [
+      {
+        "id": "a-1",
+        "disease": "a",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b-1",
+        "disease": "b",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P6W",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P2M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "x",
+        "kind": "booster",
+        "disease": "a",
+        "afterSeries": "a-1",
+        "every": "P0D",
+        "minInterval": "P5Y"
+      },
+      {
+        "id": "y",
+        "kind": "booster",
+        "disease": "b",
+        "afterSeries": "b-1",
+        "every": "P0Y",
+        "minInterval": "P5Y"
+      }
+    ]
+  },
+  "problems": [
+    {
+      "code": "INVALID_VALUE",
+      "severity": "reject",
+      "path": "/rules/0/every",
+      "params": {
+        "value": "P0D"
+      }
+    },
+    {
+      "code": "INVALID_VALUE",
+      "severity": "reject",
+      "path": "/rules/1/every",
+      "params": {
+        "value": "P0Y"
+      }
+    }
+  ]
+}

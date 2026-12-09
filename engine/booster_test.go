@@ -142,6 +142,30 @@ func TestStoredImmuneOnBoosterDiseaseIgnored(t *testing.T) {
 			}
 		})
 	}
+	// The ignored declaration still has its other members checked (#62 A1
+	// Default): createdAt, and one declaration per disease.
+	for _, c := range []struct {
+		name string
+		ds   []engine.Declaration
+		want engine.Problem
+	}{
+		{"createdAt out of range", []engine.Declaration{declaration(t, "tetanus", engine.DeclaredImmune, "2200-01-01", "")},
+			engine.Problem{Code: engine.OutOfRange, Path: "/declarations/0/createdAt", Scope: engine.ScopeInput}},
+		{"no createdAt", []engine.Declaration{{Disease: "tetanus", Kind: engine.DeclaredImmune}},
+			engine.Problem{Code: engine.Required, Path: "/declarations/0/createdAt", Scope: engine.ScopeInput}},
+		{"second declaration of the disease", []engine.Declaration{declaration(t, "tetanus", engine.DeclaredImmune, "2026-06-01", ""),
+			declaration(t, "tetanus", engine.DeclaredDeclined, "2026-06-01", "")},
+			engine.Problem{Code: engine.DuplicateValue, Path: "/declarations/1/disease", Params: engine.ProblemParams{Disease: "tetanus"}, Scope: engine.ScopeInput}},
+	} {
+		t.Run("still checked: "+c.name, func(t *testing.T) {
+			t.Parallel()
+			in := goldenInput(t, "booster-every-n-overdue")
+			in.Declarations = c.ds
+			if got, want := loadEngine(t, "illustrative-boosters").Validate(in), []engine.Problem{c.want}; !reflect.DeepEqual(got, want) {
+				t.Errorf("Validate =\n  %v\nwant\n  %v", got, want)
+			}
+		})
+	}
 	// hepb has no booster rule. g1 without m1: h1–h3 complete the series,
 	// then layer 2 acknowledges it (S5).
 	t.Run("hepb, no booster rule", func(t *testing.T) {

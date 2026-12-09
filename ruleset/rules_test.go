@@ -11,11 +11,13 @@ import (
 )
 
 // rulesCase is a well-formed snapshot with one rule of each kind (issue
-// #17), which the cases below break.
+// #17), which the cases below break. Its product p is live, so a
+// prePregnancy rule of d gets no PRE_PREGNANCY_NO_LIVE_PRODUCT Warn (issue
+// #63).
 const rulesCase = `{
   "version": "v1",
   "diseases": [{"id": "d", "name": "D"}],
-  "products": [{"id": "p", "name": "P", "diseases": ["d"], "live": false}],
+  "products": [{"id": "p", "name": "P", "diseases": ["d"], "live": true}],
   "series": [{
     "id": "s", "disease": "d", "stage": "childhood",
     "plans": [{"id": "main", "doses": [{"minAge": "P6W", "recommended": {"from": "birth", "offset": "P2M"}}]}]

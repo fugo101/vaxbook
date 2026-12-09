@@ -49,7 +49,7 @@ func Validate(s *Snapshot) []Problem {
 			infoOnly[d.ID] = info
 		}
 	}
-	products := v.products(s.Products, diseases)
+	products, live := v.products(s.Products, diseases)
 	series := make(map[string]bool, len(s.Series))
 	firstSeries := make(map[string]*Series, len(s.Series)) // series ID → its series, first one wins
 	f := startAgeFindings(s.Series)
@@ -111,7 +111,7 @@ func Validate(s *Snapshot) []Problem {
 		v.date(p+"/validTo", sr.ValidTo)
 		v.plans(p, sr.Plans, f.warnings(sr, i))
 	}
-	v.rules(s.Rules, diseases, infoOnly, products, firstSeries)
+	v.rules(s.Rules, diseases, infoOnly, live, products, firstSeries)
 	return v.problems
 }
 
@@ -120,8 +120,11 @@ func Validate(s *Snapshot) []Problem {
 // members come first, then the members of the rule's kind; members of
 // another kind are not checked. A rule of an unknown kind gets only its
 // common checks. A rule of an information-only disease (infoOnly) gets
-// INVALID_VALUE on its disease and no overlap check (issue #63).
-func (v *validator) rules(rules []Rule, diseases, infoOnly map[string]bool, products map[string]map[string]bool, firstSeries map[string]*Series) {
+// INVALID_VALUE on its disease and no overlap check (issue #63). A
+// prePregnancy rule of a known disease that no live product lists (live)
+// gets the PRE_PREGNANCY_NO_LIVE_PRODUCT Warn on its disease, a Warn
+// because live flags are edited apart from rules (issue #63, s7-oos:4c).
+func (v *validator) rules(rules []Rule, diseases, infoOnly, live map[string]bool, products map[string]map[string]bool, firstSeries map[string]*Series) {
 	ids := make(map[string]bool, len(rules))
 	for i, r := range rules {
 		p := "/rules/" + strconv.Itoa(i)
@@ -155,6 +158,9 @@ func (v *validator) rules(rules []Rule, diseases, infoOnly map[string]bool, prod
 			// 10 emits PRE_PREGNANCY once per disease, as for boosters.
 			// Rules of different kinds never clash.
 			v.reject(DuplicateValue, p+"/disease", ProblemParams{Disease: r.Disease})
+		}
+		if r.Kind == RulePrePregnancy && diseases[r.Disease] && !live[r.Disease] {
+			v.warn(PrePregnancyNoLiveProduct, p+"/disease", ProblemParams{Disease: r.Disease})
 		}
 		v.date(p+"/validFrom", r.ValidFrom)
 		v.date(p+"/validTo", r.ValidTo)
@@ -536,9 +542,12 @@ func (v *validator) dose1(p string, pl Plan, w firstDoseWarnings) {
 }
 
 // products checks the product catalog and returns the diseases each usable
-// product ID lists. For a repeated ID the first product wins.
-func (v *validator) products(products []Product, diseases map[string]bool) map[string]map[string]bool {
+// product ID lists, for a repeated ID the first product's, and the
+// diseases some product with live: true lists, retired ones included, as
+// the engine's hasLive reads them.
+func (v *validator) products(products []Product, diseases map[string]bool) (listing map[string]map[string]bool, live map[string]bool) {
 	out := make(map[string]map[string]bool, len(products))
+	live = make(map[string]bool)
 	for i, pr := range products {
 		p := "/products/" + strconv.Itoa(i)
 		listed := make(map[string]bool, len(pr.Diseases))
@@ -566,9 +575,12 @@ func (v *validator) products(products []Product, diseases map[string]bool) map[s
 				v.reject(DuplicateValue, dp, ProblemParams{Disease: d})
 			}
 			listed[d] = true
+			if pr.Live {
+				live[d] = true
+			}
 		}
 	}
-	return out
+	return out, live
 }
 
 type validator struct {

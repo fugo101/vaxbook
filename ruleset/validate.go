@@ -137,7 +137,7 @@ func (v *validator) rules(rules []Rule, diseases map[string]bool, products map[s
 		case RuleBooster:
 			v.booster(p, r, seriesDisease)
 		case RuleExtraDose:
-			v.extraDose(p, r, products)
+			v.extraDose(p, r, diseases, products)
 		case RulePrePregnancy:
 			v.requiredSpan(p+"/leadTime", r.LeadTime)
 		}
@@ -179,7 +179,9 @@ func (v *validator) booster(p string, r Rule, seriesDisease map[string]string) {
 }
 
 // extraDose checks the members of an extraDose rule (issue #17 In scope 2).
-func (v *validator) extraDose(p string, r Rule, products map[string]map[string]bool) {
+// Since issue #63 each known product must list the rule's disease, when
+// that disease is known, as for a series' product.
+func (v *validator) extraDose(p string, r Rule, diseases map[string]bool, products map[string]map[string]bool) {
 	switch {
 	case r.Products == nil:
 		v.reject(Required, p+"/products", ProblemParams{})
@@ -193,6 +195,8 @@ func (v *validator) extraDose(p string, r Rule, products map[string]map[string]b
 			v.reject(Required, pp, ProblemParams{})
 		case products[id] == nil:
 			v.reject(UnknownReference, pp, ProblemParams{Product: id})
+		case diseases[r.Disease] && !products[id][r.Disease]:
+			v.reject(ProductDiseaseMismatch, pp, ProblemParams{Disease: r.Disease, Product: id})
 		}
 	}
 	v.requiredSpan(p+"/maxAgeAtDose", r.MaxAgeAtDose)

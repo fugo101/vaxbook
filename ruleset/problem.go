@@ -64,8 +64,9 @@ const (
 	// Added in S3a.
 	DuplicateValue ProblemCode = "DUPLICATE_VALUE"
 	// ProductDiseaseMismatch: a series names a product that does not list
-	// the series' disease. Path: the series' product. Params: disease,
-	// product. Added in S3a.
+	// the series' disease. Path: the series' product. Since #63 also an
+	// extraDose rule's product that does not list the rule's disease; path
+	// /rules/i/products/j. Params: disease, product. Added in S3a.
 	ProductDiseaseMismatch ProblemCode = "PRODUCT_DISEASE_MISMATCH"
 	// StartAgeEmpty: a start-age bracket's max is not certainly after its
 	// min (SAD §5.2 span comparison), so the bracket may hold no age. Path:

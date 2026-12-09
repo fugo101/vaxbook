@@ -18,6 +18,9 @@ func Validate(s *Snapshot) []Problem {
 		v.reject(Empty, "/diseases", ProblemParams{})
 	}
 	diseases := make(map[string]bool, len(s.Diseases))
+	// infoOnly: the diseases whose scheduling is infoOnly or
+	// pregnancyInfoOnly; for a repeated ID the first disease wins.
+	infoOnly := make(map[string]bool, len(s.Diseases))
 	for i, d := range s.Diseases {
 		p := "/diseases/" + strconv.Itoa(i)
 		if v.id(p+"/id", d.ID) {
@@ -33,6 +36,17 @@ func Validate(s *Snapshot) []Problem {
 		// the empty string included, is rejected (issues #16, #18).
 		if sc := d.Scheduling; sc != nil && *sc != Scheduled && *sc != InfoOnly && *sc != PregnancyInfoOnly {
 			v.reject(InvalidValue, p+"/scheduling", ProblemParams{Value: string(*sc)})
+		}
+		// An information-only disease stops before the walk (§5.3 step 10
+		// layers 1 and 4), so a series, a rule or pregnancyConsider of it
+		// can never apply (issue #63, Q139 (a)). A scheduling outside the
+		// enum counts as scheduled here: it has its own Reject.
+		info := informationOnly(d.Scheduling)
+		if info && d.PregnancyConsider {
+			v.reject(InvalidValue, p+"/pregnancyConsider", ProblemParams{})
+		}
+		if _, seen := infoOnly[d.ID]; !seen {
+			infoOnly[d.ID] = info
 		}
 	}
 	products := v.products(s.Products, diseases)
@@ -65,6 +79,8 @@ func Validate(s *Snapshot) []Problem {
 			v.reject(Required, p+"/disease", ProblemParams{})
 		case !diseases[sr.Disease]:
 			v.reject(UnknownReference, p+"/disease", ProblemParams{Disease: sr.Disease})
+		case infoOnly[sr.Disease]:
+			v.reject(InvalidValue, p+"/disease", ProblemParams{})
 		}
 		if sr.Product != nil {
 			pp := p + "/product"
@@ -92,7 +108,7 @@ func Validate(s *Snapshot) []Problem {
 		v.date(p+"/validTo", sr.ValidTo)
 		v.plans(p, sr.Plans, f.warnings(sr, i))
 	}
-	v.rules(s.Rules, diseases, products, seriesDisease)
+	v.rules(s.Rules, diseases, infoOnly, products, seriesDisease)
 	return v.problems
 }
 
@@ -100,8 +116,9 @@ func Validate(s *Snapshot) []Problem {
 // prePregnancy kind, issue #18 In scope 2). The common
 // members come first, then the members of the rule's kind; members of
 // another kind are not checked. A rule of an unknown kind gets only its
-// common checks.
-func (v *validator) rules(rules []Rule, diseases map[string]bool, products map[string]map[string]bool, seriesDisease map[string]string) {
+// common checks. A rule of an information-only disease (infoOnly) gets
+// INVALID_VALUE on its disease and no overlap check (issue #63).
+func (v *validator) rules(rules []Rule, diseases, infoOnly map[string]bool, products map[string]map[string]bool, seriesDisease map[string]string) {
 	ids := make(map[string]bool, len(rules))
 	for i, r := range rules {
 		p := "/rules/" + strconv.Itoa(i)
@@ -124,6 +141,8 @@ func (v *validator) rules(rules []Rule, diseases map[string]bool, products map[s
 			v.reject(Required, p+"/disease", ProblemParams{})
 		case !diseases[r.Disease]:
 			v.reject(UnknownReference, p+"/disease", ProblemParams{Disease: r.Disease})
+		case infoOnly[r.Disease]:
+			v.reject(InvalidValue, p+"/disease", ProblemParams{})
 		case (r.Kind == RuleBooster || r.Kind == RulePrePregnancy) && slices.ContainsFunc(rules[:i], func(e Rule) bool {
 			return e.Kind == r.Kind && e.Disease == r.Disease && boundsOverlap(e.ValidFrom, e.ValidTo, r.ValidFrom, r.ValidTo)
 		}):
@@ -226,6 +245,13 @@ func (v *validator) startAge(p string, sa StartAge, overlaps []string) {
 	for _, id := range overlaps {
 		v.reject(StartAgeOverlap, p, ProblemParams{ID: id})
 	}
+}
+
+// informationOnly reports whether a disease's scheduling is infoOnly or
+// pregnancyInfoOnly: the engine never walks its series or applies its
+// rules (§5.3 step 10 layers 1 and 4).
+func informationOnly(sc *Scheduling) bool {
+	return sc != nil && (*sc == InfoOnly || *sc == PregnancyInfoOnly)
 }
 
 // validBracket reports whether a start-age bracket is present with a

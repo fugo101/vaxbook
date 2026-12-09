@@ -44,7 +44,9 @@ const (
 	// S7). Params: value. Since S6 also on a booster rule's seasonWindow
 	// when every is present too, with no params. Since #63 also on a
 	// booster rule's every that is a valid zero span ("P0D", "P0Y"), with
-	// params value.
+	// params value; and, with no params, on a rule's or series' disease
+	// that is infoOnly or pregnancyInfoOnly, and on pregnancyConsider of
+	// such a disease.
 	InvalidValue ProblemCode = "INVALID_VALUE"
 	// DuplicateID: an ID is used twice in its scope (diseases, products,
 	// series, the plans of a series, and since S6 rules). Params: id.

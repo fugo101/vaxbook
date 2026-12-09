@@ -671,7 +671,9 @@ func TestHistoryLayersJoinedRunDue(t *testing.T) {
 // 102w: g-2025 (until 2026-01-01; one dose minAge 6w due birth + 2y); from
 // 2026-01-01 to 2026-01-05 s-young [6w, 2y) (due birth + 2y) and s-old [2y,
 // —) (due birth + 102w); nothing from 2026-01-05. Birth 2024-01-01, day
-// (6w@b = 2024-02-12, 102w@b = 2025-12-15), no dose, today 2025-12-15.
+// (6w@b = 2024-02-12, 102w@b = 2025-12-15), no dose, today 2025-12-16
+// (one day after Du_B, so that the cut-offs below are today: issue #62
+// reads a cut-off after today as today).
 //   - Today's run (g-2025): E = 2024-02-12, Du = 2026-01-01, O = 01-08.
 //     The run at 01-01 (age 2y at B → s-old): Du_B = 2025-12-15, clean, k =
 //     1, so it joins. The run at 01-05 has no series → the merge fails → ⚪
@@ -679,9 +681,9 @@ func TestHistoryLayersJoinedRunDue(t *testing.T) {
 //     [s-old]}].
 //   - {series s-old} suspension → ⚪ [RULE_CHANGE_PENDING, SUSPENDED]: s-old
 //     joined before the failing run.
-//   - notFinished at 2025-12-16: the joined run's Du_B 2025-12-15 < 12-16 →
-//     ⚪ [RULE_CHANGE_PENDING, NOT_ENTERED], pending [q].
-//   - {q, unknown, createdAt 2025-12-16} → ⚪ [RULE_CHANGE_PENDING,
+//   - notFinished at 2025-12-16 (today): the joined run's Du_B 2025-12-15 <
+//     12-16 → ⚪ [RULE_CHANGE_PENDING, NOT_ENTERED], pending [q].
+//   - {q, unknown, createdAt 2025-12-16 (today)} → ⚪ [RULE_CHANGE_PENDING,
 //     DECLARED_UNKNOWN], not pending.
 //   - Control, notFinished at 2025-12-16 with the later runs switched off:
 //     today's run alone, 🟠 {1, 2024-02-12, 2026-01-01, 2026-01-08}, not
@@ -698,11 +700,11 @@ func TestHistoryLayersFailedMergeRun(t *testing.T) {
 	)
 	e := newEngine(t, snap, warnCodes(snap)...)
 	used, birth := []string{"g-2025"}, dayDate("2024-01-01")
-	in := engine.Input{Today: mustDate(t, "2025-12-15"), Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
+	in := engine.Input{Today: mustDate(t, "2025-12-16"), Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
 	out := historyOutput(t, e, in)
 	checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, rulePending))
 	checkPending(t, out)
-	laterRunsAre(t, e, "2025-12-15", birth, []engine.LaterView{{B: mustDate(t, "2026-01-01"), AtK: []string{"s-old"}}})
+	laterRunsAre(t, e, "2025-12-16", birth, []engine.LaterView{{B: mustDate(t, "2026-01-01"), AtK: []string{"s-old"}}})
 
 	suspendOld := in
 	suspendOld.Suspensions = []engine.Suspension{{Kind: engine.SuspendSeries, ID: "s-old"}}
@@ -728,12 +730,15 @@ func TestHistoryLayersFailedMergeRun(t *testing.T) {
 	checkPending(t, off)
 }
 
-// TestHistoryLayersCappedDue (issue #50, from PR #48): layers 6 and 7
-// compare the shown, capped due date with the cut-off, strictly (sad:396,
-// sad:402). A cap only lowers a due date, so each case pairs a cut-off in
-// (capped Du, uncapped Du], which masks, with its mirror at the boundary,
-// cut-off = capped Du, which does not. A lowered due date is never before
-// today, so the cut-offs lie after today (Validate only range-checks them).
+// TestHistoryLayersCappedDue (issue #50, from PR #48; issue #62): layers 6
+// and 7 compare the shown, capped due date with the cut-off, strictly
+// (sad:396, sad:402). A cap only lowers a due date, and a lowered due date
+// is never before today, so a cut-off in (capped Du, uncapped Du] lies after
+// today. Issue #62 (Q133 (a)) reads a historyStatusAt or a createdAt after
+// today as today, so a capped due date is never masked: each case pairs a
+// cut-off in (capped Du, uncapped Du], which before #62 masked, with its
+// mirror at the boundary, cut-off = capped Du, and both now show the
+// result unchanged.
 //
 // No later runs. Series c of disease q (generic, childhood, maxAgeComplete
 // 2y; one dose minAge 1y due birth + 3y). Birth 2024-03-01, day, no dose,
@@ -741,10 +746,9 @@ func TestHistoryLayersFailedMergeRun(t *testing.T) {
 // = 2027-03-01; L = 2y@b − 1d = 2026-02-28 and F = today ≤ L → Du = O =
 // 02-28 with DUE_CAPPED_BY_MAX_AGE{2026-02-28}; Du ∈ (T30, T6m] → 🟡 {1,
 // 2025-03-01, 2026-02-28, 2026-02-28}.
-//   - notFinished at 2026-03-01 → ⚪ [DUE_CAPPED_BY_MAX_AGE{2026-02-28},
-//     NOT_ENTERED], pending [q] (the uncapped 2027-03-01 would not mask);
-//     {q, unknown, createdAt 2026-03-01} → ⚪
-//     [DUE_CAPPED_BY_MAX_AGE{2026-02-28}, DECLARED_UNKNOWN].
+//   - notFinished at 2026-03-01, read as today 2025-10-01: 02-28 is not
+//     before 10-01 → 🟡 unchanged, not pending; {q, unknown, createdAt
+//     2026-03-01} → 🟡 unchanged.
 //   - Mirror: notFinished at 2026-02-28, and unknown with createdAt
 //     2026-02-28 → 🟡 unchanged, not pending.
 //
@@ -753,8 +757,8 @@ func TestHistoryLayersFailedMergeRun(t *testing.T) {
 // 2026-01-15; the run at B is capped at 01-14; merged 🟡 {2, 2025-12-18,
 // 2026-01-14, 2026-01-14}, [DUE_CAPPED_BY_MAX_AGE{2026-01-14}].
 //   - notFinished at 2026-01-15 (merged capped 01-14 < 01-15 ≤ today's
-//     uncapped 01-15) → ⚪ [DUE_CAPPED_BY_MAX_AGE{2026-01-14}, NOT_ENTERED],
-//     pending [q] (a dose record, so no variant).
+//     uncapped 01-15), read as today 2025-12-01: neither 01-14 nor 01-15 is
+//     before 12-01 → 🟡 unchanged, not pending.
 //   - Mirror: notFinished at 2026-01-14 → 🟡 unchanged, not pending.
 func TestHistoryLayersCappedDue(t *testing.T) {
 	t.Parallel()
@@ -774,10 +778,10 @@ func TestHistoryLayersCappedDue(t *testing.T) {
 		out := historyOutput(t, e, in)
 		checkAssessment(t, pick(t, out, "q"), shown)
 		out = historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2026-03-01"))
-		checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, lastDay, notEntered))
-		checkPending(t, out, "q")
+		checkAssessment(t, pick(t, out, "q"), shown)
+		checkPending(t, out)
 		out = historyOutput(t, e, unknownDecl("2026-03-01"))
-		checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, lastDay, declUnknown))
+		checkAssessment(t, pick(t, out, "q"), shown)
 
 		out = historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2026-02-28"))
 		checkAssessment(t, pick(t, out, "q"), shown)
@@ -795,13 +799,14 @@ func TestHistoryLayersCappedDue(t *testing.T) {
 		in := engine.Input{Today: mustDate(t, "2025-12-01"), Profile: engine.Profile{Birth: dayDate("2024-05-15")},
 			Doses: []engine.DoseRecord{qDose("r1", "2025-11-20")}}
 
+		shown := upcoming(t, used, false, nextDose(t, 2, "2025-12-18", "2026-01-14", "2026-01-14"), lastDay)
+
 		out := historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2026-01-15"))
-		checkAssessment(t, pick(t, out, "q"), unknownAt("q", used, false, lastDay, notEntered))
-		checkPending(t, out, "q")
+		checkAssessment(t, pick(t, out, "q"), shown)
+		checkPending(t, out)
 
 		out = historyOutput(t, e, withStatus(t, in, engine.HistoryNotFinished, "2026-01-14"))
-		checkAssessment(t, pick(t, out, "q"),
-			upcoming(t, used, false, nextDose(t, 2, "2025-12-18", "2026-01-14", "2026-01-14"), lastDay))
+		checkAssessment(t, pick(t, out, "q"), shown)
 		checkPending(t, out)
 	})
 }

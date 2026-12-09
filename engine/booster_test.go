@@ -838,8 +838,10 @@ func TestBoosterBuffer(t *testing.T) {
 //     2020-06-01, 2020-06-01, 2020-06-08};
 //   - the same rule, today 2020-06-03 → 🟠 with the same dates (E ≤ today
 //     < O);
-//   - every P0D with buffer P1M, today 2026-06-01 → 🔴 {5, 2020-06-01,
-//     2020-06-01, 2020-07-01}: O = Du + max(P1M, 7 d).
+//   - every P1D with buffer P1M (last + every = 2015-06-02), today
+//     2026-06-01 → 🔴 {5, 2020-06-01, 2020-06-01, 2020-07-01}: O = Du +
+//     max(P1M, 7 d). (It was every P0D before issue #63 made a zero every
+//     a Reject.)
 //
 // Pins the max with E in the every-N due date.
 func TestBoosterEveryNeverDueBeforeEarliest(t *testing.T) {
@@ -874,7 +876,7 @@ func TestBoosterEveryNeverDueBeforeEarliest(t *testing.T) {
 			at(t, "tetanus", engine.BucketOverdue, nextDose(t, 5, "2020-06-01", "2020-06-01", "2020-06-08"), tetUsed, false, completeR, boosterDue)},
 		{"every P2Y, today 2020-06-03", variant("P2Y", ""), early,
 			at(t, "tetanus", engine.BucketDue, nextDose(t, 5, "2020-06-01", "2020-06-01", "2020-06-08"), tetUsed, false, completeR, boosterDue)},
-		{"every P0D, buffer P1M", variant("P0D", "P1M"), g4,
+		{"every P1D, buffer P1M", variant("P1D", "P1M"), g4,
 			at(t, "tetanus", engine.BucketOverdue, nextDose(t, 5, "2020-06-01", "2020-06-01", "2020-07-01"), tetUsed, false, completeR, boosterDue)},
 	} {
 		t.Run(c.name, func(t *testing.T) {

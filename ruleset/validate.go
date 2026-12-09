@@ -154,7 +154,12 @@ func (v *validator) booster(p string, r Rule, seriesDisease map[string]string) {
 	if r.Every == nil && r.SeasonWindow == nil {
 		v.reject(Required, p+"/every", ProblemParams{})
 	}
-	v.maxAgeSpan(p+"/every", r.Every)
+	// A zero every would make every dose date the last one again; JSON
+	// "P0D" (any unit) decodes to a valid zero span, a Go-built Span{} is
+	// REQUIRED as before (issue #63, from PR #49).
+	if e, ok := v.maxAgeSpan(p+"/every", r.Every); ok && e.N == 0 {
+		v.reject(InvalidValue, p+"/every", ProblemParams{Value: e.String()})
+	}
 	if sw := r.SeasonWindow; sw != nil {
 		if r.Every != nil {
 			v.reject(InvalidValue, p+"/seasonWindow", ProblemParams{})

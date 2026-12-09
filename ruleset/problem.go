@@ -42,7 +42,9 @@ const (
 	// InvalidValue: a value is outside its enum or pattern, such as an
 	// invalid span of a rule (since S6; a prePregnancy rule's leadTime since
 	// S7). Params: value. Since S6 also on a booster rule's seasonWindow
-	// when every is present too, with no params.
+	// when every is present too, with no params. Since #63 also on a
+	// booster rule's every that is a valid zero span ("P0D", "P0Y"), with
+	// params value.
 	InvalidValue ProblemCode = "INVALID_VALUE"
 	// DuplicateID: an ID is used twice in its scope (diseases, products,
 	// series, the plans of a series, and since S6 rules). Params: id.

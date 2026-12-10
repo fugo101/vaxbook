@@ -212,22 +212,15 @@ func TestCappedEndsDisagree(t *testing.T) {
 	})
 }
 
-// TestCappedSubRangesDifferentLastDays (issue #28 In scope 3, F05.5, P1):
-// agreeing step-4 results must not show a later last day than an earlier
-// birth date has. One generic group, no dose: q-a (startAge [0, 12m), one
-// dose, minAge 6w, due birth + 13m, maxAgeComplete 105w) and q-b (startAge
-// [12m, 24m), one dose, minAge 12m, due birth + 24m, maxAgeComplete 24m).
-// Birth 2023 (year), today 2024-12-10: the range splits at 2023-12-11, q-b
-// before it and q-a from it. From b_old = 2023-01-01, q-b's L is 2024-12-31
-// and q-a's 2025-01-04. Every evaluated date is 🟠 with
-// DUE_CAPPED_BY_MAX_AGE, but the older sub-range's last day is 12-31 while
-// the later one shows 2025-01-04, past the last day of someone born
-// 2023-01-01 (only q-b is open to them). Different last days are a
-// difference involving a maximum-age cap → ⚪
-// BIRTH_DATE_IMPRECISE{fullBirthDate}, with both cap reasons, latest first.
-// q-a's due date P13M lies past its bracket max P12M and q-b above it has
-// maxAgeComplete: #46's shape, so the rule set gets the issue #63 Warn
-// DUE_PAST_BRACKET_MAX{q-b}.
+// TestCappedSubRangesDifferentLastDays (SAD §5.3 steps 4 and 7, issue #46,
+// Q146): birth 2023 (year), today 2024-12-10, and b_old = 2023-01-01. The
+// range splits at 2023-12-11, with q-b before it and q-a from it. For q-a,
+// E = b_late + 6w = 2024-02-11, so F_c = today, before q-b's reach ends at
+// b_late + 24m = 2025-12-31. q-b's entry − 1 = b_s + 12m − 1 = 2024-12-10.
+// Its L_1 is min(b_old + 24m − 1, b_s + 24m − 1) = min(2024-12-31,
+// 2025-12-10), so X takes 2024-12-31. This tightens q-a's own limit of
+// b_old + 105w − 1 = 2025-01-04. Before #46 the sub-ranges capped on
+// different days. Now both cap Du and O at 2024-12-31 and agree (due).
 func TestCappedSubRangesDifferentLastDays(t *testing.T) {
 	t.Parallel()
 	qa := qSeries(t, "q-a", "", "", "P105W", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, "P13M")})
@@ -236,6 +229,30 @@ func TestCappedSubRangesDifferentLastDays(t *testing.T) {
 	qb.StartAge = &ruleset.StartAge{Min: *spanOf(t, "P12M"), Max: spanOf(t, "P24M")}
 	s := oneDiseaseSnapshot(nil, qa, qb)
 	e := newEngine(t, s, ruleset.DuePastBracketMax, ruleset.FirstDoseMinAgeAboveStartAge, ruleset.FirstDoseMinAgeDiffers)
+	got := assessmentOf(t, e, "q", "2024-12-10", engine.RecalledDate{Value: "2023", Precision: engine.Year})
+	checkAssessment(t, got, engine.Assessment{
+		Disease: "q", Bucket: engine.BucketDue, SeriesUsed: []string{"q-a"}, Estimated: true,
+		NextDose: nextDose(t, 1, "2024-02-11", "2024-12-31", "2024-12-31"),
+		Reasons:  []engine.Reason{capped("2024-12-31")},
+	})
+}
+
+// TestCappedSubRangesDifferentLastDaysGroupMax (SAD §5.3 steps 4 and 7,
+// issue #28 In scope 3, Q150): the same split at 2023-12-11, with only the
+// group's last bracket max P24M on q-b. On the older sub-range, q-b caps
+// at b_s + 24m − 1 = 2024-12-31, before its due at b_late + 24m. On the
+// later sub-range, X is max(q-b's entry − 1, b_s + 24m − 1) =
+// max(2024-12-10, 2025-12-10), so q-a still caps at its own limit,
+// b_old + 105w − 1 = 2025-01-04. Different last days give
+// BIRTH_DATE_IMPRECISE{fullBirthDate}, with both cap reasons, latest first.
+func TestCappedSubRangesDifferentLastDaysGroupMax(t *testing.T) {
+	t.Parallel()
+	qa := qSeries(t, "q-a", "", "", "P105W", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, "P13M")})
+	qa.StartAge = &ruleset.StartAge{Min: *spanOf(t, "P0D"), Max: spanOf(t, "P12M")}
+	qb := qSeries(t, "q-b", "", "", "", []ruleset.DoseRule{rule(t, "P12M", "", "", ruleset.FromBirth, "P24M")})
+	qb.StartAge = &ruleset.StartAge{Min: *spanOf(t, "P12M"), Max: spanOf(t, "P24M")}
+	s := oneDiseaseSnapshot(nil, qa, qb)
+	e := newEngine(t, s, ruleset.FirstDoseMinAgeAboveStartAge, ruleset.FirstDoseMinAgeDiffers)
 	got := assessmentOf(t, e, "q", "2024-12-10", engine.RecalledDate{Value: "2023", Precision: engine.Year})
 	checkAssessment(t, got, engine.Assessment{
 		Disease: "q", Bucket: engine.BucketUnknown, SeriesUsed: []string{"q-a"}, Estimated: true,

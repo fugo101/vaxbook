@@ -452,3 +452,48 @@ func TestLastAllowedByForwardChain(t *testing.T) {
 		t.Errorf("without maxAgeComplete: C_1 = %+v, want absent", got)
 	}
 }
+
+// TestDoseOneLimitAboveEntryFromSubRange (SAD §5.3 steps 4 and 7, Q65,
+// Q73, Q146): b2's entry − 1 at b_s is 2000-03-02 + 15y − 1 =
+// 2015-03-01, later than its completion limit at b_old (2000-01-01 +
+// 179m − 1 = 2014-11-30). Both lk and lim take the entry term. At b,
+// entry − 1 = 2015-12-30 is later than the completion limit 2015-11-29,
+// so limOwn takes 2015-12-30.
+func TestDoseOneLimitAboveEntryFromSubRange(t *testing.T) {
+	t.Parallel()
+	s, err := ruleset.Decode([]byte(`{
+		"version": "v", "illustrative": true,
+		"diseases": [{"id": "q", "name": "Q"}], "products": [],
+		"series": [
+			{"id": "a", "disease": "q", "stage": "childhood", "startAge": {"min": "P9Y", "max": "P15Y"},
+			 "plans": [{"id": "a", "doses": [{"minAge": "P9Y", "recommended": {"from": "birth", "offset": "P16Y"}}]}]},
+			{"id": "b2", "disease": "q", "stage": "childhood", "startAge": {"min": "P15Y"}, "maxAgeComplete": "P179M",
+			 "plans": [{"id": "a", "doses": [{"minAge": "P9Y", "recommended": {"from": "birth", "offset": "P16Y"}}]}]}
+		]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := New(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := onlySegment(t, e, 0).series[0]
+	b := birthEnd{
+		date: d(t, "2000-12-31"), known: true,
+		old: d(t, "2000-01-01"), late: d(t, "2000-12-31"), start: d(t, "2000-03-02"),
+	}
+	l := a.limitsAt(1, b, nil, false, d(t, "2009-12-31"))
+	for _, c := range []struct {
+		name      string
+		got, want bound
+	}{
+		{"lk", l.lk, dateBound(d(t, "2015-03-01"))},
+		{"lim", l.lim, dateBound(d(t, "2015-03-01"))},
+		{"limOwn", l.limOwn, dateBound(d(t, "2015-12-30"))},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s = %s (kind %d), want %s", c.name, c.got.day, c.got.kind, c.want.day)
+		}
+	}
+}

@@ -10,15 +10,22 @@ import "slices"
 //
 //	L_c       = b_old + maxAgeComplete − 1 day
 //	S_c       = min(b_old + maxAgeStart, b_s + the group's last bracket max) − 1 day
-//	Limit_c,k = L_c, and min(L_c, S_c) when k = 1
+//	Limit_c,k = L_c, and min(L_c, S_c, X_c) when k = 1
 //	C_c,k     = the latest day for dose k from which doses k+1…n, each on its
 //	            earliest date, still end by L_c (lastAllowed)
-//	L_c,k     = min(C_c,k, S_c when k = 1)
+//	L_c,k     = min(C_c,k, S_c and X_c when k = 1)
 //
-// b_old is the older end of the whole birth range and b_s the older end of
-// the evaluated sub-range (Q65, Q73; birthEnd). The same values with b in
-// place of b_old and b_s (Limit^b, L^b), with F_c^lo from the earliest
-// possible dose dates (ownFLo), decide only whether an out-of-age
+// X_c is the limit of the brackets above c (issue #46, Q146). After the
+// last bracket X is absent. For each later bracket u in reverse order,
+// X(u) = max(entry(u) − 1, min(own(u), X(next))), with entry(u) =
+// b_s + floor(u) and own(u) the corresponding dose-1 limit of u before
+// its X term. Skip u when b_late + max(u) ≤ F_c. Like S_c, X_c is a lower
+// bound of the last valid day.
+//
+// b_old and b_late are the ends of the whole birth range and b_s the older
+// end of the evaluated sub-range (Q65, Q73; birthEnd). The same values
+// with b in place of those dates (Limit^b, L^b), with F_c^lo from the
+// earliest possible dose dates (ownFLo), decide only whether an out-of-age
 // conclusion is certain at b.
 
 // boundKind is the state of a limit: absent (no limit), impossible (no day
@@ -53,6 +60,17 @@ func (x bound) min(y bound) bound {
 		return y
 	case y.day.Before(x.day):
 		return y
+	}
+	return x
+}
+
+// atLeast raises a present bound to d if it is earlier or impossible.
+func (x bound) atLeast(d Date) bound {
+	switch x.kind {
+	case boundImpossible:
+		return dateBound(d)
+	case boundDate:
+		return dateBound(maxDate(x.day, d))
 	}
 	return x
 }
@@ -97,22 +115,62 @@ func (s seriesModel) startBound(ageBirth, bracketBirth Date) bound {
 
 // limitsAt computes the limits of series s for next dose k at birth date b.
 // first is the first-dose anchor step 7 used (nil if none); stopped is set
-// when step 7 stopped, so C_c,k is not needed.
-func (s seriesModel) limitsAt(k int, b birthEnd, first *Range, stopped bool) limits {
-	if !b.known || !s.hasMaxAges() {
+// when step 7 stopped, so C_c,k is not needed. For k = 1 the limits also
+// read the brackets above, using the candidate's own F_c (f) to skip
+// brackets whose reach has ended (#46, Q146, Q148).
+func (s seriesModel) limitsAt(k int, b birthEnd, first *Range, stopped bool, f Date) limits {
+	if !b.known || !s.hasMaxAges() && (k != 1 || !s.limitedAbove()) {
 		return limits{}
 	}
 	l := limits{lc: s.completeBound(b.older()), lcOwn: s.completeBound(b.date)}
 	l.lim, l.limOwn = l.lc, l.lcOwn
-	var sc bound
+	var sc, xk bound
 	if k == 1 {
-		sc = s.startBound(b.older(), b.subStart())
-		l.lim, l.limOwn = l.lim.min(sc), l.limOwn.min(s.startBound(b.date, b.date))
+		old, sub := b.older(), b.subStart()
+		sc = s.startBound(old, sub)
+		xl := s.aboveLimit(sub, b.later(), f, func(u seriesModel) bound {
+			return u.completeBound(old).min(u.startBound(old, sub))
+		})
+		xb := s.aboveLimit(b.date, b.date, f, func(u seriesModel) bound {
+			return u.completeBound(b.date).min(u.startBound(b.date, b.date))
+		})
+		l.lim = l.lc.min(sc).min(xl)
+		l.limOwn = l.lcOwn.min(s.startBound(b.date, b.date)).min(xb)
+		if !stopped {
+			xk = s.aboveLimit(sub, b.later(), f, func(u seriesModel) bound {
+				return u.lastAllowed(1, b, nil, u.completeBound(old)).min(u.startBound(old, sub))
+			})
+		}
 	}
 	if !stopped {
-		l.lk = s.lastAllowed(k, b, first, l.lc).min(sc)
+		l.lk = s.lastAllowed(k, b, first, l.lc).min(sc).min(xk)
 	}
 	return l
+}
+
+// limitedAbove reports whether a later bracket has a maximum age of its
+// own. The group's last bracket max already applies to s.
+func (s seriesModel) limitedAbove() bool {
+	for _, u := range s.above {
+		if u.maxStart.ok || u.maxComplete.ok {
+			return true
+		}
+	}
+	return false
+}
+
+// aboveLimit folds the later brackets' own limits into X_c, skipping any
+// bracket whose reach has ended by f for every birth date considered.
+func (s seriesModel) aboveLimit(bracketBirth, reachBirth, f Date, own func(seriesModel) bound) bound {
+	var x bound
+	for i := len(s.above) - 1; i >= 0; i-- {
+		u := s.above[i]
+		if u.start.max.ok && !reachBirth.AddSpan(u.start.max.span).After(f) {
+			continue
+		}
+		x = own(u).min(x).atLeast(bracketBirth.AddSpan(u.start.floor.span).AddDays(-1))
+	}
+	return x
 }
 
 // lastAllowed is C_c,k (Q70): the latest day d for dose k such that doses

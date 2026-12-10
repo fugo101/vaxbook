@@ -4,7 +4,7 @@
 |---|---|
 | **Version** | 1.3 — 2026-11-24: accessibility target WCAG 2.2 level AA (§1, §17). 1.2 — 2026-11-21: BE skeleton decisions (§3, §8, §12, §18; issue #5). 1.1 — 2026-11-11: engine semantics (§5.6 B1–B13) settled in spec v1.2; v1.0 approved by the project owner on 2026-11-10 |
 | **Date** | 2026-11-24 |
-| **Inputs** | [`feature-spec-mvp.md`](feature-spec-mvp.md) v1.0, v1.2 (engine semantics EQ1–EQ27, Appendix C) and v1.3 (§17 items 6–18, Appendix D), [`research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), SAD grilling session (Q1–Q34), engine prototype (removed in engine S8, #19; see the 2026-11-10 review note and git history) |
+| **Inputs** | [`feature-spec-mvp.md`](feature-spec-mvp.md) v1.0, v1.2 (engine semantics EQ1–EQ27, Appendix C), v1.3 (§17 items 6–18, Appendix D) and v1.4 (§17 item 19 and issue #46, Appendix E), [`research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), SAD grilling session (Q1–Q34), engine prototype (removed in engine S8, #19; see the 2026-11-10 review note and git history) |
 | **Hard-to-reverse decisions** | [`docs/adr/`](adr/) — ADR-0001 → 0011 |
 | **Terminology** | [`GLOSSARY.md`](../GLOSSARY.md) |
 
@@ -1054,7 +1054,7 @@ sequenceDiagram
    - `RULE_VALIDITY_BOUNDED` stays with its existing message as an authoring hint (F05.2, F11.4, Q154).
    - The dose-date and later-segment checks supersede the description of these rules in spec v1.3 Appendix D's note on issue #61.
 
-Items 1–4 were applied in spec v1.1 (Appendix B); item 5 was applied in spec v1.2 (Appendix C); items 6–18 were applied in spec v1.3 (Appendix D, issue #66). Item 19 is not yet applied to the spec. Appendix A was not edited.
+Items 1–4 were applied in spec v1.1 (Appendix B); item 5 was applied in spec v1.2 (Appendix C); items 6–18 were applied in spec v1.3 (Appendix D, issue #66). Item 19 was applied in spec v1.4 (Appendix E), together with issue #46's limit from the brackets above (§5.3 step 7 "Brackets above", spec F05.4b). Appendix A was not edited.
 
 ## 18. Next steps
 

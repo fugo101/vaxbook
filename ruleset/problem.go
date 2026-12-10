@@ -150,9 +150,8 @@ const (
 	// #63.
 	AfterSeriesNotInEffect ProblemCode = "AFTER_SERIES_NOT_IN_EFFECT"
 	// RuleValidityBounded: Warn. A booster, extraDose or sameProduct rule
-	// has a finite validTo, and its window is not empty; the engine judges
-	// these rules only on today's segment (#61). Path: the rule's validTo.
-	// No params. Added in #63.
+	// has a finite validTo and a non-empty window. Path: the rule's validTo.
+	// No params. Added in #63 and kept after #61 as an authoring hint (Q154).
 	RuleValidityBounded ProblemCode = "RULE_VALIDITY_BOUNDED"
 	// DuePastBracketMax: Warn. A start-age bracket's dose-1 due or overdue
 	// date can lie at or past its max, and a bracket certainly above it in

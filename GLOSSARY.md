@@ -99,7 +99,7 @@ The age before which every dose of a series must be given (`maxAgeComplete`), an
 _Avoid_: Last allowed day (the day derived from it for one next dose)
 
 **Validity window** — *Thời gian hiệu lực*:
-The days a series or, since engine S6, a rule is in effect: a half-open range [`validFrom`, `validTo`), either bound optional (unbounded when absent). A successor that replaces a series starts on the day the old one ends. The engine schedules the next dose with the series in effect today and checks its dates against each later segment that starts by its overdue date (engine S4d); it accepts a given dose that met the series in effect on its date (a version). A rule applies iff its window contains today; it is never judged on a dose date.
+The days a series or, since engine S6, a rule is in effect: a half-open range [`validFrom`, `validTo`), either bound optional (unbounded when absent). A successor that replaces a series starts on the day the old one ends. The engine schedules the next dose with the series in effect today and checks its dates against each later segment that starts by its overdue date (engine S4d); it accepts a given dose that met the series in effect on its date (a version). A booster rule applies on today's segment and its dates are checked against later segments that start by its overdue date. An `extraDose` or `sameProduct` rule is judged on a dose date or today (issue #61).
 _Avoid_: Effective period (ambiguous with a dose date range), Validity range
 
 **Validity segment**:

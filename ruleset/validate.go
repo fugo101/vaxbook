@@ -168,10 +168,9 @@ func (v *validator) rules(rules []Rule, diseases, infoOnly, live map[string]bool
 		}
 		v.date(p+"/validFrom", r.ValidFrom)
 		v.date(p+"/validTo", r.ValidTo)
-		// The engine judges these kinds on today's segment only and
-		// applies no successor rule to dates past validTo (#61), so a
-		// bounded one is a Warn for the reviewer until #61 lands (issue
-		// #63, Q135 (a)). An empty window has its own Reject.
+		// Kept after #61 as an authoring hint (Q154): a successor that
+		// changes booster dates can make an assessment unknown before
+		// the bound. An empty window has its own Reject.
 		switch r.Kind {
 		case RuleBooster, RuleExtraDose, RuleSameProduct:
 			if usableDate(r.ValidTo) != nil && !emptyWindow(r.ValidFrom, r.ValidTo) {

@@ -754,10 +754,11 @@ const (
 	// params. Added in S6 (issue #17).
 	ReasonBoosterDue ReasonCode = "BOOSTER_DUE"
 	// ReasonSwitchedProduct: informational. The disease has a sameProduct
-	// rule in effect today, and its dose records that are not extra doses
-	// name two or more distinct known products (SAD §5.3 step 5). Emitted
-	// once before step 4; it never changes the bucket. No params. Added in
-	// S6 (issue #17).
+	// rule in effect today or on a possible date of a record that names a
+	// known product (issue #61, Q152), and its dose records that are not
+	// extra doses name two or more distinct known products (SAD §5.3 step
+	// 5). Emitted once before step 4; it never changes the bucket. No
+	// params. Added in S6 (issue #17).
 	ReasonSwitchedProduct ReasonCode = "SWITCHED_PRODUCT"
 	// ReasonInPregnancy: informational. The reason of BlockInPregnancy: the
 	// profile is pregnant and the disease has pregnancyConsider or is

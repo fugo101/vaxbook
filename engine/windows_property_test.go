@@ -50,19 +50,28 @@ func windowed(s *ruleset.Snapshot) bool {
 	return slices.ContainsFunc(s.Series, func(sr ruleset.Series) bool { return sr.ValidFrom != nil || sr.ValidTo != nil })
 }
 
-// boundaries returns the validity bounds of disease's series, ascending.
+// boundaries returns the disease's series and rule bounds, ascending.
+// Rule bounds have cut segments since S6 and can start a booster check
+// or an extraDose run since issue #61.
 func boundaries(s *ruleset.Snapshot, disease string) []engine.Date {
 	var out []engine.Date
-	for _, sr := range s.Series {
-		if sr.Disease != disease {
-			continue
-		}
-		from, to, hasFrom, hasTo := windowOf(sr)
+	add := func(fromBound, toBound *ruleset.Date) {
+		from, to, hasFrom, hasTo := windowOf(ruleset.Series{ValidFrom: fromBound, ValidTo: toBound})
 		if hasFrom {
 			out = append(out, from)
 		}
 		if hasTo {
 			out = append(out, to)
+		}
+	}
+	for _, sr := range s.Series {
+		if sr.Disease == disease {
+			add(sr.ValidFrom, sr.ValidTo)
+		}
+	}
+	for _, r := range s.Rules {
+		if r.Disease == disease {
+			add(r.ValidFrom, r.ValidTo)
 		}
 	}
 	slices.SortFunc(out, engine.Date.Compare)
@@ -493,10 +502,11 @@ func readCopyAsOriginal(a *engine.Assessment, copyID, origID string) {
 // nothing either: half the cuts outside a dose range lie in (today, today +
 // 400d], and within (today, O] when the copied disease has a clean next
 // dose whose overdue date O is after today (engine.CleanOverdues), the
-// range where the boundary would get a later run without the identical-
-// segment skip. The result must have no later run (engine.ResultViews'
-// Later), and a counter fails the test when no cut lies in (today, O] of
-// such a result. A fixture with start-age brackets also gets propertyRuns
+// range where a series boundary would get a later run without the
+// identical-segment skip. CleanOverdues also gives booster overdue dates
+// (issue #61, Q155): step 8 checks a cut by O without an identical-segment
+// skip and must agree. The result must have no series later run
+// (engine.ResultViews' Later), and a counter requires a cut in (today, O]. A fixture with start-age brackets also gets propertyRuns
 // / 2 no-dose inputs whose child is 1 to 40 days below a bracket max today,
 // with a series of that bracket's disease copied. The fixtures' brackets
 // give such a child no clean overdue date after today, so these draws

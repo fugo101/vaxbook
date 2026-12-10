@@ -17,23 +17,21 @@ import (
 // products, bracket order, floors and groupMax all follow from which series
 // are in effect. Steps 3–9 run on the segment that contains today.
 //
-// Since S6 the disease-level rules (Snapshot.rules) have the same half-open
-// windows, and their bounds join the series bounds: each segment's model
-// also holds the rules in effect on its first day, and an assessment reads
-// the segment that contains today, so a rule applies iff its window
-// contains today (issue #17 In scope 4). same[i] compares series only, so a
-// segment cut only by a rule bound is "same" as the one before it: the
-// later runs skip it, and it adds no rule version, its series being twins
-// of today's. Rules are never judged on a dose date or a later segment.
+// Since S6 the disease-level rules have the same half-open windows, and
+// their bounds join the series bounds. Each segment holds its active
+// booster and prePregnancy rules and every extraDose and sameProduct
+// rule with its window, for judging a dose on its date or today (issue
+// #61, Q152). Series later runs include changes in active extraDose
+// rules; a booster is checked at every boundary through its overdue date
+// (Q155). Rule bounds add no series versions by themselves.
 
 // diseaseTimeline is one disease's models per validity segment. Segment i
 // runs from starts[i] up to the day before starts[i+1]; starts[0] is the
 // zero Date and stands for no lower bound. A snapshot with no windows has
 // one segment, compiled exactly as before S4c. same[i] reports, for i ≥ 1,
-// that segment i has the same series rules as segment i − 1
-// (compileVersions; the disease-level rules are not compared, issue #17 In
-// scope 4), so the later runs skip boundary starts[i] (issue #36); nil
-// with one segment.
+// that segment i has the same series rules and active extraDose rules as
+// segment i − 1, so the series later runs skip starts[i] (issues #36 and
+// #61, Q152). same is nil with one segment.
 type diseaseTimeline struct {
 	id     string
 	starts []Date
@@ -50,7 +48,7 @@ func (tl diseaseTimeline) at(day Date) diseaseModel {
 	return tl.models[i]
 }
 
-// window is a series' validity window, converted once: [from, to), each
+// window is a series or rule's validity window, converted once: [from, to), each
 // bound absent when not set.
 type window struct {
 	from, to       Date
@@ -88,9 +86,9 @@ func boundsWindow(kind, id string, from, to *ruleset.Date) (window, error) {
 // compileTimeline compiles one disease per validity segment: the sorted,
 // unique validFrom and validTo dates of its series and of its rules are
 // the segment starts, and each segment's model is compileDisease over the
-// series and the rules in effect on its first day (the first segment:
-// those with no validFrom). Then it attaches each series' versions and
-// finds the identical segments (compileVersions).
+// series in effect on its first day (the first segment: those with no
+// validFrom), with rules added by compileRules. Then it attaches each
+// series' versions and finds the segments the series later runs can skip.
 func compileTimeline(s *ruleset.Snapshot, disease string) (diseaseTimeline, error) {
 	windows := make([]window, len(s.Series))
 	ruleWindows := make([]window, len(s.Rules))
@@ -137,7 +135,7 @@ func compileTimeline(s *ruleset.Snapshot, disease string) (diseaseTimeline, erro
 			}
 		}
 		m := compileDisease(s, disease, inEffect(windows))
-		m.compileRules(s, inEffect(ruleWindows))
+		m.compileRules(s, inEffect(ruleWindows), ruleWindows)
 		tl.models = append(tl.models, m)
 	}
 	rank := map[string]int{}
@@ -145,6 +143,17 @@ func compileTimeline(s *ruleset.Snapshot, disease string) (diseaseTimeline, erro
 		rank[sr.ID] = i
 	}
 	tl.same = tl.compileVersions(rank)
+	// Changes to the extraDose rules in effect can change classification
+	// even across identical series, so the run at B must check them (Q152).
+	for i := 1; i < len(tl.same); i++ {
+		for j, r := range s.Rules {
+			if r.Disease == disease && r.Kind == ruleset.RuleExtraDose &&
+				ruleWindows[j].contains(tl.starts[i]) != ruleWindows[j].contains(tl.starts[i-1]) {
+				tl.same[i] = false
+				break
+			}
+		}
+	}
 	return tl, nil
 }
 

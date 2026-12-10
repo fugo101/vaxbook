@@ -393,16 +393,16 @@ func startAgeFindings(series []Series) startAgeFinding {
 }
 
 // duePastMax returns the ID for the DUE_PAST_BRACKET_MAX Warn of series sr
-// (issue #63, the interim guard of #46), or "". sr's bracket has a max, a
-// series among others (its group, windows overlapping) has a valid bracket
-// certainly above that max and a usable maxAgeStart or maxAgeComplete, and
-// for some plan dose 1's due or overdue date can lie at or past birth +
-// max. With no dose given the engine reads only the chosen bracket's
-// limits (SAD §5.3 step 7, Q121), so it could show a date the limit above
-// rejects. The overdue date is due + max(buffer, 7 days); due ≤ overdue,
-// so testing the overdue date covers the due date. Dose 1 anchored
-// elsewhere than birth, or with an invalid or zero offset, is skipped: it
-// has its own Reject.
+// (issue #63; kept after #46 as an authoring hint, Q147), or "". sr's
+// bracket has a max, a series among others (its group, windows overlapping)
+// has a valid bracket certainly above that max and a usable maxAgeStart or
+// maxAgeComplete, and for some plan dose 1's due or overdue date can lie at
+// or past birth + max. The engine caps such a date at the bracket above's
+// limit when that limit would reject it (SAD §5.3 step 7 "Brackets above",
+// issue #46), so the lower bracket's rejected recommended date is never
+// shown. Testing the overdue date, due + max(buffer, 7 days), covers the
+// due date. Dose 1 anchored elsewhere than birth, or with an invalid or
+// zero offset, is skipped: it has its own Reject.
 func duePastMax(series []Series, sr Series, others []int) string {
 	if !validBracket(sr.StartAge) || sr.StartAge.Max == nil {
 		return ""

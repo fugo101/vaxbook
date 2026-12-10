@@ -264,10 +264,10 @@ func TestSpanComparison(t *testing.T) {
 	}
 }
 
-// TestValidateDuePastBracketMax: the DUE_PAST_BRACKET_MAX Warn (issue #63,
-// #46 interim guard, Q135 (a)). A bracket's dose-1 due date (birth +
-// offset) or overdue date (+ max(buffer, 7 days)) can lie at or past its
-// max, and a bracket certainly above it in the same product group, of a
+// TestValidateDuePastBracketMax: the DUE_PAST_BRACKET_MAX Warn (issue #63;
+// kept after #46 as an authoring hint, Q135 (a), Q147). A bracket's dose-1
+// due date (birth + offset) or overdue date (+ max(buffer, 7 days)) can lie
+// at or past its max, and a bracket certainly above it in the same product group, of a
 // series whose window overlaps, has its own maxAgeStart or maxAgeComplete.
 // "Certainly before" subtracts the common unit family first: with offset
 // and max in one family, k = max − offset must be positive and the grace

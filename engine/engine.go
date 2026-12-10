@@ -134,6 +134,9 @@ type seriesModel struct {
 	// runs agree. All are nil on a windowless snapshot.
 	versions, bare, lenient []version
 	cuts                    []Date
+	// above holds copies of the following brackets in product-group order, which judge dose 1 past this bracket's max (issue #46, Q146).
+	// Only start, plans, length, maxStart, maxComplete and groupMax are read. A copy's own above is nil.
+	above []seriesModel
 }
 
 // hasMaxAges reports whether the series has any maximum age. Without one,
@@ -402,11 +405,19 @@ func compileDisease(s *ruleset.Snapshot, disease string, inEffect func(int) bool
 		// The group's brackets end at its last bracket's max: a maximum age
 		// to start for dose 1 of each of its series (A5, Q55). A non-last
 		// bracket's max is no limit: a dose 1 past it is in the reach of the
-		// bracket above. Retirement is per product, so the group is whole.
+		// bracket above, so dose 1's limits read the brackets above
+		// (limitsAt, issue #46). Retirement is per product, so the group is whole.
 		if last := m.series[g.series[len(g.series)-1]].start; last.ok && last.max.ok {
 			for _, i := range g.series {
 				m.series[i].groupMax = last.max
 			}
+		}
+		copies := make([]seriesModel, len(g.series))
+		for j, i := range g.series {
+			copies[j] = m.series[i]
+		}
+		for j, i := range g.series {
+			m.series[i].above = copies[j+1:]
 		}
 	}
 	if len(m.noDose) == 0 {

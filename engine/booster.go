@@ -6,14 +6,14 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// boosterAt wraps the per-birth-date result at of today's run with step 8's
+// boosterAt wraps the per-birth-date result at of a segment's run with step 8's
 // periodic booster (SAD §5.3 step 8, spec F05.2, EQ24; issue #17 In scope 7
 // and 8). doses are the disease's records without the extra doses, and
 // full their placement with every gap filled (forLength(math.MaxInt)). The
 // dose positions after step 2 are n = those records plus the implied
 // doses, and the records that make the last dose unknown are full's
-// (undatedLast). assessBase installs it before the later runs, so a
-// booster is judged on today's segment only (In scope 4).
+// (undatedLast). The formulas use the facts date today in each segment
+// so laterBooster can compare the same dates (issue #61, Q155).
 func (dz diseaseModel) boosterAt(today Date, doses []givenDose, full placement, at func(birthEnd) endResult) func(birthEnd) endResult {
 	if dz.booster == nil {
 		return at
@@ -80,9 +80,9 @@ func (pl placement) undatedLast() []string {
 // ON_TRACK: the series is complete, not in progress. BOOSTER_DUE follows the
 // step-6 reasons (COMPLETE, PRODUCT_NOT_IN_CATALOG), and the result has no
 // products, since a booster rule names none. complete stays set, so the
-// later runs return at once, and no maximum-age conclusion or
-// catchUpAfterAge applies (In scope 7, bypass Default). The result records
-// the rule for layer 3 (endResult.booster).
+// series later runs, maximum-age conclusions and catchUpAfterAge do not
+// apply. laterRuns checks a booster next dose separately (issue #61,
+// Q155). The result records the rule for layer 3 (endResult.booster).
 func (dz diseaseModel) withBooster(today Date, doses []givenDose, n int, unknown []string, r endResult) endResult {
 	rule := dz.booster
 	if !r.complete || blocking(r.reasons) || !slices.ContainsFunc(r.series, func(c int) bool { return dz.series[c].id == rule.afterSeries }) {
@@ -175,9 +175,11 @@ func seasonTarget(sw ruleset.SeasonWindow, last, after Date) (start, end Date) {
 // the history code are dropped: the history ⚪ is what triggers step 8
 // here, and a blocking code on a 🟠 would break "a blocking reason makes
 // the result ⚪". The disease then leaves historyIncompletePending. It
-// keeps the end's series and later runs. With unknown or no
-// onLastDoseUnknown the S5 ⚪ stays.
-func (dz diseaseModel) boosterOverHistory(pc profileContext, today Date, dated bool, at func(birthEnd) endResult) func(birthEnd) endResult {
+// keeps the end's series and later runs. The S5 ⚪ stays when today's
+// rule lacks treatAsDue or a segment starting in (today, O] lacks a
+// treatAsDue booster with the same number and overdue date (issue #61,
+// Q156). The per-call later switch also controls this check.
+func (dz diseaseModel) boosterOverHistory(pc profileContext, today Date, dated bool, later *laterCfg, at func(birthEnd) endResult) func(birthEnd) endResult {
 	rule := dz.booster
 	if rule == nil || !rule.treatAsDue || dated || !pc.adult {
 		return at
@@ -192,12 +194,39 @@ func (dz diseaseModel) boosterOverHistory(pc profileContext, today Date, dated b
 			return r
 		}
 		number := dz.series[r.series[i]].length + 1
+		overdue := rule.overdue(today)
+		if later != nil && !later.tl.historyBoosterHolds(today, number, overdue) {
+			return r
+		}
 		r.k, r.products, r.reasons, r.booster, r.estimated = number, nil, nil, rule.id, true
-		return r.boosterDue(today, NextDose{Number: number, Earliest: today, Due: today, Overdue: rule.overdue(today)}, true)
+		return r.boosterDue(today, NextDose{Number: number, Earliest: today, Due: today, Overdue: overdue}, true)
 	}
 }
 
 // historyCode reports whether c is a code that layer 6 or 7 appends.
 func historyCode(c ReasonCode) bool {
 	return c == ReasonNotEntered || c == ReasonForgotChildhood || c == ReasonDeclaredUnknown
+}
+
+// historyBoosterHolds checks that the inferred booster is due today with
+// the same number and overdue date in every segment starting in (today,
+// o], so an incompatible rule leaves the S5 history result in place
+// (issue #61, Q156).
+func (tl *diseaseTimeline) historyBoosterHolds(today Date, number int, o Date) bool {
+	for i := 1; i < len(tl.starts); i++ {
+		B := tl.starts[i]
+		if !today.Before(B) || o.Before(B) {
+			continue
+		}
+		m := tl.models[i]
+		rule := m.booster
+		if rule == nil || !rule.treatAsDue || rule.overdue(today) != o {
+			return false
+		}
+		k := slices.IndexFunc(m.series, func(s seriesModel) bool { return s.id == rule.afterSeries })
+		if k < 0 || m.series[k].length+1 != number {
+			return false
+		}
+	}
+	return true
 }

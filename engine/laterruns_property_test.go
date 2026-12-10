@@ -49,8 +49,10 @@ type laterRunsChecked struct{ changed, pending, lifted int }
 //     shown next dose with a boundary in (today, max(today, earliest)], so
 //     that F\* lies in a later segment; any other switched-off result with
 //     no next dose is not touched; otherwise the result is ⚪
-//     RULE_CHANGE_PENDING or CATCH_UP_ASK_DOCTOR, or it has the same next
-//     dose number and seriesUsed, products within the switched-off ones,
+//     RULE_CHANGE_PENDING or CATCH_UP_ASK_DOCTOR, or, for a booster from
+//     the history, S5's history ⚪ with the same seriesUsed (issue #61,
+//     Q156). A shown next dose keeps its number and seriesUsed, products
+//     within the switched-off ones,
 //     an earliest date no earlier unless a boundary lies in (today,
 //     earliest] (it then comes from a later segment, Q112 (a)), and due and
 //     overdue dates no earlier unless a cap reason bounds them, its lastDay
@@ -115,6 +117,14 @@ func checkLaterRuns(t testing.TB, name string, s *ruleset.Snapshot, e *engine.En
 		}
 		if a.Bucket == engine.BucketUnknown && (hasCode(a, engine.ReasonRuleChangePending) || hasCode(a, engine.ReasonCatchUpAskDoctor)) {
 			continue
+		}
+		// Step 8 can leave the original S5 history result in place (Q156).
+		if len(o.Reasons) == 1 && o.Reasons[0].Code == engine.ReasonBoosterDue &&
+			a.Bucket == engine.BucketUnknown && slices.Equal(a.SeriesUsed, o.SeriesUsed) && len(a.Reasons) > 0 {
+			switch a.Reasons[len(a.Reasons)-1].Code {
+			case engine.ReasonNotEntered, engine.ReasonForgotChildhood, engine.ReasonDeclaredUnknown:
+				continue
+			}
 		}
 		nd, od := a.NextDose, o.NextDose
 		if nd == nil || nd.Number != od.Number || !slices.Equal(a.SeriesUsed, o.SeriesUsed) {

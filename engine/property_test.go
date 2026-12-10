@@ -1286,10 +1286,9 @@ func minDateOf(a, b engine.Date) engine.Date {
 // caught up (CATCH_UP_ASK_DOCTOR its only blocking reason) counts it, and
 // since S4d so does one whose only blocking reason is RULE_CHANGE_PENDING
 // (a later segment the new dose's own history crosses).
-// Since S6 (issue #17) a booster next dose (BOOSTER_DUE) is judged on
-// today's segment only, with no later run (In scope 4 and 7), so the
-// "counted" clause skips a booster day with a boundary in (today, day]:
-// the after-result comes from the later segment, which may have no series.
+// Since issue #61 a booster's dates are checked against later segments
+// (step 8, Q155), so the counted clause holds for a booster day past a
+// boundary too.
 func TestPropertyDoseOnEarliestDateCounts(t *testing.T) {
 	t.Parallel()
 	var total earliestCounts
@@ -1600,11 +1599,7 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 			return blockingCodes[r.Code] && r.Code != engine.ReasonCatchUpAskDoctor && r.Code != engine.ReasonRuleChangePending
 		})
 	completed := len(reasonsWith(b, engine.ReasonComplete)) > 0
-	// A booster next dose is judged on today's segment only: no later run
-	// applies to it (issue #17 In scope 4 and 7, bypass Default), so a day
-	// past a boundary can lie in a segment with no series in effect.
-	booster := crosses && hasCode(a, engine.ReasonBoosterDue)
-	if !completed && !pending && !booster && (b.NextDose == nil || b.NextDose.Number != a.NextDose.Number+1) {
+	if !completed && !pending && (b.NextDose == nil || b.NextDose.Number != a.NextDose.Number+1) {
 		fail("was not counted")
 	}
 	if groupSkip {

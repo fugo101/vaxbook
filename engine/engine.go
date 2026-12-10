@@ -82,14 +82,12 @@ type diseaseModel struct {
 	// (issue #18 In scope 6 and 7).
 	live    map[string]bool
 	hasLive bool
-	// booster, extra, sameProduct and prePregnancy are the disease's rules
-	// in effect on the segment's first day (compileRules, issue #17 In
-	// scope 4, issue #18 In scope 6): its booster rule (nil for none), its
-	// extraDose rules and the IDs of its sameProduct and prePregnancy rules,
-	// in rule-set order.
+	// booster and prePregnancy hold the rules in effect on this segment's
+	// first day. extra and sameProduct hold every rule of the disease in
+	// rule-set order with its window (compileRules, issue #61, Q152).
 	booster      *boosterRule
 	extra        []extraRule
-	sameProduct  []string
+	sameProduct  []datedRule
 	prePregnancy []string
 }
 
@@ -691,7 +689,7 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	// it never feeds positions, implied doses, candidates, SWITCHED_PRODUCT
 	// or a booster's last dose, and its dose number is ignored.
 	all := doses
-	doses, possible, applied := dz.extraDoses(birth, doses)
+	doses, possible, applied := dz.extraDoses(birth, today, today, doses)
 	if len(possible) == 0 {
 		return dz.walk(a, birth, today, all, doses, doses, pc, later, applied)
 	}
@@ -875,11 +873,10 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 		}
 		// SWITCHED_PRODUCT once, right after SAFEST_SERIES, so a pre-step-4
 		// reason that step 4 never sorts or merges and that never changes the
-		// bucket (issue #17 In scope 6). The step-1 and step-2 ⚪,
-		// NO_SERIES_IN_EFFECT and infoOnly returned above.
-		if len(dz.sameProduct) > 0 && dz.switched(switchable) {
+		// bucket. The rule can apply on a dose date or today (issue #61, Q152).
+		if ids := dz.sameProductRules(birth, today, switchable); len(ids) > 0 && dz.switched(switchable) {
 			a.Reasons = append(a.Reasons, Reason{Code: ReasonSwitchedProduct})
-			applied = append(applied, dz.sameProduct...)
+			applied = append(applied, ids...)
 		}
 		ev := dz.evaluate(arr, cands, today, free, false)
 		ev.pregnant = pc.preg.state == statePregnant
@@ -901,14 +898,14 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 		pregnant := pc.preg.state == statePregnant
 		at = func(b birthEnd) endResult { return dz.noDoseResult(arr, b, today, today, pregnant) }
 	}
-	// Step 7, later segments: each evaluated date's clean next dose is
-	// checked against the later segments that start by its overdue date
-	// (laterRuns, issue #36).
+	// Steps 7 and 8: each evaluated date's clean series next dose or
+	// booster next dose is checked through its overdue date (laterRuns,
+	// issues #36 and #61, Q155).
 	if later != nil {
 		c := *later
 		c.noDose, c.pregnant = len(doses) == 0, pc.preg.state == statePregnant
 		later = &c
-		runAt := later.runner(arr, birth, today, doses, implied, free)
+		runAt := later.runner(arr, birth, today, all, doses, implied, free)
 		todayRun := at
 		at = func(b birthEnd) endResult { return later.laterRuns(dz, today, b, todayRun(b), runAt) }
 	}
@@ -918,7 +915,7 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 	// from the history as an unknown last dose (boosterOverHistory, issue
 	// #17 In scope 8).
 	dated := slices.ContainsFunc(all, func(g givenDose) bool { return g.dated })
-	at = dz.boosterOverHistory(pc, today, dated, dz.historyLayers(pc, len(all) > 0, at))
+	at = dz.boosterOverHistory(pc, today, dated, later, dz.historyLayers(pc, len(all) > 0, at))
 
 	// Step 4: steps 5–9 at each end of the birth-date range, or once. With
 	// no dose given the range is also split where the start-age choice

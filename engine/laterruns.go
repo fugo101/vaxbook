@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"math"
 	"slices"
 	"strings"
 )
@@ -15,14 +16,17 @@ import (
 // next dose number, the result shows the dates that every day's rules
 // accept; otherwise it is ⚪ RULE_CHANGE_PENDING. Today's own catch-up ⚪ is
 // checked the same way, on its result before catch-up, and decided at the
-// merged earliest date (PR #45 Q125 (a), Q128 (c)).
+// merged earliest date (PR #45 Q125 (a), Q128 (c)). Since issue #61 each
+// run checks the extra-dose classification at B (Q152), and a booster
+// uses its own equality check against the segment's booster rule with
+// today's facts and dates (SAD §5.3 step 8, Q155).
 
 // laterCfg turns the later runs on for one assess call: tl is the
 // disease's timeline. onClean, when set, sees the overdue date of every
-// evaluated birth date whose today's run is a clean scheduled next dose
-// before catch-up, before any later run (a test hook). noDose is set by
-// assess on its own copy, per call: no dose of the disease is given, so the
-// merged cap reads only the candidates of the shown products (PR #45 Q124
+// evaluated birth date with a clean scheduled next dose before catch-up
+// or a booster next dose, before any later run (a test hook). assess sets
+// noDose on its own copy when no dose of the disease is given, so the merged
+// cap reads only the candidates of the shown products (PR #45 Q124
 // (a), Q126 (a)). pregnant is set the same way: the profile is pregnant at
 // today, so each run drops the live candidates as today's run does (issue
 // #64 part 2, Q134 (a)). A nil *laterCfg runs none. It is a per-call value,
@@ -110,25 +114,34 @@ func (lr laterRun) counts(i int, products []string, narrowCap bool) bool {
 // B"): steps 3 and 5–9 of the segment that starts at B, with B the
 // evaluation date and today the facts date (Q104 (a)).
 //
+//   - If judging all records at B changes the certainly or possibly extra
+//     records, the run cannot confirm today's next dose using the same
+//     placements (issue #61, Q152).
 //   - A segment with no series gives ⚪ NO_SERIES_IN_EFFECT, as assess's
 //     step-3 test does.
 //   - With doses, segment B's bracket choice by the age at dose 1
 //     (byAgeAtDoseOne, with its strict and lenient walks for a dose with no
 //     product, Q119, Q120) and segment B's evaluation, so its versions and
 //     unknownProduct are segment B's (Q116). Its step-3 reasons are not
-//     kept.
+//     kept. Its booster rule uses the real today so seasonal and
+//     treatAsDue dates remain anchored to the facts date (Q155).
 //   - With no dose, segment B's noDoseResult at the evaluation date B. Its
 //     choice reads the brackets open at B, and its candidates' dose-1
 //     limits read segment B's brackets above (issue #46).
-func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses []givenDose, implied bool, free []string) func(Date) func(birthEnd) endResult {
+func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, all, doses []givenDose, implied bool, free []string) func(Date) func(birthEnd) endResult {
 	memo := map[Date]func(birthEnd) endResult{}
+	k0, p0, _ := cfg.tl.at(today).extraDoses(birth, today, today, all)
+	keptIDs, possibleIDs := recordIDs(k0), recordIDs(p0)
 	return func(B Date) func(birthEnd) endResult {
 		if f, ok := memo[B]; ok {
 			return f
 		}
 		dzB := cfg.tl.at(B)
 		var f func(birthEnd) endResult
+		kB, pB, _ := dzB.extraDoses(birth, today, B, all)
 		switch {
+		case !slices.Equal(recordIDs(kB), keptIDs) || !slices.Equal(recordIDs(pB), possibleIDs):
+			f = func(birthEnd) endResult { return endResult{bucket: BucketUnknown} }
 		case len(dzB.series) == 0:
 			f = func(birthEnd) endResult {
 				return endResult{bucket: BucketUnknown, reasons: []Reason{{Code: ReasonNoSeriesInEffect}}}
@@ -138,7 +151,7 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses [
 			ev := dzB.evaluateAt(arr, cands, today, B, free, false)
 			ev.unknownProduct = dzB.anyUnknownProduct(doses, implied)
 			ev.pregnant = cfg.pregnant
-			f = ev.at
+			f = dzB.boosterAt(today, doses, arr.forLength(math.MaxInt), ev.at)
 		default:
 			f = func(b birthEnd) endResult { return dzB.noDoseResult(arr, b, today, B, cfg.pregnant) }
 		}
@@ -148,9 +161,10 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses [
 }
 
 // laterRuns is the post-step of res, the result of steps 5–9 at birth date
-// b on dz, today's model (SAD §5.3 step 7 "Later segments", issue #36 In
-// scope 1). It runs after S4c's catch-up and only on a clean scheduled
-// next dose (cleanNext), with or without a birth date, so S4b's ⚪
+// b on dz, today's model (SAD §5.3 steps 7 and 8, issues #36 and #61).
+// A booster next dose uses laterBooster (Q155). A series run follows
+// S4c's catch-up and needs a clean scheduled next dose (cleanNext),
+// with or without a birth date, so S4b's ⚪
 // conclusions, outOfAge and an as-walked blocking result stay as they are.
 // Today's own catch-up ⚪ (endResult.caught) is checked on its result before
 // catch-up (endResult.uncaught) when that one is clean, and is then decided
@@ -160,8 +174,10 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses [
 // B ≤ O, O being the overdue date after its cap of today's result before
 // catch-up at first and then of the merged one: a run can move O later, so
 // the loop repeats until no boundary is left in (today, O]. A run already
-// made is kept. A boundary whose segments have the same rules
-// (diseaseTimeline.same) gets no run. Runs do not recurse.
+// made is kept. The series runs skip boundaries whose series and active
+// extraDose rules are the same (diseaseTimeline.same, Q152). Booster
+// checks use every boundary in (today, O] with today's O (Q155).
+// Runs do not recurse.
 //
 // Merge. Every run must be a clean scheduled next dose, or a later run
 // whose only blocking reason is its own catch-up (endResult.caught, Q110
@@ -216,6 +232,12 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, doses [
 // Per evaluated date it makes at most one run per boundary in (today, O],
 // a constant of the snapshot, and runner builds each B's candidates once.
 func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endResult, runAt func(Date) func(birthEnd) endResult) endResult {
+	if res.booster != "" && res.hasNext {
+		if cfg.onClean != nil {
+			cfg.onClean(res.next.Overdue)
+		}
+		return cfg.laterBooster(today, b, res, runAt)
+	}
 	pre := res // today's result before its own catch-up (Q125 (a))
 	if res.caught {
 		pre = *res.uncaught
@@ -312,6 +334,26 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 		merged.reasons = insertBeforeOnTrack(merged.reasons, ask)
 	}
 	return merged
+}
+
+// laterBooster checks for the same booster number and dates at every
+// boundary in (today, O] (issue #61, Q155). Equality keeps today's dates
+// valid across the boundary where the successor takes effect.
+func (cfg *laterCfg) laterBooster(today Date, b birthEnd, res endResult, runAt func(Date) func(birthEnd) endResult) endResult {
+	tl := cfg.tl
+	for i := 1; i < len(tl.starts); i++ {
+		B := tl.starts[i]
+		if !today.Before(B) || res.next.Overdue.Before(B) {
+			continue
+		}
+		if r := runAt(B)(b); r.booster == "" || !r.hasNext || r.next != res.next {
+			out := res
+			out.bucket, out.block = BucketUnknown, ""
+			out.reasons = append(slices.Clip(res.reasons), Reason{Code: ReasonRuleChangePending})
+			return out
+		}
+	}
+	return res
 }
 
 // runKey encodes one later run for step 4's agreement key (Q123 (a)): its

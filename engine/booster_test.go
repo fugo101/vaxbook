@@ -232,15 +232,11 @@ func TestRuleSuspension(t *testing.T) {
 	}
 }
 
-// TestRuleWindows (In scope 4): a rule applies iff its window contains
-// today. Each row expects main's output (no rule applied). Pins the window
-// filter of the rules (rows 1–3: a booster or warning from a rule not in
-// effect today). Row 3's rule bound 06-15 lies in (today, O = 07-08] and
-// the output stays main's, but the row does not pin same[i] comparing
-// series only: a later run on a segment cut only by a rule bound has twins
-// of today's series and so gives today's dates, and the rules are judged
-// on today only (In scope 4 Default). Skipping that segment has no effect
-// on the output today.
+// TestRuleWindows covers booster and sameProduct windows (SAD §5.3 steps
+// 5 and 8, issue #61, Q152). Rows 1 and 3 keep main's output. Row 2
+// applies the rule because r1 and r2 are dated in its window. Row 3's
+// sameProduct bound is still skipped by the series later runs (same[i]
+// ignores it), and a run never compares SWITCHED_PRODUCT.
 func TestRuleWindows(t *testing.T) {
 	t.Parallel()
 	g2, g4 := goldenInput(t, "f13-rotarix-rotateq-switched-product"), goldenInput(t, "booster-every-n-overdue")
@@ -253,19 +249,21 @@ func TestRuleWindows(t *testing.T) {
 	checkAssessment(t, pick(t, historyOutput(t, e, g4), "tetanus"),
 		at(t, "tetanus", engine.BucketComplete, nil, tetUsed, false, completeR))
 
+	withSwitch := mainRota
+	withSwitch.Reasons = []engine.Reason{rotaSafest, switched}
 	for _, c := range []struct {
 		name     string
 		validity func(*ruleset.Rule)
 		warns    []ruleset.ProblemCode // a finite validTo is the issue #63 Warn
+		want     engine.Assessment
 	}{
-		{"validTo today", func(r *ruleset.Rule) { r.ValidTo = rulesetDate(t, "2026-06-01") }, []ruleset.ProblemCode{ruleset.RuleValidityBounded}},
-		{"validFrom after today, before overdue", func(r *ruleset.Rule) { r.ValidFrom = rulesetDate(t, "2026-06-15") }, nil},
+		{"validTo today", func(r *ruleset.Rule) { r.ValidTo = rulesetDate(t, "2026-06-01") }, []ruleset.ProblemCode{ruleset.RuleValidityBounded}, withSwitch},
+		{"validFrom after today, before overdue", func(r *ruleset.Rule) { r.ValidFrom = rulesetDate(t, "2026-06-15") }, nil, mainRota},
 	} {
-		e := ruleVariant(t, "illustrative-switch", func(s *ruleset.Snapshot) { c.validity(ruleIn(t, s, "rota-same-product")) }, c.warns...)
-		got := pick(t, historyOutput(t, e, g2), "rota")
-		if !reflect.DeepEqual(got, mainRota) {
-			t.Errorf("%s: rota\n  %+v\nwant main's\n  %+v", c.name, got, mainRota)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			e := ruleVariant(t, "illustrative-switch", func(s *ruleset.Snapshot) { c.validity(ruleIn(t, s, "rota-same-product")) }, c.warns...)
+			checkAssessment(t, pick(t, historyOutput(t, e, g2), "rota"), c.want)
+		})
 	}
 }
 

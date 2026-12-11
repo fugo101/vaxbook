@@ -307,17 +307,18 @@ func checkAppended(t testing.TB, name string, in engine.Input, a, b engine.Asses
 // order SUSPENDED iff a disease suspension or a series suspension of a
 // series that produced A applies (appliedSuspensions over
 // engine.InfluencingSeries: seriesUsed and the series of every joined later
-// run and every agreeing evaluated birth date; issue #53, Q131 (a)), then
-// the DECLARED_* code of the disease's active acknowledged declaration
+// run and every agreeing evaluated birth date, including A3's doubt series,
+// and the set of an agreeing removed reading; issue #53, Q131 (a), issue
+// #81), then the DECLARED_* code of the disease's active acknowledged declaration
 // (activeAcknowledged). Every assessment passes checkAssessmentShape, and
 // the influencing sets pass checkInfluencing. So that the series clause
 // bites beyond seriesUsed, one draw in four, from its own generator (so
 // randomProfileInput's draws are those of TestPropertyPending), adds to
 // full one series suspension drawn from base's influencing sets minus their
-// seriesUsed, when any is left. Those draws reach the series of joined
-// later runs only, so checkSubRangeSuspensions adds draws over an imprecise
-// birth date that suspend a series only another evaluated birth date
-// contributes.
+// seriesUsed, when any is left. checkSubRangeSuspensions adds draws over
+// an imprecise birth date, from the series that an agreeing evaluated
+// date, its later runs, A3's doubt list or the agreeing removed reading
+// contributes beyond the latest end's series and its later runs.
 //
 // Counters (each must be reached): an infoOnly A with a non-empty X; an
 // acknowledged B per acknowledged kind; an expired postponedUntil; SUSPENDED
@@ -415,8 +416,9 @@ func TestPropertyLayersOnlyAppend(t *testing.T) {
 // checkSubRangeSuspensions is TestPropertyLayersOnlyAppend's draw over
 // possible birth-date sub-ranges (issue #53 Acceptance: the series of any
 // run or sub-range). Each draw is randomBirthRangeInput's base, with one
-// series suspension added to full, drawn from the series that only another
-// agreeing evaluated birth date or its later runs contribute
+// series suspension added to full, drawn from the series that another
+// agreeing evaluated birth date or its later runs, A3's doubt list at an
+// agreeing date, or an agreeing removed reading contribute
 // (engine.InfluencingSeries minus engine.LatestEndSeries), when any; B is A
 // with SUSPENDED appended iff the suspension applies (appliedSuspensions).
 // It counts "SUSPENDED by a series only another birth date contributes".
@@ -704,8 +706,8 @@ func randomBirthRangeInput(t testing.TB, rng *rand.Rand, s *ruleset.Snapshot) (i
 //
 // Counters (each must be reached): an exact day SUSPENDED; and the fix
 // decides: an exact day SUSPENDED whose series is not in the range's
-// seriesUsed, so that only the series of another evaluated birth date or of
-// a later run decides it.
+// seriesUsed, so that a series of another evaluated birth date, of a later
+// run or from A3's doubt list decides it (issue #81, Q168).
 func TestPropertySuspensionOverBirthRange(t *testing.T) {
 	t.Parallel()
 	counts := map[string]int{}

@@ -733,8 +733,10 @@ const (
 	ReasonDeclaredDeclined ReasonCode = "DECLARED_DECLINED"
 	// ReasonSuspended: blocking. An admin suspension of the disease, or of a
 	// series that produced the result: one in SeriesUsed, of a later run
-	// that joined the merge, or of an agreeing evaluated birth date (layer
-	// 3, issue #53). No params. Added in S5 (issue #16).
+	// that joined the merge, of an agreeing evaluated birth date, one A3
+	// kept for some birth dates of the range, or one of the removed reading
+	// when two readings agree (layer 3, issues #53 and #81). No params.
+	// Added in S5 (issue #16).
 	ReasonSuspended ReasonCode = "SUSPENDED"
 	// ReasonNotEntered: blocking. Under history status notFinished, the
 	// next dose was due before HistoryStatusAt (layer 6). Params: variant,

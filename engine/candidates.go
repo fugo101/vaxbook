@@ -97,7 +97,8 @@ type evaluation struct {
 	safest *Reason
 	// doubt are the no-dose candidates removed as out of age only from
 	// b_old's limits (filterOutOfAge): catchUp reads their catch-up ages at
-	// b_old (Q108).
+	// b_old (Q108), and layer 3 reads the series through step 4's agreement
+	// (issue #81, Q168).
 	doubt []removed
 	// unknownProduct: some dose of the disease, implied doses included, has
 	// an unknown product (anyUnknownProduct). It chooses CHECK_PRODUCT_NAME

@@ -34,7 +34,9 @@ type endResult struct {
 	counted []candidateResult
 	// atK are the indexes into cands of the candidates at k (asWalked), and
 	// doubt the evaluation's no-dose candidates removed only from b_old's
-	// limits (Q108); the later runs' merge reads both (issue #36).
+	// limits (Q108). The later runs' merge reads both (issue #36), and step
+	// 4's agreement passes the doubt series into subSeries for layer 3
+	// (issue #81, Q168).
 	atK   []int
 	doubt []removed
 	// caught marks the ⚪ that catchUp makes (issue #36 Q110 (a)), and
@@ -52,14 +54,18 @@ type endResult struct {
 	ranKey string
 	// laterSeries are the IDs of the candidate series of every later run
 	// that joined the merge (on each run's segment model), and subSeries
-	// the candidate series of every evaluated birth date when step 4's
-	// results agree (indexes into today's model's series): the series that
-	// influenced the result besides series, which layer 3 also reads (issue
-	// #53, #54, owner decision Q131 (a)). Both are sorted without repeats,
-	// and nil when empty; for agreeing results laterSeries holds every
-	// result's.
+	// the candidate and doubt series of every evaluated birth date when
+	// step 4's results agree (indexes into today's model's series). Layer 3
+	// reads them all (issues #53, #54, Q131 (a) and #81, Q168). Both are
+	// sorted without repeats and nil when empty. For agreeing results
+	// laterSeries combines the joined later runs of every evaluated date.
 	laterSeries []string
 	subSeries   []int
+	// removedReading is, when two readings agree (twoReadings), the series
+	// layer 3 reads for the removed reading R's own result (influencing of
+	// R): a series only R used produced the item too, so layer 3 reads them
+	// besides C's (issue #81, Q164, Q181). nil otherwise.
+	removedReading []string
 	// earliestDue is the earliest due date before the later-runs merge:
 	// over today's run before its catch-up, every joined later run's own
 	// due date and the shown one (laterRuns). It is set only when it is
@@ -154,19 +160,22 @@ func distanceOnly(class string) bool {
 // with the latest one. Then the latest result is used, with its series
 // (seriesUsed, without the live candidates dropped while pregnant: used)
 // and products (issue #23 Q40, amended in PR #27), and it also
-// carries the candidate series of every result and of every result's joined
-// later runs (subSeries, laterSeries), which layer 3 reads: a series
-// suspension then covers a sub-range whose series the shown dates agree
-// with (issue #54, Q131 (a)). A ⚪ result
-// keeps the other results' reasons that it lacks; any other result keeps
-// only those that are not bucket reasons (bucketReason), which describe the
-// latest result's bucket. They are added from the latest birth date down.
+// carries the candidate and doubt series of every result and the candidate
+// series of every result's joined later runs (subSeries, laterSeries).
+// Layer 3 can then suspend an item produced by an agreeing sub-range
+// (issue #54, Q131 (a)) or by a series A3 kept for some possible birth
+// dates (issue #81, Q168). A ⚪ result keeps the other results' reasons
+// that it lacks; any other result keeps only those that are not bucket
+// reasons (bucketReason), which describe the latest result's bucket. They
+// are added from the latest birth date down.
 //
 // Otherwise the result is ⚪ BIRTH_DATE_IMPRECISE{hint} with no dates,
 // followed by every result's reasons, from the latest birth date down,
 // without repeats. It keeps the latest result's candidate series
-// (seriesUsed, Q40) but not its products. When any of the results has an
-// age-limit reason (ageLimit), or while pregnant two results that are not
+// (seriesUsed, Q40) but not its products. Layer 3 then reads only the
+// latest result's series, since the result has no next dose either way
+// (issue #81, Q173). When any result has an age-limit reason (ageLimit),
+// or while pregnant two results that are not
 // ⚪ differ in being live items, the hint is fullBirthDate whatever the
 // birth precision (SAD §5.3 step 4: an end hits an age limit; issue #15
 // Q58; the live-item difference comes from A3 or a start-age bracket). On
@@ -213,6 +222,9 @@ func compareResults(rs []endResult, hint Hint) endResult {
 		for _, r := range rs {
 			sub = append(sub, r.used()...)
 			sub = append(sub, r.subSeries...)
+			for _, d := range r.doubt {
+				sub = append(sub, d.series)
+			}
 			ls = append(ls, r.laterSeries...)
 		}
 		slices.Sort(sub)

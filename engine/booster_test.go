@@ -430,7 +430,8 @@ func possiblyExtra(dose string) engine.Reason {
 // combination below layers 1–4, an extraDose rule counted as applied for
 // layer 3 when it makes a record possibly extra (AC 8 Default), C's
 // applied sameProduct rule reaching layer 3 when the readings agree, step
-// 11 reading the combined assessment, and layer 5 inside each reading.
+// 11 reading the combined assessment with R's NOT_ENTERED (issue #81,
+// Q179), and layer 5 inside each reading.
 func TestPossiblyExtraLayers(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-switch")
@@ -450,12 +451,14 @@ func TestPossiblyExtraLayers(t *testing.T) {
 	checkAssessment(t, pick(t, historyOutput(t, e, suspendRule(case1(), "hepb-birth-dose")), "hepb"),
 		unknownAt("hepb", hexaUsed, true, completeR, mExtra, suspended))
 	// Layer 6: notFinished at 06-01. C is complete, with no milestone left,
-	// so hepb is the combined ⚪ and not pending; R's dose 3 (Du 05-01) is not
-	// read by step 11 (AC 8 Default). rota (main): no record, Du 03-12 <
-	// 06-01 → NOT_ENTERED, pending.
+	// and R's dose 3 (Du 05-01) is before 06-01. The readings disagree, so
+	// hepb is ⚪ and R's NOT_ENTERED joins C's reasons before
+	// DOSE_POSSIBLY_EXTRA. Step 11 reads it, so hepb is pending (issue #81,
+	// Q164, Q179, overruling PR #67's step-11 default). rota (main): no
+	// record, Du 03-12 < 06-01 → NOT_ENTERED, pending.
 	out := historyOutput(t, e, withStatus(t, case1(), engine.HistoryNotFinished, "2026-06-01"))
-	checkAssessment(t, pick(t, out, "hepb"), unknownAt("hepb", hexaUsed, true, completeR, mExtra))
-	checkPending(t, out, "rota")
+	checkAssessment(t, pick(t, out, "hepb"), unknownAt("hepb", hexaUsed, true, completeR, notEntered, mExtra))
+	checkPending(t, out, "hepb", "rota")
 
 	// The agreement input: g1 with m1 undated (C and R complete). The
 	// extraDose rule still applied (it decided that m1 is no switch), so

@@ -130,7 +130,8 @@ func (dz diseaseModel) noDoseSubRanges(r Range, today Date) []Range {
 //
 // A candidate removed only from b_old's limits is still a candidate for
 // some birth date of the range, so catchUp reads its catch-up age too
-// (evaluation.doubt, Q108).
+// (evaluation.doubt, Q108). Step 4's agreeing results carry the doubt
+// series for layer 3 to read (issue #81, Q168).
 //
 // While pregnant (pregnant, the profile's state at the real today) and the
 // choice holds both live candidates (liveCand) and others, A3 first runs

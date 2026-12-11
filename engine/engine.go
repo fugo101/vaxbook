@@ -727,7 +727,8 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 // joins C's reasons if absent, so step 11 keeps the disease pending when
 // either reading lists it (issue #81, Q179). On disagreement the reasons
 // are masked, with one DOSE_POSSIBLY_EXTRA{dose} per possibly extra record,
-// by record ID, after them. C runs first, so only C reaches later's test hook.
+// by record ID, after them. Each reading makes its own later runs, so both
+// report to later's test hook (onClean, issue #83).
 func (dz diseaseModel) twoReadings(a Assessment, birth birthRange, today Date, all, doses, possible []givenDose, pc profileContext, later *laterCfg, applied []string) (Assessment, endResult, []string) {
 	removed := slices.DeleteFunc(slices.Clone(doses), func(g givenDose) bool {
 		return slices.ContainsFunc(possible, func(p givenDose) bool { return p.id == g.id })
@@ -735,13 +736,7 @@ func (dz diseaseModel) twoReadings(a Assessment, birth birthRange, today Date, a
 	// Clip applied so that neither reading's appends reach the other's.
 	applied = slices.Clip(applied)
 	aC, resC, apC := dz.walk(a, birth, today, all, doses, removed, pc, later, applied)
-	var laterR *laterCfg
-	if later != nil {
-		c := *later
-		c.onClean = nil
-		laterR = &c
-	}
-	aR, resR, _ := dz.walk(a, birth, today, all, removed, removed, pc, laterR, applied)
+	aR, resR, _ := dz.walk(a, birth, today, all, removed, removed, pc, later, applied)
 	// Step 11 reads both readings (issue #81, Q164, Q179): R's NOT_ENTERED
 	// joins C's reasons when C lacks it, in either branch, after C's reasons
 	// and before any DOSE_POSSIBLY_EXTRA, where C's own layer-6 code would be.

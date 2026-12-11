@@ -24,16 +24,19 @@ func boundaryIn(s *ruleset.Snapshot, disease string, after, upTo engine.Date) bo
 }
 
 // laterRunsChecked counts what checkLaterRuns saw: results the later runs
-// changed, of those the ⚪ RULE_CHANGE_PENDING ones, and today's own
-// catch-up ⚪ that the later runs lifted to a shown next dose (PR #45 Q125).
-type laterRunsChecked struct{ changed, pending, lifted int }
+// changed, of those the ⚪ RULE_CHANGE_PENDING ones, today's own catch-up ⚪
+// that the later runs lifted to a shown next dose (PR #45 Q125), and the
+// switched-off ⚪ with DOSE_POSSIBLY_EXTRA whose readings the later runs made
+// agree, which drops that reason (rejoined, issue #83).
+type laterRunsChecked struct{ changed, pending, lifted, rejoined int }
 
 // checkLaterRuns evaluates in on e with and without the later runs and
 // checks each assessment pair:
 //   - "RULE_CHANGE_PENDING only with a boundary in (today, O]": a result
 //     with RULE_CHANGE_PENDING has a validity boundary of its disease in
 //     (today, O], O the latest overdue date of a clean next dose over the
-//     evaluated birth dates before any later run (engine.CleanOverdues).
+//     evaluated birth dates, in either reading of SAD §5.3 step 2 (issue
+//     #83), before any later run (engine.CleanOverdues).
 //     With an exact birth date that is the switched-off result's overdue
 //     date; with an imprecise one an older end can have a later O than the
 //     end whose dates the switched-off result shows, and a step-4 ⚪ masks
@@ -48,7 +51,9 @@ type laterRunsChecked struct{ changed, pending, lifted int }
 //     (its masked reasons may differ, the merged cap reason included), or a
 //     shown next dose with a boundary in (today, max(today, earliest)], so
 //     that F\* lies in a later segment; any other switched-off result with
-//     no next dose is not touched; otherwise the result is ⚪
+//     no next dose is not touched, or, a ⚪ with DOSE_POSSIBLY_EXTRA, loses
+//     only those reasons, since a later run can make the two readings of
+//     SAD §5.3 step 2 agree (issue #83); otherwise the result is ⚪
 //     RULE_CHANGE_PENDING or CATCH_UP_ASK_DOCTOR, or, for a booster from
 //     the history, S5's history ⚪ with the same seriesUsed (issue #61,
 //     Q156). A shown next dose keeps its number and seriesUsed, products
@@ -110,7 +115,16 @@ func checkLaterRuns(t testing.TB, name string, s *ruleset.Snapshot, e *engine.En
 			continue
 		}
 		if o.NextDose == nil {
-			if !reflect.DeepEqual(a, o) {
+			// Two readings that disagree without the later runs can agree
+			// with them: a later run can turn R into a ⚪ with no next
+			// dose and C's key, and two such readings agree, so the result
+			// is C's without DOSE_POSSIBLY_EXTRA (SAD §5.3 step 2, issue
+			// #83).
+			switch {
+			case reflect.DeepEqual(a, o):
+			case reflect.DeepEqual(a, withoutPossiblyExtra(o)):
+				seen.rejoined++
+			default:
 				fail("the later runs changed a result with no next dose")
 			}
 			continue
@@ -145,6 +159,13 @@ func checkLaterRuns(t testing.TB, name string, s *ruleset.Snapshot, e *engine.En
 		}
 	}
 	return seen
+}
+
+// withoutPossiblyExtra returns a copy of a without its DOSE_POSSIBLY_EXTRA
+// reasons.
+func withoutPossiblyExtra(a engine.Assessment) engine.Assessment {
+	a.Reasons = slices.DeleteFunc(slices.Clone(a.Reasons), func(r engine.Reason) bool { return r.Code == engine.ReasonDosePossiblyExtra })
+	return a
 }
 
 // capLastDay returns the lastDay of a's cap reason, if it has one.
@@ -213,9 +234,11 @@ func TestPropertyLaterRunsOnlyNarrow(t *testing.T) {
 			seen.changed += got.changed
 			seen.pending += got.pending
 			seen.lifted += got.lifted
+			seen.rejoined += got.rejoined
 		}
 	}
-	t.Logf("%d results changed by later runs, %d of them RULE_CHANGE_PENDING, %d catch-up results lifted", seen.changed, seen.pending, seen.lifted)
+	t.Logf("%d results changed by later runs, %d of them RULE_CHANGE_PENDING, %d catch-up results lifted, %d possibly-extra ⚪ whose readings the later runs made agree",
+		seen.changed, seen.pending, seen.lifted, seen.rejoined)
 }
 
 // TestPropertyLaterRunsNearToday (issue #36 Property tests, Generators):
@@ -281,6 +304,7 @@ func TestPropertyLaterRunsNearToday(t *testing.T) {
 			seen.changed += got.changed
 			seen.pending += got.pending
 			seen.lifted += got.lifted
+			seen.rejoined += got.rejoined
 			if dayInput {
 				checkDoseOnEarliestDate(t, near, in)
 			}
@@ -299,8 +323,8 @@ func TestPropertyLaterRunsNearToday(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d inputs, %d with a later run, %d results changed by later runs, %d of them RULE_CHANGE_PENDING, %d catch-up results lifted",
-		inputs, ran, seen.changed, seen.pending, seen.lifted)
+	t.Logf("%d inputs, %d with a later run, %d results changed by later runs, %d of them RULE_CHANGE_PENDING, %d catch-up results lifted, %d possibly-extra ⚪ whose readings the later runs made agree",
+		inputs, ran, seen.changed, seen.pending, seen.lifted, seen.rejoined)
 	t.Logf("%d unknown-product checks, %d of them on an input with a later run", unknownChecks, unknownLater)
 	if ran == 0 {
 		t.Fatal("no near-today input had a later run: the later-run properties are vacuous")

@@ -155,9 +155,11 @@ func EvaluateWithoutLaterRuns(e *Engine, in Input) (Output, error) {
 // CleanOverdues returns, for each disease of e, the overdue date of every
 // evaluated birth date with a clean scheduled next dose before catch-up
 // (PR #45 Q125) or a booster next dose (issue #61, Q155), before any later
-// run, and of the booster step 8 builds from the history (issue #82). The windows-covering property uses those dates to bound its windows
-// because a step-4 ⚪ hides the dates it compares (issue #36). A disease
-// with no such date is absent.
+// run, and of the booster step 8 builds from the history (issue #82), in
+// both readings of SAD §5.3 step 2, since each makes its own later runs
+// (issue #83). The windows-covering property uses those dates to bound its
+// windows because a step-4 ⚪ hides the dates it compares (issue #36). A
+// disease with no such date is absent.
 func CleanOverdues(e *Engine, in Input) (map[string][]Date, error) {
 	birth, byDisease, err := e.prepare(in)
 	if err != nil {

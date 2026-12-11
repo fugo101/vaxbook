@@ -24,9 +24,11 @@ import "slices"
 //
 // b_old and b_late are the ends of the whole birth range and b_s the older
 // end of the evaluated sub-range (Q65, Q73; birthEnd). The same values
-// with b in place of those dates (Limit^b, L^b), with F_c^lo from the
-// earliest possible dose dates (ownFLo), decide only whether an out-of-age
-// conclusion is certain at b.
+// with b in place of those dates (Limit^b, L^b) are used for certainty
+// with F_c^lo from the earliest possible dose dates (ownFLo). Limit^b
+// also identifies no-dose candidates removed only by the birth range's
+// limits (Q108). For k = 1, a certain out-of-age conclusion also needs
+// every later bracket closed (acceptsAbove, issue #84, Q197).
 
 // boundKind is the state of a limit: absent (no limit), impossible (no day
 // works) or a date.
@@ -89,9 +91,10 @@ func (x bound) exceededBy(d Date) bool {
 // limits are the maximum-age limits of a candidate at its next dose k
 // (issue #28 In scope 9: kept in endResult.cands for later slices).
 type limits struct {
-	lc, lcOwn   bound // L_c from b_old, and at b (EQ11)
-	lim, limOwn bound // Limit_c,k from b_old and b_s, and at b
-	lk          bound // L_c,k; absent when step 7 stops
+	lc, lcOwn    bound // L_c from b_old, and at b (EQ11)
+	lim, limOwn  bound // Limit_c,k from b_old and b_s, and at b (including X at b for dose 1)
+	lk           bound // L_c,k; absent when step 7 stops
+	laterAccepts bool  // a later bracket may still take dose 1 at b (Q197)
 }
 
 // completeBound is L_c for a person born on bo: absent without
@@ -117,8 +120,10 @@ func (s seriesModel) startBound(ageBirth, bracketBirth Date) bound {
 // first is the first-dose anchor step 7 used (nil if none); stopped is set
 // when step 7 stopped, so C_c,k is not needed. For k = 1 the limits also
 // read the brackets above, using the candidate's own F_c (f) to skip
-// brackets whose reach has ended (#46, Q146, Q148).
-func (s seriesModel) limitsAt(k int, b birthEnd, first *Range, stopped bool, f Date) limits {
+// brackets whose reach has ended (#46, Q146, Q148). today is the date F_c
+// is taken against and decides whether a later bracket can still accept
+// dose 1 (acceptsAbove).
+func (s seriesModel) limitsAt(k int, b birthEnd, first *Range, stopped bool, f, today Date) limits {
 	if !b.known || !s.hasMaxAges() && (k != 1 || !s.limitedAbove()) {
 		return limits{}
 	}
@@ -131,11 +136,13 @@ func (s seriesModel) limitsAt(k int, b birthEnd, first *Range, stopped bool, f D
 		xl := s.aboveLimit(sub, b.later(), f, func(u seriesModel) bound {
 			return u.completeBound(old).min(u.startBound(old, sub))
 		})
-		xb := s.aboveLimit(b.date, b.date, f, func(u seriesModel) bound {
+		ownAtB := func(u seriesModel) bound {
 			return u.completeBound(b.date).min(u.startBound(b.date, b.date))
-		})
+		}
+		xb := s.aboveLimit(b.date, b.date, f, ownAtB)
 		l.lim = l.lc.min(sc).min(xl)
 		l.limOwn = l.lcOwn.min(s.startBound(b.date, b.date)).min(xb)
+		l.laterAccepts = s.acceptsAbove(b.date, today, ownAtB)
 		if !stopped {
 			xk = s.aboveLimit(sub, b.later(), f, func(u seriesModel) bound {
 				return u.lastAllowed(1, b, nil, u.completeBound(old)).min(u.startBound(old, sub))
@@ -171,6 +178,22 @@ func (s seriesModel) aboveLimit(bracketBirth, reachBirth, f Date, own func(serie
 		x = own(u).min(x).atLeast(bracketBirth.AddSpan(u.start.floor.span).AddDays(-1))
 	}
 	return x
+}
+
+// acceptsAbove reports whether a later bracket of s's product group may
+// still accept dose 1 at birth date b. It checks every later bracket's own
+// limit at b, min(L_u, S_u) with b for b_old and b_s, against the later of
+// today and its entry at b + the floor of its reach. An absent limit or a
+// last day on or after that date prevents a certain out-of-age conclusion
+// (issue #84 PR78:2, Q197). The lower bound X_c can end before such a
+// bracket and still supplies the limits for removal, the cap and Q108.
+func (s seriesModel) acceptsAbove(b, today Date, own func(seriesModel) bound) bool {
+	for _, u := range s.above {
+		if !own(u).exceededBy(maxDate(today, b.AddSpan(u.start.floor.span))) {
+			return true
+		}
+	}
+	return false
 }
 
 // lastAllowed is C_c,k (Q70): the latest day d for dose k such that doses
@@ -279,13 +302,14 @@ func (r candidateResult) kept(today Date) (NextDose, int) {
 // dropped), or step 7 stopped on PREVIOUS_DOSE_DATE_UNKNOWN and today is
 // past L_c (EQ11; never without maxAgeComplete, Q75). Certain when it is
 // out even at the young end and from the earliest possible dose dates:
-// F_c^lo past Limit^b_c,k (owner 2026-11-24), or for EQ11 today past L^b_c,
+// F_c^lo past Limit^b_c,k (owner 2026-11-24) and, for k = 1, every
+// later bracket closed (Q197). For EQ11 certainty needs today past L^b_c,
 // which involves no dose date. A stop on NO_BIRTH_DATE or a missing anchor
 // is never out.
 func (r candidateResult) outOf(today Date) (out, certain bool) {
 	switch {
 	case !r.next.stop:
-		return r.limits.lim.exceededBy(r.ownF(today)), r.limits.limOwn.exceededBy(r.ownFLo(today))
+		return r.limits.lim.exceededBy(r.ownF(today)), !r.limits.laterAccepts && r.limits.limOwn.exceededBy(r.ownFLo(today))
 	case hasReason(r.next.reasons, ReasonPreviousDoseDateUnknown):
 		return r.limits.lc.exceededBy(today), r.limits.lcOwn.exceededBy(today)
 	}

@@ -313,7 +313,8 @@ func distanceOnlyClass(c string) bool {
 // day's when both have the same number, and range seriesUsed to be a
 // subset of the latest day's. In both branches, a range showing a next
 // dose must keep due and overdue within every exact day's cap and the
-// limits of every day with the same seriesUsed, with no outOfAge day (P1).
+// limits of every day's own seriesUsed, whatever its series (issue #84),
+// with no outOfAge day (P1).
 //
 // Half the inputs move today to 0–199 days after a bracket's max is reached
 // at the older birth end (noDoseImprecise), where the start-age choice
@@ -329,7 +330,7 @@ func TestPropertyNoDoseBirthRangeOracle(t *testing.T) {
 		if !slices.ContainsFunc(fx.snap.Series, func(sr ruleset.Series) bool { return sr.StartAge != nil }) {
 			continue
 		}
-		counts := noDoseBirthRangeLoop(t, fx)
+		counts := noDoseBirthRangeLoop(t, fx, 150*propertyRuns/defaultPropertyRuns)
 		t.Logf("%s: %+v", fx.name, counts)
 		if counts.guarded > 0 && !windowed(fx.snap) {
 			t.Errorf("%s: the birth-range bracket-term guard fired on a windowless fixture (%d times)", fx.name, counts.guarded)
@@ -348,12 +349,12 @@ func (c *noDoseRangeCounts) add(other noDoseRangeCounts) {
 	c.varied += other.varied
 }
 
-func noDoseBirthRangeLoop(t *testing.T, fx fixture) noDoseRangeCounts {
+func noDoseBirthRangeLoop(t *testing.T, fx fixture, runs int) noDoseRangeCounts {
 	t.Helper()
 	rng := rand.New(rand.NewPCG(71, uint64(len(fx.name))))
 	maxes := bracketMaxes(fx.snap)
 	var counts noDoseRangeCounts
-	for range 150 {
+	for range runs {
 		in := noDoseImprecise(rng, randomInput(t, rng, fx.snap), maxes, 200)
 		counts.add(checkNoDoseBirthRange(t, fx, in))
 	}
@@ -494,8 +495,9 @@ func bracketTermReaches(snap *ruleset.Snapshot, disease string, lo, today engine
 }
 
 // noDoseRangeP1 checks that a range next dose stays within every exact
-// day's cap and every matching day's start and completion limits, with
-// no exact day out of age (SAD §5.3 steps 4 and 7, P1, Q65).
+// day's cap and every day's start and completion limits under that day's
+// own series, with no exact day out of age (SAD §5.3 steps 4 and 7, P1,
+// Q65; issue #84 includes days in other sub-ranges).
 func noDoseRangeP1(snap *ruleset.Snapshot, lo engine.Date, a engine.Assessment, days []engine.Assessment) string {
 	nd := a.NextDose
 	if nd == nil {
@@ -508,9 +510,6 @@ func noDoseRangeP1(snap *ruleset.Snapshot, lo engine.Date, a engine.Assessment, 
 		}
 		if last, ok := capLastDay(d); ok && (nd.Due.After(last) || nd.Overdue.After(last)) {
 			return fmt.Sprintf("next dose %+v is past the last allowed day %s (birth day %s, exact cap)", *nd, last, b)
-		}
-		if !slices.Equal(d.SeriesUsed, a.SeriesUsed) {
-			continue
 		}
 		for _, id := range d.SeriesUsed {
 			sr := seriesByID(snap, id)
@@ -536,7 +535,7 @@ func TestPropertyStartAgeGroupsWindowsSeeds(t *testing.T) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			fx := seededVariant(t, "minimal-start-age-groups", "~windows", fixtureWindows(t), seed)
 			e := doseOnEarliestDateLoop(t, fx)
-			r := noDoseBirthRangeLoop(t, fx)
+			r := noDoseBirthRangeLoop(t, fx, 150)
 			t.Logf("earliest %+v, birth range %+v", e, r)
 			earliest.add(e)
 			birthRange.add(r)

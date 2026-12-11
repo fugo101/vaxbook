@@ -31,12 +31,40 @@ import (
 // one segment, compiled exactly as before S4c. same[i] reports, for i ≥ 1,
 // that segment i has the same series rules and active extraDose rules as
 // segment i − 1, so the series later runs skip starts[i] (issues #36 and
-// #61, Q152). same is nil with one segment.
+// #61, Q152). same is nil with one segment. twinKeys[i][d] is the twin key
+// (twinKey) of series d of segment i, nil with one segment: at a skipped
+// boundary the series later runs read which series of segment i take over
+// those that hold the result (twins; issue #82, Q165, Q183).
 type diseaseTimeline struct {
-	id     string
-	starts []Date
-	models []diseaseModel
-	same   []bool
+	id       string
+	starts   []Date
+	models   []diseaseModel
+	same     []bool
+	twinKeys [][]string
+}
+
+// twins returns the IDs of the series of segment i that are Q109 twins
+// (equal twin keys) of the series of segment i − 1 named in prev, in
+// rule-set order. At a boundary the series later runs skip (same[i]) they
+// take over prev's series with the same rules, so they produce the shown
+// dates from starts[i] on and layer 3 reads them (issue #82, Q165). Only
+// the twins of prev, the series that hold the result, are returned, not
+// every series of segment i: a suspension covers only the items its series
+// produced (F11.8, Q183).
+func (tl *diseaseTimeline) twins(i int, prev []string) []string {
+	var keys []string
+	for c, s := range tl.models[i-1].series {
+		if slices.Contains(prev, s.id) {
+			keys = append(keys, tl.twinKeys[i-1][c])
+		}
+	}
+	var out []string
+	for d, k := range tl.twinKeys[i] {
+		if slices.Contains(keys, k) {
+			out = append(out, tl.models[i].series[d].id)
+		}
+	}
+	return out
 }
 
 // at returns the model of the segment that contains day.
@@ -142,7 +170,7 @@ func compileTimeline(s *ruleset.Snapshot, disease string) (diseaseTimeline, erro
 	for i, sr := range s.Series {
 		rank[sr.ID] = i
 	}
-	tl.same = tl.compileVersions(rank)
+	tl.same, tl.twinKeys = tl.compileVersions(rank)
 	// Changes to the extraDose rules in effect can change classification
 	// even across identical series, so the run at B must check them (Q152).
 	for i := 1; i < len(tl.same); i++ {
@@ -299,7 +327,9 @@ func sameSegmentRules(a, b *seriesModel) bool {
 // segment, built once. Nothing in a walk reads another segment's model, so
 // a version carries what it needs.
 //
-// It returns same (diseaseTimeline.same): segment j has the same rules as
+// It returns same (diseaseTimeline.same) and the twin keys of every
+// segment's series (diseaseTimeline.twinKeys, which the later runs read at a
+// skipped boundary; issue #82, Q165): segment j has the same rules as
 // segment j − 1 when their series' twin keys are equal as multisets, so
 // every series of one has a twin in the other (the same product, compiled
 // rules, reach and lone flag; issue #36 "Identical segments"). The products
@@ -307,9 +337,9 @@ func sameSegmentRules(a, b *seriesModel) bool {
 // snapshot-wide catalog, and a dose on any day from starts[j] on meets the
 // rules of the days before it. This costs one sort per segment and one
 // comparison per boundary.
-func (tl diseaseTimeline) compileVersions(rank map[string]int) []bool {
+func (tl diseaseTimeline) compileVersions(rank map[string]int) ([]bool, [][]string) {
 	if len(tl.models) < 2 {
-		return nil
+		return nil, nil
 	}
 	segs := make([]window, len(tl.models))
 	for j := range segs {
@@ -495,7 +525,7 @@ func (tl diseaseTimeline) compileVersions(rank map[string]int) []bool {
 	for j := 1; j < n; j++ {
 		same[j] = slices.Equal(keyset[j], keyset[j-1])
 	}
-	return same
+	return same, twinKeys
 }
 
 // tierKind is how a catalog product's tier is chosen in a segment

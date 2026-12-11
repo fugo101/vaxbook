@@ -133,13 +133,16 @@ func (pc profileContext) historyDeclaration(disease string) (Declaration, bool) 
 // profile pregnant at today appends IN_PREGNANCY for a pregnancyConsider or
 // pregnancyInfoOnly disease; a disease suspension of dz, a series
 // suspension of a series in influencing, or (since S6) a rule suspension of
-// a rule in applied, the rules assess applied to a, appends SUSPENDED
+// a rule in applied, the rules assess applied to a (a booster's
+// later-segment rules included, issue #82, Q166, Q184), appends SUSPENDED
 // (F11.8 spec:525, sad:356, issue #17 In scope 9). influencing is the
 // series that produced the result (diseaseModel.influencing): a.SeriesUsed,
-// the series of every later run that joined the merge and of every agreeing
-// evaluated birth date, including A3's doubt series, and the removed
-// reading's set when the readings agree (issue #53, #54, Q131 (a);
-// issue #81, Q164, Q168, Q181). It is empty when
+// the series of every later run that joined the merge, of every Q109 twin
+// the series later runs read at a boundary they skip, of every later
+// segment's run a booster agreed with and of every agreeing evaluated
+// birth date, each with A3's doubt series, and the removed reading's set
+// when the readings agree (issue #53, #54, Q131 (a); issue #81, Q164,
+// Q168, Q181; issue #82, Q165, Q166, Q183, Q184, Q190). It is empty when
 // a.SeriesUsed is, so an outOfAge with no seriesUsed is not touched by a
 // series suspension, and a suspended rule that did not apply changes
 // nothing. An active acknowledged
@@ -182,9 +185,12 @@ func (dz diseaseModel) topLayers(a Assessment, pc profileContext, today Date, ap
 
 // influencing returns the IDs of the series that produced the assessment a
 // of dz, built from res, the result of steps 4–9 it came from: a.SeriesUsed,
-// the series of every later run that joined the merge (endResult.laterSeries)
-// and of every agreeing evaluated birth date including A3's doubt series
-// (endResult.subSeries), and R's set when two readings agree
+// the later segments' series the shown dates were checked against
+// (endResult.laterSeries: every joined later run's, with its A3 doubt
+// series, the Q109 twins of the skipped boundaries and the series of the
+// runs a booster agreed with; issue #82, Q165, Q166, Q183, Q184, Q190),
+// the series of every agreeing evaluated birth date including A3's doubt
+// series (endResult.subSeries), and R's set when two readings agree
 // (endResult.removedReading; issue #81, Q164, Q168, Q181). The IDs are
 // sorted without repeats. Layer 3 applies a suspension of any of these
 // series (F11.8 spec:525, issues #53 and #54, Q131 (a)). It is nil when
@@ -261,7 +267,8 @@ func (dz diseaseModel) certainlyOutNoWalk(birth birthRange, today Date, doses []
 //     NOT_ENTERED, with dose records too.
 //   - forgotChildhood masks a milestone before historyStatusAt with
 //     FORGOT_CHILDHOOD when the disease has no dose record and some of the
-//     end's series is childhood-stage.
+//     end's series, or of the series of a later run that joined its merge,
+//     is childhood-stage (childhood; issue #82, Q167).
 //
 // Both codes carry variant everVaccinated when the person is certainly an
 // adult and the disease has no dose record. A masked end keeps its dates,
@@ -292,11 +299,27 @@ func (dz diseaseModel) historyLayers(pc profileContext, dosed bool, at func(birt
 		case !due.Before(pc.at):
 		case pc.status == HistoryNotFinished:
 			return mask(r, Reason{Code: ReasonNotEntered, Params: ReasonParams{Variant: variant}})
-		case !dosed && slices.ContainsFunc(r.series, func(c int) bool { return dz.series[c].childhood }):
+		case !dosed && childhood(dz, r):
 			return mask(r, Reason{Code: ReasonForgotChildhood, Params: ReasonParams{Variant: variant}})
 		}
 		return r
 	}
+}
+
+// childhood reports whether some candidate series of r on dz, or of a later
+// run that joined r's merge on its segment's model (r.later), is
+// childhood-stage. Layer 6 already reads a joined run's own due date
+// (endResult.earliestDue, #55), so option 2 reads its stage too: a
+// milestone checked against a childhood-stage later version is a childhood
+// milestone (issue #82, Q167). It reads the candidate series (series), as
+// for today's result, not used().
+func childhood(dz diseaseModel, r endResult) bool {
+	if slices.ContainsFunc(r.series, func(c int) bool { return dz.series[c].childhood }) {
+		return true
+	}
+	return slices.ContainsFunc(r.later, func(lr laterRun) bool {
+		return slices.ContainsFunc(lr.r.series, func(c int) bool { return lr.dz.series[c].childhood })
+	})
 }
 
 // mask makes an end result ⚪ with reason x appended after its reasons. It

@@ -636,3 +636,115 @@ func TestPropertyIdenticalCopiesChangeNothing(t *testing.T) {
 			compared, inside, bracketed, skipped)
 	}
 }
+
+// TestPropertySuspensionOverReissuedSeries (issue #82, Q165, Q166, Q183,
+// Q184; SAD §5.3 step 10 layer 3, F11.8): a series suspension covers a
+// shown next dose whose dates a re-issued copy of one of its series
+// produces from the copy's first day, and only such a one. For each random
+// input (randomInput) of each windowless fixture, one disease whose
+// assessment shows a next dose with an overdue date O after today and a
+// seriesUsed is drawn, and one series: from its seriesUsed three times in
+// four, else any series of the disease. That series is re-issued as an
+// identical copy (identicalCopy: "<id>-copy" from cut, with any booster
+// rule that follows it) at a cut in (today, O] half the time, else in
+// (O, O + 400]. The input is evaluated on the variant with a {series,
+// <id>-copy} suspension added:
+//   - cut in (today, O] and the series in seriesUsed: the disease is ⚪ with
+//     SUSPENDED and no next dose. The series later runs skip the cut as an
+//     identical segment (Q109) and read the copy as the twin that takes
+//     over (Q165, Q183); the booster checks run at the cut and read its
+//     series (Q166, Q184);
+//   - cut in (today, O] with a day-precise birth date: SUSPENDED is added iff
+//     suspending the original series on the windowless fixture adds it: the
+//     copy produces the dates past the cut that the original would;
+//   - cut after O with a day-precise birth date: SUSPENDED is not added,
+//     since no run reaches the cut (F11.8: only the items that series
+//     produced).
+//
+// A birth range is left out of the last two: an agreeing earlier birth date
+// can run past the shown O, and its sub-range series are read without a
+// copy. Counters: a cut in (today, O] that suspends under a series next
+// dose and under a booster (BOOSTER_DUE), one that does not suspend (a
+// series that did not produce the item), and a cut after O.
+func TestPropertySuspensionOverReissuedSeries(t *testing.T) {
+	t.Parallel()
+	counts := map[string]int{}
+	suspend := func(in engine.Input, id string) engine.Input {
+		out := cloneProfileInput(in)
+		out.Suspensions = append(out.Suspensions, engine.Suspension{Kind: engine.SuspendSeries, ID: id})
+		return out
+	}
+	for _, fx := range fixtures(t) {
+		if windowed(fx.snap) {
+			continue
+		}
+		rng := rand.New(rand.NewPCG(82, uint64(len(fx.name))))
+		for range propertyRuns {
+			in := randomInput(t, rng, fx.snap)
+			out, _ := evaluate(t, fx.engine, in)
+			var shown []engine.Assessment
+			for _, a := range out.Assessments {
+				if a.NextDose != nil && a.NextDose.Overdue.After(in.Today) && len(a.SeriesUsed) > 0 {
+					shown = append(shown, a)
+				}
+			}
+			if len(shown) == 0 {
+				continue
+			}
+			a := shown[rng.IntN(len(shown))]
+			id := a.SeriesUsed[rng.IntN(len(a.SeriesUsed))]
+			if rng.IntN(4) == 0 {
+				var all []string
+				for _, sr := range fx.snap.Series {
+					if sr.Disease == a.Disease {
+						all = append(all, sr.ID)
+					}
+				}
+				id = all[rng.IntN(len(all))]
+			}
+			i := slices.IndexFunc(fx.snap.Series, func(sr ruleset.Series) bool { return sr.ID == id })
+			o := a.NextDose.Overdue
+			inside := rng.IntN(2) == 0
+			cut := o.AddDays(1 + rng.IntN(400))
+			if inside {
+				cut = in.Today.AddDays(1 + rng.IntN(daysBetween(in.Today, o)))
+			}
+			v := identicalCopy(fx.snap, i, cut)
+			e := newEngine(t, v, warnCodes(v)...)
+			got, _ := evaluate(t, e, suspend(in, id+"-copy"))
+			b := pick(t, got, a.Disease)
+			checkAssessmentShape(t, fx.name, b)
+			exact := in.Profile.Birth.Precision == engine.Day
+			switch {
+			case inside && slices.Contains(a.SeriesUsed, id):
+				if b.Bucket != engine.BucketUnknown || b.NextDose != nil || !hasCode(b, engine.ReasonSuspended) {
+					t.Fatalf("%s: a copy of %s from %s, in (today, O], suspended: got %+v, want ⚪ SUSPENDED\n  base %+v\n  input %+v", fx.name, id, cut, b, a, in)
+				}
+				if hasCode(a, engine.ReasonBoosterDue) {
+					counts["copy in (today, O] suspends a booster"]++
+				} else {
+					counts["copy in (today, O] suspends a series next dose"]++
+				}
+			case inside && exact:
+				w, _ := evaluate(t, fx.engine, suspend(in, id))
+				if want := hasCode(pick(t, w, a.Disease), engine.ReasonSuspended); hasCode(b, engine.ReasonSuspended) != want {
+					t.Fatalf("%s: a copy of %s from %s, in (today, O], suspended: got %+v, want SUSPENDED %v as for %s on the windowless fixture\n  base %+v\n  input %+v", fx.name, id, cut, b, want, id, a, in)
+				}
+				if !hasCode(b, engine.ReasonSuspended) {
+					counts["copy in (today, O] of a series that did not produce it"]++
+				}
+			case !inside && exact:
+				if hasCode(b, engine.ReasonSuspended) {
+					t.Fatalf("%s: a copy of %s from %s, after O, suspended: got %+v\n  base %+v\n  input %+v", fx.name, id, cut, b, a, in)
+				}
+				counts["copy after O"]++
+			}
+		}
+	}
+	requireCounters(t, counts,
+		"copy in (today, O] suspends a series next dose",
+		"copy in (today, O] suspends a booster",
+		"copy in (today, O] of a series that did not produce it",
+		"copy after O",
+	)
+}

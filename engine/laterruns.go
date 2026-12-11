@@ -21,12 +21,13 @@ import (
 // uses its own equality check against the segment's booster rule with
 // today's facts and dates (SAD §5.3 step 8, Q155).
 
-// laterCfg turns the later runs on for one assess call: tl is the
-// disease's timeline. onClean, when set, sees the overdue date of every
-// evaluated birth date with a clean scheduled next dose before catch-up
-// or a booster next dose, before any later run (a test hook). assess sets
-// noDose on its own copy when no dose of the disease is given, so the merged
-// cap reads only the candidates of the shown products (PR #45 Q124
+// laterCfg turns the later runs on for one assess call: tl is the disease's
+// timeline. onClean, when set, sees the overdue date of every evaluated
+// birth date with a clean scheduled next dose before catch-up or a booster
+// next dose, before any later run, and of the booster step 8 builds from
+// the history (boosterOverHistory, issue #82); it is a test hook. assess sets
+// noDose on its own copy when no dose of the disease is given, so the
+// merged cap reads only the candidates of the shown products (PR #45 Q124
 // (a), Q126 (a)). pregnant is set the same way: the profile is pregnant at
 // today, so each run drops the live candidates as today's run does (issue
 // #64 part 2, Q134 (a)). A nil *laterCfg runs none. It is a per-call value,
@@ -175,7 +176,11 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, all, do
 // catch-up at first and then of the merged one: a run can move O later, so
 // the loop repeats until no boundary is left in (today, O]. A run already
 // made is kept. The series runs skip boundaries whose series and active
-// extraDose rules are the same (diseaseTimeline.same, Q152). Booster
+// extraDose rules are the same (diseaseTimeline.same, Q152): the dates do
+// not change there, but the Q109 twins at B of the series that hold the
+// result before B (today's, a joined run's or an earlier twin's, each with
+// its A3 doubt series) produce the shown dates from B on, so they join
+// laterSeries (diseaseTimeline.twins; issue #82, Q165, Q183). Booster
 // checks use every boundary in (today, O] with today's O (Q155).
 // Runs do not recurse.
 //
@@ -223,11 +228,15 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, all, do
 // dates (Q123 (a)); a result whose catch-up ⚪ stands carries it too.
 //
 // Both the merged result and the Otherwise one carry the candidate series
-// of every later run that joined (endResult.laterSeries; the failing run
-// did not join), which layer 3 reads besides seriesUsed (issue #53, Q131
-// (a)). seriesUsed stays today's. They also carry the earliest due date
-// over today's run before catch-up, the joined runs and the shown one
-// (endResult.earliestDue), which layers 6 and 7 read (issue #55).
+// of every later run that joined and the series A3 removed in that run only
+// because of the oldest birth date's limits (laterRun.seriesIDs; issue #82,
+// Q190), and the twins of the skipped boundaries before the failing run
+// (endResult.laterSeries; the failing run did not join), which layer 3
+// reads besides seriesUsed (issue #53, Q131 (a); issue #82, Q165). A result
+// with no run made carries the twins too. seriesUsed stays today's. They
+// also carry the earliest due date over today's run before catch-up, the
+// joined runs and the shown one (endResult.earliestDue), which layers 6 and
+// 7 read (issue #55).
 //
 // Per evaluated date it makes at most one run per boundary in (today, O],
 // a constant of the snapshot, and runner builds each B's candidates once.
@@ -255,6 +264,12 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 	runs := []laterRun{{at: today, dz: dz, r: pre}}
 	var ran []Date
 	var keys []string
+	// prev holds the IDs of the series that hold the result in the segment
+	// before the next boundary (today's run, the last joined run or the
+	// last skipped boundary's twins), and twins those of every skipped
+	// boundary so far (issue #82, Q165, Q183).
+	prev := runs[0].seriesIDs()
+	var twins []string
 	fail := func() endResult {
 		out := res
 		// Q128 (c): today's catch-up ⚪ stands when today's own F is before
@@ -266,7 +281,7 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 			out.reasons = insertBeforeOnTrack(pre.reasons, Reason{Code: ReasonRuleChangePending})
 		}
 		out.later, out.ranAt, out.ranKey = runs[1:], ran, strings.Join(keys, ";")
-		out.laterSeries = joinedSeries(runs)
+		out.laterSeries = joinedSeries(runs, twins)
 		out.earliestDue = earliestDue(out.next.Due, pre.next.Due, runs)
 		return out
 	}
@@ -282,6 +297,8 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 			}
 			done[i] = true
 			if tl.same[i] {
+				prev = tl.twins(i, prev)
+				twins = append(twins, prev...)
 				continue
 			}
 			added = true
@@ -296,6 +313,7 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 			// boundaries past the previous O, which every earlier run is on
 			// or before.
 			runs = append(runs, laterRun{at: B, dz: dzB, r: r})
+			prev = runs[len(runs)-1].seriesIDs()
 		}
 		if !added {
 			break
@@ -313,11 +331,12 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 		}
 	}
 	if len(runs) == 1 {
+		res.laterSeries = joinedSeries(runs, twins)
 		return res
 	}
 	merged.products = products
 	merged.later, merged.ranAt, merged.ranKey = runs[1:], ran, strings.Join(keys, ";")
-	merged.laterSeries = joinedSeries(runs)
+	merged.laterSeries = joinedSeries(runs, twins)
 	merged.earliestDue = earliestDue(merged.next.Due, pre.next.Due, runs)
 	if !b.known {
 		return merged
@@ -339,21 +358,45 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 // laterBooster checks for the same booster number and dates at every
 // boundary in (today, O] (issue #61, Q155). Equality keeps today's dates
 // valid across the boundary where the successor takes effect.
+//
+// Each run that agrees gives layer 3 its booster rule as applied
+// (endResult.laterBoosters) and its series (laterRun.seriesIDs: the
+// candidates it used and its A3 doubt series, on segment B's model) in
+// endResult.laterSeries: the shown dates were checked against them as a
+// later version, so a suspension of that rule or series covers the booster
+// (issue #82, Q166, Q190). The ⚪ of a failing check keeps those of the
+// runs that agreed before it and not the failing run's, as the series
+// runs' Otherwise result does (Q185). ranKey and earliestDue stay unset:
+// the dates are today's (Q166).
 func (cfg *laterCfg) laterBooster(today Date, b birthEnd, res endResult, runAt func(Date) func(birthEnd) endResult) endResult {
 	tl := cfg.tl
+	var rules, series []string
 	for i := 1; i < len(tl.starts); i++ {
 		B := tl.starts[i]
 		if !today.Before(B) || res.next.Overdue.Before(B) {
 			continue
 		}
-		if r := runAt(B)(b); r.booster == "" || !r.hasNext || r.next != res.next {
-			out := res
-			out.bucket, out.block = BucketUnknown, ""
-			out.reasons = append(slices.Clip(res.reasons), Reason{Code: ReasonRuleChangePending})
-			return out
+		r := runAt(B)(b)
+		if r.booster == "" || !r.hasNext || r.next != res.next {
+			res.bucket, res.block = BucketUnknown, ""
+			res.reasons = append(slices.Clip(res.reasons), Reason{Code: ReasonRuleChangePending})
+			break
 		}
+		rules = append(rules, r.booster)
+		series = append(series, laterRun{at: B, dz: tl.models[i], r: r}.seriesIDs()...)
 	}
+	res.laterBoosters, res.laterSeries = sortedIDs(rules), sortedIDs(series)
 	return res
+}
+
+// sortedIDs returns ids sorted in place without repeats, nil when empty, so
+// that every ID list layer 3 reads is deterministic (issue #82).
+func sortedIDs(ids []string) []string {
+	if len(ids) == 0 {
+		return nil
+	}
+	slices.Sort(ids)
+	return slices.Clip(slices.Compact(ids))
 }
 
 // runKey encodes one later run for step 4's agreement key (Q123 (a)): its
@@ -366,21 +409,39 @@ func runKey(B Date, dzB diseaseModel, series []int) string {
 	return B.String() + " " + strings.Join(ids, ",")
 }
 
-// joinedSeries returns the IDs of the candidate series of the later runs
-// in runs[1:] (runs[0] is today's run), each on its segment's model, sorted
-// without repeats; nil when there is none. Layer 3 reads them (issue #53,
-// Q131 (a)): the shown dates are checked against those series, so a
-// suspension of one covers the result. A live candidate a run dropped
-// while pregnant is not one (endResult.used, issue #64 part 2).
-func joinedSeries(runs []laterRun) []string {
-	var ids []string
+// joinedSeries returns twins, the IDs of the Q109 twins of the skipped
+// boundaries (issue #82, Q165, Q183), and the series of the later runs in
+// runs[1:] (runs[0] is today's run), each on its segment's model
+// (laterRun.seriesIDs, its A3 doubt series included since issue #82,
+// Q190), sorted without repeats; nil when there is none. Layer 3 reads
+// them (issue #53, Q131 (a)): the shown dates are checked against those
+// series, so a suspension of one covers the result. A live candidate a run
+// dropped while pregnant is not one (endResult.used, issue #64 part 2).
+func joinedSeries(runs []laterRun, twins []string) []string {
+	ids := slices.Clone(twins)
 	for _, lr := range runs[1:] {
-		for _, c := range lr.r.used() {
-			ids = append(ids, lr.dz.series[c].id)
-		}
+		ids = append(ids, lr.seriesIDs()...)
 	}
-	slices.Sort(ids)
-	return slices.Compact(ids)
+	return sortedIDs(ids)
+}
+
+// seriesIDs returns the IDs of the series layer 3 reads for the run, on
+// its segment's model: its candidates without the live ones dropped while
+// pregnant (endResult.used, Q131 (a)), then the series A3 removed there
+// only because of the oldest birth date's limits (endResult.doubt), which
+// produce the item for some possible birth dates (Q168). Every later run
+// gives layer 3 these: a joined run, the run before a skipped twin and a
+// booster check's run (issue #82, Q183, Q184, Q190). With a day-precise
+// birth date the doubt list is empty.
+func (lr laterRun) seriesIDs() []string {
+	var ids []string
+	for _, c := range lr.r.used() {
+		ids = append(ids, lr.dz.series[c].id)
+	}
+	for _, d := range lr.r.doubt {
+		ids = append(ids, lr.dz.series[d.series].id)
+	}
+	return ids
 }
 
 // earliestDue returns the earliest of today's due date before catch-up

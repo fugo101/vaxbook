@@ -52,13 +52,18 @@ type endResult struct {
 	later  []laterRun
 	ranAt  []Date
 	ranKey string
-	// laterSeries are the IDs of the candidate series of every later run
-	// that joined the merge (on each run's segment model), and subSeries
-	// the candidate and doubt series of every evaluated birth date when
-	// step 4's results agree (indexes into today's model's series). Layer 3
-	// reads them all (issues #53, #54, Q131 (a) and #81, Q168). Both are
-	// sorted without repeats and nil when empty. For agreeing results
-	// laterSeries combines the joined later runs of every evaluated date.
+	// laterSeries are the IDs of the series of later segments that the
+	// shown dates were checked against, each on its segment's model: the
+	// candidate and A3 doubt series of every later run that joined the
+	// merge, the Q109 twins that take over at a boundary the series later
+	// runs skip, and the series of the runs a booster was checked against
+	// and agreed with (laterRuns, laterBooster, historyBoosterHolds; issue
+	// #82, Q165, Q166, Q183, Q184, Q190). subSeries are the candidate and
+	// doubt series of every evaluated birth date when step 4's results
+	// agree (indexes into today's model's series). Layer 3 reads them all
+	// (issues #53, #54, Q131 (a) and #81, Q168). Both are sorted without
+	// repeats and nil when empty. For agreeing results laterSeries combines
+	// those of every evaluated date.
 	laterSeries []string
 	subSeries   []int
 	// removedReading is, when two readings agree (twoReadings), the series
@@ -75,8 +80,13 @@ type endResult struct {
 	earliestDue Date
 	// booster is the ID of the booster rule that step 8 applied to this
 	// result (withBooster), "" for none; layer 3 reads it (issue #17 In
-	// scope 9).
-	booster string
+	// scope 9). laterBoosters are the IDs of the booster rules of the later
+	// segments a booster's dates were checked against and agreed with
+	// (laterBooster, historyBoosterHolds), sorted without repeats; layer 3
+	// reads them as applied too (issue #82, Q166, Q184). Step 4 takes both
+	// from the latest result (Q186).
+	booster       string
+	laterBoosters []string
 	// estimated marks a result that step 8 built from the history with no
 	// dated dose (boosterOverHistory), which assessBase reports as
 	// estimated (issue #17 In scope 8).
@@ -160,8 +170,12 @@ func distanceOnly(class string) bool {
 // with the latest one. Then the latest result is used, with its series
 // (seriesUsed, without the live candidates dropped while pregnant: used)
 // and products (issue #23 Q40, amended in PR #27), and it also
-// carries the candidate and doubt series of every result and the candidate
-// series of every result's joined later runs (subSeries, laterSeries).
+// carries the candidate and doubt series of every result and the later
+// segments' series of every result (subSeries, laterSeries). Its booster
+// rules (booster, laterBoosters) are the latest result's alone: booster
+// dates read only the records and today, so agreeing results that are not
+// ⚪ checked the same boundaries against the same rules, and a failing
+// check is ⚪ and agrees with no other class (issue #82, Q186).
 // Layer 3 can then suspend an item produced by an agreeing sub-range
 // (issue #54, Q131 (a)) or by a series A3 kept for some possible birth
 // dates (issue #81, Q168). A ⚪ result keeps the other results' reasons

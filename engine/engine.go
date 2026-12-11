@@ -630,7 +630,10 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 // and layers 1–4 of step 10 run on every path (topLayers, issue #16 In
 // scope 3), layer 3 reading the series that produced the result
 // (influencing, issue #53), including A3's doubt series and the removed
-// reading's set on agreement (issue #81, Q164, Q168), then the pregnancy
+// reading's set on agreement (issue #81, Q164, Q168) and the later
+// segments' series the shown dates were checked against (issue #82), and
+// the rules assessBase applied, a booster's later-segment rules included
+// (issue #82, Q166), then the pregnancy
 // block after layer 8 (afterLayerEight, issue #18 In scope 7; its month
 // test reads the step-4 result's liveDue, issue #64 part 2), and last, on
 // every path, the removal while pregnant of the live products that SAFEST_SERIES,
@@ -647,9 +650,11 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, p
 // IDs of the rules it applied, which layer 3 reads (issue #17 In scope 9):
 // the extraDose rules that make a record certainly or possibly extra
 // (extraDoses, issue #56), the sameProduct rules when SWITCHED_PRODUCT is
-// emitted, and the booster rule of the final result (endResult.booster).
-// Step 4's ⚪ for disagreeing ends is step 4's result, not step 8's, so it
-// carries no booster rule. pregnancyNotes adds the prePregnancy rules
+// emitted, and the booster rule of the final result (endResult.booster)
+// with the booster rules of the later segments its dates were checked
+// against and agreed with (endResult.laterBoosters, issue #82, Q166,
+// Q184). Step 4's ⚪ for disagreeing ends is step 4's result, not step
+// 8's, so it carries no booster rule. pregnancyNotes adds the prePregnancy rules
 // (issue #18 In scope 6).
 func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult, []string) {
 	a := Assessment{Disease: dz.id}
@@ -815,7 +820,8 @@ func readingKeyOf(a Assessment, res endResult) readingKey {
 // product for SWITCHED_PRODUCT, and all every dose record that passed step
 // 1, for layers 6 and 7 and step 8's dated test. a holds step 1's
 // estimated; applied the extraDose rules of step 2, to which walk appends
-// the sameProduct and booster rules it applies.
+// the sameProduct and booster rules it applies, a booster's later-segment
+// rules included (endResult.laterBoosters, issue #82, Q166, Q184).
 func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, doses, switchable []givenDose, pc profileContext, later *laterCfg, applied []string) (Assessment, endResult, []string) {
 	// Step 2: positions. The blocking outcomes do not depend on the series,
 	// so they are reported once; a step-2 ⚪ skips steps 3–9, like a step-1
@@ -917,12 +923,14 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 	}
 	// Steps 7 and 8: each evaluated date's clean series next dose or
 	// booster next dose is checked through its overdue date (laterRuns,
-	// issues #36 and #61, Q155).
+	// issues #36 and #61, Q155). runAt is also the history booster's
+	// check of the later segments' runs (issue #82, Q187).
+	var runAt func(Date) func(birthEnd) endResult
 	if later != nil {
 		c := *later
 		c.noDose, c.pregnant = len(doses) == 0, pc.preg.state == statePregnant
 		later = &c
-		runAt := later.runner(arr, birth, today, all, doses, implied, free)
+		runAt = later.runner(arr, birth, today, all, doses, implied, free)
 		todayRun := at
 		at = func(b birthEnd) endResult { return later.laterRuns(dz, today, b, todayRun(b), runAt) }
 	}
@@ -932,7 +940,7 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 	// from the history as an unknown last dose (boosterOverHistory, issue
 	// #17 In scope 8).
 	dated := slices.ContainsFunc(all, func(g givenDose) bool { return g.dated })
-	at = dz.boosterOverHistory(pc, today, dated, later, dz.historyLayers(pc, len(all) > 0, at))
+	at = dz.boosterOverHistory(pc, today, dated, later, runAt, dz.historyLayers(pc, len(all) > 0, at))
 
 	// Step 4: steps 5–9 at each end of the birth-date range, or once. With
 	// no dose given the range is also split where the start-age choice
@@ -1007,6 +1015,7 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 	}
 	if res.booster != "" {
 		applied = append(applied, res.booster)
+		applied = append(applied, res.laterBoosters...)
 	}
 	return a, res, applied
 }

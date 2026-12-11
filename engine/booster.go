@@ -178,8 +178,13 @@ func seasonTarget(sw ruleset.SeasonWindow, last, after Date) (start, end Date) {
 // keeps the end's series and later runs. The S5 ⚪ stays when today's
 // rule lacks treatAsDue or a segment starting in (today, O] lacks a
 // treatAsDue booster with the same number and overdue date (issue #61,
-// Q156). The per-call later switch also controls this check.
-func (dz diseaseModel) boosterOverHistory(pc profileContext, today Date, dated bool, later *laterCfg, at func(birthEnd) endResult) func(birthEnd) endResult {
+// Q156), read on that segment's run for the birth date (runAt,
+// historyBoosterHolds; issue #82, Q187). When the check holds, the rules
+// and series of those runs reach layer 3 as laterBooster's do
+// (endResult.laterBoosters, endResult.laterSeries; issue #82, Q184). The
+// per-call later switch also controls this check, and its onClean hook
+// sees the booster's overdue date (issue #82, PR79:5).
+func (dz diseaseModel) boosterOverHistory(pc profileContext, today Date, dated bool, later *laterCfg, runAt func(Date) func(birthEnd) endResult, at func(birthEnd) endResult) func(birthEnd) endResult {
 	rule := dz.booster
 	if rule == nil || !rule.treatAsDue || dated || !pc.adult {
 		return at
@@ -195,10 +200,18 @@ func (dz diseaseModel) boosterOverHistory(pc profileContext, today Date, dated b
 		}
 		number := dz.series[r.series[i]].length + 1
 		overdue := rule.overdue(today)
-		if later != nil && !later.tl.historyBoosterHolds(today, number, overdue) {
-			return r
+		var rules, series []string
+		if later != nil {
+			if later.onClean != nil {
+				later.onClean(overdue)
+			}
+			var ok bool
+			if rules, series, ok = later.tl.historyBoosterHolds(today, number, overdue, b, runAt); !ok {
+				return r
+			}
 		}
 		r.k, r.products, r.reasons, r.booster, r.estimated = number, nil, nil, rule.id, true
+		r.laterBoosters, r.laterSeries = rules, sortedIDs(append(slices.Clone(r.laterSeries), series...))
 		return r.boosterDue(today, NextDose{Number: number, Earliest: today, Due: today, Overdue: overdue}, true)
 	}
 }
@@ -211,8 +224,16 @@ func historyCode(c ReasonCode) bool {
 // historyBoosterHolds checks that the inferred booster is due today with
 // the same number and overdue date in every segment starting in (today,
 // o], so an incompatible rule leaves the S5 history result in place
-// (issue #61, Q156).
-func (tl *diseaseTimeline) historyBoosterHolds(today Date, number int, o Date) bool {
+// (issue #61, Q156). In each such segment B, the treatAsDue booster rule
+// must have overdue date o, and its afterSeries must be among the series
+// of segment B's run for birth date b (runAt(B)(b): with no record its
+// no-dose choice at B, with only undated records its candidates), with
+// afterSeries' dose count + 1 = number; segment B's whole series list is
+// not enough, since the run may choose another series there (issue #82,
+// PR79:5, Q187). When every segment holds, it returns their booster rule
+// IDs and each run's series (laterRun.seriesIDs, A3 doubt series
+// included), sorted without repeats, for layer 3 (issue #82, Q184, Q190).
+func (tl *diseaseTimeline) historyBoosterHolds(today Date, number int, o Date, b birthEnd, runAt func(Date) func(birthEnd) endResult) (rules, series []string, ok bool) {
 	for i := 1; i < len(tl.starts); i++ {
 		B := tl.starts[i]
 		if !today.Before(B) || o.Before(B) {
@@ -221,12 +242,15 @@ func (tl *diseaseTimeline) historyBoosterHolds(today Date, number int, o Date) b
 		m := tl.models[i]
 		rule := m.booster
 		if rule == nil || !rule.treatAsDue || rule.overdue(today) != o {
-			return false
+			return nil, nil, false
 		}
-		k := slices.IndexFunc(m.series, func(s seriesModel) bool { return s.id == rule.afterSeries })
-		if k < 0 || m.series[k].length+1 != number {
-			return false
+		r := runAt(B)(b)
+		k := slices.IndexFunc(r.series, func(c int) bool { return m.series[c].id == rule.afterSeries })
+		if k < 0 || m.series[r.series[k]].length+1 != number {
+			return nil, nil, false
 		}
+		rules = append(rules, rule.id)
+		series = append(series, laterRun{at: B, dz: m, r: r}.seriesIDs()...)
 	}
-	return true
+	return sortedIDs(rules), sortedIDs(series), true
 }

@@ -307,9 +307,11 @@ func checkAppended(t testing.TB, name string, in engine.Input, a, b engine.Asses
 // order SUSPENDED iff a disease suspension or a series suspension of a
 // series that produced A applies (appliedSuspensions over
 // engine.InfluencingSeries: seriesUsed and the series of every joined later
-// run and every agreeing evaluated birth date, including A3's doubt series,
-// and the set of an agreeing removed reading; issue #53, Q131 (a), issue
-// #81), then the DECLARED_* code of the disease's active acknowledged declaration
+// run, of every Q109 twin the series later runs read at a boundary they
+// skip, of every later segment's run a booster agreed with and of every
+// agreeing evaluated birth date, including A3's doubt series, and the set
+// of an agreeing removed reading; issue #53, Q131 (a), issues #81 and #82),
+// then the DECLARED_* code of the disease's active acknowledged declaration
 // (activeAcknowledged). Every assessment passes checkAssessmentShape, and
 // the influencing sets pass checkInfluencing. So that the series clause
 // bites beyond seriesUsed, one draw in four, from its own generator (so
@@ -318,7 +320,9 @@ func checkAppended(t testing.TB, name string, in engine.Input, a, b engine.Asses
 // seriesUsed, when any is left. checkSubRangeSuspensions adds draws over
 // an imprecise birth date, from the series that an agreeing evaluated
 // date, its later runs, A3's doubt list or the agreeing removed reading
-// contributes beyond the latest end's series and its later runs.
+// contributes beyond the latest end's series and its later runs (since
+// issue #82 also the skipped twins, the booster checks' series and the
+// runs' doubt series, which LatestEndSeries does not hold).
 //
 // Counters (each must be reached): an infoOnly A with a non-empty X; an
 // acknowledged B per acknowledged kind; an expired postponedUntil; SUSPENDED
@@ -533,24 +537,34 @@ func TestPropertyPending(t *testing.T) {
 // only results the rule produced. On illustrative-switch,
 // illustrative-boosters and illustrative-pregnancy, A is base's assessment
 // of a draw of randomProfileInput and B is the assessment of base plus one
-// {kind: rule} suspension of a rule of the snapshot, drawn uniformly. base
-// has no other suspension and no acknowledged declaration, so any change
-// comes from the rule suspension. For each disease:
+// {kind: rule} suspension of a rule of the snapshot, drawn uniformly. Since
+// issue #82 it also draws TestPropertyBoosterDatesUnderRuleInEffect's split
+// illustrative-boosters timelines and inputs (boosterVariant, boosterInput,
+// own seed; a variant Validate rejects is drawn again), one rule of each
+// variant suspended (checkRuleSuspension). base has no other suspension
+// and no acknowledged declaration, so any change comes from the rule
+// suspension. For each disease:
 //   - B equals A, or B is A with SUSPENDED appended (checkAppended), and
 //     only on the rule's own disease;
 //   - for a sameProduct rule, SUSPENDED iff A carries SWITCHED_PRODUCT;
 //   - for a prePregnancy rule, SUSPENDED iff A carries PRE_PREGNANCY;
 //   - for a booster rule, SUSPENDED whenever A carries BOOSTER_DUE and not
-//     BIRTH_DATE_IMPRECISE: step 4's ⚪ for disagreeing birth-date ends keeps
-//     an end's BOOSTER_DUE but is not step 8's result, so it carries no
-//     booster rule (engine/engine.go:623–626, engine/ends.go:167, sad:384);
+//     BIRTH_DATE_IMPRECISE, and the rule is in effect today or is a
+//     successor whose validFrom lies in (today, O] of A's shown booster
+//     (step 8 checked the dates against it; issue #82, Q166, Q184): step 4's
+//     ⚪ for disagreeing birth-date ends keeps an end's BOOSTER_DUE but is
+//     not step 8's result, so it carries no booster rule
+//     (engine/engine.go:623–626, engine/ends.go:167, sad:384). On the
+//     fixtures every rule is unbounded, so the successor case is the split
+//     variants';
 //   - for an extraDose rule, only the disease clause.
 //
 // The engine's applied set for booster and extraDose rules cannot be read
 // from the output, so those kinds are checked in one direction only.
 //
-// Counters: SUSPENDED from each of the four rule kinds, and a sameProduct
-// suspension that did not apply.
+// Counters: SUSPENDED from each of the four rule kinds and from a successor
+// booster rule not yet in effect, and a sameProduct suspension that did not
+// apply.
 func TestPropertyRuleSuspensionScope(t *testing.T) {
 	t.Parallel()
 	want := []string{"illustrative-boosters", "illustrative-pregnancy", "illustrative-switch"}
@@ -569,49 +583,27 @@ func TestPropertyRuleSuspensionScope(t *testing.T) {
 		for range propertyRuns {
 			_, base := randomProfileInput(t, rng, fx)
 			r := fx.snap.Rules[rng.IntN(len(fx.snap.Rules))]
-			suspended := cloneProfileInput(base)
-			suspended.Suspensions = []engine.Suspension{{Kind: engine.SuspendRule, ID: r.ID}}
-			outA, _ := evaluate(t, fx.engine, base)
-			outB, _ := evaluate(t, fx.engine, suspended)
-			for i, a := range outA.Assessments {
-				b := outB.Assessments[i]
-				checkAssessmentShape(t, fx.name, a)
-				checkAssessmentShape(t, fx.name, b)
-				got := hasCode(b, engine.ReasonSuspended)
-				var x []engine.ReasonCode
-				if got {
-					x = []engine.ReasonCode{engine.ReasonSuspended}
-				}
-				checkAppended(t, fx.name, suspended, a, b, x)
-				if a.Disease != r.Disease {
-					if got {
-						t.Fatalf("%s: suspending rule %s of %s suspends %s %+v (input %+v)", fx.name, r.ID, r.Disease, a.Disease, b, suspended)
-					}
-					continue
-				}
-				var wantSuspended, oneWay bool
-				switch r.Kind {
-				case ruleset.RuleSameProduct:
-					wantSuspended = hasCode(a, engine.ReasonSwitchedProduct)
-				case ruleset.RulePrePregnancy:
-					wantSuspended = hasCode(a, engine.ReasonPrePregnancy)
-				case ruleset.RuleBooster:
-					wantSuspended, oneWay = hasCode(a, engine.ReasonBoosterDue) && !hasCode(a, engine.ReasonBirthDateImprecise), true
-				default:
-					wantSuspended, oneWay = false, true
-				}
-				if got != wantSuspended && (!oneWay || wantSuspended) {
-					t.Fatalf("%s: suspending %s rule %s gives SUSPENDED %v, want %v\n  base %+v\n  got  %+v\n  (input %+v)",
-						fx.name, r.Kind, r.ID, got, wantSuspended, a, b, suspended)
-				}
-				switch {
-				case got:
-					counts["SUSPENDED by "+string(r.Kind)]++
-				case r.Kind == ruleset.RuleSameProduct:
-					counts["sameProduct not applied"]++
-				}
-			}
+			checkRuleSuspension(t, fx.name, fx.engine, base, r, counts)
 		}
+	}
+	// Successor booster rules (issue #82, Q166, Q184): boosterVariant's
+	// split tetanus and flu booster timelines with boosterInput's dated,
+	// level-4 and history cases around the cut, one rule of the variant
+	// suspended. A rejected variant is drawn again.
+	base := loadSnapshot(t, "illustrative-boosters")
+	rng := rand.New(rand.NewPCG(82, 166))
+	for cases := 0; cases < propertyRuns; {
+		s, cut := boosterVariant(t, rng, base)
+		if len(ruleset.Rejects(ruleset.Validate(s))) > 0 {
+			continue
+		}
+		e, err := engine.New(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cases++
+		in := boosterInput(rng, cut)
+		checkRuleSuspension(t, "illustrative-boosters~82", e, in, s.Rules[rng.IntN(len(s.Rules))], counts)
 	}
 	requireCounters(t, counts,
 		"SUSPENDED by "+string(ruleset.RuleSameProduct),
@@ -619,7 +611,62 @@ func TestPropertyRuleSuspensionScope(t *testing.T) {
 		"SUSPENDED by "+string(ruleset.RuleBooster),
 		"SUSPENDED by "+string(ruleset.RuleExtraDose),
 		"sameProduct not applied",
+		"SUSPENDED by a successor booster rule",
 	)
+}
+
+// checkRuleSuspension is TestPropertyRuleSuspensionScope's check of one
+// base input with no suspension and no acknowledged declaration, and of
+// base plus a rule suspension of r.
+func checkRuleSuspension(t *testing.T, name string, e *engine.Engine, base engine.Input, r ruleset.Rule, counts map[string]int) {
+	t.Helper()
+	suspended := cloneProfileInput(base)
+	suspended.Suspensions = []engine.Suspension{{Kind: engine.SuspendRule, ID: r.ID}}
+	outA, _ := evaluate(t, e, base)
+	outB, _ := evaluate(t, e, suspended)
+	from, _, hasFrom, _ := windowOf(ruleset.Series{ValidFrom: r.ValidFrom, ValidTo: r.ValidTo})
+	successor := hasFrom && base.Today.Before(from)
+	for i, a := range outA.Assessments {
+		b := outB.Assessments[i]
+		checkAssessmentShape(t, name, a)
+		checkAssessmentShape(t, name, b)
+		got := hasCode(b, engine.ReasonSuspended)
+		var x []engine.ReasonCode
+		if got {
+			x = []engine.ReasonCode{engine.ReasonSuspended}
+		}
+		checkAppended(t, name, suspended, a, b, x)
+		if a.Disease != r.Disease {
+			if got {
+				t.Fatalf("%s: suspending rule %s of %s suspends %s %+v (input %+v)", name, r.ID, r.Disease, a.Disease, b, suspended)
+			}
+			continue
+		}
+		var wantSuspended, oneWay bool
+		switch r.Kind {
+		case ruleset.RuleSameProduct:
+			wantSuspended = hasCode(a, engine.ReasonSwitchedProduct)
+		case ruleset.RulePrePregnancy:
+			wantSuspended = hasCode(a, engine.ReasonPrePregnancy)
+		case ruleset.RuleBooster:
+			reached := ruleInEffect(r, base.Today) || successor && a.NextDose != nil && !a.NextDose.Overdue.Before(from)
+			wantSuspended, oneWay = reached && hasCode(a, engine.ReasonBoosterDue) && !hasCode(a, engine.ReasonBirthDateImprecise), true
+		default:
+			wantSuspended, oneWay = false, true
+		}
+		if got != wantSuspended && (!oneWay || wantSuspended) {
+			t.Fatalf("%s: suspending %s rule %s gives SUSPENDED %v, want %v\n  base %+v\n  got  %+v\n  (input %+v)",
+				name, r.Kind, r.ID, got, wantSuspended, a, b, suspended)
+		}
+		switch {
+		case got && successor:
+			counts["SUSPENDED by a successor booster rule"]++
+		case got:
+			counts["SUSPENDED by "+string(r.Kind)]++
+		case r.Kind == ruleset.RuleSameProduct:
+			counts["sameProduct not applied"]++
+		}
+	}
 }
 
 // suspensionDays returns the days of the birth range [lo, hi] that

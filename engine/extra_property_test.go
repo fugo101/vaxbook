@@ -367,3 +367,157 @@ func countedKnownProducts(s *ruleset.Snapshot, in engine.Input, disease string, 
 	}
 	return out
 }
+
+// TestPropertySuspensionOverReadings (issue #81, Q164, Q179; SAD §5.7,
+// F11.8, P1): a suspension of any series that either reading used leaves
+// no next dose, and a NOT_ENTERED milestone in either keeps hepb pending.
+// The generator uses illustrative-switch with hepb-mono-3, then the same
+// variant with maxAgeComplete P5M on that series. It draws day, month or
+// unknown birth precision, m1 near birth or undated, one or two later
+// records often numbered from 2, and a notFinished cutoff half the time.
+//
+// On draws with a possibly extra record (extraClasses), the oracle runs
+// the variant without extraDose rules, first without certainly extra
+// records (C'), then without possibly extra ones too (R'). Clause (a)
+// suspends each series in the union of the C' and R' sets from the test-only
+// InfluencingSeries hook and checks there is no next dose. Clause (b)
+// requires NOT_ENTERED and historyIncompletePending for hepb when either
+// oracle reading lists NOT_ENTERED.
+//
+// Counters cover draws with two readings, suspensions checked over a next
+// dose, those with a series only R' contributes, and R'-only NOT_ENTERED
+// for agreeing and disagreeing readings (split by DOSE_POSSIBLY_EXTRA).
+func TestPropertySuspensionOverReadings(t *testing.T) {
+	t.Parallel()
+	today := mustDate(t, "2026-07-01")
+	monoThreeP5M := func(s *ruleset.Snapshot) {
+		hepbMonoThree(s)
+		s.Series[len(s.Series)-1].MaxAgeComplete = spanOf(t, "P5M")
+	}
+	rng := rand.New(rand.NewPCG(81, 164))
+	counts := map[string]int{}
+	var suspensionFailures, pendingFailures []string
+	for _, v := range []struct {
+		name   string
+		mutate func(*ruleset.Snapshot)
+	}{{"V", hepbMonoThree}, {"V5", monoThreeP5M}} {
+		s := loadSnapshot(t, "illustrative-switch")
+		v.mutate(s)
+		e := ruleVariant(t, "illustrative-switch", v.mutate)
+		oracle := ruleVariant(t, "illustrative-switch", func(s *ruleset.Snapshot) {
+			v.mutate(s)
+			s.Rules = slices.DeleteFunc(s.Rules, func(r ruleset.Rule) bool { return r.Kind == ruleset.RuleExtraDose })
+		})
+		for i := range propertyRuns {
+			in := readingsInput(t, rng, today)
+			certain, possible := extraClasses(s, in, "hepb")
+			if len(possible) == 0 {
+				continue
+			}
+			counts["two readings"]++
+			out, err := e.Evaluate(in)
+			if err != nil {
+				t.Fatalf("Evaluate(%+v): %v", in, err)
+			}
+			got := pick(t, out, "hepb")
+			checkAssessmentShape(t, v.name, got)
+			counted := withoutRecords(in, certain)
+			removed := withoutRecords(counted, possible)
+			countedSeries, err := engine.InfluencingSeries(oracle, counted)
+			if err != nil {
+				t.Fatal(err)
+			}
+			removedSeries, err := engine.InfluencingSeries(oracle, removed)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// (a) Series suspensions.
+			series := append(slices.Clone(countedSeries["hepb"]), removedSeries["hepb"]...)
+			slices.Sort(series)
+			for _, id := range slices.Compact(series) {
+				a := hepbOf(t, e, suspendSeries(cloneInput(in), id))
+				if got.NextDose != nil {
+					counts["suspension over a next dose"]++
+					if !slices.Contains(countedSeries["hepb"], id) {
+						counts["R-only series over a next dose"]++
+					}
+				}
+				if a.NextDose != nil && len(suspensionFailures) < 3 {
+					suspensionFailures = append(suspensionFailures, fmt.Sprintf("(a) %s run %d: suspending %s keeps a next dose (C' %v, R' %v; input %+v)",
+						v.name, i, id, countedSeries["hepb"], removedSeries["hepb"], in))
+				}
+			}
+
+			// (b) Step 11.
+			countedPending := hasCode(hepbOf(t, oracle, counted), engine.ReasonNotEntered)
+			removedPending := hasCode(hepbOf(t, oracle, removed), engine.ReasonNotEntered)
+			if countedPending || removedPending {
+				if (!hasCode(got, engine.ReasonNotEntered) || !slices.Contains(out.HistoryIncompletePending, "hepb")) && len(pendingFailures) < 3 {
+					pendingFailures = append(pendingFailures, fmt.Sprintf("(b) %s run %d: a reading lists NOT_ENTERED, the result or pending does not (input %+v)",
+						v.name, i, in))
+				}
+				if !countedPending {
+					if len(possiblyExtraDoses(got)) > 0 {
+						counts["R-only NOT_ENTERED, disagreeing"]++
+					} else {
+						counts["R-only NOT_ENTERED, agreeing"]++
+					}
+				}
+			}
+		}
+	}
+	for _, failure := range append(suspensionFailures, pendingFailures...) {
+		t.Error(failure)
+	}
+	requireCounters(t, counts, "two readings", "suspension over a next dose", "R-only series over a next dose",
+		"R-only NOT_ENTERED, agreeing", "R-only NOT_ENTERED, disagreeing")
+}
+
+// readingsInput draws m1 near birth or undated and later records often
+// numbered from 2, so removing m1 can leave the same dose number.
+func readingsInput(t testing.TB, rng *rand.Rand, today engine.Date) engine.Input {
+	t.Helper()
+	in := engine.Input{Today: today}
+	b := today.AddDays(-rng.IntN(731))
+	switch n := rng.IntN(10); {
+	case n < 6:
+		in.Profile.Birth = dayDate(b.String())
+	case n < 8:
+		in.Profile.Birth = monthDate(b.String()[:7])
+	default:
+		in.Profile.Birth = engine.RecalledDate{Precision: engine.None}
+	}
+	m1 := doseOf("hepb", "m1", unknownDate, "hepb-mono")
+	switch n := rng.IntN(10); {
+	case n < 5:
+	case n < 8:
+		m1.Date = monthDate(b.AddDays(rng.IntN(45)).String()[:7])
+	default:
+		m1.Date = dayDate(b.AddDays(rng.IntN(45)).String())
+	}
+	in.Doses = []engine.DoseRecord{m1}
+	d := b.AddDays(42 + rng.IntN(60))
+	for j := range 1 + rng.IntN(2) {
+		if d.After(today) {
+			break
+		}
+		var product string
+		switch rng.IntN(3) {
+		case 0:
+			product = "hepb-mono"
+		case 1:
+			product = "hexa"
+		}
+		record := doseOf("hepb", "x"+strconv.Itoa(j+1), dayDate(d.String()), product)
+		if rng.IntN(10) < 7 {
+			record.DoseNumbers = map[string]engine.DoseNumber{"hepb": engine.DoseNumber(j + 2)}
+		}
+		in.Doses = append(in.Doses, record)
+		d = d.AddDays(28 + rng.IntN(60))
+	}
+	if rng.IntN(2) == 0 {
+		in = withStatus(t, in, engine.HistoryNotFinished, today.AddDays(-rng.IntN(400)).String())
+	}
+	return in
+}

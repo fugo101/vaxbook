@@ -137,7 +137,9 @@ func (pc profileContext) historyDeclaration(disease string) (Declaration, bool) 
 // (F11.8 spec:525, sad:356, issue #17 In scope 9). influencing is the
 // series that produced the result (diseaseModel.influencing): a.SeriesUsed,
 // the series of every later run that joined the merge and of every agreeing
-// evaluated birth date (issue #53, #54, Q131 (a)); it is empty when
+// evaluated birth date, including A3's doubt series, and the removed
+// reading's set when the readings agree (issue #53, #54, Q131 (a);
+// issue #81, Q164, Q168, Q181). It is empty when
 // a.SeriesUsed is, so an outOfAge with no seriesUsed is not touched by a
 // series suspension, and a suspended rule that did not apply changes
 // nothing. An active acknowledged
@@ -181,11 +183,13 @@ func (dz diseaseModel) topLayers(a Assessment, pc profileContext, today Date, ap
 // influencing returns the IDs of the series that produced the assessment a
 // of dz, built from res, the result of steps 4–9 it came from: a.SeriesUsed,
 // the series of every later run that joined the merge (endResult.laterSeries)
-// and of every agreeing evaluated birth date (endResult.subSeries), sorted
-// without repeats. Layer 3 applies a series suspension of any of them (F11.8
-// spec:525: the item was produced by that series; issue #53, #54, owner
-// decision Q131 (a)). It is nil when a.SeriesUsed is empty (an outOfAge with
-// no dose given, or a stop before step 3), so layer 3 then reads no series.
+// and of every agreeing evaluated birth date including A3's doubt series
+// (endResult.subSeries), and R's set when two readings agree
+// (endResult.removedReading; issue #81, Q164, Q168, Q181). The IDs are
+// sorted without repeats. Layer 3 applies a suspension of any of these
+// series (F11.8 spec:525, issues #53 and #54, Q131 (a)). It is nil when
+// a.SeriesUsed is empty (an outOfAge with no dose given, or a stop before
+// step 3), so layer 3 then reads no series.
 func (dz diseaseModel) influencing(a Assessment, res endResult) []string {
 	if len(a.SeriesUsed) == 0 {
 		return nil
@@ -195,14 +199,16 @@ func (dz diseaseModel) influencing(a Assessment, res endResult) []string {
 		ids = append(ids, dz.series[c].id)
 	}
 	ids = append(ids, res.laterSeries...)
+	ids = append(ids, res.removedReading...)
 	slices.Sort(ids)
 	return slices.Compact(ids)
 }
 
 // pending reports whether an assessment puts its disease in
 // historyIncompletePending (SAD §5.3 step 11, EQ12, EQ22; issue #16 In
-// scope 9): its step-4 result lists NOT_ENTERED and it has no active
-// acknowledged declaration. Layers 1–4 only append, so the step-4 result's
+// scope 9): its result lists NOT_ENTERED and it has no active acknowledged
+// declaration. With two readings the result also lists R's NOT_ENTERED
+// (twoReadings, issue #81, Q179). Layers 1–4 only append, so the result's
 // NOT_ENTERED is still listed (an inPregnancy over it stays pending, issue
 // #18 In scope 8); layer 2 is the only one that gives the acknowledged
 // block. A suspension neither keeps nor releases a disease,

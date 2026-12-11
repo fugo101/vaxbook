@@ -629,10 +629,11 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 // notes decided before layers 1–4 (pregnancyNotes, issue #18 In scope 6)
 // and layers 1–4 of step 10 run on every path (topLayers, issue #16 In
 // scope 3), layer 3 reading the series that produced the result
-// (influencing, issue #53), then the pregnancy block after layer 8
-// (afterLayerEight, issue #18 In scope 7; its month test reads the step-4
-// result's liveDue, issue #64 part 2), and last, on every path, the
-// removal while pregnant of the live products that SAFEST_SERIES,
+// (influencing, issue #53), including A3's doubt series and the removed
+// reading's set on agreement (issue #81, Q164, Q168), then the pregnancy
+// block after layer 8 (afterLayerEight, issue #18 In scope 7; its month
+// test reads the step-4 result's liveDue, issue #64 part 2), and last, on
+// every path, the removal while pregnant of the live products that SAFEST_SERIES,
 // AGE_AT_START_UNCERTAIN and ALTERNATIVE_PLANS name, with any repeat then
 // dropped (noLiveCandidates, owner decision 2026-12-06, issue #64 part 1).
 func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult) {
@@ -705,14 +706,23 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 // record stays a dose record for layers 6 and 7 and step 8 (all). In
 // neither reading does a possibly extra record count for SWITCHED_PRODUCT.
 //
-// When the readings agree (agree) the result is C's: the ordinary checks
-// on the record stay (SAD §17 item 15). When they disagree on
-// completeness, the next dose number or outOfAge, the bucket or block, or
-// the next dose's dates, no definite verdict is shown: C's assessment
-// becomes a data ⚪ (layer 7) with no block, next dose or products, C's
-// reasons kept as masked reasons, and one
-// DOSE_POSSIBLY_EXTRA{dose} per possibly extra record, by record ID, after
-// them. C runs first, so only C reaches later's test hook.
+// When the readings agree (agree) the result is C's, with its seriesUsed
+// and ordinary checks (SAD §17 item 15). Layer 3 also reads the series it
+// would read for R's own result, when C has a seriesUsed (issue #81, Q164,
+// Q181). The rules need no union (Q180): one booster rule is in effect per
+// segment and equal keys mean both readings carried it or neither did.
+// Both judge SWITCHED_PRODUCT on the same records and share step 2's
+// extraDose rules. Layers 6 and 7 already ran with each reading's own
+// earliestDue, so equal buckets mean neither masked a definite result.
+// A C that stops at step 2 agrees only with an R that also has no next dose.
+//
+// When the keys, buckets, blocks or next doses differ, C's assessment
+// becomes a data ⚪ (layer 7) with no block, next dose or products, and
+// layer 3 reads C's set only (Q181). In either branch, R's NOT_ENTERED
+// joins C's reasons if absent, so step 11 keeps the disease pending when
+// either reading lists it (issue #81, Q179). On disagreement the reasons
+// are masked, with one DOSE_POSSIBLY_EXTRA{dose} per possibly extra record,
+// by record ID, after them. C runs first, so only C reaches later's test hook.
 func (dz diseaseModel) twoReadings(a Assessment, birth birthRange, today Date, all, doses, possible []givenDose, pc profileContext, later *laterCfg, applied []string) (Assessment, endResult, []string) {
 	removed := slices.DeleteFunc(slices.Clone(doses), func(g givenDose) bool {
 		return slices.ContainsFunc(possible, func(p givenDose) bool { return p.id == g.id })
@@ -727,7 +737,14 @@ func (dz diseaseModel) twoReadings(a Assessment, birth birthRange, today Date, a
 		laterR = &c
 	}
 	aR, resR, _ := dz.walk(a, birth, today, all, removed, removed, pc, laterR, applied)
+	// Step 11 reads both readings (issue #81, Q164, Q179): R's NOT_ENTERED
+	// joins C's reasons when C lacks it, in either branch, after C's reasons
+	// and before any DOSE_POSSIBLY_EXTRA, where C's own layer-6 code would be.
+	if i := slices.IndexFunc(aR.Reasons, func(r Reason) bool { return r.Code == ReasonNotEntered }); i >= 0 && !hasReason(aC.Reasons, ReasonNotEntered) {
+		aC.Reasons = append(slices.Clip(aC.Reasons), aR.Reasons[i])
+	}
 	if agree(aC, resC, aR, resR) {
+		resC.removedReading = dz.influencing(aR, resR)
 		return aC, resC, apC
 	}
 	aC.Bucket, aC.Block, aC.NextDose, aC.Products = BucketUnknown, "", nil, nil

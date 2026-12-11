@@ -29,10 +29,11 @@ func DisagreeingRecords(e *Engine, in Input) (map[string][]string, error) {
 // series that layer 3 tests a series suspension against (issue #53, owner
 // decision Q131 (a)): seriesUsed, and when it is not empty the series of
 // every later run that joined the merge and, when step 4's results agree, of
-// every evaluated birth date and of its joined later runs. It is test-only:
-// TestPropertyLayersOnlyAppend reads it as its series-suspension oracle. A
-// disease with none is absent. It reads the builder layer 3 itself reads
-// (diseaseModel.influencing).
+// every evaluated birth date and of its joined later runs, including A3's
+// doubt series at each agreeing date and the removed reading's set when
+// two readings agree (issue #81, Q164, Q168, Q181). It is test-only and
+// serves the series-suspension properties. A disease with none is absent.
+// It reads the builder layer 3 itself reads (diseaseModel.influencing).
 func InfluencingSeries(e *Engine, in Input) (map[string][]string, error) {
 	birth, byDisease, err := e.prepare(in)
 	if err != nil {
@@ -55,8 +56,10 @@ func InfluencingSeries(e *Engine, in Input) (map[string][]string, error) {
 // sorted IDs of seriesUsed and of the candidate series of every later run
 // that the shown result (the latest evaluated birth date's) joined. It is
 // test-only: TestPropertyLayersOnlyAppend subtracts it from
-// InfluencingSeries to find the series that only another agreeing evaluated
-// birth date or its later runs contribute (issue #53, Q131 (a)).
+// InfluencingSeries to find series that another agreeing evaluated birth
+// date or its later runs contribute, A3's doubt series of an agreeing
+// date, and series an agreeing removed reading contributes (issue #53,
+// Q131 (a), issue #81).
 func LatestEndSeries(e *Engine, in Input) (map[string][]string, error) {
 	birth, byDisease, err := e.prepare(in)
 	if err != nil {

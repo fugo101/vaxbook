@@ -1,0 +1,26 @@
+name: Property suite
+# ci.yml runs the engine's property tests at the default count (400 random
+# inputs per fixture rule set). This runs every TestProperty* in ./engine
+# with -property-scale=10, 10x that count, the claim of SAD §5.7 (issue #83,
+# Q169); the package-internal properties do not read the count and run as in
+# CI. A failure names the test and the failing input; the generators are
+# seeded, so the same command reproduces it locally.
+on:
+  schedule:
+    - cron: '0 0 * * 1' # Monday 07:00 Asia/Ho_Chi_Minh, an hour after Freshness
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  property:
+    name: Engine property tests at 10x runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Property tests at -property-scale=10
+        run: go test -count=1 -timeout 25m -run 'TestProperty' ./engine -property-scale=10

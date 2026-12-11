@@ -231,7 +231,7 @@ func TestBirthHintForAgeLimitReasons(t *testing.T) {
 		withReason := endResult{bucket: BucketUnknown, k: 1, reasons: []Reason{tc.reason}}
 		plain := endResult{bucket: BucketDue, k: 1}
 		for end, rs := range [][]endResult{{withReason, plain}, {plain, withReason}} {
-			res := compareResults(rs, HintBirthMonth)
+			res := compareResults(rs, HintBirthMonth, Date{}, nil)
 			want := Reason{Code: ReasonBirthDateImprecise, Params: ReasonParams{Hint: tc.want}}
 			if res.bucket != BucketUnknown || len(res.reasons) == 0 || !sameReason(res.reasons[0], want) {
 				t.Errorf("%s (reason at end %d): %s %v, want ⚪ led by %v", tc.name, end, res.bucket, res.reasons, want)
@@ -453,6 +453,38 @@ func TestLastAllowedByForwardChain(t *testing.T) {
 	}
 }
 
+// TestNoDoseExactBirthDoubtList (Q108, Q197): c is past its limit at b,
+// while u can still take dose 1. The age conclusion is uncertain, and the
+// exact birth date leaves the doubt list empty.
+func TestNoDoseExactBirthDoubtList(t *testing.T) {
+	t.Parallel()
+	s, err := ruleset.Decode([]byte(`{
+		"version": "v", "illustrative": true,
+		"diseases": [{"id": "q", "name": "Q"}], "products": [],
+		"series": [
+			{"id": "c", "disease": "q", "stage": "childhood", "startAge": {"min": "P0D", "max": "P12M"},
+			 "plans": [{"id": "a", "doses": [{"minAge": "P15M", "recommended": {"from": "birth", "offset": "P15M"}}]}]},
+			{"id": "u", "disease": "q", "stage": "childhood", "startAge": {"min": "P12M", "max": "P18M"},
+			 "maxAgeStart": "P13M",
+			 "plans": [{"id": "a", "doses": [{"minAge": "P12M", "recommended": {"from": "birth", "offset": "P12M"}}]}]}
+		]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := New(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dz := onlySegment(t, e, 0)
+	b := birthEnd{date: d(t, "2024-01-01"), known: true}
+	today := d(t, "2024-03-01")
+	kept, certain, doubt := dz.filterOutOfAge(arrange(nil), dz.openAt(dz.noDose, b.date, today), b, today, today)
+	if len(kept) != 0 || certain || len(doubt) != 0 {
+		t.Errorf("kept %v, certain %t, doubt %v; want no kept candidates, uncertain, empty doubt list", kept, certain, doubt)
+	}
+}
+
 // TestDoseOneLimitAboveEntryFromSubRange (SAD §5.3 steps 4 and 7, Q65,
 // Q73, Q146): b2's entry − 1 at b_s is 2000-03-02 + 15y − 1 =
 // 2015-03-01, later than its completion limit at b_old (2000-01-01 +
@@ -483,7 +515,7 @@ func TestDoseOneLimitAboveEntryFromSubRange(t *testing.T) {
 		date: d(t, "2000-12-31"), known: true,
 		old: d(t, "2000-01-01"), late: d(t, "2000-12-31"), start: d(t, "2000-03-02"),
 	}
-	l := a.limitsAt(1, b, nil, false, d(t, "2009-12-31"))
+	l := a.limitsAt(1, b, nil, false, d(t, "2009-12-31"), d(t, "2009-12-31"))
 	for _, c := range []struct {
 		name      string
 		got, want bound

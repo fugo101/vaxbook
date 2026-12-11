@@ -165,6 +165,12 @@ func distanceOnly(class string) bool {
 // last day itself is compared, since with no dose given the sub-ranges can
 // have different candidates and start-limit terms (b_s): an agreeing later
 // result would otherwise show a last day past an earlier birth date's (P1).
+// For the same reason a later result showing dates also disagrees with an
+// earlier one whose own last day, in some product group of the later one's
+// candidates, is strictly earlier than the later one's in that group and
+// before the shown overdue date (endsBefore, issue #84 PR78:3, Q196): an
+// uncapped later sub-range could otherwise show a date past the group max
+// of an older birth day.
 // With doses given the ends share their limits, so only the code can differ.
 // Agreement is an equivalence, so the results all agree when each agrees
 // with the latest one. Then the latest result is used, with its series
@@ -195,7 +201,7 @@ func distanceOnly(class string) bool {
 // Q58; the live-item difference comes from A3 or a start-age bracket). On
 // S3b's inputs this is "some result is outOfAge and another is not": two
 // outOfAge results agree. Later runs that differ give the hint as usual.
-func compareResults(rs []endResult, hint Hint) endResult {
+func compareResults(rs []endResult, hint Hint, today Date, groupOf []int) endResult {
 	later := rs[len(rs)-1]
 	agree, limit := true, ageLimit(later.reasons)
 	outOfAge := later.block == BlockOutOfAge
@@ -204,13 +210,14 @@ func compareResults(rs []endResult, hint Hint) endResult {
 		bothOut := r.block == BlockOutOfAge && outOfAge
 		outOfAge = bothOut
 		otherItem := r.bucket != BucketUnknown && later.bucket != BucketUnknown && r.item != later.item
+		pastLast := later.bucket != BucketUnknown && later.hasNext && r.endsBefore(later, today, groupOf)
 		agree = agree && (bothOut || r.k == later.k &&
 			slices.EqualFunc(blockingOnly(r.reasons), blockingOnly(later.reasons), sameReason) &&
 			capKey(r.reasons) == capKey(later.reasons) &&
 			(later.bucket == BucketUnknown || r.ranKey == later.ranKey) &&
-			!otherItem &&
+			!otherItem && !pastLast &&
 			(co == cl || distanceOnly(co) && distanceOnly(cl)))
-		limit = limit || ageLimit(r.reasons) || otherItem
+		limit = limit || ageLimit(r.reasons) || otherItem || pastLast
 	}
 	// listed holds the reasons already in res.reasons, so that removing
 	// duplicates stays linear in the number of reasons (one DOSE_INVALID
@@ -271,6 +278,53 @@ func compareResults(rs []endResult, hint Hint) endResult {
 		}
 	}
 	return res
+}
+
+// lastDay returns the day merge's EQ15 cap (capSwitch) would use at this
+// evaluated date for the candidates at k in groups (selected by series,
+// with nil allowing all groups). With F = f, the cap uses L_k, the smallest
+// L_c,k, while F is within it, and Lim, the smallest Limit_c,k, otherwise.
+// The bound is absent if no candidate has the applicable limit. The limits
+// read b_old and the start-age bracket term reads the sub-range's older
+// end b_s (Q73), so the day holds throughout that sub-range.
+func (r endResult) lastDay(f Date, groups func(int) bool) bound {
+	var lk, lim bound
+	for _, i := range r.atK {
+		if groups == nil || groups(r.series[i]) {
+			lk, lim = lk.min(r.cands[i].limits.lk), lim.min(r.cands[i].limits.lim)
+		}
+	}
+	if lk.exceededBy(f) {
+		return lim
+	}
+	return lk
+}
+
+// endsBefore reports whether, in any product group of later's candidates
+// at k, this result's last day is strictly before later's last day and
+// before later's shown overdue date (issue #84 PR78:3, Q196). Both bounds
+// use F = max(today, later's earliest date). A later run can narrow the
+// shown products (Q124 (a)), so each group is compared on its own to keep
+// a dropped product's bound from hiding a difference in another group.
+// Equal bounds leave the cap to later's own merge. A group missing from
+// later has no product it shows. groupOf maps each series to its product
+// group, or is nil to treat all series as one group.
+func (r endResult) endsBefore(later endResult, today Date, groupOf []int) bool {
+	f := maxDate(today, later.next.Earliest)
+	before := func(in func(int) bool) bool {
+		rl, ll := r.lastDay(f, in), later.lastDay(f, in)
+		return rl != ll && rl.min(ll) == rl && rl.exceededBy(later.next.Overdue)
+	}
+	if groupOf == nil {
+		return before(nil)
+	}
+	for _, i := range later.atK {
+		g := groupOf[later.series[i]]
+		if before(func(c int) bool { return groupOf[c] == g }) {
+			return true
+		}
+	}
+	return false
 }
 
 // ageLimit reports whether reasons hold an age-limit reason (issue #15

@@ -151,7 +151,7 @@ func (s seriesModel) run(b birthEnd, today Date, pl placement) candidateResult {
 	r := candidateResult{walk: w, complete: w.k > s.length}
 	if !r.complete {
 		r.next = s.next(b, w)
-		r.limits = s.limitsAt(w.k, b, r.next.first, r.next.stop, r.ownF(today))
+		r.limits = s.limitsAt(w.k, b, r.next.first, r.next.stop, r.ownF(today), today)
 	}
 	return r
 }

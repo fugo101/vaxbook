@@ -192,10 +192,11 @@ func (dz diseaseModel) noDoseResult(arr placement, b birthEnd, facts, today Date
 // past a candidate's Limit_c,1, it is removed too, since it could be given
 // only before the date the others need. The candidate with the latest
 // earliest date is never removed that way, so the list empties only
-// through the first rule. certain reports whether every candidate removed
-// by the first rule is past its limit at b itself (Limit^b), and doubt
-// lists the candidates removed by either rule that are not past Limit^b
-// there, so not out at b (Q108). The walk reads the facts date and the rest
+// through the first rule. certain requires every candidate removed by the
+// first rule to be past Limit^b at b and its later brackets to be closed
+// (Q197). doubt lists candidates removed by either rule whose removal date
+// F_c or F is within Limit^b (Q108). With an exact birth date the limits
+// agree and doubt is empty. The walk reads the facts date and the rest
 // the evaluation date today (noDoseResult).
 func (dz diseaseModel) filterOutOfAge(arr placement, cands []int, b birthEnd, facts, today Date) (kept []int, certain bool, doubt []removed) {
 	ev := dz.evaluateAt(arr, cands, facts, today, nil, false)
@@ -210,7 +211,7 @@ func (dz diseaseModel) filterOutOfAge(arr placement, cands []int, b birthEnd, fa
 			continue
 		}
 		certain = certain && sure
-		if !sure {
+		if !rs[i].limits.limOwn.exceededBy(rs[i].ownF(today)) {
 			doubt = append(doubt, removed{series: c, earliest: rs[i].lastF(today)})
 		}
 	}

@@ -978,7 +978,7 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 			}
 			rs = append(rs, r)
 		}
-		res = compareResults(rs, hint)
+		res = compareResults(rs, hint, today, dz.groupOf)
 		if pc.preg.state == statePregnant {
 			for _, r := range rs {
 				if r.item == itemLive && (res.liveDue.IsZero() || r.next.Due.Before(res.liveDue)) {

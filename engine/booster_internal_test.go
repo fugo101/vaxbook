@@ -19,7 +19,7 @@ func TestBoosterDueIsBucketReason(t *testing.T) {
 	later := endResult{bucket: BucketComplete, complete: true, k: 4, reasons: []Reason{{Code: ReasonComplete}}}
 	earlier := later
 	earlier.reasons = []Reason{{Code: ReasonComplete}, {Code: ReasonBoosterDue}}
-	got := compareResults([]endResult{earlier, later}, HintFullBirthDate)
+	got := compareResults([]endResult{earlier, later}, HintFullBirthDate, Date{}, nil)
 	if want := []Reason{{Code: ReasonComplete}}; got.bucket != BucketComplete || !reflect.DeepEqual(got.reasons, want) {
 		t.Errorf("compareResults = %s %v, want %s %v", got.bucket, got.reasons, BucketComplete, want)
 	}

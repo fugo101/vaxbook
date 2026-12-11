@@ -2,12 +2,14 @@ package engine_test
 
 import (
 	"bytes"
+	"flag"
 	"fmt"
 	"maps"
 	"math/bits"
 	"math/rand/v2"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -15,9 +17,26 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// propertyRuns is the number of random inputs per fixture rule set. The
-// generator is seeded, so every run (native and WASM) sees the same inputs.
-const propertyRuns = 400
+// defaultPropertyRuns is propertyRuns without -property-scale.
+const defaultPropertyRuns = 400
+
+// propertyRuns is the number of random inputs per fixture rule set:
+// defaultPropertyRuns times the -property-scale flag, 1 by default (issue
+// #83, Q169, Q191). The scheduled Property suite workflow runs the
+// TestProperty* tests at -property-scale=10. The generator is seeded, so
+// every run (native and WASM) with the same scale sees the same inputs.
+var propertyRuns = defaultPropertyRuns
+
+func init() {
+	flag.Func("property-scale", "multiply the property tests' random inputs per fixture rule set by this positive integer (default 1)", func(s string) error {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 {
+			return fmt.Errorf("want a positive integer, got %q", s)
+		}
+		propertyRuns = defaultPropertyRuns * n
+		return nil
+	})
+}
 
 type fixture struct {
 	name   string
@@ -979,25 +998,45 @@ func noDoseImprecise(rng *rand.Rand, in engine.Input, maxes []ruleset.Span, wind
 // leaves without outOfAge is an input that certainty judged from R.Hi
 // called outOfAge, so the clause would fail on it: at least one must be
 // reached, or the clause does not guard the rule.
+//
+// Since issue #83 (Q193) the validity clause reads a possibly extra record
+// as the engine does (SAD §5.3 step 2, issue #56): when the wide run reads a
+// record as possibly extra and the narrowed date sets it aside as certainly
+// extra (setAside), the wide readings can agree and show C's reasons, that
+// record's included, while the narrowed result is R's. The clause then
+// compares the narrowed result with the wide input without that record,
+// which keeps every check and pins set-aside handling exactly. The fixtures
+// seldom reach that case, so seeded illustrative-switch inputs with a
+// hepb-mono dose dated by the month that holds birth + P1M
+// (settlingInput) feed it, and a counter fails the test when no validity
+// check had a record set aside.
 func TestPropertyNarrowingDoseDate(t *testing.T) {
 	t.Parallel()
-	guarded := 0
+	guarded, aside := 0, 0
 	for _, fx := range fixtures(t) {
 		rng := rand.New(rand.NewPCG(31, uint64(len(fx.name))))
 		for range propertyRuns {
-			checkNarrowingDoseDate(t, fx, rng, randomInput(t, rng, fx.snap))
+			aside += checkNarrowingDoseDate(t, fx, rng, randomInput(t, rng, fx.snap))
 		}
 		limits := ageLimits(fx.snap)
 		for range len(limits) * propertyRuns / 2 {
 			in := nearLimitInput(t, rng, fx.snap, limits)
-			checkNarrowingDoseDate(t, fx, rng, in)
+			aside += checkNarrowingDoseDate(t, fx, rng, in)
 			guarded += checkNarrowingToEarliest(t, fx, in)
 		}
 	}
 	impreciseNearLimitInputs(t, 37, 2*propertyRuns, func(fx fixture, in engine.Input) {
 		guarded += checkNarrowingToEarliest(t, fx, in)
 	})
-	t.Logf("%d wide OUT_OF_AGE_UNCERTAIN results in age at the earliest dates", guarded)
+	switchFx := fixture{name: "illustrative-switch", snap: loadSnapshot(t, "illustrative-switch"), engine: loadEngine(t, "illustrative-switch")}
+	rng := rand.New(rand.NewPCG(83, 56))
+	for range propertyRuns {
+		aside += checkNarrowingDoseDate(t, switchFx, rng, settlingInput(t, rng))
+	}
+	t.Logf("%d wide OUT_OF_AGE_UNCERTAIN results in age at the earliest dates, %d validity checks with a record set aside", guarded, aside)
+	if aside == 0 {
+		t.Fatal("no validity check had a possibly extra record that the narrowed date sets aside: the #56 clause is vacuous")
+	}
 	if guarded == 0 {
 		t.Fatal("no wide OUT_OF_AGE_UNCERTAIN was in age at the earliest dates: the outOfAge clause does not guard certainty from R.Lo")
 	}
@@ -1049,12 +1088,12 @@ func checkNarrowingToEarliest(t *testing.T, fx fixture, in engine.Input) int {
 }
 
 // checkNarrowingDoseDate narrows one imprecise dose date of in to a random
-// day inside it and checks TestPropertyNarrowingDoseDate's clauses. It
-// reports whether in had a dose to narrow.
-func checkNarrowingDoseDate(t *testing.T, fx fixture, rng *rand.Rand, in engine.Input) bool {
+// day inside it and checks TestPropertyNarrowingDoseDate's clauses
+// (checkNarrowedDose), returning its count; 0 when in has no dose to narrow.
+func checkNarrowingDoseDate(t *testing.T, fx fixture, rng *rand.Rand, in engine.Input) (aside int) {
 	t.Helper()
 	if in.Profile.Birth.Precision != engine.Day {
-		return false
+		return 0
 	}
 	var wideDoses []int
 	for i, r := range in.Doses {
@@ -1063,18 +1102,26 @@ func checkNarrowingDoseDate(t *testing.T, fx fixture, rng *rand.Rand, in engine.
 		}
 	}
 	if len(wideDoses) == 0 {
-		return false
+		return 0
 	}
-	wide, _ := evaluate(t, fx.engine, in)
-	narrow := cloneInput(in)
 	i := wideDoses[rng.IntN(len(wideDoses))]
 	lo, hi, _ := testPeriod(in.Doses[i].Date, in.Today)
 	// A day before birth would be a record problem, not a narrower date.
 	lo = slices.MaxFunc([]engine.Date{lo, mustDate(t, in.Profile.Birth.Value)}, engine.Date.Compare)
 	if lo.After(hi) {
-		return false
+		return 0
 	}
-	narrow.Doses[i].Date = engine.RecalledDate{Value: lo.AddDays(rng.IntN(daysBetween(lo, hi) + 1)).String(), Precision: engine.Day}
+	return checkNarrowedDose(t, fx, in, i, lo.AddDays(rng.IntN(daysBetween(lo, hi)+1)))
+}
+
+// checkNarrowedDose checks TestPropertyNarrowingDoseDate's clauses for in
+// with dose i narrowed to day. It returns how many validity clauses it
+// checked with a record set aside (setAside).
+func checkNarrowedDose(t *testing.T, fx fixture, in engine.Input, i int, day engine.Date) (aside int) {
+	t.Helper()
+	wide, _ := evaluate(t, fx.engine, in)
+	narrow := cloneInput(in)
+	narrow.Doses[i].Date = engine.RecalledDate{Value: day.String(), Precision: engine.Day}
 	got, _ := evaluate(t, fx.engine, narrow)
 	for j, a := range wide.Assessments {
 		b := got.Assessments[j]
@@ -1085,8 +1132,18 @@ func checkNarrowingDoseDate(t *testing.T, fx fixture, rng *rand.Rand, in engine.
 		placed := len(reasonsWith(a, engine.ReasonOverlappingEstimatedDates)) == 0 && len(reasonsWith(a, engine.ReasonNumberingConflict)) == 0 &&
 			len(reasonsWith(b, engine.ReasonNumberingConflict)) == 0
 		if placed && len(reasonsWith(a, engine.ReasonDosePossiblyInvalid)) == 0 {
-			ia, ib := uncountedKeys(a, in), uncountedKeys(b, in)
-			da, db := len(disagreeingIn(t, fx.engine, a.Disease, in)) > 0, len(disagreeingIn(t, fx.engine, a.Disease, narrow)) > 0
+			// #56: a record the wide run reads as possibly extra and the
+			// narrowed run sets aside is compared as removed: the wide
+			// side is the wide input without it (issue #83).
+			wideIn, wa := in, a
+			if ids := setAside(fx.snap, in, narrow, a.Disease); len(ids) > 0 {
+				wideIn = withoutRecords(in, ids)
+				w, _ := evaluate(t, fx.engine, wideIn)
+				wa = w.Assessments[j]
+				aside++
+			}
+			ia, ib := uncountedKeys(wa, wideIn), uncountedKeys(b, in)
+			da, db := len(disagreeingIn(t, fx.engine, a.Disease, wideIn)) > 0, len(disagreeingIn(t, fx.engine, a.Disease, narrow)) > 0
 			same := slices.Equal(ia, ib) && da == db
 			if !same && da == db {
 				// Known exception (Q52 with Q62, reported to the owner;
@@ -1095,7 +1152,7 @@ func checkNarrowingDoseDate(t *testing.T, fx fixture, rng *rand.Rand, in engine.
 				// from the candidate that does not count it, so a possible
 				// check hidden there can narrow to a definite one. Only
 				// that record's entries may change.
-				q := disagreeingIn(t, fx.engine, a.Disease, in, narrow)
+				q := disagreeingIn(t, fx.engine, a.Disease, wideIn, narrow)
 				same = !slices.ContainsFunc(symmetricDifference(ia, ib), func(k string) bool { return !q[recordOf(k)] })
 			}
 			if !same || len(reasonsWith(b, engine.ReasonDosePossiblyInvalid)) > 0 {
@@ -1123,7 +1180,47 @@ func checkNarrowingDoseDate(t *testing.T, fx fixture, rng *rand.Rand, in engine.
 				fx.name, a.Disease, in.Doses[i].Date.Value, narrow.Doses[i].Date.Value, wn, a.SeriesUsed, nn, b.SeriesUsed)
 		}
 	}
-	return true
+	return aside
+}
+
+// settlingInput draws an input of illustrative-switch whose only imprecise
+// record narrowing can settle (issue #83): a birth day in 2020–2025, a
+// hepb-mono dose dated by the month that holds birth + P1M (the
+// hepb-birth-dose limit, so the record is possibly extra), 0–2 hexa doses
+// on days after that month, and today 60–259 days after birth.
+func settlingInput(t testing.TB, rng *rand.Rand) engine.Input {
+	t.Helper()
+	str := func(v string) *string { return &v }
+	b := mustDate(t, "2020-01-01").AddDays(rng.IntN(6 * 365))
+	today := b.AddDays(60 + rng.IntN(200))
+	limit := b.AddSpan(*spanOf(t, "P1M"))
+	in := engine.Input{Today: today, Profile: engine.Profile{Birth: dayDate(b.String())}, Doses: []engine.DoseRecord{
+		{ID: "m1", Diseases: []string{"hepb"}, Product: str("hepb-mono"), Date: monthDate(limit.String()[:7])},
+	}}
+	_, monthEnd, _ := testPeriod(in.Doses[0].Date, today)
+	for j := range rng.IntN(3) {
+		if span := daysBetween(monthEnd, today); span > 0 {
+			d := monthEnd.AddDays(1 + rng.IntN(span))
+			in.Doses = append(in.Doses, engine.DoseRecord{ID: "h" + strconv.Itoa(j+1), Diseases: []string{"hepb"}, Product: str("hexa"), Date: dayDate(d.String())})
+		}
+	}
+	return in
+}
+
+// setAside returns the records of disease that in's run reads as possibly
+// extra and narrow's run sets aside as certainly extra (extraClasses; SAD
+// §5.3 step 2, issue #56). Narrowing a date can only settle a record's
+// class, never unsettle it.
+func setAside(s *ruleset.Snapshot, in, narrow engine.Input, disease string) map[string]bool {
+	_, possible := extraClasses(s, in, disease)
+	certain, _ := extraClasses(s, narrow, disease)
+	out := map[string]bool{}
+	for id := range possible {
+		if certain[id] {
+			out[id] = true
+		}
+	}
+	return out
 }
 
 // TestNarrowingFloatingDoseShapes pins two inputs the narrowing property

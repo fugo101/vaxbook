@@ -25,7 +25,8 @@ import (
 // timeline. onClean, when set, sees the overdue date of every evaluated
 // birth date with a clean scheduled next dose before catch-up or a booster
 // next dose, before any later run, and of the booster step 8 builds from
-// the history (boosterOverHistory, issue #82); it is a test hook. assess sets
+// the history (boosterOverHistory, issue #82), in both readings of step 2
+// (twoReadings, issue #83); it is a test hook. assess sets
 // noDose on its own copy when no dose of the disease is given, so the
 // merged cap reads only the candidates of the shown products (PR #45 Q124
 // (a), Q126 (a)). pregnant is set the same way: the profile is pregnant at

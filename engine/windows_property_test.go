@@ -337,9 +337,10 @@ func historySpan(in engine.Input, disease string) (lower engine.Date, unbounded 
 // bound when there is no birth date either) to the latest overdue date the
 // windowless output shows (today with none) and, since S4d (issue #36),
 // the overdue date of every evaluated birth date whose today's run is a
-// clean next dose (engine.CleanOverdues): a step-4 ⚪ hides the dates it
-// compares, and a later boundary before one of them would start a later
-// run. Every dose range and every date a run reads then lies in one
+// clean next dose (engine.CleanOverdues), in both readings of SAD §5.3 step
+// 2, since R makes its own later runs (issue #83): a step-4 ⚪ hides the
+// dates it compares, and a later boundary before one of them would start a
+// later run. Every dose range and every date a run reads then lies in one
 // segment, so no version arises, the envelope reads today's series only
 // and no later run takes place: the output must be byte-equal to the
 // windowless one. A counter fails the test when no window starts after the

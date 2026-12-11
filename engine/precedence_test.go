@@ -1012,6 +1012,8 @@ func TestValidateHistoryInputs(t *testing.T) {
 			problem(engine.OutOfRange, "/declarations/0/createdAt", engine.ProblemParams{})},
 		{"ignored postponedUntil without until", []func(*engine.Input){declare(decl("nope", engine.DeclaredPostponedUntil, "2026-07-01", ""))},
 			problem(engine.Required, "/declarations/0/until", engine.ProblemParams{})},
+		{"ignored declaration with until out of range", []func(*engine.Input){declare(decl("nope", engine.DeclaredPostponedUntil, "2026-07-01", "1899-12-31"))},
+			problem(engine.OutOfRange, "/declarations/0/until", engine.ProblemParams{})},
 		{"ignored declaration kind not in the enum", []func(*engine.Input){declare(decl("nope", "maybe", "2026-07-01", ""))},
 			problem(engine.InvalidValue, "/declarations/0/kind", engine.ProblemParams{Value: "maybe"})},
 		{"declaration of a malformed disease ID", []func(*engine.Input){declare(decl("Nope", engine.DeclaredDeclined, "2026-07-01", ""))},

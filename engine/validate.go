@@ -157,10 +157,11 @@ func (v *validation) history(p Profile) {
 }
 
 // pregnancy checks the pregnancy flag (issue #18 In scope 3): a status in
-// the enum, and its days checked like today, both required with pregnant.
-// Nothing else: the entry window of the due date is a write-side check, a
-// pregnant flag with sex male is honoured, and the days of a planning flag
-// are ignored.
+// the enum, and, with pregnant, its days checked like today, both
+// required. Nothing else: the entry window of the due date is a write-side
+// check, a pregnant flag with sex male is honoured, and the days of a
+// planning flag are not checked, so a stale one never blanks the profile
+// (issue #85, Q172, Q133 (a)).
 func (v *validation) pregnancy(p *Pregnancy) {
 	if p == nil {
 		return
@@ -170,8 +171,11 @@ func (v *validation) pregnancy(p *Pregnancy) {
 	default:
 		v.add(InvalidValue, "/profile/pregnancy/status", ProblemParams{Value: string(p.Status)})
 	}
-	v.day("/profile/pregnancy/dueDate", p.DueDate, p.Status == PregnancyPregnant)
-	v.day("/profile/pregnancy/setAt", p.SetAt, p.Status == PregnancyPregnant)
+	if p.Status != PregnancyPregnant {
+		return
+	}
+	v.day("/profile/pregnancy/dueDate", p.DueDate, true)
+	v.day("/profile/pregnancy/setAt", p.SetAt, true)
 }
 
 // declarations checks the disease declarations (issue #16 In scope 2): at

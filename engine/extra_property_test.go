@@ -19,12 +19,17 @@ import (
 // definite verdict.
 //
 // Random inputs on illustrative-switch and on a variant with hepb-hexa
-// maxAgeComplete 5m, with a pinned seed and today 2026-07-01: a birth date
+// maxAgeComplete 5m (possiblyExtraInput), with a pinned seed and today
+// 2026-07-01: a birth date
 // that is day (50%), month (20%) or none (30%), 0–2 years before today;
 // 0–3 hexa records and 1–2 records that are hepb-mono, have no product or
 // have a freeProduct; each record day, month or unknown precision, dated on
 // or after the latest birth date (often within 45 days of it, around birth
-// + maxAgeAtDose), and sometimes with a dose number.
+// + maxAgeAtDose), and sometimes with a dose number. A third variant
+// anchors hepb-hexa dose 3 on firstDose (recommended firstDose + 4m,
+// minIntervalFromFirst P16W; TestPossiblyExtraKey row 4) and draws
+// firstDoseInput: a possibly extra m1 near birth, then hexa records, so
+// that C' and R' often agree on the next dose number but not its dates.
 //
 // The oracle is independent of the engine's step 2. extraClasses computes
 // the classes from the rule (certainly extra, possibly extra; the rest is
@@ -44,12 +49,19 @@ import (
 //   - (c) SWITCHED_PRODUCT is listed only when the records that are neither
 //     certainly nor possibly extra name two or more distinct known products;
 //   - (d) DOSE_POSSIBLY_EXTRA names only possibly extra records, and when
-//     listed it names every one, by ID.
+//     listed it names every one, by ID;
+//   - (e) a definite result with a possibly extra record has the bucket,
+//     block and nextDose (number and dates) of R': the readings agree
+//     only when those are equal (agree, owner decision 2026-12-07; issue
+//     #86).
 //
 // Counters (each must be reached): a disagreement ⚪, an agreement with a
 // possibly extra record, a pair where exactly one reading is outOfAge, a
 // possibly extra record whose dated range straddles birth + maxAgeAtDose,
-// and a possibly extra record with no product.
+// a possibly extra record with no product, definite C' and R' with the
+// same bucket, block and next dose number but different next-dose dates
+// (issue #86), and a ✅ C' with COMPLETE over a ⚪ R' with COMPLETE (issue
+// #86).
 func TestPropertyPossiblyExtra(t *testing.T) {
 	t.Parallel()
 	today := mustDate(t, "2026-07-01")
@@ -64,6 +76,14 @@ func TestPropertyPossiblyExtra(t *testing.T) {
 		}
 	}
 	keep := func(*ruleset.Snapshot) {}
+	// firstDose: hepb-hexa's dose 3 is recommended from dose 1 and is at
+	// least 16 weeks after it (TestPossiblyExtraKey row 4), so a possibly
+	// extra dose 1 moves the next dose's dates but not its number.
+	firstDose := func(s *ruleset.Snapshot) {
+		i := slices.IndexFunc(s.Series, func(sr ruleset.Series) bool { return sr.ID == "hepb-hexa" })
+		d := &s.Series[i].Plans[0].Doses[2]
+		d.Recommended.From, d.MinIntervalFromFirst = ruleset.FromFirstDose, spanOf(t, "P16W")
+	}
 	rng := rand.New(rand.NewPCG(56, 132))
 	failures := map[string]int{}
 	firstFailure := map[string]string{}
@@ -73,22 +93,27 @@ func TestPropertyPossiblyExtra(t *testing.T) {
 		}
 		failures[clause]++
 	}
-	var disagree, agreePossible, oneOut, straddle, noProduct int
+	var disagree, agreePossible, oneOut, straddle, noProduct, datesDiffer, completeOverUnknown int
 	for _, v := range []struct {
 		name   string
 		mutate func(*ruleset.Snapshot)
-	}{{"illustrative-switch", keep}, {"maxAgeComplete 5m", p5m}} {
+		input  func(*rand.Rand, engine.Date) engine.Input
+	}{
+		{"illustrative-switch", keep, possiblyExtraInput},
+		{"maxAgeComplete 5m", p5m, possiblyExtraInput},
+		{"firstDose", firstDose, firstDoseInput},
+	} {
 		s := loadSnapshot(t, "illustrative-switch")
 		v.mutate(s)
 		e := ruleVariant(t, "illustrative-switch", v.mutate)
 		oracle := ruleVariant(t, "illustrative-switch", noExtra(v.mutate))
 		for i := range propertyRuns {
-			in := possiblyExtraInput(rng, today)
+			in := v.input(rng, today)
 			certain, possible := extraClasses(s, in, "hepb")
-			got := hepbOf(t, e, in)
+			got := assessmentOn(t, e, s, in, "hepb")
 			cIn := withoutRecords(in, certain)
-			c := hepbOf(t, oracle, cIn)
-			r := hepbOf(t, oracle, withoutRecords(cIn, possible))
+			c := assessmentOn(t, oracle, nil, cIn, "hepb")
+			r := assessmentOn(t, oracle, nil, withoutRecords(cIn, possible), "hepb")
 			where := fmt.Sprintf("%s run %d: certain %v, possible %v\n  got %+v\n  C' %+v\n  R' %+v\n  input %+v",
 				v.name, i, slices.Sorted(maps.Keys(certain)), slices.Sorted(maps.Keys(possible)), got, c, r, in)
 			wantExtra := slices.Sorted(maps.Keys(possible))
@@ -110,6 +135,11 @@ func TestPropertyPossiblyExtra(t *testing.T) {
 					fail("(b) a definite result is C'", where)
 				}
 			}
+			// (e)
+			if definite(got) && len(possible) > 0 &&
+				(got.Bucket != r.Bucket || got.Block != r.Block || !reflect.DeepEqual(got.NextDose, r.NextDose)) {
+				fail("(e) a definite result with a possibly extra record is R' in bucket, block and next dose", where)
+			}
 			// (c)
 			if hasCode(got, engine.ReasonSwitchedProduct) && len(countedKnownProducts(s, in, "hepb", certain, possible)) < 2 {
 				fail("(c) SWITCHED_PRODUCT only from records that are not possibly extra", where)
@@ -128,6 +158,13 @@ func TestPropertyPossiblyExtra(t *testing.T) {
 			if (c.Block == engine.BlockOutOfAge) != (r.Block == engine.BlockOutOfAge) {
 				oneOut++
 			}
+			if definite(c) && definite(r) && c.Bucket == r.Bucket && c.Block == r.Block && c.NextDose != nil && r.NextDose != nil &&
+				c.NextDose.Number == r.NextDose.Number && *c.NextDose != *r.NextDose {
+				datesDiffer++
+			}
+			if c.Bucket == engine.BucketComplete && hasCode(c, engine.ReasonComplete) && !definite(r) && hasCode(r, engine.ReasonComplete) {
+				completeOverUnknown++
+			}
 			for _, rec := range in.Doses {
 				if !possible[rec.ID] {
 					continue
@@ -144,11 +181,14 @@ func TestPropertyPossiblyExtra(t *testing.T) {
 	for _, clause := range slices.Sorted(maps.Keys(failures)) {
 		t.Errorf("%s: %d failures; first: %s", clause, failures[clause], firstFailure[clause])
 	}
-	if disagree == 0 || agreePossible == 0 || oneOut == 0 || straddle == 0 || noProduct == 0 {
+	if disagree == 0 || agreePossible == 0 || oneOut == 0 || straddle == 0 || noProduct == 0 || datesDiffer == 0 || completeOverUnknown == 0 {
 		t.Errorf("disagreement ⚪ %d, agreement with a possibly extra record %d, one reading outOfAge %d, "+
-			"straddling dated record %d, possibly extra record with no product %d: want each > 0",
-			disagree, agreePossible, oneOut, straddle, noProduct)
+			"straddling dated record %d, possibly extra record with no product %d, definite readings whose next doses differ in dates only %d, "+
+			"✅ C' with a ⚪ R' that lists COMPLETE %d: want each > 0",
+			disagree, agreePossible, oneOut, straddle, noProduct, datesDiffer, completeOverUnknown)
 	}
+	t.Logf("disagree %d, agreePossible %d, oneOut %d, straddle %d, noProduct %d, datesDiffer %d, completeOverUnknown %d",
+		disagree, agreePossible, oneOut, straddle, noProduct, datesDiffer, completeOverUnknown)
 }
 
 // straddles reports whether r is dated, the birth date is known and r's
@@ -226,6 +266,53 @@ func possiblyExtraInput(rng *rand.Rand, today engine.Date) engine.Input {
 	return in
 }
 
+// firstDoseInput draws one input of TestPropertyPossiblyExtra's firstDose
+// variant (TestPossiblyExtraKey row 4's shape): a birth date that is none
+// (40%), month (30%) or day (30%), 60–400 days before today; m1, day-precise
+// within 45 days of that date, hepb-mono (50%), with no product (25%) or a
+// freeProduct (25%); then 1–3 hexa records, each 28–84 days after the one
+// before, none after today, the second and third month-precise half the
+// time, all numbered from 2 in half the inputs.
+func firstDoseInput(rng *rand.Rand, today engine.Date) engine.Input {
+	str := func(v string) *string { return &v }
+	in := engine.Input{Today: today}
+	b := today.AddDays(-60 - rng.IntN(341))
+	switch n := rng.IntN(10); {
+	case n < 4:
+		in.Profile.Birth = engine.RecalledDate{Precision: engine.None}
+	case n < 7:
+		in.Profile.Birth = monthDate(b.String()[:7])
+	default:
+		in.Profile.Birth = dayDate(b.String())
+	}
+	d := b.AddDays(rng.IntN(46))
+	m1 := engine.DoseRecord{ID: "m1", Diseases: []string{"hepb"}, Date: dayDate(d.String())}
+	switch n := rng.IntN(4); {
+	case n < 2:
+		m1.Product = str("hepb-mono")
+	case n == 2:
+		m1.FreeProduct = str("Engerix")
+	}
+	in.Doses = []engine.DoseRecord{m1}
+	numbered := rng.IntN(2) == 0
+	for j := range 1 + rng.IntN(3) {
+		d = d.AddDays(28 + rng.IntN(57))
+		if d.After(today) {
+			break
+		}
+		rd := dayDate(d.String())
+		if j > 0 && rng.IntN(2) == 0 {
+			rd = monthDate(d.String()[:7])
+		}
+		rec := doseOf("hepb", "h"+strconv.Itoa(j+1), rd, "hexa")
+		if numbered {
+			rec.DoseNumbers = map[string]engine.DoseNumber{"hepb": engine.DoseNumber(j + 2)}
+		}
+		in.Doses = append(in.Doses, rec)
+	}
+	return in
+}
+
 // extraClasses returns the IDs of in's records of disease that are
 // certainly extra and possibly extra on s (SAD §5.3 step 2; issue #56 AC 1).
 // The extraDose rules of the disease in effect on in.Today apply to a
@@ -285,21 +372,42 @@ func extraClasses(s *ruleset.Snapshot, in engine.Input, disease string) (certain
 	return certain, possible
 }
 
-// hepbOf evaluates in on e, checks the shape of every assessment and
-// returns hepb's. It does not use evaluate's outOfAge seriesUsed check: a
-// certainly extra record alone on the maxAgeComplete variant gives an
-// outOfAge with a dose record and no seriesUsed, on main too (a #56
-// follow-up, not this property's subject).
-func hepbOf(t testing.TB, e *engine.Engine, in engine.Input) engine.Assessment {
+// TestEvaluateCertainlyExtraAlone (issue #86, PR67:2, Q171): on the P5M
+// variant of illustrative-switch, birth 2024-11-24 and one hepb-mono dose
+// on 2024-11-26, today 2026-07-01, the record is certainly extra (before
+// birth + 1 month), step 2 sets it aside, and hepb is outOfAge with no
+// seriesUsed, as with no record. evaluate's shape rule accepts it, since
+// the disease has no dose record other than a certainly extra one.
+func TestEvaluateCertainlyExtraAlone(t *testing.T) {
+	t.Parallel()
+	p5m := func(s *ruleset.Snapshot) {
+		i := slices.IndexFunc(s.Series, func(sr ruleset.Series) bool { return sr.ID == "hepb-hexa" })
+		s.Series[i].MaxAgeComplete = spanOf(t, "P5M")
+	}
+	s := loadSnapshot(t, "illustrative-switch")
+	p5m(s)
+	e := ruleVariant(t, "illustrative-switch", p5m)
+	in := engine.Input{Today: mustDate(t, "2026-07-01"), Profile: engine.Profile{Birth: dayDate("2024-11-24")},
+		Doses: []engine.DoseRecord{doseOf("hepb", "m1", dayDate("2024-11-26"), "hepb-mono")}}
+	if certain, _ := extraClasses(s, in, "hepb"); !certain["m1"] {
+		t.Fatalf("m1 is not certainly extra: %v", certain)
+	}
+	a := assessmentOn(t, e, s, in, "hepb")
+	if a.Block != engine.BlockOutOfAge || a.SeriesUsed != nil {
+		t.Errorf("hepb is %+v, want outOfAge with no seriesUsed", a)
+	}
+}
+
+// assessmentOn evaluates in on e, built from s (evaluate, with its outOfAge
+// shape rule; nil for a snapshot with no extraDose rule), checks the shape
+// of every assessment and returns disease's.
+func assessmentOn(t testing.TB, e *engine.Engine, s *ruleset.Snapshot, in engine.Input, disease string) engine.Assessment {
 	t.Helper()
-	out, err := e.Evaluate(in)
-	if err != nil {
-		t.Fatalf("Evaluate(%+v): %v", in, err)
-	}
+	out, _ := evaluate(t, e, s, in)
 	for _, a := range out.Assessments {
-		checkAssessmentShape(t, "possibly extra", a)
+		checkAssessmentShape(t, disease, a)
 	}
-	return pick(t, out, "hepb")
+	return pick(t, out, disease)
 }
 
 // withoutRecords returns a copy of in without the records ids names.
@@ -436,7 +544,7 @@ func TestPropertySuspensionOverReadings(t *testing.T) {
 			series := append(slices.Clone(countedSeries["hepb"]), removedSeries["hepb"]...)
 			slices.Sort(series)
 			for _, id := range slices.Compact(series) {
-				a := hepbOf(t, e, suspendSeries(cloneInput(in), id))
+				a := assessmentOn(t, e, s, suspendSeries(cloneInput(in), id), "hepb")
 				if got.NextDose != nil {
 					counts["suspension over a next dose"]++
 					if !slices.Contains(countedSeries["hepb"], id) {
@@ -450,8 +558,8 @@ func TestPropertySuspensionOverReadings(t *testing.T) {
 			}
 
 			// (b) Step 11.
-			countedPending := hasCode(hepbOf(t, oracle, counted), engine.ReasonNotEntered)
-			removedPending := hasCode(hepbOf(t, oracle, removed), engine.ReasonNotEntered)
+			countedPending := hasCode(assessmentOn(t, oracle, nil, counted, "hepb"), engine.ReasonNotEntered)
+			removedPending := hasCode(assessmentOn(t, oracle, nil, removed, "hepb"), engine.ReasonNotEntered)
 			if countedPending || removedPending {
 				if (!hasCode(got, engine.ReasonNotEntered) || !slices.Contains(out.HistoryIncompletePending, "hepb")) && len(pendingFailures) < 3 {
 					pendingFailures = append(pendingFailures, fmt.Sprintf("(b) %s run %d: a reading lists NOT_ENTERED, the result or pending does not (input %+v)",

@@ -50,7 +50,7 @@ func hpvAssessment(t testing.TB, e *engine.Engine, today, birth string, doses ..
 	if doses == nil {
 		in.Doses = []engine.DoseRecord{}
 	}
-	out, b := evaluate(t, e, in)
+	out, b := evaluate(t, e, nil, in)
 	for _, a := range out.Assessments {
 		checkAssessmentShape(t, "in-test", a)
 		if a.Disease == "hpv" {
@@ -368,7 +368,7 @@ func TestStartAgeDiffersNoMatchUsesEarliestCandidate(t *testing.T) {
 	w := func(id, date string) engine.DoseRecord {
 		return engine.DoseRecord{ID: id, Diseases: []string{"w"}, Date: engine.RecalledDate{Value: date, Precision: engine.Day}}
 	}
-	out, _ := evaluate(t, e, engine.Input{
+	out, _ := evaluate(t, e, s, engine.Input{
 		Today:   mustDate(t, "2026-11-23"),
 		Profile: engine.Profile{Birth: engine.RecalledDate{Value: "2020-01-01", Precision: engine.Day}},
 		Doses:   []engine.DoseRecord{w("x", "2021-04-01"), w("y", "2023-01-01")},
@@ -404,7 +404,7 @@ func TestStartAgeDiffersNoMatchBelowGap(t *testing.T) {
 	gap := func(id, date string) engine.DoseRecord {
 		return engine.DoseRecord{ID: id, Diseases: []string{"gap"}, Date: engine.RecalledDate{Value: date, Precision: engine.Day}}
 	}
-	out, _ := evaluate(t, e, engine.Input{
+	out, _ := evaluate(t, e, s, engine.Input{
 		Today:   mustDate(t, "2026-11-01"),
 		Profile: engine.Profile{Birth: engine.RecalledDate{Value: "2020-01-01", Precision: engine.Day}},
 		Doses:   []engine.DoseRecord{gap("r1", "2020-09-01"), gap("r2", "2022-07-01")},
@@ -583,7 +583,7 @@ func TestNoDoseThreeSubRanges(t *testing.T) {
 		},
 	}
 	e := newEngine(t, s)
-	out, _ := evaluate(t, e, engine.Input{
+	out, _ := evaluate(t, e, s, engine.Input{
 		Today:   mustDate(t, "2026-02-15"),
 		Profile: engine.Profile{Birth: engine.RecalledDate{Value: "2024", Precision: engine.Year}},
 		Doses:   []engine.DoseRecord{},
@@ -665,7 +665,7 @@ func TestStartAgeFloatingNotDoseOneBehindFixedSlot(t *testing.T) {
 	r2 := dose("r2", engine.RecalledDate{Precision: engine.Unknown})
 	r0 := dose("r0", engine.RecalledDate{Value: "2021-03-15", Precision: engine.Day})
 	assess := func(r1 engine.RecalledDate) engine.Assessment {
-		out, _ := evaluate(t, e, engine.Input{
+		out, _ := evaluate(t, e, s, engine.Input{
 			Today:   mustDate(t, "2021-06-01"),
 			Profile: engine.Profile{Birth: engine.RecalledDate{Value: "2020-01-15", Precision: engine.Day}},
 			Doses:   []engine.DoseRecord{r5, r2, dose("r1", r1), r0},
@@ -717,7 +717,7 @@ func TestNoDoseSplitFromRetiredFallback(t *testing.T) {
 	other.StartAge = &ruleset.StartAge{Min: *spanOf(t, "P9Y"), Max: spanOf(t, "P12Y")}
 	s.Series = append(s.Series, other)
 	e := newEngine(t, s)
-	out, _ := evaluate(t, e, engine.Input{
+	out, _ := evaluate(t, e, s, engine.Input{
 		Today:   mustDate(t, "2026-11-10"),
 		Profile: engine.Profile{Birth: engine.RecalledDate{Value: "2011", Precision: engine.Year}},
 		Doses:   []engine.DoseRecord{},

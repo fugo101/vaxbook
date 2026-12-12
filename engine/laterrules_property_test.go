@@ -144,14 +144,14 @@ func TestPropertyBoosterDatesUnderRuleInEffect(t *testing.T) {
 		cases++
 		in := boosterInput(rng, cut)
 		checkLaterRuns(t, "illustrative-boosters~61", s, e, in)
-		out, b := evaluate(t, e, in)
-		if _, again := evaluate(t, e, in); !bytes.Equal(b, again) {
+		out, b := evaluate(t, e, s, in)
+		if _, again := evaluate(t, e, s, in); !bytes.Equal(b, again) {
 			t.Fatalf("case %d: repeated evaluation changed output for %+v", cases, in)
 		}
 		shuffled := in
 		shuffled.Doses = slices.Clone(in.Doses)
 		rng.Shuffle(len(shuffled.Doses), func(i, j int) { shuffled.Doses[i], shuffled.Doses[j] = shuffled.Doses[j], shuffled.Doses[i] })
-		if _, c := evaluate(t, e, shuffled); !bytes.Equal(b, c) {
+		if _, c := evaluate(t, e, s, shuffled); !bytes.Equal(b, c) {
 			t.Fatalf("case %d: shuffling doses changed output for %+v", cases, in)
 		}
 		for _, a := range out.Assessments {
@@ -173,11 +173,12 @@ func TestPropertyBoosterDatesUnderRuleInEffect(t *testing.T) {
 				if day.Before(in.Today) {
 					day = in.Today
 				}
-				oe, err := engine.New(snapshotRulesOn(s, day))
+				ruleOn := snapshotRulesOn(s, day)
+				oe, err := engine.New(ruleOn)
 				if err != nil {
 					t.Fatal(err)
 				}
-				oo, _ := evaluate(t, oe, in)
+				oo, _ := evaluate(t, oe, ruleOn, in)
 				oa := pick(t, oo, a.Disease)
 				if oa.NextDose == nil || *oa.NextDose != *a.NextDose || !hasCode(oa, engine.ReasonBoosterDue) {
 					t.Errorf("%s: booster %+v shown, rule in effect on %s gives %+v %v\ninput %+v\nrules %+v", a.Disease, *a.NextDose, day, oa.NextDose, oa.Reasons, in, s.Rules)

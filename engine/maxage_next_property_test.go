@@ -273,7 +273,7 @@ func TestPropertyCapP1(t *testing.T) {
 			if _, _, ok := testPeriod(in.Profile.Birth, in.Today); !ok {
 				continue
 			}
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			views, err := engine.ResultViews(fx.engine, in)
 			if err != nil {
 				t.Fatal(err)
@@ -507,7 +507,7 @@ func TestPropertyNoDoseNoProductDisagreement(t *testing.T) {
 	for _, fx := range fixtures(t) {
 		s4bInputs(t, fx, 89, func(in engine.Input) {
 			lo, hi, ok := testPeriod(in.Profile.Birth, in.Today)
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			// With no dose of the disease neither versions nor the
 			// envelope arise, so the series in effect today are all the
 			// oracle needs, whatever the windows.
@@ -547,10 +547,10 @@ func TestPropertyOutOfAgeNoCompleteCandidate(t *testing.T) {
 	t.Parallel()
 	checked := 0
 	for _, fx := range fixtures(t) {
-		alone := map[string]*engine.Engine{}
-		single := func(id string) *engine.Engine {
-			if e, ok := alone[id]; ok {
-				return e
+		alone := map[string]fixture{}
+		single := func(id string) fixture {
+			if one, ok := alone[id]; ok {
+				return one
 			}
 			s := cloneSnapshot(fx.snap)
 			disease := seriesByID(s, id).Disease
@@ -559,18 +559,19 @@ func TestPropertyOutOfAgeNoCompleteCandidate(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s with %s alone: %v", fx.name, id, err)
 			}
-			alone[id] = e
-			return e
+			alone[id] = fixture{name: fx.name + " with " + id + " alone", snap: s, engine: e}
+			return alone[id]
 		}
 		s4bInputs(t, fx, 97, func(in engine.Input) {
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			for j, a := range out.Assessments {
 				if a.Block != engine.BlockOutOfAge || a.SeriesUsed == nil {
 					continue
 				}
 				checked++
 				for _, id := range a.SeriesUsed {
-					o, _ := evaluate(t, single(id), in)
+					one := single(id)
+					o, _ := evaluate(t, one.engine, one.snap, in)
 					if b := o.Assessments[j]; hasCode(b, engine.ReasonComplete) {
 						t.Fatalf("%s %s: outOfAge, but %s alone is complete\noutOfAge %+v\nalone %+v\ninput %+v", fx.name, a.Disease, id, a, b, in)
 					}
@@ -616,7 +617,7 @@ func TestPropertyOutOfAgeFromCountedView(t *testing.T) {
 	}
 	impreciseNearLimitInputs(t, 103, 2*propertyRuns, func(fx fixture, in engine.Input) {
 		checked += checkOutOfAgeFromCountedView(t, fx, in)
-		out, _ := evaluate(t, fx.engine, in)
+		out, _ := evaluate(t, fx.engine, fx.snap, in)
 		for _, a := range out.Assessments {
 			if hasCode(a, engine.ReasonOutOfAgeUncertain) {
 				uncertain++
@@ -637,7 +638,7 @@ func checkOutOfAgeFromCountedView(t *testing.T, fx fixture, in engine.Input) int
 	if !ok {
 		return 0
 	}
-	out, _ := evaluate(t, fx.engine, in)
+	out, _ := evaluate(t, fx.engine, fx.snap, in)
 	views, err := engine.ResultViews(fx.engine, in)
 	if err != nil {
 		t.Fatal(err)
@@ -748,7 +749,7 @@ func TestPropertyImpreciseOutOfAgeEveryDay(t *testing.T) {
 			}) {
 				return // a dose before a birth day would be a record problem there
 			}
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			for i, a := range out.Assessments {
 				if a.Block != engine.BlockOutOfAge {
 					continue
@@ -757,7 +758,7 @@ func TestPropertyImpreciseOutOfAgeEveryDay(t *testing.T) {
 				for d := lo; !d.After(hi); d = d.AddDays(1) {
 					exact := cloneInput(in)
 					exact.Profile.Birth = engine.RecalledDate{Value: d.String(), Precision: engine.Day}
-					o, _ := evaluate(t, fx.engine, exact)
+					o, _ := evaluate(t, fx.engine, fx.snap, exact)
 					if o.Assessments[i].Block != engine.BlockOutOfAge {
 						t.Fatalf("%s %s: outOfAge for birth %v, but not on %s: %+v\ninput %+v", fx.name, a.Disease, in.Profile.Birth, d, o.Assessments[i], in)
 					}

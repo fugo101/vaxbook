@@ -61,7 +61,7 @@ func declaration(t testing.TB, disease string, kind engine.DeclarationKind, crea
 // historyOutput evaluates in on e and checks the shape of every assessment.
 func historyOutput(t testing.TB, e *engine.Engine, in engine.Input) engine.Output {
 	t.Helper()
-	out, _ := evaluate(t, e, in)
+	out, _ := evaluate(t, e, nil, in)
 	for _, a := range out.Assessments {
 		checkAssessmentShape(t, "in-test", a)
 	}

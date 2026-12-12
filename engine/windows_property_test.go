@@ -188,7 +188,7 @@ func TestPropertySeriesInEffect(t *testing.T) {
 		rng := rand.New(rand.NewPCG(29, uint64(len(fx.name))))
 		for range propertyRuns {
 			in := randomInput(t, rng, fx.snap)
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			for _, a := range out.Assessments {
 				checkAssessmentShape(t, fx.name, a)
 				checkSeriesInEffect(t, fx.name, fx.snap, in, a)
@@ -365,7 +365,7 @@ func TestPropertyWindowsCoveringHistoryChangeNothing(t *testing.T) {
 		rng := rand.New(rand.NewPCG(67, uint64(len(fx.name))))
 		for range propertyRuns / 2 {
 			in := randomInput(t, rng, fx.snap)
-			out, want := evaluate(t, fx.engine, in)
+			out, want := evaluate(t, fx.engine, fx.snap, in)
 			upper := in.Today
 			for _, a := range out.Assessments {
 				if a.NextDose != nil && a.NextDose.Overdue.After(upper) {
@@ -409,7 +409,7 @@ func TestPropertyWindowsCoveringHistoryChangeNothing(t *testing.T) {
 				}
 			}
 			e := newEngine(t, v, warns...)
-			if _, got := evaluate(t, e, in); !bytes.Equal(got, want) {
+			if _, got := evaluate(t, e, v, in); !bytes.Equal(got, want) {
 				t.Fatalf("%s: covering windows changed the output\nwindowless %s\nwindowed   %s\ninput %+v", fx.name, want, got, in)
 			}
 			compared++
@@ -559,7 +559,7 @@ func TestPropertyIdenticalCopiesChangeNothing(t *testing.T) {
 				}
 				i = same[rng.IntN(len(same))]
 			}
-			_, want := evaluate(t, fx.engine, in)
+			_, want := evaluate(t, fx.engine, fx.snap, in)
 			orig := fx.snap.Series[i]
 			lower, _ := historySpan(in, orig.Disease)
 			cut := lower.AddDays(1 + rng.IntN(daysBetween(lower, in.Today)+1))
@@ -607,7 +607,7 @@ func TestPropertyIdenticalCopiesChangeNothing(t *testing.T) {
 			}
 			v := identicalCopy(fx.snap, i, cut)
 			e := newEngine(t, v, warnCodes(v)...)
-			out, _ := evaluate(t, e, in)
+			out, _ := evaluate(t, e, v, in)
 			for j := range out.Assessments {
 				readCopyAsOriginal(&out.Assessments[j], orig.ID+"-copy", orig.ID)
 			}
@@ -682,7 +682,7 @@ func TestPropertySuspensionOverReissuedSeries(t *testing.T) {
 		rng := rand.New(rand.NewPCG(82, uint64(len(fx.name))))
 		for range propertyRuns {
 			in := randomInput(t, rng, fx.snap)
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			var shown []engine.Assessment
 			for _, a := range out.Assessments {
 				if a.NextDose != nil && a.NextDose.Overdue.After(in.Today) && len(a.SeriesUsed) > 0 {
@@ -712,7 +712,7 @@ func TestPropertySuspensionOverReissuedSeries(t *testing.T) {
 			}
 			v := identicalCopy(fx.snap, i, cut)
 			e := newEngine(t, v, warnCodes(v)...)
-			got, _ := evaluate(t, e, suspend(in, id+"-copy"))
+			got, _ := evaluate(t, e, v, suspend(in, id+"-copy"))
 			b := pick(t, got, a.Disease)
 			checkAssessmentShape(t, fx.name, b)
 			exact := in.Profile.Birth.Precision == engine.Day
@@ -727,7 +727,7 @@ func TestPropertySuspensionOverReissuedSeries(t *testing.T) {
 					counts["copy in (today, O] suspends a series next dose"]++
 				}
 			case inside && exact:
-				w, _ := evaluate(t, fx.engine, suspend(in, id))
+				w, _ := evaluate(t, fx.engine, fx.snap, suspend(in, id))
 				if want := hasCode(pick(t, w, a.Disease), engine.ReasonSuspended); hasCode(b, engine.ReasonSuspended) != want {
 					t.Fatalf("%s: a copy of %s from %s, in (today, O], suspended: got %+v, want SUSPENDED %v as for %s on the windowless fixture\n  base %+v\n  input %+v", fx.name, id, cut, b, want, id, a, in)
 				}

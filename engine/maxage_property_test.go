@@ -157,7 +157,7 @@ func TestPropertyProductDisagreement(t *testing.T) {
 			inputs = append(inputs, nearLimitInput(t, rng, fx.snap, limits))
 		}
 		for _, in := range inputs {
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			for _, a := range out.Assessments {
 				checkAssessmentShape(t, fx.name, a)
 				for _, c := range []engine.ReasonCode{engine.ReasonCheckProductName, engine.ReasonMixedProducts, engine.ReasonDoseAfterMaxAge} {
@@ -222,7 +222,7 @@ func TestPropertyMaxAgeCoverage(t *testing.T) {
 		rng := rand.New(rand.NewPCG(53, uint64(len(fx.name))))
 		for range len(limits) * propertyRuns {
 			in := nearLimitInput(t, rng, fx.snap, limits)
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			for _, a := range out.Assessments {
 				for _, r := range a.Reasons {
 					if r.Code != engine.ReasonDoseAfterMaxAge && r.Code != engine.ReasonDosePossiblyInvalid {

@@ -18,9 +18,9 @@ import (
 
 // switchHepb returns the hepb assessment of in on e, an illustrative-switch
 // engine.
-func switchHepb(t *testing.T, e *engine.Engine, in engine.Input) engine.Assessment {
+func switchHepb(t *testing.T, e *engine.Engine, s *ruleset.Snapshot, in engine.Input) engine.Assessment {
 	t.Helper()
-	out, _ := evaluate(t, e, in)
+	out, _ := evaluate(t, e, s, in)
 	a := pick(t, out, "hepb")
 	checkAssessmentShape(t, "illustrative-switch", a)
 	return a
@@ -55,8 +55,8 @@ func TestNarrowingSetsAsidePossiblyExtra(t *testing.T) {
 	want := func(est bool, reasons ...engine.Reason) engine.Assessment {
 		return engine.Assessment{Disease: "hepb", Bucket: engine.BucketUnknown, SeriesUsed: []string{"hepb-hexa"}, Estimated: est, Reasons: reasons}
 	}
-	checkAssessment(t, switchHepb(t, fx.engine, in), want(true, invalidDose("r2", 1, engine.CheckMinAge), invalidDose("r3", 1, engine.CheckMinAge)))
-	checkAssessment(t, switchHepb(t, fx.engine, narrow), want(false, invalidDose("r3", 1, engine.CheckMinAge)))
+	checkAssessment(t, switchHepb(t, fx.engine, fx.snap, in), want(true, invalidDose("r2", 1, engine.CheckMinAge), invalidDose("r3", 1, engine.CheckMinAge)))
+	checkAssessment(t, switchHepb(t, fx.engine, fx.snap, narrow), want(false, invalidDose("r3", 1, engine.CheckMinAge)))
 	if got := slices.Sorted(maps.Keys(setAside(fx.snap, in, narrow, "hepb"))); !slices.Equal(got, []string{"r2"}) {
 		t.Errorf("setAside: got %v, want [r2]", got)
 	}
@@ -106,7 +106,7 @@ func TestPossiblyExtraUnderSeriesWindow(t *testing.T) {
 		return engine.Assessment{Disease: "hepb", Bucket: engine.BucketUnknown, SeriesUsed: []string{"hepb-hexa"}, Reasons: reasons}
 	}
 	e := loadEngine(t, "illustrative-switch")
-	checkAssessment(t, switchHepb(t, e, in), want(invalid, possiblyExtra("r1")))
+	checkAssessment(t, switchHepb(t, e, snap, in), want(invalid, possiblyExtra("r1")))
 	overdues, err := engine.CleanOverdues(e, in)
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +116,7 @@ func TestPossiblyExtraUnderSeriesWindow(t *testing.T) {
 	}
 
 	v, ew := windowedTo("1993-01-08")
-	checkAssessment(t, switchHepb(t, ew, in), want(invalid))
+	checkAssessment(t, switchHepb(t, ew, v, in), want(invalid))
 	off, err := engine.EvaluateWithoutLaterRuns(ew, in)
 	if err != nil {
 		t.Fatal(err)
@@ -126,9 +126,9 @@ func TestPossiblyExtraUnderSeriesWindow(t *testing.T) {
 		t.Errorf("checkLaterRuns: %d results the later runs made agree, want 1", seen.rejoined)
 	}
 
-	_, ec := windowedTo("1993-01-12")
-	_, windowless := evaluate(t, e, in)
-	if _, got := evaluate(t, ec, in); !bytes.Equal(got, windowless) {
+	vc, ec := windowedTo("1993-01-12")
+	_, windowless := evaluate(t, e, snap, in)
+	if _, got := evaluate(t, ec, vc, in); !bytes.Equal(got, windowless) {
 		t.Errorf("a window to 1993-01-12 changed the output\nwindowless %s\nwindowed   %s", windowless, got)
 	}
 }

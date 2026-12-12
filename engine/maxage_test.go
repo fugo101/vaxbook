@@ -22,7 +22,7 @@ func assessmentOf(t testing.TB, e *engine.Engine, disease, today string, birth e
 	if doses == nil {
 		in.Doses = []engine.DoseRecord{}
 	}
-	out, b := evaluate(t, e, in)
+	out, b := evaluate(t, e, nil, in)
 	for _, a := range out.Assessments {
 		checkAssessmentShape(t, "in-test", a)
 		checkReasonParams(t, a)

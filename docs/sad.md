@@ -820,11 +820,11 @@ sequenceDiagram
 
 - **OpenAPI 3.1** in `contracts/openapi.yaml`, written first, then code is generated. Go uses the oapi-codegen 2.8 strict server (target `std-http-server`) on the standard library `net/http` `ServeMux`, **no web framework**. TS uses openapi-typescript 7 + openapi-fetch.
 - **Per-operation middleware** looks the operation up in the embedded spec by `r.Pattern`: if the operation declares `security`, it requires a live session; then it validates the request against the spec with kin-openapi. oapi-codegen does not expose `security` itself, so the spec stays the single place that says which operations need a session.
-- **Middleware order:** recover (outermost) → request id → access log → host routing → CSRF (app host) → body limit → per-operation middleware.
+- **Middleware order:** recover (outermost) → request id → access log → canonical path → host routing → no-store (`/api/v1`) → CSRF (app host) → body limit → per-operation middleware. A path that is not in canonical form (an empty, `.` or `..` segment) gets 404, never a redirect. A path no route has gets 404, and a path whose routes use other methods gets 405 with `Allow`.
 - **Route groups:**
   - `/api/v1`: auth, me, profiles, doses, declarations, pregnancy, consents, guest-import, export, notifications, feedback, ruleset.
   - `/admin/api/v1`: catalog (reads the snapshot), changesets, revisions, findings, versions, publish, rollback, suspensions, feedback-queue, stats.
-- **Errors:** use `application/problem+json`.
+- **Errors:** use `application/problem+json`. Every status an operation can return, those of the shared middleware included, is declared in `contracts/openapi.yaml`, and a test checks this. A validation error's `detail` names the failing field by JSON pointer (RFC 6901), or the failing parameter, and never quotes the schema, the value or a key the caller chose: an unknown field is named by the object that holds it.
 - **CSRF:** every write request must carry the header `X-VaxBook-CSRF: 1`, in addition to `SameSite=Lax`.
 - **MCP tools** (F12): read the catalog, rules, versions, changesets, and moderated reports; create or edit changesets in Draft state; add findings; run the engine on simulated profiles; compare against source documents. There are **no** tools to publish, approve, roll back, suspend, or change finding status.
 
@@ -839,9 +839,9 @@ sequenceDiagram
 | MCP | Cloudflare Access service token plus the app's bearer token (hashed, rotatable), rate-limited |
 | Authorization | Every profile access checks `ProfileMembership`. Client-generated IDs never allow overwriting another account's profile |
 | Abuse prevention | Turnstile on the OTP request form and the error report form; rate limiting per IP (`CF-Connecting-IP`) and per email. Resend Free allows only 100 emails/day, OTP included |
-| Headers | HSTS and the security headers already come from the Traefik middleware; CSP as in §5.8; `Referrer-Policy: no-referrer` |
-| Logging | `slog` as JSON, internal UUIDs only, no body logging; no Sentry |
-| Secrets | `.env` on the VPS (not committed), `.env.example` in the repo |
+| Headers | HSTS and the security headers already come from the Traefik middleware; CSP as in §5.8; `Referrer-Policy: no-referrer`; every `/api/v1` response, success or problem, carries `Cache-Control: no-store` |
+| Logging | `slog` as JSON, internal UUIDs only, no body logging; a panic is logged with its type and the stack, never its value; no Sentry |
+| Secrets | `.env` on the VPS (not committed), `.env.example` in the repo. With `VAXBOOK_ENV=prod` the binary refuses an OTP pepper (`VAXBOOK_OTP_PEPPER`) below 128 bits by a Shannon estimate over its bytes, which refuses the `.env.example` placeholder and repeated patterns. Rotating the pepper (a new value from `openssl rand -base64 48` in `.env`, then a restart) invalidates pending sign-in codes only: their emails can ask for a new code at once, while sessions and accounts are unaffected, since session IDs are hashed without the pepper |
 | Encryption in transit | Browser ↔ Cloudflare uses TLS; Cloudflare ↔ VPS goes through the tunnel; inside the VPS, internal HTTP on the docker network |
 | Encryption at rest / backups | **Not in the beta** (ADR-0007); a pre-launch condition (before public launch) |
 | External data recipients | Cloudflare, Resend (ADR-0005); declared in the cross-border data transfer dossier |
@@ -881,7 +881,7 @@ sequenceDiagram
 | Metrics | Existing Prometheus/Grafana: request count, latency, emails sent/failed, job duration |
 | Bounce | Resend webhook (Svix signature verification, deduplication by `svix-id`) → mark the email as failed, stop sending |
 | Email quota | Alert when exceeding 70 emails/day → upgrade to Resend Pro |
-| Runbook | Deploy / rollback; rotate the MCP token; emergency suspension (suspend scheduling); handling "có thể gây hại" ("may cause harm") reports; 72-hour data breach incident procedure (Luật 91/2025 (Law 91/2025/QH15 on Personal Data Protection)) |
+| Runbook | Deploy / rollback; rotate the MCP token; rotate the OTP pepper (§9); emergency suspension (suspend scheduling); handling "có thể gây hại" ("may cause harm") reports; 72-hour data breach incident procedure (Luật 91/2025 (Law 91/2025/QH15 on Personal Data Protection)) |
 
 ---
 
@@ -928,6 +928,7 @@ sequenceDiagram
 | Cloudflare Access service token on the Free plan (UNVERIFIED) | Low | Fallback: use only the app's bearer token |
 | OTP abuse until per-IP/per-email limits and Turnstile land: an attacker gets 5 guesses per email per 60 s (the resend wait survives a killed challenge), bounded overall by the mail quota; anyone can also kill a victim's pending code with 5 wrong guesses | Medium before public launch | Follow-up identity hardening: attempt budgets bound to IP/device as well as email, a per-email failure budget with backoff, Turnstile (§9) |
 | Expired OTP challenges and sessions are never purged until the scheduler exists | Low | Purge in the daily job (§7.2) |
+| Personal data in a logged error: panic values are no longer logged (§9), but error strings still are, for example by the handler-error hook | Low | Review rule "Logs carry internal UUIDs only" (`CODING_STANDARDS.md`); extend `TestLogsHoldNoEmailOrCode` with each new flow |
 | Engine semantics open for clinical review (S1 contract review, 2026-11-21). **Q1:** should a too-early dose that a valid dose has repeated still keep the disease ⚪? Today it does, per the literal F05.10, and ⚪ sends no reminders for the rest of the series. **Q4:** should a repeated dose be spaced from the invalid dose? Today a dose 1 repeat needs only the minimum age (§5.3 step 7). Decide them together: Q1 alone would clear ⚪ after a badly spaced repeat | Medium | Clinical review before public launch. If a repeat must be spaced, the additive path is rule data: allow a sourced "interval from a preceding uncounted dose" on dose 1; `check()` and `dates()` already measure to the adjacent dose in time (A4). Pinned today by goldens `dose-invalid-masks-on-track` and `repeat-dose-1-counted-from-min-age` |
 | One ent client for the whole graph: once editorial tables exist, an import-graph test alone cannot stop `editorial`/`mcp`/`admin` from querying user tables (§4) | Medium | Decide when editorial is built: two ent graphs (user data / editorial data) or another enforcement; moving the schema is still cheap then |
 

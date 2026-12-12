@@ -33,8 +33,10 @@ func Chain(h http.Handler, logger *slog.Logger) http.Handler {
 	return Recover(logger)(RequestID(AccessLog(logger)(h)))
 }
 
-// Recover turns a panic into a 500 problem response and logs the stack trace.
-// The log line carries the request id but nothing from the request itself.
+// Recover turns a panic into a 500 problem response and logs the panic's type
+// and the stack trace. The log line carries the request id but nothing from the
+// request itself, and never the panic value, which could quote request data
+// (SAD §9).
 // If the response had already started, it aborts the connection instead.
 // http.ErrAbortHandler is re-raised, as net/http expects.
 func Recover(logger *slog.Logger) func(http.Handler) http.Handler {
@@ -51,7 +53,7 @@ func Recover(logger *slog.Logger) func(http.Handler) http.Handler {
 				}
 				logger.ErrorContext(r.Context(), "panic",
 					slog.String("request_id", w.Header().Get(RequestIDHeader)),
-					slog.String("panic", fmt.Sprint(v)),
+					slog.String("panic_type", fmt.Sprintf("%T", v)),
 					slog.String("stack", string(debug.Stack())))
 				if sw.wroteHeader {
 					// Too late for a 500: abort the connection so the client sees a

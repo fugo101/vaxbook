@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -142,17 +144,132 @@ func authenticate(w http.ResponseWriter, r *http.Request, ids *identity.Service,
 	return auth{session: sess, token: c.Value}, true
 }
 
-// validationDetail turns a kin-openapi error into a short message for the client.
+// validationDetail turns a kin-openapi error into a short message that names
+// the failing field, by JSON pointer (RFC 6901), or the failing parameter, and
+// nothing else: kin-openapi's own message quotes the schema and the value. An
+// unknown field is named by the object that holds it, never by its key.
 func validationDetail(err error) string {
-	msg := err.Error()
 	var reqErr *openapi3filter.RequestError
-	if errors.As(err, &reqErr) && reqErr.Err != nil {
-		msg = reqErr.Error()
+	if !errors.As(err, &reqErr) {
+		return "invalid request"
 	}
-	msg = strings.ReplaceAll(msg, "\n", " ")
-	const limit = 300
-	if len(msg) > limit {
-		msg = msg[:limit] + "…"
+	if p := reqErr.Parameter; p != nil {
+		if errors.Is(reqErr.Err, openapi3filter.ErrInvalidRequired) {
+			return "missing parameter " + p.Name
+		}
+		return "invalid parameter " + p.Name
 	}
-	return msg
+	if errors.Is(reqErr.Err, openapi3filter.ErrInvalidRequired) {
+		return "missing request body"
+	}
+	se := leafSchemaError(reqErr.Err)
+	if se == nil {
+		return "malformed request body"
+	}
+	at := se.JSONPointer()
+	switch se.SchemaField {
+	case "required":
+		if name, ok := missingProperty(se); ok {
+			return "missing field " + pointer(append(at, name))
+		}
+	case "additionalProperties":
+		// The unknown key is the caller's own text, of any length (an
+		// email, say), so it is reported by the object that holds it,
+		// whose pointer is made of names the schema defines.
+		if _, ok := unknownProperty(se); ok {
+			if len(at) == 0 {
+				return "unknown field in request body"
+			}
+			return "unknown field in " + pointer(at)
+		}
+	}
+	if len(at) == 0 {
+		return "invalid request body"
+	}
+	return "invalid field " + pointer(at)
+}
+
+// leafSchemaError is the innermost schema error in err: the one about the
+// failing value itself rather than an object or schema that contains it.
+func leafSchemaError(err error) *openapi3.SchemaError {
+	var se *openapi3.SchemaError
+	if !errors.As(err, &se) {
+		return nil
+	}
+	for se.Origin != nil {
+		var inner *openapi3.SchemaError
+		if !errors.As(se.Origin, &inner) {
+			break
+		}
+		se = inner
+	}
+	return se
+}
+
+// missingProperty is the first property the failing schema requires that the
+// failing object lacks.
+func missingProperty(se *openapi3.SchemaError) (string, bool) {
+	obj, ok := se.Value.(map[string]any)
+	if !ok || se.Schema == nil {
+		return "", false
+	}
+	for _, name := range se.Schema.Required {
+		if _, ok := obj[name]; !ok {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// unknownProperty is the first property, in sorted order, of the failing object
+// that the failing schema does not define.
+func unknownProperty(se *openapi3.SchemaError) (string, bool) {
+	obj, ok := se.Value.(map[string]any)
+	if !ok || se.Schema == nil {
+		return "", false
+	}
+	for _, name := range slices.Sorted(maps.Keys(obj)) {
+		if _, ok := se.Schema.Properties[name]; !ok {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// pointer renders a JSON pointer (RFC 6901) from its unescaped tokens.
+func pointer(tokens []string) string {
+	var b strings.Builder
+	for _, t := range tokens {
+		b.WriteByte('/')
+		b.WriteString(strings.NewReplacer("~", "~0", "/", "~1").Replace(t))
+	}
+	return b.String()
+}
+
+// paramDetail names the parameter the generated code could not bind, and
+// nothing else: the generated messages can quote the value.
+func paramDetail(err error) string {
+	var (
+		required  *RequiredParamError
+		header    *RequiredHeaderError
+		format    *InvalidParamFormatError
+		tooMany   *TooManyValuesForParamError
+		unmarshal *UnmarshalingParamError
+		cookie    *UnescapedCookieParamError
+	)
+	switch {
+	case errors.As(err, &required):
+		return "missing parameter " + required.ParamName
+	case errors.As(err, &header):
+		return "missing parameter " + header.ParamName
+	case errors.As(err, &format):
+		return "invalid parameter " + format.ParamName
+	case errors.As(err, &tooMany):
+		return "invalid parameter " + tooMany.ParamName
+	case errors.As(err, &unmarshal):
+		return "invalid parameter " + unmarshal.ParamName
+	case errors.As(err, &cookie):
+		return "invalid parameter " + cookie.ParamName
+	}
+	return "invalid parameters"
 }

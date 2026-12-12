@@ -159,9 +159,9 @@ func randomProfileInput(t testing.TB, rng *rand.Rand, fx fixture) (full, base en
 }
 
 // activeAcknowledged returns the DECLARED_* code of disease's active
-// acknowledged declaration in in, written from sad:383 and EQ23 apart from
-// the engine: immune, doctorAdvisedAgainst and declined are always active,
-// and postponedUntil is active iff today < until.
+// acknowledged declaration in in, written from SAD §5.3 step 10 layer 2 and
+// EQ23 apart from the engine: immune, doctorAdvisedAgainst and declined are
+// always active, and postponedUntil is active iff today < until.
 func activeAcknowledged(in engine.Input, disease string) (engine.ReasonCode, bool) {
 	for _, d := range in.Declarations {
 		if d.Disease != disease {
@@ -207,10 +207,10 @@ func appliedSuspensions(in engine.Input, a engine.Assessment, influencing []stri
 // checkInfluencing checks the influencing sets of base's assessments
 // (engine.InfluencingSeries) apart from the engine's builder: a disease
 // with no seriesUsed has none (an outOfAge with no dose given is not
-// touched by a series suspension, sad:391); otherwise its set holds every
-// series of seriesUsed and the candidates at k of every joined later run
-// (engine.ResultViews' Later). It returns the IDs of the sets outside
-// their seriesUsed, sorted, for the targeted suspension draw.
+// touched by a series suspension, SAD §5.3 step 10 layer 3); otherwise its
+// set holds every series of seriesUsed and the candidates at k of every
+// joined later run (engine.ResultViews' Later). It returns the IDs of the
+// sets outside their seriesUsed, sorted, for the targeted suspension draw.
 func checkInfluencing(t testing.TB, name string, e *engine.Engine, base engine.Input, outA engine.Output, infl map[string][]string) []string {
 	t.Helper()
 	views, err := engine.ResultViews(e, base)
@@ -250,11 +250,11 @@ func checkInfluencing(t testing.TB, name string, e *engine.Engine, base engine.I
 }
 
 // checkAppended checks that b is a with the codes x appended (SAD §5.3 step
-// 10, sad:387): the same seriesUsed and estimated; reasons R + x, plus a
-// trailing INFO_ONLY when a is infoOnly, R being a's reasons without that
-// INFO_ONLY; b equal to a when x is empty; otherwise no next dose or
-// products, and infoOnly if a was, else acknowledged when x holds a
-// DECLARED_* code, else ⚪.
+// 10 "Layer order and masked reasons"): the same seriesUsed and estimated;
+// reasons R + x, plus a trailing INFO_ONLY when a is infoOnly, R being a's
+// reasons without that INFO_ONLY; b equal to a when x is empty; otherwise no
+// next dose or products, and infoOnly if a was, else acknowledged when x
+// holds a DECLARED_* code, else ⚪.
 func checkAppended(t testing.TB, name string, in engine.Input, a, b engine.Assessment, x []engine.ReasonCode) {
 	t.Helper()
 	fail := func(what string) {
@@ -301,28 +301,29 @@ func checkAppended(t testing.TB, name string, in engine.Input, a, b engine.Asses
 }
 
 // TestPropertyLayersOnlyAppend (issue #16, issue #19 In scope 4.2; SAD §5.7
-// "Layers only append", sad:387): layers 2 and 3 only append. On every
-// fixture, for each pair of randomProfileInput, with A base's assessment of
-// a disease and B full's, B is A with X appended (checkAppended), X being in
-// order SUSPENDED iff a disease suspension or a series suspension of a
-// series that produced A applies (appliedSuspensions over
-// engine.InfluencingSeries: seriesUsed and the series of every joined later
-// run, of every Q109 twin the series later runs read at a boundary they
-// skip, of every later segment's run a booster agreed with and of every
-// agreeing evaluated birth date, including A3's doubt series, and the set
-// of an agreeing removed reading; issue #53, Q131 (a), issues #81 and #82),
-// then the DECLARED_* code of the disease's active acknowledged declaration
-// (activeAcknowledged). Every assessment passes checkAssessmentShape, and
-// the influencing sets pass checkInfluencing. So that the series clause
-// bites beyond seriesUsed, one draw in four, from its own generator (so
-// randomProfileInput's draws are those of TestPropertyPending), adds to
-// full one series suspension drawn from base's influencing sets minus their
-// seriesUsed, when any is left. checkSubRangeSuspensions adds draws over
-// an imprecise birth date, from the series that an agreeing evaluated
-// date, its later runs, A3's doubt list or the agreeing removed reading
-// contributes beyond the latest end's series and its later runs (since
-// issue #82 also the skipped twins, the booster checks' series and the
-// runs' doubt series, which LatestEndSeries does not hold).
+// "Layers only append"; SAD §5.3 step 10 "Layer order and masked reasons"):
+// layers 2 and 3 only append. On every fixture, for each pair of
+// randomProfileInput, with A base's assessment of a disease and B full's, B
+// is A with X appended (checkAppended), X being in order SUSPENDED iff a
+// disease suspension or a series suspension of a series that produced A
+// applies (appliedSuspensions over engine.InfluencingSeries: seriesUsed and
+// the series of every joined later run, of every Q109 twin the series later
+// runs read at a boundary they skip, of every later segment's run a booster
+// agreed with and of every agreeing evaluated birth date, including A3's
+// doubt series, and the set of an agreeing removed reading; issue #53, Q131
+// (a), issues #81 and #82), then the DECLARED_* code of the disease's active
+// acknowledged declaration (activeAcknowledged). Every assessment passes
+// checkAssessmentShape, and the influencing sets pass checkInfluencing. So
+// that the series clause bites beyond seriesUsed, one draw in four, from its
+// own generator (so randomProfileInput's draws are those of
+// TestPropertyPending), adds to full one series suspension drawn from base's
+// influencing sets minus their seriesUsed, when any is left.
+// checkSubRangeSuspensions adds draws over an imprecise birth date, from the
+// series that an agreeing evaluated date, its later runs, A3's doubt list or
+// the agreeing removed reading contributes beyond the latest end's series
+// and its later runs (since issue #82 also the skipped twins, the booster
+// checks' series and the runs' doubt series, which LatestEndSeries does not
+// hold).
 //
 // Counters (each must be reached): an infoOnly A with a non-empty X; an
 // acknowledged B per acknowledged kind; an expired postponedUntil; SUSPENDED
@@ -488,7 +489,7 @@ func requireCounters(t *testing.T, counts map[string]int, names ...string) {
 }
 
 // TestPropertyPending (issue #16 In scope 9, issue #19 In scope 4.3; SAD
-// §5.7 "Pending", sad:408, step 11): on the pairs of
+// §5.7 "Pending", §5.3 step 11): on the pairs of
 // TestPropertyLayersOnlyAppend (the same generator and seed), base's
 // historyIncompletePending lists, in rule-set order, exactly the diseases
 // whose A carries NOT_ENTERED, and full's lists those of them that have no
@@ -533,8 +534,8 @@ func TestPropertyPending(t *testing.T) {
 }
 
 // TestPropertyRuleSuspensionScope (issue #17, issue #19 In scope 4.4; SAD
-// §5.7 "Rule suspension scope", F11.8, sad:384): a rule suspension changes
-// only results the rule produced. On illustrative-switch,
+// §5.7 "Rule suspension scope", F11.8, §5.3 step 10 layer 3): a rule
+// suspension changes only results the rule produced. On illustrative-switch,
 // illustrative-boosters and illustrative-pregnancy, A is base's assessment
 // of a draw of randomProfileInput and B is the assessment of base plus one
 // {kind: rule} suspension of a rule of the snapshot, drawn uniformly. Since
@@ -554,9 +555,9 @@ func TestPropertyPending(t *testing.T) {
 //     (step 8 checked the dates against it; issue #82, Q166, Q184): step 4's
 //     ⚪ for disagreeing birth-date ends keeps an end's BOOSTER_DUE but is
 //     not step 8's result, so it carries no booster rule
-//     (engine/engine.go:623–626, engine/ends.go:167, sad:384). On the
-//     fixtures every rule is unbounded, so the successor case is the split
-//     variants';
+//     (assessBase's doc comment, compareResults in engine/ends.go, SAD §5.3
+//     step 10 layer 3). On the fixtures every rule is unbounded, so the
+//     successor case is the split variants';
 //   - for an extraDose rule, only the disease clause.
 //
 // The engine's applied set for booster and extraDose rules cannot be read

@@ -270,9 +270,10 @@ func possiblyExtraInput(rng *rand.Rand, today engine.Date) engine.Input {
 // variant (TestPossiblyExtraKey row 4's shape): a birth date that is none
 // (40%), month (30%) or day (30%), 60–400 days before today; m1, day-precise
 // within 45 days of that date, hepb-mono (50%), with no product (25%) or a
-// freeProduct (25%); then 1–3 hexa records, each 28–84 days after the one
-// before, none after today, the second and third month-precise half the
-// time, all numbered from 2 in half the inputs.
+// freeProduct (25%); then up to 3 hexa records, each 28–84 days after the
+// one before: 1–3 are drawn and the draw stops at the first that would fall
+// after today, so there may be none. The second and third are month-precise
+// half the time, and all are numbered from 2 in half the inputs.
 func firstDoseInput(rng *rand.Rand, today engine.Date) engine.Input {
 	str := func(v string) *string { return &v }
 	in := engine.Input{Today: today}

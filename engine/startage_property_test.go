@@ -571,6 +571,10 @@ func TestCheckNoDoseRangeP1(t *testing.T) {
 // TestPropertyStartAgeGroupsWindowsSeeds runs the two start-age oracles
 // against named window variants that exercise the reached-bracket skip
 // and the birth-range guard (issue #40), in addition to seed 29 in fixtures.
+// Across the seeds it requires a reached-bracket skip, a shown day where the
+// new dose's A2 tier kept a check that the skip with no product drops
+// (earliestCounts.tierKept; issue #86, PR75:4, Q211), and a birth-range
+// guard.
 func TestPropertyStartAgeGroupsWindowsSeeds(t *testing.T) {
 	t.Parallel()
 	var earliest earliestCounts

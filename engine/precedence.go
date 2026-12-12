@@ -7,16 +7,31 @@ import (
 )
 
 // The precedence over the profile context (SAD §5.3 steps 10 and 11, EQ21,
-// EQ23; issues #16 and #18). Layers are applied lowest first, and every
-// layer that applies appends its code after the reasons it masks, so the
-// highest layer that applies decides the bucket or block and its code comes
-// last: reasons[] is the walk's reasons (or the step-1 and step-2 reasons),
-// then the codes in layer order 7 (DECLARED_UNKNOWN), 6 (NOT_ENTERED,
-// FORGOT_CHILDHOOD), the S7 notes decided before layers 1–4
-// (LIVE_VACCINE_BEFORE_PREGNANCY, PRE_PREGNANCY), 4 (IN_PREGNANCY), 3
-// (SUSPENDED), 2 (DECLARED_*), 1 (INFO_ONLY), and last the codes of the
-// pregnancy block after layer 8 (PREGNANCY_DEFERRED, POSTPARTUM_ASK_DOCTOR;
-// issue #18 Acceptance criterion 8).
+// EQ23; issues #16 and #18). Layers are applied lowest first, and the
+// highest layer that applies decides the bucket or block. The reason order
+// is that of SAD §5.3 step 10 "Layer order and masked reasons" and SAD §5.4:
+//
+//   - At each evaluated birth date, reasons[] is the walk's reasons, layer
+//     5's OUT_OF_AGE included, then the codes of layers 7 (DECLARED_UNKNOWN)
+//     and 6 (NOT_ENTERED, FORGOT_CHILDHOOD). historyLayers appends them
+//     before step 4's comparison, so a ⚪ from that comparison can list an
+//     earlier date's reasons after a later date's layer 6 or 7 code.
+//   - DOSE_POSSIBLY_EXTRA (issue #56) is not a layer code: it follows every
+//     reason of the counted reading, its layer 7 and 6 codes included, and
+//     the removed reading's NOT_ENTERED when step 2 adds it (issue #81,
+//     Q179).
+//   - After step 4, once: the S7 notes decided before layers 1–4
+//     (LIVE_VACCINE_BEFORE_PREGNANCY, PRE_PREGNANCY), the codes of layers 4
+//     (IN_PREGNANCY), 3 (SUSPENDED), 2 (DECLARED_*) and 1 (INFO_ONLY), and
+//     last the codes of the pregnancy block after layer 8
+//     (PREGNANCY_DEFERRED, POSTPARTUM_ASK_DOCTOR; issue #18 Acceptance
+//     criterion 8).
+//
+// So the deciding layer's code comes last when layers 1–4 decide and on
+// pregnancyDeferred. On a result decided by layers 5–8 the pregnancy notes
+// follow the deciding code (for example [ON_TRACK,
+// LIVE_VACCINE_BEFORE_PREGNANCY, POSTPARTUM_ASK_DOCTOR]), and layer 5's
+// OUT_OF_AGE may be followed by LIVE_VACCINE_BEFORE_PREGNANCY.
 //
 //   - Layer 1 (information only) stops assess after steps 1–2, before step
 //     3's NO_SERIES_IN_EFFECT; topLayers gives it its block. A
@@ -135,22 +150,21 @@ func (pc profileContext) historyDeclaration(disease string) (Declaration, bool) 
 // suspension of a series in influencing, or (since S6) a rule suspension of
 // a rule in applied, the rules assess applied to a (a booster's
 // later-segment rules included, issue #82, Q166, Q184), appends SUSPENDED
-// (F11.8 spec:525, sad:356, issue #17 In scope 9). influencing is the
-// series that produced the result (diseaseModel.influencing): a.SeriesUsed,
-// the series of every later run that joined the merge, of every Q109 twin
-// the series later runs read at a boundary they skip, of every later
-// segment's run a booster agreed with and of every agreeing evaluated
-// birth date, each with A3's doubt series, and the removed reading's set
-// when the readings agree (issue #53, #54, Q131 (a); issue #81, Q164,
-// Q168, Q181; issue #82, Q165, Q166, Q183, Q184, Q190). It is empty when
-// a.SeriesUsed is, so an outOfAge with no seriesUsed is not touched by a
-// series suspension, and a suspended rule that did not apply changes
-// nothing. An active acknowledged
-// declaration appends its DECLARED_* code; an information-only disease
-// (infoOnly, or pregnancyInfoOnly when not pregnant) appends INFO_ONLY.
-// The highest that applies decides: infoOnly, else acknowledged, else ⚪,
-// else inPregnancy. When one decides, the next dose and products are
-// dropped, and seriesUsed and estimated stay.
+// (F11.8, SAD §5.3 step 10 layer 3, issue #17 In scope 9). influencing is
+// the series that produced the result (diseaseModel.influencing):
+// a.SeriesUsed, the series of every later run that joined the merge, of
+// every Q109 twin the series later runs read at a boundary they skip, of
+// every later segment's run a booster agreed with and of every agreeing
+// evaluated birth date, each with A3's doubt series, and the removed
+// reading's set when the readings agree (issue #53, #54, Q131 (a); issue
+// #81, Q164, Q168, Q181; issue #82, Q165, Q166, Q183, Q184, Q190). It is
+// empty when a.SeriesUsed is, so an outOfAge with no seriesUsed is not
+// touched by a series suspension, and a suspended rule that did not apply
+// changes nothing. An active acknowledged declaration appends its DECLARED_*
+// code; an information-only disease (infoOnly, or pregnancyInfoOnly when not
+// pregnant) appends INFO_ONLY. The highest that applies decides: infoOnly,
+// else acknowledged, else ⚪, else inPregnancy. When one decides, the next
+// dose and products are dropped, and seriesUsed and estimated stay.
 func (dz diseaseModel) topLayers(a Assessment, pc profileContext, today Date, applied, influencing []string) Assessment {
 	pregnant := pc.preg.state == statePregnant
 	inPregnancy := pregnant && (dz.pregnancyConsider || dz.pregnancyInfoOnly)
@@ -193,9 +207,9 @@ func (dz diseaseModel) topLayers(a Assessment, pc profileContext, today Date, ap
 // series (endResult.subSeries), and R's set when two readings agree
 // (endResult.removedReading; issue #81, Q164, Q168, Q181). The IDs are
 // sorted without repeats. Layer 3 applies a suspension of any of these
-// series (F11.8 spec:525, issues #53 and #54, Q131 (a)). It is nil when
-// a.SeriesUsed is empty (an outOfAge with no dose given, or a stop before
-// step 3), so layer 3 then reads no series.
+// series (F11.8, issues #53 and #54, Q131 (a)). It is nil when a.SeriesUsed
+// is empty (an outOfAge with no dose given, or a stop before step 3), so
+// layer 3 then reads no series.
 func (dz diseaseModel) influencing(a Assessment, res endResult) []string {
 	if len(a.SeriesUsed) == 0 {
 		return nil

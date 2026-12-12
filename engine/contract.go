@@ -321,14 +321,15 @@ type Assessment struct {
 	// rule-set order, complete candidates included (issue #14, Q26). It is
 	// omitted after a step-1 or step-2 ⚪ and for ⚪ NO_BIRTH_DATE with no
 	// dose given, where step 3 does not run, and for a BlockOutOfAge with no
-	// dose given (issue #28, Q74). With no dose given and different
-	// candidates across the birth-date range, it is the later end's list,
-	// in a ⚪ too (issue #23, Q40), and omitted when the later end has no
-	// candidate left (issue #28 In scope 6). It is also omitted for ⚪
-	// NO_SERIES_IN_EFFECT, where no series is in effect today (issue #29),
-	// for BlockInfoOnly, and for a BlockOutOfAge over a step-1 or step-2 ⚪
-	// (issue #16 In scope 8). Layers 1–3 keep it as computed (issue #16),
-	// and since S7 layer 4 too (issue #18). Added in S3a.
+	// dose record other than those set aside as certainly extra (SAD §5.3
+	// step 2; issue #28, Q74; issue #86, Q171). With no dose given and
+	// different candidates across the birth-date range, it is the later
+	// end's list, in a ⚪ too (issue #23, Q40), and omitted when the later
+	// end has no candidate left (issue #28 In scope 6). It is also omitted
+	// for ⚪ NO_SERIES_IN_EFFECT, where no series is in effect today (issue
+	// #29), for BlockInfoOnly, and for a BlockOutOfAge over a step-1 or
+	// step-2 ⚪ (issue #16 In scope 8). Layers 1–3 keep it as computed (issue
+	// #16), and since S7 layer 4 too (issue #18). Added in S3a.
 	SeriesUsed []string `json:"seriesUsed,omitzero"`
 	// Products are the non-retired catalog products for the next dose, in
 	// snapshot order: the product of each candidate product series at the
@@ -383,18 +384,19 @@ const (
 	// BlockOutOfAge is "Không còn trong độ tuổi tiêm" ("No longer within the
 	// vaccination age", F05.4a): no dose given and the person is past every
 	// start-age bracket of the disease at the evaluated birth end (issue #23,
-	// Q24), or certainly past a maximum age: with no dose given every
-	// candidate is past its start limit (A3), and with doses given every
-	// candidate is incomplete and certainly past its last allowed day for
-	// the next dose (issue #28, step 10 layer 5). It has the reason
-	// OUT_OF_AGE and no NextDose or Products. With no dose given it has no
-	// SeriesUsed; with doses given it keeps SeriesUsed and the reasons
-	// emitted before step 4 (IMPLIED_EARLIER_DOSES, AGE_AT_START_UNCERTAIN,
-	// SAFEST_SERIES and, since S6, SWITCHED_PRODUCT), and may carry masked reasons, blocking ones included
-	// (Q74). Since S5 it also wins over a step-1 or step-2 ⚪ when every
-	// series in effect is certainly incomplete past its maxAgeComplete: it
-	// then keeps those reasons before OUT_OF_AGE and has no SeriesUsed
-	// (issue #16 In scope 8).
+	// Q24), or certainly past a maximum age: with no dose record other than
+	// those set aside as certainly extra (SAD §5.3 step 2; issue #86, Q171)
+	// every candidate is past its start limit (A3), and with such a record
+	// every candidate is incomplete and certainly past its last allowed day
+	// for the next dose (issue #28, step 10 layer 5). It has the reason
+	// OUT_OF_AGE and no NextDose or Products. With no such record it has no
+	// SeriesUsed; with one it keeps SeriesUsed and the reasons emitted
+	// before step 4 (IMPLIED_EARLIER_DOSES, AGE_AT_START_UNCERTAIN,
+	// SAFEST_SERIES and, since S6, SWITCHED_PRODUCT), and may carry masked
+	// reasons, blocking ones included (Q74). Since S5 it also wins over a
+	// step-1 or step-2 ⚪ when every series in effect is certainly incomplete
+	// past its maxAgeComplete: it then keeps those reasons before OUT_OF_AGE
+	// and has no SeriesUsed (issue #16 In scope 8).
 	BlockOutOfAge Block = "outOfAge"
 	// BlockInfoOnly is "Chỉ lưu trữ" ("Record only"): an information-only
 	// disease (layer 1). It has the reason INFO_ONLY and no SeriesUsed,
@@ -799,9 +801,12 @@ const (
 	// it counts: a different outOfAge, completeness or next dose number, a
 	// different bucket or block (a ⚪ reading next to a definite one, either
 	// way round), or a different next dose (present in one only, or other
-	// dates). So no definite verdict is shown: "enter this dose's date" (SAD
-	// §5.3 step 2, owner decision Q132 (a) and 2026-12-07).
-	// One reason per such record, by record ID, after the reasons of steps
-	// 2–9, step 4 and layers 5–7. Params: dose. Added for issue #56.
+	// dates). So no definite verdict is shown: "Bổ sung ngày tiêm, tên
+	// vaccine của mũi này hoặc ngày sinh để tính lịch" ("Add this dose's
+	// date or vaccine name, or the date of birth, to work out the
+	// schedule"), one string for every case (Q144; SAD §5.4, spec F05.2), as
+	// SAD §5.3 step 2 decides (owner decision Q132 (a) and 2026-12-07). One
+	// reason per such record, by record ID, after the reasons of steps 2–9,
+	// step 4 and layers 5–7. Params: dose. Added for issue #56.
 	ReasonDosePossiblyExtra ReasonCode = "DOSE_POSSIBLY_EXTRA"
 )

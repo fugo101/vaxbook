@@ -96,7 +96,7 @@ func TestPropertyCatchUp(t *testing.T) {
 			if !ok {
 				continue
 			}
-			out, _ := evaluate(t, e, in)
+			out, _ := evaluate(t, e, snap, in)
 			views, err := engine.ResultViews(e, in)
 			if err != nil {
 				t.Fatal(err)

@@ -281,20 +281,35 @@ func cloneInput(in engine.Input) engine.Input {
 
 // evaluate runs e on in and returns the output and its encoding. It also
 // checks the one shape rule that needs the input: an outOfAge
-// assessment has seriesUsed iff the disease has a dose record (issue #28,
-// Q74), except that layer 5 over a step-1 or step-2 ⚪ gives an outOfAge
-// with dose records and no seriesUsed, since step 3 did not run (issue #16
-// In scope 8).
-func evaluate(t testing.TB, e *engine.Engine, in engine.Input) (engine.Output, []byte) {
+// assessment has seriesUsed iff the disease has a dose record other than
+// those set aside as certainly extra (step 2; issue #28, Q74; issue #86,
+// Q171), except that layer 5 over a step-1 or step-2 ⚪ gives an outOfAge
+// with such records and no seriesUsed, since step 3 did not run (issue #16
+// In scope 8). s is the snapshot e was built from: the records are classed
+// on it as TestPropertyPossiblyExtra classes them (extraClasses). nil
+// counts every record, which is exact for a snapshot with no extraDose
+// rule. On a snapshot with one, nil is the check as it was before Q171: a
+// certainly extra record alone fails it, and seriesUsed over certainly
+// extra records alone passes it (Q210).
+func evaluate(t testing.TB, e *engine.Engine, s *ruleset.Snapshot, in engine.Input) (engine.Output, []byte) {
 	t.Helper()
 	out, err := e.Evaluate(in)
 	if err != nil {
 		t.Fatalf("Evaluate(%+v): %v", in, err)
 	}
 	for _, a := range out.Assessments {
-		dosed := slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool { return slices.Contains(r.Diseases, a.Disease) })
-		if a.Block == engine.BlockOutOfAge && dosed != (a.SeriesUsed != nil) && (!dosed || !hasRecordProblem(a)) {
-			t.Fatalf("%s: outOfAge with seriesUsed %v, doses given %v (input %+v)", a.Disease, a.SeriesUsed, dosed, in)
+		if a.Block != engine.BlockOutOfAge {
+			continue
+		}
+		var certain map[string]bool
+		if s != nil {
+			certain, _ = extraClasses(s, in, a.Disease)
+		}
+		counted := slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool {
+			return slices.Contains(r.Diseases, a.Disease) && !certain[r.ID]
+		})
+		if counted != (a.SeriesUsed != nil) && (!counted || !hasRecordProblem(a)) {
+			t.Fatalf("%s: outOfAge with seriesUsed %v, a dose record not certainly extra %v (input %+v)", a.Disease, a.SeriesUsed, counted, in)
 		}
 	}
 	b, err := engine.EncodeOutput(out)
@@ -533,7 +548,7 @@ func TestPropertyNextDoseBounds(t *testing.T) {
 			if i%2 == 0 {
 				in = randomDayInput(t, rng, fx.snap)
 			}
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			_, birthHi, birthKnown := testPeriod(in.Profile.Birth, in.Today)
 			fxo, clean := fx.on(in)
 			for _, a := range out.Assessments {
@@ -593,7 +608,7 @@ func TestPropertyNoBirthDateNoAgeCheck(t *testing.T) {
 	t.Parallel()
 	check := func(fx fixture, in engine.Input) {
 		in.Profile.Birth = engine.RecalledDate{Precision: engine.None}
-		out, _ := evaluate(t, fx.engine, in)
+		out, _ := evaluate(t, fx.engine, fx.snap, in)
 		for _, a := range out.Assessments {
 			checkAssessmentShape(t, fx.name, a)
 			if !a.Estimated {
@@ -633,14 +648,14 @@ func TestPropertyEstimated(t *testing.T) {
 		rng := rand.New(rand.NewPCG(23, uint64(len(fx.name))))
 		for range propertyRuns {
 			in := randomDayInput(t, rng, fx.snap)
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			for _, a := range out.Assessments {
 				if notInCatalog := len(reasonsWith(a, engine.ReasonProductNotInCatalog)) > 0; a.Estimated != notInCatalog {
 					t.Fatalf("%s %s: day-precise input gives estimated %v with reasons %v", fx.name, a.Disease, a.Estimated, a.Reasons)
 				}
 			}
 			in = randomInput(t, rng, fx.snap)
-			out, _ = evaluate(t, fx.engine, in)
+			out, _ = evaluate(t, fx.engine, fx.snap, in)
 			for _, a := range out.Assessments {
 				want := in.Profile.Birth.Precision != engine.Day || len(reasonsWith(a, engine.ReasonImpliedEarlierDoses)) > 0 ||
 					len(reasonsWith(a, engine.ReasonProductNotInCatalog)) > 0
@@ -852,10 +867,10 @@ func TestPropertyNarrowingBirthDate(t *testing.T) {
 			if !ok || lo == hi {
 				continue
 			}
-			wide, _ := evaluate(t, fx.engine, in)
+			wide, _ := evaluate(t, fx.engine, fx.snap, in)
 			narrow := cloneInput(in)
 			narrow.Profile.Birth = engine.RecalledDate{Value: lo.AddDays(rng.IntN(daysBetween(lo, hi) + 1)).String(), Precision: engine.Day}
-			got, _ := evaluate(t, fx.engine, narrow)
+			got, _ := evaluate(t, fx.engine, fx.snap, narrow)
 			for j, a := range wide.Assessments {
 				b := got.Assessments[j]
 				hasDose := slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool { return slices.Contains(r.Diseases, a.Disease) })
@@ -867,7 +882,7 @@ func TestPropertyNarrowingBirthDate(t *testing.T) {
 					!slices.Equal(noDoseChoice(fx.snap, a.Disease, lo, in.Today), noDoseChoice(fx.snap, a.Disease, hi, in.Today)) {
 					latest := cloneInput(in)
 					latest.Profile.Birth = engine.RecalledDate{Value: hi.String(), Precision: engine.Day}
-					if out, _ := evaluate(t, fx.engine, latest); calm[visible(out.Assessments[j])] {
+					if out, _ := evaluate(t, fx.engine, fx.snap, latest); calm[visible(out.Assessments[j])] {
 						f1++
 					}
 				}
@@ -1054,7 +1069,7 @@ func checkNarrowingToEarliest(t *testing.T, fx fixture, in engine.Input) int {
 		return 0
 	}
 	birth := mustDate(t, in.Profile.Birth.Value)
-	wide, _ := evaluate(t, fx.engine, in)
+	wide, _ := evaluate(t, fx.engine, fx.snap, in)
 	guarded := 0
 	for j, a := range wide.Assessments {
 		uncertain := hasCode(a, engine.ReasonOutOfAgeUncertain)
@@ -1074,7 +1089,7 @@ func checkNarrowingToEarliest(t *testing.T, fx fixture, in engine.Input) int {
 		if !moved {
 			continue
 		}
-		got, _ := evaluate(t, fx.engine, narrow)
+		got, _ := evaluate(t, fx.engine, fx.snap, narrow)
 		b := got.Assessments[j]
 		if !slices.Equal(a.SeriesUsed, b.SeriesUsed) || hasRecordProblem(b) || b.Block == engine.BlockOutOfAge {
 			continue
@@ -1119,10 +1134,10 @@ func checkNarrowingDoseDate(t *testing.T, fx fixture, rng *rand.Rand, in engine.
 // checked with a record set aside (setAside).
 func checkNarrowedDose(t *testing.T, fx fixture, in engine.Input, i int, day engine.Date) (aside int) {
 	t.Helper()
-	wide, _ := evaluate(t, fx.engine, in)
+	wide, _ := evaluate(t, fx.engine, fx.snap, in)
 	narrow := cloneInput(in)
 	narrow.Doses[i].Date = engine.RecalledDate{Value: day.String(), Precision: engine.Day}
-	got, _ := evaluate(t, fx.engine, narrow)
+	got, _ := evaluate(t, fx.engine, fx.snap, narrow)
 	for j, a := range wide.Assessments {
 		b := got.Assessments[j]
 		sameSeries := slices.Equal(a.SeriesUsed, b.SeriesUsed)
@@ -1138,7 +1153,7 @@ func checkNarrowedDose(t *testing.T, fx fixture, in engine.Input, i int, day eng
 			wideIn, wa := in, a
 			if ids := setAside(fx.snap, in, narrow, a.Disease); len(ids) > 0 {
 				wideIn = withoutRecords(in, ids)
-				w, _ := evaluate(t, fx.engine, wideIn)
+				w, _ := evaluate(t, fx.engine, fx.snap, wideIn)
 				wa = w.Assessments[j]
 				aside++
 			}
@@ -1254,10 +1269,10 @@ func TestNarrowingFloatingDoseShapes(t *testing.T) {
 					{ID: "r5", Diseases: []string{c.disease}, Date: engine.RecalledDate{Precision: engine.Unknown}, Product: c.product},
 				},
 			}
-			wide, _ := evaluate(t, e, in)
+			wide, _ := evaluate(t, e, nil, in)
 			narrow := cloneInput(in)
 			narrow.Doses[0].Date = engine.RecalledDate{Value: c.narrow, Precision: engine.Day}
-			got, _ := evaluate(t, e, narrow)
+			got, _ := evaluate(t, e, nil, narrow)
 			a, b := wide.Assessments[0], got.Assessments[0]
 			if a.Disease != c.disease {
 				a, b = wide.Assessments[1], got.Assessments[1]
@@ -1302,7 +1317,7 @@ func TestFloatingDoseWideMatchesEveryDay(t *testing.T) {
 					{ID: "r5", Diseases: []string{"single"}, Date: engine.RecalledDate{Precision: engine.Unknown}},
 				},
 			}
-			wide, _ := evaluate(t, e, in)
+			wide, _ := evaluate(t, e, nil, in)
 			period, _, err := in.Doses[0].Date.Period()
 			if err != nil {
 				t.Fatal(err)
@@ -1311,7 +1326,7 @@ func TestFloatingDoseWideMatchesEveryDay(t *testing.T) {
 			for d := period.Lo; !d.After(minDateOf(period.Hi, today)) && gap == ""; d = d.AddDays(1) {
 				narrow := cloneInput(in)
 				narrow.Doses[0].Date = engine.RecalledDate{Value: d.String(), Precision: engine.Day}
-				got, _ := evaluate(t, e, narrow)
+				got, _ := evaluate(t, e, nil, narrow)
 				if len(invalidDoses(got.Assessments[0])) > 0 {
 					gap = d.String()
 				}
@@ -1420,7 +1435,7 @@ func TestPropertyDoseOnEarliestDateCounts(t *testing.T) {
 				t.Errorf("generated case %d: the no-dose skip for a group with no open bracket fired without a window (%d times)", cases, counts.groupSkips)
 			}
 		}
-		out, _ := evaluate(t, fx.engine, in)
+		out, _ := evaluate(t, fx.engine, fx.snap, in)
 		for _, a := range out.Assessments {
 			if limitAboveReached(fx, in, a) {
 				reached++
@@ -1539,12 +1554,18 @@ func limitAboveReached(fx fixture, in engine.Input, a engine.Assessment) bool {
 	return false
 }
 
-type earliestCounts struct{ atMaxAge, reached, groupSkips int }
+// earliestCounts counts, over checkDoseOnEarliestDate's shown days and
+// products: capped or maximum-age-questioned results (atMaxAge),
+// reached-bracket skips (reached), group skips (groupSkips), and checked
+// days with a product where the skip with no product would have fired, so
+// that the product's A2 tier kept the check (tierKept, issue #86, Q211).
+type earliestCounts struct{ atMaxAge, reached, groupSkips, tierKept int }
 
 func (c *earliestCounts) add(other earliestCounts) {
 	c.atMaxAge += other.atMaxAge
 	c.reached += other.reached
 	c.groupSkips += other.groupSkips
+	c.tierKept += other.tierKept
 }
 
 func doseOnEarliestDateLoop(t *testing.T, fx fixture) earliestCounts {
@@ -1571,7 +1592,7 @@ func doseOnEarliestDateLoop(t *testing.T, fx fixture) earliestCounts {
 func checkDoseOnEarliestDate(t *testing.T, fx fixture, in engine.Input) earliestCounts {
 	t.Helper()
 	var counts earliestCounts
-	out, _ := evaluate(t, fx.engine, in)
+	out, _ := evaluate(t, fx.engine, fx.snap, in)
 	for i, a := range out.Assessments {
 		if a.NextDose == nil {
 			continue
@@ -1614,6 +1635,10 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 	if reachedBracketSkip(fx, in, a.Disease, day, p) {
 		return earliestCounts{reached: 1}
 	}
+	var counts earliestCounts
+	if p != nil && reachedBracketSkip(fx, in, a.Disease, day, nil) {
+		counts.tierKept = 1
+	}
 	next := cloneInput(in)
 	next.Today = slices.MaxFunc([]engine.Date{in.Today, day}, engine.Date.Compare)
 	rec := engine.DoseRecord{
@@ -1623,7 +1648,7 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 		Product:  p,
 	}
 	next.Doses = append(next.Doses, rec)
-	after, _ := evaluate(t, fx.engine, next)
+	after, _ := evaluate(t, fx.engine, fx.snap, next)
 	b := after.Assessments[i]
 	fail := func(msg string) {
 		t.Helper()
@@ -1661,10 +1686,11 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 	// those results. Since S4b a next dose is emitted only when it can
 	// still be given (issue #28), so this is a guard.
 	if maxAgeQuestioned(b) {
-		return earliestCounts{atMaxAge: 1}
+		counts.atMaxAge++
+		return counts
 	}
 	if hasCode(a, engine.ReasonSeriesMayNotComplete) {
-		return earliestCounts{}
+		return counts
 	}
 	hadDose := slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool { return slices.Contains(r.Diseases, a.Disease) })
 	key := func(id string) string {
@@ -1700,9 +1726,9 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 		fail("was not counted")
 	}
 	if groupSkip {
-		return earliestCounts{groupSkips: 1}
+		counts.groupSkips++
 	}
-	return earliestCounts{}
+	return counts
 }
 
 // reachedBracketSkip reports whether a first dose before today lands in
@@ -1858,8 +1884,8 @@ func TestPropertyDeterministic(t *testing.T) {
 				pregnancy++
 			}
 			orig := cloneProfileInput(in)
-			_, first := evaluate(t, fx.engine, in)
-			_, again := evaluate(t, fx.engine, in)
+			_, first := evaluate(t, fx.engine, fx.snap, in)
+			_, again := evaluate(t, fx.engine, fx.snap, in)
 			if !bytes.Equal(first, again) {
 				t.Fatalf("%s: two evaluations differ:\n%s\n%s", fx.name, first, again)
 			}
@@ -1886,7 +1912,7 @@ func TestPropertyDeterministic(t *testing.T) {
 					break
 				}
 			}
-			if _, b := evaluate(t, fx.engine, shuffled); !bytes.Equal(first, b) {
+			if _, b := evaluate(t, fx.engine, fx.snap, shuffled); !bytes.Equal(first, b) {
 				t.Fatalf("%s: input order or a repeated suspension changed the output:\n%s\n%s", fx.name, first, b)
 			}
 		}
@@ -2129,7 +2155,7 @@ func TestPropertyCandidates(t *testing.T) {
 			if i%2 == 0 {
 				in = randomDayInput(t, rng, fx.snap)
 			}
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			fxo, clean := fx.on(in)
 			for _, a := range out.Assessments {
 				if clean(a.Disease) {
@@ -2164,7 +2190,7 @@ func TestPropertyUnknownProductNeverLessSafe(t *testing.T) {
 			if len(known) == 0 {
 				continue
 			}
-			checkUnknownNeverLessSafe(t, fx.name, fx.engine, in, known[rng.IntN(len(known))])
+			checkUnknownNeverLessSafe(t, fx.name, fx.engine, fx.snap, in, known[rng.IntN(len(known))])
 		}
 	}
 }
@@ -2172,15 +2198,15 @@ func TestPropertyUnknownProductNeverLessSafe(t *testing.T) {
 // checkUnknownNeverLessSafe is TestPropertyUnknownProductNeverLessSafe's
 // check on one input in, with dose i's product removed. It returns both
 // outputs.
-func checkUnknownNeverLessSafe(t *testing.T, name string, e *engine.Engine, in engine.Input, i int) (known, unknown engine.Output) {
+func checkUnknownNeverLessSafe(t *testing.T, name string, e *engine.Engine, s *ruleset.Snapshot, in engine.Input, i int) (known, unknown engine.Output) {
 	t.Helper()
 	complete := func(a engine.Assessment) bool {
 		return a.Bucket == engine.BucketComplete && hasCode(a, engine.ReasonComplete)
 	}
-	out, _ := evaluate(t, e, in)
+	out, _ := evaluate(t, e, s, in)
 	without := cloneInput(in)
 	without.Doses[i].Product = nil
-	got, _ := evaluate(t, e, without)
+	got, _ := evaluate(t, e, s, without)
 	for j, a := range out.Assessments {
 		b := got.Assessments[j]
 		if !complete(a) && complete(b) {
@@ -2305,7 +2331,7 @@ func TestPropertyUnknownProductVersions(t *testing.T) {
 										if r.Product == nil {
 											continue
 										}
-										_, got := checkUnknownNeverLessSafe(t, "versions grid", e, in, i)
+										_, got := checkUnknownNeverLessSafe(t, "versions grid", e, s, in, i)
 										checked++
 										if (i == 0 || in.Doses[0].Product == nil) && got.Assessments[0].Bucket == engine.BucketComplete && gnew.age == "P12M" && m < 12 {
 											viaGold++
@@ -2367,7 +2393,8 @@ func TestPropertyUnknownProductVersions(t *testing.T) {
 					if xa {
 						series = append(series, twoDose(t, "xa", "px", "P6W", "P4W"))
 					}
-					e := newEngine(t, oneDiseaseSnapshot([]string{"q", "px"}, series...), pair.warns...)
+					s := oneDiseaseSnapshot([]string{"q", "px"}, series...)
+					e := newEngine(t, s, pair.warns...)
 					for _, birth := range []engine.RecalledDate{dayDate("2016-06-26"), monthDate("2016-06")} {
 						for mask := range 1 << len(days) {
 							n := bits.OnesCount(uint(mask))
@@ -2385,14 +2412,14 @@ func TestPropertyUnknownProductVersions(t *testing.T) {
 									if r.Product == nil {
 										continue
 									}
-									known, _ := checkUnknownNeverLessSafe(t, "bracketed pair grid", e, in, i)
+									known, _ := checkUnknownNeverLessSafe(t, "bracketed pair grid", e, s, in, i)
 									checked++
 									other, p := cloneInput(in), "px"
 									if *r.Product == "px" {
 										p = "q"
 									}
 									other.Doses[i].Product = &p
-									alt, _ := evaluate(t, e, other)
+									alt, _ := evaluate(t, e, s, other)
 									a, b := choice(known.Assessments[0], pair.series), choice(alt.Assessments[0], pair.series)
 									if len(a) > 0 && len(b) > 0 && !slices.Equal(a, b) {
 										moved++
@@ -2424,10 +2451,10 @@ func TestPropertyUnknownProductVersions(t *testing.T) {
 func TestPropertyMergeCoversCandidates(t *testing.T) {
 	t.Parallel()
 	for _, fx := range fixtures(t) {
-		alone := map[string]*engine.Engine{}
-		single := func(id string) *engine.Engine {
-			if e, ok := alone[id]; ok {
-				return e
+		alone := map[string]fixture{}
+		single := func(id string) fixture {
+			if one, ok := alone[id]; ok {
+				return one
 			}
 			s := cloneSnapshot(fx.snap)
 			disease := s.Series[slices.IndexFunc(s.Series, func(sr ruleset.Series) bool { return sr.ID == id })].Disease
@@ -2436,20 +2463,21 @@ func TestPropertyMergeCoversCandidates(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s with %s alone: %v", fx.name, id, err)
 			}
-			alone[id] = e
-			return e
+			alone[id] = fixture{name: fx.name + " with " + id + " alone", snap: s, engine: e}
+			return alone[id]
 		}
 		rng := rand.New(rand.NewPCG(43, uint64(len(fx.name))))
 		for range propertyRuns {
 			in := randomInput(t, rng, fx.snap)
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			for j, a := range out.Assessments {
 				if len(a.SeriesUsed) < 2 {
 					continue
 				}
 				blocked := slices.ContainsFunc(a.Reasons, func(r engine.Reason) bool { return blockingCodes[r.Code] })
 				for _, id := range a.SeriesUsed {
-					o, _ := evaluate(t, single(id), in)
+					one := single(id)
+					o, _ := evaluate(t, one.engine, one.snap, in)
 					b := o.Assessments[j]
 					if a.NextDose != nil && b.NextDose != nil && a.NextDose.Number == b.NextDose.Number &&
 						(a.NextDose.Earliest.Before(b.NextDose.Earliest) || !isCapped(a) && (a.NextDose.Due.Before(b.NextDose.Due) || a.NextDose.Overdue.Before(b.NextDose.Overdue))) {

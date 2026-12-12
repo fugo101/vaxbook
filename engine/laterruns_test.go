@@ -1112,7 +1112,7 @@ func TestLaterRunKeyBothPending(t *testing.T) {
 
 	in := engine.Input{Today: mustDate(t, "2025-12-15"), Profile: engine.Profile{Birth: month}, Doses: []engine.DoseRecord{},
 		Suspensions: []engine.Suspension{{Kind: engine.SuspendSeries, ID: "s-old"}}}
-	out, _ := evaluate(t, e, in)
+	out, _ := evaluate(t, e, snap, in)
 	checkAssessment(t, pick(t, out, "q"), unknownWith(used, true, rulePending, suspended))
 }
 

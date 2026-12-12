@@ -128,7 +128,8 @@ func TestPropertyToleranceNeverChangesDates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			without, err := engine.New(withoutTolerance(snap))
+			noTolerance := withoutTolerance(snap)
+			without, err := engine.New(noTolerance)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -141,8 +142,8 @@ func TestPropertyToleranceNeverChangesDates(t *testing.T) {
 			default:
 				in = randomInput(t, rng, fx.snap)
 			}
-			outW, _ := evaluate(t, with, in)
-			outO, _ := evaluate(t, without, in)
+			outW, _ := evaluate(t, with, snap, in)
+			outO, _ := evaluate(t, without, noTolerance, in)
 			viewW, err := engine.ResultViews(with, in)
 			if err != nil {
 				t.Fatal(err)

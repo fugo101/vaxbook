@@ -64,7 +64,7 @@ type laterRunsChecked struct{ changed, pending, lifted, rejoined int }
 //     no later than the switched-off result's when that has one.
 func checkLaterRuns(t testing.TB, name string, s *ruleset.Snapshot, e *engine.Engine, in engine.Input) (seen laterRunsChecked) {
 	t.Helper()
-	out, _ := evaluate(t, e, in)
+	out, _ := evaluate(t, e, s, in)
 	off, err := engine.EvaluateWithoutLaterRuns(e, in)
 	if err != nil {
 		t.Fatalf("EvaluateWithoutLaterRuns(%+v): %v", in, err)
@@ -283,7 +283,7 @@ func TestPropertyLaterRunsNearToday(t *testing.T) {
 			}
 			near := fixture{name: fx.name + "~near", snap: v, engine: e}
 			inputs++
-			out, _ := evaluate(t, e, in)
+			out, _ := evaluate(t, e, v, in)
 			views, err := engine.ResultViews(e, in)
 			if err != nil {
 				t.Fatal(err)
@@ -315,7 +315,7 @@ func TestPropertyLaterRunsNearToday(t *testing.T) {
 				}
 			}
 			if len(v.Products) > 0 && len(known) > 0 {
-				checkUnknownNeverLessSafe(t, near.name, e, in, known[rng.IntN(len(known))])
+				checkUnknownNeverLessSafe(t, near.name, e, v, in, known[rng.IntN(len(known))])
 				unknownChecks++
 				if later {
 					unknownLater++
@@ -378,7 +378,7 @@ func TestPropertyCapFromOfferedProducts(t *testing.T) {
 		}
 		e := newEngine(t, snap, warnCodes(snap)...)
 		in := engine.Input{Today: today, Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}
-		out, _ := evaluate(t, e, in)
+		out, _ := evaluate(t, e, snap, in)
 		views, err := engine.ResultViews(e, in)
 		if err != nil {
 			t.Fatal(err)
@@ -419,9 +419,9 @@ type historyChecked struct{ off, onOnly, joinedOnly int }
 // without them. Every birth precision. checkLaterRuns' clauses assume no
 // profile context (a masked ⚪ has no next dose), so this is a separate
 // clause.
-func checkLaterRunsHistory(t testing.TB, name string, e *engine.Engine, in engine.Input) (seen historyChecked) {
+func checkLaterRunsHistory(t testing.TB, name string, e *engine.Engine, s *ruleset.Snapshot, in engine.Input) (seen historyChecked) {
 	t.Helper()
-	out, _ := evaluate(t, e, in)
+	out, _ := evaluate(t, e, s, in)
 	off, err := engine.EvaluateWithoutLaterRuns(e, in)
 	if err != nil {
 		t.Fatalf("EvaluateWithoutLaterRuns(%+v): %v", in, err)
@@ -491,7 +491,7 @@ func TestPropertyLaterRunsKeepHistoryMasks(t *testing.T) {
 		rng := rand.New(rand.NewPCG(55, uint64(len(fx.name))))
 		for range propertyRuns {
 			_, base := randomProfileInput(t, rng, fx)
-			got := checkLaterRunsHistory(t, fx.name, fx.engine, base)
+			got := checkLaterRunsHistory(t, fx.name, fx.engine, fx.snap, base)
 			seen.off += got.off
 			seen.onOnly += got.onOnly
 		}
@@ -548,11 +548,11 @@ func TestPropertyLaterRunsKeepHistoryMasksNearToday(t *testing.T) {
 					base.Declarations[i].CreatedAt = base.Today.AddDays(-rng.IntN(15))
 				}
 			case 2:
-				if targetHistoryCutOff(t, rng, e, &base) {
+				if targetHistoryCutOff(t, rng, e, v, &base) {
 					between++
 				}
 			}
-			got := checkLaterRunsHistory(t, fx.name+"~near", e, base)
+			got := checkLaterRunsHistory(t, fx.name+"~near", e, v, base)
 			seen.off += got.off
 			seen.onOnly += got.onOnly
 			seen.joinedOnly += got.joinedOnly
@@ -580,11 +580,11 @@ func TestPropertyLaterRunsKeepHistoryMasksNearToday(t *testing.T) {
 // disease's declaration if it has one. It reports whether Du_off < X ≤
 // Du_on: today's run's milestone is before X and the shown one is not. It
 // leaves in as it was when no disease qualifies.
-func targetHistoryCutOff(t testing.TB, rng *rand.Rand, e *engine.Engine, in *engine.Input) bool {
+func targetHistoryCutOff(t testing.TB, rng *rand.Rand, e *engine.Engine, s *ruleset.Snapshot, in *engine.Input) bool {
 	t.Helper()
 	plain := cloneProfileInput(*in)
 	plain.Profile.HistoryStatus, plain.Profile.HistoryStatusAt, plain.Declarations = nil, engine.Date{}, nil
-	on, _ := evaluate(t, e, plain)
+	on, _ := evaluate(t, e, s, plain)
 	off, err := engine.EvaluateWithoutLaterRuns(e, plain)
 	if err != nil {
 		t.Fatalf("EvaluateWithoutLaterRuns(%+v): %v", plain, err)

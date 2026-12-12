@@ -106,11 +106,21 @@ func randomPregnancy(rng *rand.Rand, today engine.Date) *engine.Pregnancy {
 // (postpartum, planning or absent), every assessment's bucket or block,
 // nextDose and products equal base's.
 //
+// After the random draws, one fixed input runs the same clauses on
+// liveRetiredTrio, where removing the live candidate makes two
+// SAFEST_SERIES equal, so that noLiveCandidates drops the repeat (issue
+// #86, Q212).
+//
 // Counters: a pregnant draw whose base listed a live product (the removal
-// ran), a pregnant draw whose base named a live product or series in a
-// reason (the reason filter ran), a pregnant draw that lists a product
-// where base's seriesUsed names a live series (the recompute ran), pregnancyDeferred, inPregnancy, POSTPARTUM_ASK_DOCTOR,
-// LIVE_VACCINE_BEFORE_PREGNANCY and PRE_PREGNANCY.
+// ran); a pregnant draw that lists a product where base's seriesUsed names
+// a live series (the recompute ran); a pregnant draw whose base
+// SAFEST_SERIES, ALTERNATIVE_PLANS or AGE_AT_START_UNCERTAIN names a live
+// product or series, one counter per code (the reason filter ran on that
+// code; issue #86); a pregnant draw whose base reasons, with the live
+// candidates removed as noLiveCandidates removes them (withoutLive), repeat
+// a reason (the dedupe ran; the fixed input); pregnancyDeferred,
+// inPregnancy, POSTPARTUM_ASK_DOCTOR, LIVE_VACCINE_BEFORE_PREGNANCY and
+// PRE_PREGNANCY.
 func TestPropertyNoLiveProductWhilePregnant(t *testing.T) {
 	t.Parallel()
 	want := []string{
@@ -130,101 +140,185 @@ func TestPropertyNoLiveProductWhilePregnant(t *testing.T) {
 		t.Fatalf("fixtures with a live product %v, want %v", names, want)
 	}
 	counts := map[string]int{}
-	for _, fx := range fxs {
+	// check runs the clauses on base and its pregnant input in. shuffle
+	// draws the record and disease order of the determinism clause.
+	check := func(fx fixture, shuffle *rand.Rand, base, in engine.Input) {
+		t.Helper()
 		live, series := liveProducts(fx.snap), liveSeries(fx.snap)
-		rng := rand.New(rand.NewPCG(19, uint64(len(fx.name))))
-		// A separate source for the shuffles keeps rng's draws as they were.
-		shuffle := rand.New(rand.NewPCG(23, uint64(len(fx.name))))
 		isLive := func(id string) bool { return series[id] }
-		for range propertyRuns {
-			base := randomInput(t, rng, fx.snap)
-			in := cloneProfileInput(base)
-			in.Profile.Pregnancy = randomPregnancy(rng, in.Today)
-			pregnant := in.Profile.Pregnancy != nil && in.Profile.Pregnancy.Status == engine.PregnancyPregnant &&
-				!in.Today.After(in.Profile.Pregnancy.DueDate)
-			outBase, _ := evaluate(t, fx.engine, base)
-			out, first := evaluate(t, fx.engine, in)
-			if pregnant {
-				if _, again := evaluate(t, fx.engine, in); !bytes.Equal(first, again) {
-					t.Fatalf("%s: two evaluations of a pregnant input differ:\n%s\n%s", fx.name, first, again)
-				}
-				shuffled := cloneProfileInput(in)
-				shuffle.Shuffle(len(shuffled.Doses), func(i, j int) {
-					shuffled.Doses[i], shuffled.Doses[j] = shuffled.Doses[j], shuffled.Doses[i]
-				})
-				for _, r := range shuffled.Doses {
-					shuffle.Shuffle(len(r.Diseases), func(i, j int) { r.Diseases[i], r.Diseases[j] = r.Diseases[j], r.Diseases[i] })
-				}
-				if _, b := evaluate(t, fx.engine, shuffled); !bytes.Equal(first, b) {
-					t.Fatalf("%s: record order changed the output of a pregnant input:\n%s\n%s", fx.name, first, b)
+		pregnant := in.Profile.Pregnancy != nil && in.Profile.Pregnancy.Status == engine.PregnancyPregnant &&
+			!in.Today.After(in.Profile.Pregnancy.DueDate)
+		outBase, _ := evaluate(t, fx.engine, fx.snap, base)
+		out, first := evaluate(t, fx.engine, fx.snap, in)
+		if pregnant {
+			if _, again := evaluate(t, fx.engine, fx.snap, in); !bytes.Equal(first, again) {
+				t.Fatalf("%s: two evaluations of a pregnant input differ:\n%s\n%s", fx.name, first, again)
+			}
+			shuffled := cloneProfileInput(in)
+			shuffle.Shuffle(len(shuffled.Doses), func(i, j int) {
+				shuffled.Doses[i], shuffled.Doses[j] = shuffled.Doses[j], shuffled.Doses[i]
+			})
+			for _, r := range shuffled.Doses {
+				shuffle.Shuffle(len(r.Diseases), func(i, j int) { r.Diseases[i], r.Diseases[j] = r.Diseases[j], r.Diseases[i] })
+			}
+			if _, b := evaluate(t, fx.engine, fx.snap, shuffled); !bytes.Equal(first, b) {
+				t.Fatalf("%s: record order changed the output of a pregnant input:\n%s\n%s", fx.name, first, b)
+			}
+		}
+		for i, b := range out.Assessments {
+			a := outBase.Assessments[i]
+			checkAssessmentShape(t, fx.name, a)
+			checkAssessmentShape(t, fx.name, b)
+			fail := func(what string) {
+				t.Helper()
+				t.Fatalf("%s %s: %s\n  base %+v\n  got  %+v\n  (input %+v, pregnancy %+v)", fx.name, b.Disease, what, a, b, in, in.Profile.Pregnancy)
+			}
+			baseLive := slices.ContainsFunc(a.Products, func(p string) bool { return live[p] })
+			allLive := len(a.Products) > 0 && !slices.ContainsFunc(a.Products, func(p string) bool { return !live[p] })
+			if pregnant && slices.ContainsFunc(b.Products, func(p string) bool { return live[p] }) {
+				fail("a live product is listed while pregnant")
+			}
+			if what := namesLive(b, live, series); pregnant && what != "" {
+				fail(what + " while pregnant")
+			}
+			if r := repeatedReason(b); pregnant && r != nil {
+				fail(fmt.Sprintf("the reason %+v is listed twice while pregnant", *r))
+			}
+			if pregnant && len(b.Products) > 0 && slices.ContainsFunc(b.SeriesUsed, isLive) {
+				fail("seriesUsed names a live series while a product is listed")
+			}
+			if b.Block == engine.BlockPregnancyDeferred {
+				switch {
+				case !pregnant:
+					fail("pregnancyDeferred while not pregnant")
+				case !allLive || a.Bucket != engine.BucketOverdue && a.Bucket != engine.BucketDue && a.Bucket != engine.BucketUpcoming:
+					fail("pregnancyDeferred where base is not 🔴, 🟠 or 🟡 with products all live")
 				}
 			}
-			for i, b := range out.Assessments {
-				a := outBase.Assessments[i]
-				checkAssessmentShape(t, fx.name, a)
-				checkAssessmentShape(t, fx.name, b)
-				fail := func(what string) {
-					t.Helper()
-					t.Fatalf("%s %s: %s\n  base %+v\n  got  %+v\n  (input %+v, pregnancy %+v)", fx.name, b.Disease, what, a, b, in, in.Profile.Pregnancy)
-				}
-				baseLive := slices.ContainsFunc(a.Products, func(p string) bool { return live[p] })
-				allLive := len(a.Products) > 0 && !slices.ContainsFunc(a.Products, func(p string) bool { return !live[p] })
-				if pregnant && slices.ContainsFunc(b.Products, func(p string) bool { return live[p] }) {
-					fail("a live product is listed while pregnant")
-				}
-				if what := namesLive(b, live, series); pregnant && what != "" {
-					fail(what + " while pregnant")
-				}
-				if r := repeatedReason(b); pregnant && r != nil {
-					fail(fmt.Sprintf("the reason %+v is listed twice while pregnant", *r))
-				}
-				if pregnant && len(b.Products) > 0 && slices.ContainsFunc(b.SeriesUsed, isLive) {
-					fail("seriesUsed names a live series while a product is listed")
-				}
-				if b.Block == engine.BlockPregnancyDeferred {
-					switch {
-					case !pregnant:
-						fail("pregnancyDeferred while not pregnant")
-					case !allLive || a.Bucket != engine.BucketOverdue && a.Bucket != engine.BucketDue && a.Bucket != engine.BucketUpcoming:
-						fail("pregnancyDeferred where base is not 🔴, 🟠 or 🟡 with products all live")
-					}
-				}
-				if !pregnant && (a.Bucket != b.Bucket || a.Block != b.Block || !reflect.DeepEqual(a.NextDose, b.NextDose) ||
-					!slices.Equal(a.Products, b.Products)) {
-					fail("not pregnant at today, but the bucket, block, next dose or products differ from base's")
-				}
+			if !pregnant && (a.Bucket != b.Bucket || a.Block != b.Block || !reflect.DeepEqual(a.NextDose, b.NextDose) ||
+				!slices.Equal(a.Products, b.Products)) {
+				fail("not pregnant at today, but the bucket, block, next dose or products differ from base's")
+			}
 
-				if pregnant && baseLive {
-					counts["pregnant, base listed a live product"]++
-				}
-				if pregnant && len(b.Products) > 0 && slices.ContainsFunc(a.SeriesUsed, isLive) {
-					counts["pregnant, products listed, base seriesUsed names a live series"]++
-				}
-				if pregnant && namesLive(a, live, series) != "" {
-					counts["pregnant, base named a live product or series in a reason"]++
-				}
-				switch b.Block {
-				case engine.BlockPregnancyDeferred:
-					counts["pregnancyDeferred"]++
-				case engine.BlockInPregnancy:
-					counts["inPregnancy"]++
-				}
-				for _, c := range []engine.ReasonCode{engine.ReasonPostpartumAskDoctor, engine.ReasonLiveVaccineBeforePregnancy, engine.ReasonPrePregnancy} {
-					if hasCode(b, c) {
-						counts[string(c)]++
+			if pregnant && baseLive {
+				counts["pregnant, base listed a live product"]++
+			}
+			if pregnant && len(b.Products) > 0 && slices.ContainsFunc(a.SeriesUsed, isLive) {
+				counts["pregnant, products listed, base seriesUsed names a live series"]++
+			}
+			if pregnant {
+				for _, c := range []engine.ReasonCode{engine.ReasonSafestSeries, engine.ReasonAlternativePlans, engine.ReasonAgeAtStartUncertain} {
+					if slices.ContainsFunc(reasonsWith(a, c), func(r engine.Reason) bool {
+						return namesLive(engine.Assessment{Reasons: []engine.Reason{r}}, live, series) != ""
+					}) {
+						counts["pregnant, base "+string(c)+" names a live product or series"]++
 					}
+				}
+				if repeatedReason(engine.Assessment{Reasons: withoutLive(a.Reasons, live, series)}) != nil {
+					counts["pregnant, base reasons repeat once the live candidates are removed"]++
+				}
+			}
+			switch b.Block {
+			case engine.BlockPregnancyDeferred:
+				counts["pregnancyDeferred"]++
+			case engine.BlockInPregnancy:
+				counts["inPregnancy"]++
+			}
+			for _, c := range []engine.ReasonCode{engine.ReasonPostpartumAskDoctor, engine.ReasonLiveVaccineBeforePregnancy, engine.ReasonPrePregnancy} {
+				if hasCode(b, c) {
+					counts[string(c)]++
 				}
 			}
 		}
 	}
+	for _, fx := range fxs {
+		rng := rand.New(rand.NewPCG(19, uint64(len(fx.name))))
+		// A separate source for the shuffles keeps rng's draws as they were.
+		shuffle := rand.New(rand.NewPCG(23, uint64(len(fx.name))))
+		for range propertyRuns {
+			base := randomInput(t, rng, fx.snap)
+			in := cloneProfileInput(base)
+			in.Profile.Pregnancy = randomPregnancy(rng, in.Today)
+			check(fx, shuffle, base, in)
+		}
+	}
+	// The dedupe input (issue #86): no record, birth 1996, today
+	// 2026-07-01, on liveRetiredTrio. At the older birth end (age 30.5)
+	// mmr-old-s's bracket is closed: SAFEST_SERIES {measles-a-s,
+	// measles-b-s}; at the later end (29.5) it is open: SAFEST_SERIES
+	// {measles-a-s, measles-b-s, mmr-old-s}, the merged due date is birth +
+	// 359 months and the ends disagree, so the ⚪ lists both. Every
+	// candidate is retired, so none offers a non-live product and the
+	// recompute keeps the live one; the live removal turns the second into
+	// the first.
+	trio := ruleVariant(t, "illustrative-pregnancy", liveRetiredTrio(t))
+	trioSnap := loadSnapshot(t, "illustrative-pregnancy")
+	liveRetiredTrio(t)(trioSnap)
+	base := engine.Input{Today: mustDate(t, "2026-07-01"), Profile: engine.Profile{Birth: engine.RecalledDate{Value: "1996", Precision: engine.Year}}}
+	in := cloneProfileInput(base)
+	in.Profile.Pregnancy = &engine.Pregnancy{Status: engine.PregnancyPregnant, DueDate: mustDate(t, "2026-12-01"), SetAt: mustDate(t, "2026-05-01")}
+	check(fixture{name: "illustrative-pregnancy~live-retired-trio", snap: trioSnap, engine: trio}, rand.New(rand.NewPCG(23, 86)), base, in)
 	requireCounters(t, counts,
 		"pregnant, base listed a live product",
 		"pregnant, products listed, base seriesUsed names a live series",
-		"pregnant, base named a live product or series in a reason",
+		"pregnant, base SAFEST_SERIES names a live product or series",
+		"pregnant, base ALTERNATIVE_PLANS names a live product or series",
+		"pregnant, base AGE_AT_START_UNCERTAIN names a live product or series",
+		"pregnant, base reasons repeat once the live candidates are removed",
 		"pregnancyDeferred",
 		"inPregnancy",
 		string(engine.ReasonPostpartumAskDoctor),
 		string(engine.ReasonLiveVaccineBeforePregnancy),
 		string(engine.ReasonPrePregnancy),
 	)
+}
+
+// withoutLive returns reasons as noLiveCandidates leaves them before its
+// dedupe, read from the test's own live sets: each live candidate of
+// SAFEST_SERIES and AGE_AT_START_UNCERTAIN removed, the reason dropped
+// when fewer than two are left, and ALTERNATIVE_PLANS of a live series
+// dropped.
+func withoutLive(reasons []engine.Reason, live, series map[string]bool) []engine.Reason {
+	var out []engine.Reason
+	for _, r := range reasons {
+		switch r.Code {
+		case engine.ReasonSafestSeries, engine.ReasonAgeAtStartUncertain:
+			r.Params.Candidates = slices.DeleteFunc(slices.Clone(r.Params.Candidates), func(c engine.SeriesRef) bool { return live[c.Product] })
+			if len(r.Params.Candidates) < 2 {
+				continue
+			}
+		case engine.ReasonAlternativePlans:
+			if series[r.Params.Series] {
+				continue
+			}
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// liveRetiredTrio gives measles of illustrative-pregnancy three series of
+// retired products in place of measles-adult (issue #86): measles-a-s and
+// measles-b-s of the non-live measles-a and measles-b, and mmr-old-s of
+// the live mmr-old, with start-age bracket [18y, 30y) and dose 1
+// recommended at birth + 359 months.
+func liveRetiredTrio(t testing.TB) func(*ruleset.Snapshot) {
+	return func(s *ruleset.Snapshot) {
+		s.Products = append(s.Products,
+			ruleset.Product{ID: "measles-a", Name: "measles-a", Diseases: []string{"measles"}, Retired: true},
+			ruleset.Product{ID: "measles-b", Name: "measles-b", Diseases: []string{"measles"}, Retired: true},
+			ruleset.Product{ID: "mmr-old", Name: "mmr-old", Diseases: []string{"measles"}, Live: true, Retired: true})
+		i := slices.IndexFunc(s.Series, func(sr ruleset.Series) bool { return sr.ID == "measles-adult" })
+		adult := s.Series[i]
+		of := func(id, product string) ruleset.Series {
+			sr := adult
+			sr.ID, sr.Product = id, &product
+			sr.Plans = []ruleset.Plan{{ID: adult.Plans[0].ID, Doses: slices.Clone(adult.Plans[0].Doses)}}
+			return sr
+		}
+		old := of("mmr-old-s", "mmr-old")
+		old.StartAge = &ruleset.StartAge{Min: *spanOf(t, "P18Y"), Max: spanOf(t, "P30Y")}
+		old.Plans[0].Doses[0].Recommended.Offset = *spanOf(t, "P359M")
+		s.Series = append(slices.Delete(slices.Clone(s.Series), i, i+1), of("measles-a-s", "measles-a"), of("measles-b-s", "measles-b"), old)
+	}
 }

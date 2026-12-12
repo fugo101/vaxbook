@@ -339,7 +339,7 @@ func TestPropertyLayersOnlyAppend(t *testing.T) {
 		target := rand.New(rand.NewPCG(53, uint64(len(fx.name))))
 		for range propertyRuns {
 			full, base := randomProfileInput(t, rng, fx)
-			outA, _ := evaluate(t, fx.engine, base)
+			outA, _ := evaluate(t, fx.engine, fx.snap, base)
 			infl, err := engine.InfluencingSeries(fx.engine, base)
 			if err != nil {
 				t.Fatal(err)
@@ -347,7 +347,7 @@ func TestPropertyLayersOnlyAppend(t *testing.T) {
 			if pool := checkInfluencing(t, fx.name, fx.engine, base, outA, infl); len(pool) > 0 && target.IntN(4) == 0 {
 				full.Suspensions = append(full.Suspensions, engine.Suspension{Kind: engine.SuspendSeries, ID: pool[target.IntN(len(pool))]})
 			}
-			outB, _ := evaluate(t, fx.engine, full)
+			outB, _ := evaluate(t, fx.engine, fx.snap, full)
 			for i, a := range outA.Assessments {
 				b := outB.Assessments[i]
 				checkAssessmentShape(t, fx.name, a)
@@ -431,7 +431,7 @@ func checkSubRangeSuspensions(t *testing.T, fx fixture, counts map[string]int) {
 	rng := rand.New(rand.NewPCG(5354, uint64(len(fx.name))))
 	for range propertyRuns {
 		base, _ := randomBirthRangeInput(t, rng, fx.snap)
-		outA, _ := evaluate(t, fx.engine, base)
+		outA, _ := evaluate(t, fx.engine, fx.snap, base)
 		infl, err := engine.InfluencingSeries(fx.engine, base)
 		if err != nil {
 			t.Fatal(err)
@@ -455,7 +455,7 @@ func checkSubRangeSuspensions(t *testing.T, fx fixture, counts map[string]int) {
 		id := pool[rng.IntN(len(pool))]
 		full := base
 		full.Suspensions = []engine.Suspension{{Kind: engine.SuspendSeries, ID: id}}
-		outB, _ := evaluate(t, fx.engine, full)
+		outB, _ := evaluate(t, fx.engine, fx.snap, full)
 		for i, a := range outA.Assessments {
 			b := outB.Assessments[i]
 			checkAssessmentShape(t, fx.name, b)
@@ -504,8 +504,8 @@ func TestPropertyPending(t *testing.T) {
 		rng := rand.New(rand.NewPCG(19, uint64(len(fx.name))))
 		for range propertyRuns {
 			full, base := randomProfileInput(t, rng, fx)
-			outA, _ := evaluate(t, fx.engine, base)
-			outB, _ := evaluate(t, fx.engine, full)
+			outA, _ := evaluate(t, fx.engine, fx.snap, base)
+			outB, _ := evaluate(t, fx.engine, fx.snap, full)
 			var wantA, wantB []string
 			for i, a := range outA.Assessments {
 				checkAssessmentShape(t, fx.name, a)
@@ -583,7 +583,7 @@ func TestPropertyRuleSuspensionScope(t *testing.T) {
 		for range propertyRuns {
 			_, base := randomProfileInput(t, rng, fx)
 			r := fx.snap.Rules[rng.IntN(len(fx.snap.Rules))]
-			checkRuleSuspension(t, fx.name, fx.engine, base, r, counts)
+			checkRuleSuspension(t, fx.name, fx.engine, fx.snap, base, r, counts)
 		}
 	}
 	// Successor booster rules (issue #82, Q166, Q184): boosterVariant's
@@ -603,7 +603,7 @@ func TestPropertyRuleSuspensionScope(t *testing.T) {
 		}
 		cases++
 		in := boosterInput(rng, cut)
-		checkRuleSuspension(t, "illustrative-boosters~82", e, in, s.Rules[rng.IntN(len(s.Rules))], counts)
+		checkRuleSuspension(t, "illustrative-boosters~82", e, s, in, s.Rules[rng.IntN(len(s.Rules))], counts)
 	}
 	requireCounters(t, counts,
 		"SUSPENDED by "+string(ruleset.RuleSameProduct),
@@ -618,12 +618,12 @@ func TestPropertyRuleSuspensionScope(t *testing.T) {
 // checkRuleSuspension is TestPropertyRuleSuspensionScope's check of one
 // base input with no suspension and no acknowledged declaration, and of
 // base plus a rule suspension of r.
-func checkRuleSuspension(t *testing.T, name string, e *engine.Engine, base engine.Input, r ruleset.Rule, counts map[string]int) {
+func checkRuleSuspension(t *testing.T, name string, e *engine.Engine, s *ruleset.Snapshot, base engine.Input, r ruleset.Rule, counts map[string]int) {
 	t.Helper()
 	suspended := cloneProfileInput(base)
 	suspended.Suspensions = []engine.Suspension{{Kind: engine.SuspendRule, ID: r.ID}}
-	outA, _ := evaluate(t, e, base)
-	outB, _ := evaluate(t, e, suspended)
+	outA, _ := evaluate(t, e, s, base)
+	outB, _ := evaluate(t, e, s, suspended)
 	from, _, hasFrom, _ := windowOf(ruleset.Series{ValidFrom: r.ValidFrom, ValidTo: r.ValidTo})
 	successor := hasFrom && base.Today.Before(from)
 	for i, a := range outA.Assessments {
@@ -766,11 +766,11 @@ func TestPropertySuspensionOverBirthRange(t *testing.T) {
 			sr := fx.snap.Series[rng.IntN(len(fx.snap.Series))]
 			in := bare
 			in.Suspensions = []engine.Suspension{{Kind: engine.SuspendSeries, ID: sr.ID}}
-			outBare, _ := evaluate(t, fx.engine, bare)
+			outBare, _ := evaluate(t, fx.engine, fx.snap, bare)
 			if pick(t, outBare, sr.Disease).NextDose == nil {
 				continue
 			}
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			a := pick(t, out, sr.Disease)
 			lo, hi, ok := testPeriod(birth, in.Today)
 			if !ok {
@@ -779,7 +779,7 @@ func TestPropertySuspensionOverBirthRange(t *testing.T) {
 			for _, d := range suspensionDays(fx.snap, sr.Disease, lo, hi, in.Today, year) {
 				exact := in
 				exact.Profile.Birth = dayDate(d.String())
-				e, _ := evaluate(t, fx.engine, exact)
+				e, _ := evaluate(t, fx.engine, fx.snap, exact)
 				if !hasCode(pick(t, e, sr.Disease), engine.ReasonSuspended) {
 					continue
 				}

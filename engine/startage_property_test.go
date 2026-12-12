@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/fugo101/vaxbook/engine"
@@ -28,7 +29,7 @@ func TestPropertyStartAgeCertainWithExactDates(t *testing.T) {
 		rng := rand.New(rand.NewPCG(47, uint64(len(fx.name))))
 		for range propertyRuns {
 			in := randomDayInput(t, rng, fx.snap)
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			for _, a := range out.Assessments {
 				if hasCode(a, engine.ReasonAgeAtStartUncertain) {
 					t.Fatalf("%s %s: exact dates give AGE_AT_START_UNCERTAIN\nassessment %+v\ninput %+v", fx.name, a.Disease, a, in)
@@ -98,7 +99,7 @@ func TestPropertyNoDoseBrackets(t *testing.T) {
 			if !ok {
 				continue
 			}
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			fxo, clean := fx.on(in)
 			for _, a := range out.Assessments {
 				if slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool { return slices.Contains(r.Diseases, a.Disease) }) || !clean(a.Disease) {
@@ -383,7 +384,7 @@ func checkNoDoseBirthRange(t *testing.T, fx fixture, in engine.Input) noDoseRang
 			}
 			return out
 		}
-		out, _ := evaluate(t, fx.engine, in)
+		out, _ := evaluate(t, fx.engine, fx.snap, in)
 		return out
 	}
 	wide := eval(in)
@@ -524,6 +525,49 @@ func noDoseRangeP1(snap *ruleset.Snapshot, lo engine.Date, a engine.Assessment, 
 	return ""
 }
 
+// TestCheckNoDoseRangeP1 (issue #86, PR75:5) feeds noDoseRangeP1 a range
+// next dose {1, 2026-03-01, 2026-04-01, 2026-04-08} and hand-built exact
+// days with no seriesUsed, so that only the clause under test can fire:
+//   - (a) a day that is outOfAge gives a message;
+//   - (b) a day whose cap reason (DUE_CAPPED_BY_MAX_AGE, then
+//     SERIES_MAY_NOT_COMPLETE) has a lastDay before the range's overdue
+//     date gives a message;
+//   - a day capped on the overdue date itself, and a range with no next
+//     dose, give none.
+//
+// Each message must name its clause, so that turning either clause off
+// fails this test.
+func TestCheckNoDoseRangeP1(t *testing.T) {
+	t.Parallel()
+	snap := loadSnapshot(t, "minimal-start-age-groups")
+	lo := mustDate(t, "2020-01-01")
+	upcoming := engine.Assessment{Disease: "x", Bucket: engine.BucketUpcoming,
+		NextDose: &engine.NextDose{Number: 1, Earliest: mustDate(t, "2026-03-01"), Due: mustDate(t, "2026-04-01"), Overdue: mustDate(t, "2026-04-08")}}
+	outOfAge := engine.Assessment{Disease: "x", Block: engine.BlockOutOfAge}
+	capped := func(code engine.ReasonCode, last string) engine.Assessment {
+		a := upcoming
+		a.Reasons = []engine.Reason{{Code: code, Params: engine.ReasonParams{LastDay: mustDate(t, last)}}}
+		return a
+	}
+	for _, c := range []struct {
+		name string
+		wide engine.Assessment
+		days []engine.Assessment
+		want string // a substring of the message; "" for none
+	}{
+		{"(a) an exact day is outOfAge", upcoming, []engine.Assessment{upcoming, outOfAge}, "is outOfAge"},
+		{"(b) DUE_CAPPED_BY_MAX_AGE ends before overdue", upcoming, []engine.Assessment{capped(engine.ReasonDueCappedByMaxAge, "2026-04-07"), upcoming}, "exact cap"},
+		{"(b) SERIES_MAY_NOT_COMPLETE ends before overdue", upcoming, []engine.Assessment{upcoming, capped(engine.ReasonSeriesMayNotComplete, "2026-03-31")}, "exact cap"},
+		{"cap on the overdue date", upcoming, []engine.Assessment{capped(engine.ReasonDueCappedByMaxAge, "2026-04-08"), upcoming}, ""},
+		{"no next dose", outOfAge, []engine.Assessment{outOfAge, capped(engine.ReasonDueCappedByMaxAge, "2026-01-01")}, ""},
+	} {
+		got := noDoseRangeP1(snap, lo, c.wide, c.days)
+		if c.want == "" && got != "" || c.want != "" && !strings.Contains(got, c.want) {
+			t.Errorf("%s: noDoseRangeP1 gives %q, want a message with %q", c.name, got, c.want)
+		}
+	}
+}
+
 // TestPropertyStartAgeGroupsWindowsSeeds runs the two start-age oracles
 // against named window variants that exercise the reached-bracket skip
 // and the birth-range guard (issue #40), in addition to seed 29 in fixtures.
@@ -544,6 +588,9 @@ func TestPropertyStartAgeGroupsWindowsSeeds(t *testing.T) {
 	t.Logf("totals: earliest %+v, birth range %+v", earliest, birthRange)
 	if earliest.reached == 0 {
 		t.Error("no reached-bracket skip across the named seeds")
+	}
+	if earliest.tierKept == 0 {
+		t.Error("no shown day where the new dose's A2 tier kept a check that the skip with no product drops")
 	}
 	if birthRange.guarded == 0 {
 		t.Error("no birth-range bracket-term guard across the named seeds")
@@ -609,10 +656,10 @@ func TestPropertyDoseOneWideningAddsBrackets(t *testing.T) {
 			if lo.After(hi) {
 				continue
 			}
-			wide, _ := evaluate(t, fx.engine, in)
+			wide, _ := evaluate(t, fx.engine, fx.snap, in)
 			narrow := cloneInput(in)
 			narrow.Doses[i].Date = engine.RecalledDate{Value: lo.AddDays(rng.IntN(daysBetween(lo, hi) + 1)).String(), Precision: engine.Day}
-			got, _ := evaluate(t, fx.engine, narrow)
+			got, _ := evaluate(t, fx.engine, fx.snap, narrow)
 			for j, a := range wide.Assessments {
 				b := got.Assessments[j]
 				if !bracketed(snapshotOn(fx.snap, in.Today), a.Disease) || a.SeriesUsed == nil || b.SeriesUsed == nil ||

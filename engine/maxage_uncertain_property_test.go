@@ -35,7 +35,7 @@ func TestPropertyWideningDoseNeverOutOfAge(t *testing.T) {
 	checked, uncertain := 0, 0
 	for _, fx := range fixtures(t) {
 		s4bInputs(t, fx, 113, func(in engine.Input) {
-			out, _ := evaluate(t, fx.engine, in)
+			out, _ := evaluate(t, fx.engine, fx.snap, in)
 			for j, a := range out.Assessments {
 				if a.NextDose == nil {
 					continue
@@ -48,7 +48,7 @@ func TestPropertyWideningDoseNeverOutOfAge(t *testing.T) {
 					for _, w := range []engine.RecalledDate{{Value: day[:7], Precision: engine.Month}, {Value: day[:4], Precision: engine.Year}} {
 						wide := cloneInput(in)
 						wide.Doses[i].Date = w
-						o, _ := evaluate(t, fx.engine, wide)
+						o, _ := evaluate(t, fx.engine, fx.snap, wide)
 						b := o.Assessments[j]
 						if !slices.Equal(a.SeriesUsed, b.SeriesUsed) || hasRecordProblem(b) {
 							continue
@@ -119,7 +119,7 @@ func TestPropertyOutOfAgeUncertainNeedsImpreciseDose(t *testing.T) {
 	t.Parallel()
 	checked := 0
 	check := func(fx fixture, in engine.Input) {
-		out, _ := evaluate(t, fx.engine, in)
+		out, _ := evaluate(t, fx.engine, fx.snap, in)
 		for _, a := range out.Assessments {
 			if hasCode(a, engine.ReasonImpliedEarlierDoses) || slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool {
 				return slices.Contains(r.Diseases, a.Disease) && r.Date.Precision != engine.Day

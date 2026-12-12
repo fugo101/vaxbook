@@ -180,7 +180,8 @@ func seasonTarget(sw ruleset.SeasonWindow, last, after Date) (start, end Date) {
 // Q156), read on that segment's run for the birth date (runAt,
 // historyBoosterHolds; issue #82, Q187). When the check holds, the rules
 // and series of those runs reach layer 3 as laterBooster's do
-// (endResult.laterBoosters, endResult.laterSeries; issue #82, Q184). The
+// (endResult.laterRules, endResult.laterSeries; issue #82, Q184), each
+// run's extraDose rules with its booster rule (issue #97, Q254). The
 // per-call later switch also controls this check, and its onClean hook
 // sees the booster's overdue date (issue #82, PR79:5).
 func (dz diseaseModel) boosterOverHistory(pc profileContext, today Date, dated bool, later *laterCfg, runAt func(Date) func(birthEnd) endResult, at func(birthEnd) endResult) func(birthEnd) endResult {
@@ -210,7 +211,7 @@ func (dz diseaseModel) boosterOverHistory(pc profileContext, today Date, dated b
 			}
 		}
 		r.k, r.products, r.reasons, r.booster, r.estimated = number, nil, nil, rule.id, true
-		r.laterBoosters, r.laterSeries = rules, sortedIDs(append(slices.Clone(r.laterSeries), series...))
+		r.laterRules, r.laterSeries = rules, sortedIDs(append(slices.Clone(r.laterSeries), series...))
 		return r.boosterDue(today, NextDose{Number: number, Earliest: today, Due: today, Overdue: overdue}, true)
 	}
 }
@@ -230,8 +231,10 @@ func historyCode(c ReasonCode) bool {
 // afterSeries' dose count + 1 = number; segment B's whole series list is
 // not enough, since the run may choose another series there (issue #82,
 // PR79:5, Q187). When every segment holds, it returns their booster rule
-// IDs and each run's series (laterRun.seriesIDs, A3 doubt series
-// included), sorted without repeats, for layer 3 (issue #82, Q184, Q190).
+// IDs with the extraDose rules step 2 applied at each B (endResult.extraRules,
+// issue #97, Q254) and each run's series (laterRun.seriesIDs, A3 doubt
+// series included), sorted without repeats, for layer 3 (issue #82, Q184,
+// Q190).
 func (tl *diseaseTimeline) historyBoosterHolds(today Date, number int, o Date, b birthEnd, runAt func(Date) func(birthEnd) endResult) (rules, series []string, ok bool) {
 	for i := 1; i < len(tl.starts); i++ {
 		B := tl.starts[i]
@@ -249,6 +252,7 @@ func (tl *diseaseTimeline) historyBoosterHolds(today Date, number int, o Date, b
 			return nil, nil, false
 		}
 		rules = append(rules, rule.id)
+		rules = append(rules, r.extraRules...)
 		series = append(series, laterRun{at: B, dz: m, r: r}.seriesIDs()...)
 	}
 	return sortedIDs(rules), sortedIDs(series), true

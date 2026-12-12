@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/fugo101/vaxbook/engine"
@@ -74,6 +75,83 @@ func boosterVariant(t *testing.T, rng *rand.Rand, base *ruleset.Snapshot) (*rule
 	}
 	s.Rules = append(s.Rules, fs)
 	return s, cut
+}
+
+// extraVariant splits illustrative-switch's hepb-birth-dose at cut (issue
+// #97): the rule gets maxAgeAtDose P1M, P2M, P3M or P6M, ends at cut and,
+// half the time, starts 1–60 days before it, so that a record dated before
+// that start is judged only on the evaluation date. Its successor
+// hepb-birth-dose-2 is identical (shape 0), has its own maxAgeAtDose
+// (shape 1), starts 1–60 days after cut (shape 2, a gap), or ends 1–60
+// days after cut and is followed by hepb-birth-dose-3, half the time with
+// its own maxAgeAtDose (shape 3).
+func extraVariant(t *testing.T, rng *rand.Rand, base *ruleset.Snapshot) (*ruleset.Snapshot, engine.Date) {
+	s := cloneSnapshot(base)
+	s.Rules = slices.Clone(base.Rules)
+	ages := []string{"P1M", "P2M", "P3M", "P6M"}
+	cut := mustDate(t, "2026-01-01").AddDays(rng.IntN(365))
+	r := ruleIn(t, s, "hepb-birth-dose")
+	r.MaxAgeAtDose, r.ValidTo = spanOf(t, ages[rng.IntN(len(ages))]), rdate(cut)
+	if rng.IntN(2) == 0 {
+		r.ValidFrom = rdate(cut.AddDays(-1 - rng.IntN(60)))
+	}
+	succ := *r
+	succ.ID, succ.ValidFrom, succ.ValidTo = "hepb-birth-dose-2", rdate(cut), nil
+	var third []ruleset.Rule
+	switch rng.IntN(4) {
+	case 1:
+		succ.MaxAgeAtDose = spanOf(t, ages[rng.IntN(len(ages))])
+	case 2:
+		succ.ValidFrom = rdate(cut.AddDays(1 + rng.IntN(60)))
+	case 3:
+		end := cut.AddDays(1 + rng.IntN(60))
+		succ.ValidTo = rdate(end)
+		x := succ
+		x.ID, x.ValidFrom, x.ValidTo = "hepb-birth-dose-3", rdate(end), nil
+		if rng.IntN(2) == 0 {
+			x.MaxAgeAtDose = spanOf(t, ages[rng.IntN(len(ages))])
+		}
+		third = append(third, x)
+	}
+	s.Rules = append(append(s.Rules, succ), third...)
+	return s, cut
+}
+
+// extraInput draws a hepb history for extraVariant: today 1–60 days before
+// cut (one draw in five: 0–59 days on or after it), a birth date 0–149
+// days before today, day-precise or (one in four) month-precise; m1
+// hepb-mono 0–59 days after birth when that is not after today, undated
+// or with no product one draw in eight each; then 0–2 hexa records from
+// birth + 6–14w, each 4–9w after the one before, while not after today.
+func extraInput(rng *rand.Rand, cut engine.Date) engine.Input {
+	today := cut.AddDays(-1 - rng.IntN(60))
+	if rng.IntN(5) == 0 {
+		today = cut.AddDays(rng.IntN(60))
+	}
+	birth := today.AddDays(-rng.IntN(150))
+	in := engine.Input{Today: today, Profile: engine.Profile{Birth: dayDate(birth.String())}, Doses: []engine.DoseRecord{}}
+	if rng.IntN(4) == 0 {
+		in.Profile.Birth = monthDate(birth.String()[:7])
+	}
+	if m := birth.AddDays(rng.IntN(60)); !m.After(today) {
+		rec := doseOf("hepb", "m1", dayDate(m.String()), "hepb-mono")
+		switch rng.IntN(8) {
+		case 0:
+			rec.Date = unknownDate
+		case 1:
+			rec.Product = nil
+		}
+		in.Doses = append(in.Doses, rec)
+	}
+	d := birth.AddDays(42 + rng.IntN(60))
+	for j := range rng.IntN(3) {
+		if d.After(today) {
+			break
+		}
+		in.Doses = append(in.Doses, doseOf("hepb", "h"+strconv.Itoa(j+1), dayDate(d.String()), "hexa"))
+		d = d.AddDays(28 + rng.IntN(40))
+	}
+	return in
 }
 
 // boosterInput draws dated, level-4 and history cases around the cut.

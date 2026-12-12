@@ -637,8 +637,9 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 // (influencing, issue #53), including A3's doubt series and the removed
 // reading's set on agreement (issue #81, Q164, Q168) and the later
 // segments' series the shown dates were checked against (issue #82), and
-// the rules assessBase applied, a booster's later-segment rules included
-// (issue #82, Q166), then the pregnancy
+// the rules assessBase applied, a booster's later-segment rules (issue #82,
+// Q166) and the extraDose rules the agreeing later runs applied at their
+// boundary (issue #97, Q254) included, then the pregnancy
 // block after layer 8 (afterLayerEight, issue #18 In scope 7; its month
 // test reads the step-4 result's liveDue, issue #64 part 2), and last, on
 // every path, the removal while pregnant of the live products that SAFEST_SERIES,
@@ -657,10 +658,11 @@ func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, p
 // (extraDoses, issue #56), the sameProduct rules when SWITCHED_PRODUCT is
 // emitted, and the booster rule of the final result (endResult.booster)
 // with the booster rules of the later segments its dates were checked
-// against and agreed with (endResult.laterBoosters, issue #82, Q166,
-// Q184). Step 4's ⚪ for disagreeing ends is step 4's result, not step
-// 8's, so it carries no booster rule. pregnancyNotes adds the prePregnancy rules
-// (issue #18 In scope 6).
+// against and agreed with, and the extraDose rules step 2 applied at the B
+// of every later run that agreed (endResult.laterRules, issue #82, Q166,
+// Q184; issue #97, Q254). Step 4's ⚪ for disagreeing ends is step 4's
+// result, not step 8's, so it carries no booster rule. pregnancyNotes adds
+// the prePregnancy rules (issue #18 In scope 6).
 func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult, []string) {
 	a := Assessment{Disease: dz.id}
 
@@ -722,8 +724,11 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 // Q181). The rules need no union (Q180): one booster rule is in effect per
 // segment and equal keys mean both readings carried it or neither did.
 // Both judge SWITCHED_PRODUCT on the same records and share step 2's
-// extraDose rules. Layers 6 and 7 already ran with each reading's own
-// earliestDue, so equal buckets mean neither masked a definite result.
+// extraDose rules, today's and those at each later B, since a later run
+// judges every record (all) there; readings that show the same next dose
+// ran every boundary up to the same overdue date (issue #97, Q257). Layers
+// 6 and 7 already ran with each reading's own earliestDue, so equal
+// buckets mean neither masked a definite result.
 // A C that stops at step 2 agrees only with an R that also has no next dose.
 //
 // When the keys, buckets, blocks or next doses differ, C's assessment
@@ -820,8 +825,9 @@ func readingKeyOf(a Assessment, res endResult) readingKey {
 // product for SWITCHED_PRODUCT, and all every dose record that passed step
 // 1, for layers 6 and 7 and step 8's dated test. a holds step 1's
 // estimated; applied the extraDose rules of step 2, to which walk appends
-// the sameProduct and booster rules it applies, a booster's later-segment
-// rules included (endResult.laterBoosters, issue #82, Q166, Q184).
+// the sameProduct and booster rules it applies and the rules of the later
+// runs that agreed (endResult.laterRules: their booster and extraDose
+// rules; issue #82, Q166, Q184; issue #97, Q254).
 func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, doses, switchable []givenDose, pc profileContext, later *laterCfg, applied []string) (Assessment, endResult, []string) {
 	// Step 2: positions. The blocking outcomes do not depend on the series,
 	// so they are reported once; a step-2 ⚪ skips steps 3–9, like a step-1
@@ -1015,8 +1021,8 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 	}
 	if res.booster != "" {
 		applied = append(applied, res.booster)
-		applied = append(applied, res.laterBoosters...)
 	}
+	applied = append(applied, res.laterRules...)
 	return a, res, applied
 }
 

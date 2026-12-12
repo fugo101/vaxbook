@@ -118,7 +118,9 @@ func (lr laterRun) counts(i int, products []string, narrowCap bool) bool {
 //
 //   - If judging all records at B changes the certainly or possibly extra
 //     records, the run cannot confirm today's next dose using the same
-//     placements (issue #61, Q152).
+//     placements (issue #61, Q152). Otherwise the extraDose rules that
+//     judged them at B are set on the run's result (endResult.extraRules),
+//     so that a run that agrees passes them to layer 3 (issue #97, Q254).
 //   - A segment with no series gives ⚪ NO_SERIES_IN_EFFECT, as assess's
 //     step-3 test does.
 //   - With doses, segment B's bracket choice by the age at dose 1
@@ -140,7 +142,7 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, all, do
 		}
 		dzB := cfg.tl.at(B)
 		var f func(birthEnd) endResult
-		kB, pB, _ := dzB.extraDoses(birth, today, B, all)
+		kB, pB, appliedB := dzB.extraDoses(birth, today, B, all)
 		switch {
 		case !slices.Equal(recordIDs(kB), keptIDs) || !slices.Equal(recordIDs(pB), possibleIDs):
 			f = func(birthEnd) endResult { return endResult{bucket: BucketUnknown} }
@@ -156,6 +158,14 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, all, do
 			f = dzB.boosterAt(today, doses, arr.forLength(math.MaxInt), ev.at)
 		default:
 			f = func(b birthEnd) endResult { return dzB.noDoseResult(arr, b, today, B, cfg.pregnant) }
+		}
+		if len(appliedB) > 0 {
+			run := f
+			f = func(b birthEnd) endResult {
+				r := run(b)
+				r.extraRules = appliedB
+				return r
+			}
 		}
 		memo[B] = f
 		return f
@@ -234,8 +244,11 @@ func (cfg *laterCfg) runner(arr placement, birth birthRange, today Date, all, do
 // Q190), and the twins of the skipped boundaries before the failing run
 // (endResult.laterSeries; the failing run did not join), which layer 3
 // reads besides seriesUsed (issue #53, Q131 (a); issue #82, Q165). A result
-// with no run made carries the twins too. seriesUsed stays today's. They
-// also carry the earliest due date over today's run before catch-up, the
+// with no run made carries the twins too. seriesUsed stays today's. Both
+// also carry the extraDose rules step 2 applied at the B of every later run
+// that joined (joinedRules, endResult.laterRules), which layer 3 reads as
+// applied; the failing run adds none (issue #97, Q254, Q256). They also
+// carry the earliest due date over today's run before catch-up, the
 // joined runs and the shown one (endResult.earliestDue), which layers 6 and
 // 7 read (issue #55).
 //
@@ -282,7 +295,7 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 			out.reasons = insertBeforeOnTrack(pre.reasons, Reason{Code: ReasonRuleChangePending})
 		}
 		out.later, out.ranAt, out.ranKey = runs[1:], ran, strings.Join(keys, ";")
-		out.laterSeries = joinedSeries(runs, twins)
+		out.laterSeries, out.laterRules = joinedSeries(runs, twins), joinedRules(runs)
 		out.earliestDue = earliestDue(out.next.Due, pre.next.Due, runs)
 		return out
 	}
@@ -337,7 +350,7 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 	}
 	merged.products = products
 	merged.later, merged.ranAt, merged.ranKey = runs[1:], ran, strings.Join(keys, ";")
-	merged.laterSeries = joinedSeries(runs, twins)
+	merged.laterSeries, merged.laterRules = joinedSeries(runs, twins), joinedRules(runs)
 	merged.earliestDue = earliestDue(merged.next.Due, pre.next.Due, runs)
 	if !b.known {
 		return merged
@@ -361,14 +374,15 @@ func (cfg *laterCfg) laterRuns(dz diseaseModel, today Date, b birthEnd, res endR
 // valid across the boundary where the successor takes effect.
 //
 // Each run that agrees gives layer 3 its booster rule as applied
-// (endResult.laterBoosters) and its series (laterRun.seriesIDs: the
-// candidates it used and its A3 doubt series, on segment B's model) in
-// endResult.laterSeries: the shown dates were checked against them as a
-// later version, so a suspension of that rule or series covers the booster
-// (issue #82, Q166, Q190). The ⚪ of a failing check keeps those of the
-// runs that agreed before it and not the failing run's, as the series
-// runs' Otherwise result does (Q185). ranKey and earliestDue stay unset:
-// the dates are today's (Q166).
+// (endResult.laterRules), with the extraDose rules step 2 applied at its B
+// (endResult.extraRules; issue #97, Q254), and its series
+// (laterRun.seriesIDs: the candidates it used and its A3 doubt series, on
+// segment B's model) in endResult.laterSeries: the shown dates were
+// checked against them as a later version, so a suspension of that rule or
+// series covers the booster (issue #82, Q166, Q190). The ⚪ of a failing
+// check keeps those of the runs that agreed before it and not the failing
+// run's, as the series runs' Otherwise result does (Q185). ranKey and
+// earliestDue stay unset: the dates are today's (Q166).
 func (cfg *laterCfg) laterBooster(today Date, b birthEnd, res endResult, runAt func(Date) func(birthEnd) endResult) endResult {
 	tl := cfg.tl
 	var rules, series []string
@@ -384,9 +398,10 @@ func (cfg *laterCfg) laterBooster(today Date, b birthEnd, res endResult, runAt f
 			break
 		}
 		rules = append(rules, r.booster)
+		rules = append(rules, r.extraRules...)
 		series = append(series, laterRun{at: B, dz: tl.models[i], r: r}.seriesIDs()...)
 	}
-	res.laterBoosters, res.laterSeries = sortedIDs(rules), sortedIDs(series)
+	res.laterRules, res.laterSeries = sortedIDs(rules), sortedIDs(series)
 	return res
 }
 
@@ -422,6 +437,21 @@ func joinedSeries(runs []laterRun, twins []string) []string {
 	ids := slices.Clone(twins)
 	for _, lr := range runs[1:] {
 		ids = append(ids, lr.seriesIDs()...)
+	}
+	return sortedIDs(ids)
+}
+
+// joinedRules returns the extraDose rules the later runs in runs[1:] (runs[0]
+// is today's run) applied at their B (endResult.extraRules), sorted without
+// repeats; nil when there is none. Layer 3 reads them as applied: a joined
+// run confirmed today's next dose with the records those rules removed or
+// made possibly extra at B, so the shown dates from B on rest on them
+// (issue #97, Q254). A run that did not join decides nothing shown and
+// adds none.
+func joinedRules(runs []laterRun) []string {
+	var ids []string
+	for _, lr := range runs[1:] {
+		ids = append(ids, lr.r.extraRules...)
 	}
 	return sortedIDs(ids)
 }

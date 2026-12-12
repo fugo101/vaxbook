@@ -148,10 +148,12 @@ func (pc profileContext) historyDeclaration(disease string) (Declaration, bool) 
 // profile pregnant at today appends IN_PREGNANCY for a pregnancyConsider or
 // pregnancyInfoOnly disease; a disease suspension of dz, a series
 // suspension of a series in influencing, or (since S6) a rule suspension of
-// a rule in applied, the rules assess applied to a (a booster's
-// later-segment rules included, issue #82, Q166, Q184), appends SUSPENDED
-// (F11.8, SAD §5.3 step 10 layer 3, issue #17 In scope 9). influencing is
-// the series that produced the result (diseaseModel.influencing):
+// a rule in applied, the rules assess applied to a (with those of the later
+// runs that agreed: their booster rules, issue #82, Q166, Q184, and the
+// extraDose rules step 2 applied at their boundary, issue #97, Q254),
+// appends SUSPENDED (F11.8, SAD §5.3 step 10 layer 3, issue #17 In scope
+// 9). influencing is the series that produced the result
+// (diseaseModel.influencing):
 // a.SeriesUsed, the series of every later run that joined the merge, of
 // every Q109 twin the series later runs read at a boundary they skip, of
 // every later segment's run a booster agreed with and of every agreeing

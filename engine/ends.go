@@ -80,13 +80,21 @@ type endResult struct {
 	earliestDue Date
 	// booster is the ID of the booster rule that step 8 applied to this
 	// result (withBooster), "" for none; layer 3 reads it (issue #17 In
-	// scope 9). laterBoosters are the IDs of the booster rules of the later
-	// segments a booster's dates were checked against and agreed with
-	// (laterBooster, historyBoosterHolds), sorted without repeats; layer 3
-	// reads them as applied too (issue #82, Q166, Q184). Step 4 takes both
-	// from the latest result (Q186).
-	booster       string
-	laterBoosters []string
+	// scope 9). laterRules are the IDs of the rules the later runs that
+	// agreed applied, sorted without repeats: the booster rule of each
+	// later segment a booster's dates were checked against and agreed with
+	// (laterBooster, historyBoosterHolds; issue #82, Q166, Q184), and the
+	// extraDose rules step 2 applied at the B of each such run and of each
+	// later run that joined the series merge (extraRules; issue #97, Q254).
+	// Layer 3 reads them as applied too. Step 4 takes both from the latest
+	// result (Q186, Q255).
+	booster    string
+	laterRules []string
+	// extraRules are the IDs of the extraDose rules step 2 applied at a
+	// later run's evaluation date B (extraDoses at B, in rule-set order),
+	// set by the runner on the run's own result and nil on today's run.
+	// Every run that agrees passes them into laterRules (issue #97, Q254).
+	extraRules []string
 	// estimated marks a result that step 8 built from the history with no
 	// dated dose (boosterOverHistory), which assessBase reports as
 	// estimated (issue #17 In scope 8).
@@ -183,11 +191,13 @@ func distanceOnly(class string) bool {
 // (seriesUsed, without the live candidates dropped while pregnant: used)
 // and products (issue #23 Q40, amended in PR #27), and it also
 // carries the candidate and doubt series of every result and the later
-// segments' series of every result (subSeries, laterSeries). Its booster
-// rules (booster, laterBoosters) are the latest result's alone: booster
-// dates read only the records and today, so agreeing results that are not
-// ⚪ checked the same boundaries against the same rules, and a failing
-// check is ⚪ and agrees with no other class (issue #82, Q186).
+// segments' series of every result (subSeries, laterSeries). Its rules
+// (booster, laterRules) are the latest result's alone: booster dates read
+// only the records and today, and agreeing results that show dates made
+// the same later runs (ranKey, Q123 (a)), whose extraDose rules read the
+// whole birth range, so agreeing results that are not ⚪ checked the same
+// boundaries against the same rules, and a failing check is ⚪ and agrees
+// with no other class (issue #82, Q186; issue #97, Q255).
 // Layer 3 can then suspend an item produced by an agreeing sub-range
 // (issue #54, Q131 (a)) or by a series A3 kept for some possible birth
 // dates (issue #81, Q168). A ⚪ result keeps the other results' reasons

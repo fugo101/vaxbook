@@ -1,9 +1,10 @@
 package engine_test
 
 // Issue #82: the series and rules of later runs reach layers 3 and 6 (SAD
-// §5.3 steps 7, 8 and 10; Q165–Q167, Q183–Q187, Q190). Rule and series
-// windows are in-test variants so the fixtures and goldens stay unchanged
-// (Q157).
+// §5.3 steps 7, 8 and 10; Q165–Q167, Q183–Q187, Q190). Issue #97: so do the
+// extraDose rules a later run applies at its boundary (Q254–Q257). Rule and
+// series windows are in-test variants so the fixtures and goldens stay
+// unchanged (Q157).
 
 import (
 	"reflect"
@@ -618,5 +619,191 @@ func TestHistoryBoosterCleanOverdue(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("CleanOverdues: got %v, want %v", got, want)
+	}
+}
+
+// splitBirthDose is illustrative-switch with hepb-birth-dose at maxAgeAtDose
+// P3M, valid [2026-03-01, 2026-04-01), followed by the successors in
+// order: hepb-birth-dose-2 from 2026-04-01, valid until to2 when it is not
+// "", and then an identical hepb-birth-dose-3 from to2. With seriesEnd,
+// hepb-hexa also ends at to2, so the segment from to2 has no series.
+// Validate gives one RULE_VALIDITY_BOUNDED per bounded rule.
+func splitBirthDose(t *testing.T, to2 string, seriesEnd bool) *engine.Engine {
+	t.Helper()
+	warns := []ruleset.ProblemCode{ruleset.RuleValidityBounded}
+	if to2 != "" {
+		warns = append(warns, ruleset.RuleValidityBounded)
+	}
+	return ruleVariant(t, "illustrative-switch", func(s *ruleset.Snapshot) {
+		r := ruleIn(t, s, "hepb-birth-dose")
+		r.MaxAgeAtDose, r.ValidFrom = spanOf(t, "P3M"), rulesetDate(t, "2026-03-01")
+		splitRule(t, "hepb-birth-dose", "2026-04-01", nil)(s)
+		if to2 != "" {
+			splitRule(t, "hepb-birth-dose-2", to2, func(x *ruleset.Rule) { x.ID = "hepb-birth-dose-3" })(s)
+		}
+		if seriesEnd {
+			s.Series[0].ValidTo = rulesetDate(t, to2)
+		}
+	}, warns...)
+}
+
+// TestExtraDoseSuccessorSuspended (step 7 "Later segments" and step 10
+// layer 3; issue #97, Q254): birth 2026-01-01, m1 hepb-mono 2026-02-15, h1
+// hexa 2026-03-15. m1 is before birth + 3m = 04-01, so the rule in effect
+// on the evaluation date removes it: hepb-birth-dose today (it is not in
+// effect on 02-15), hepb-birth-dose-2 at B = 04-01. h1 is dose 1 and dose
+// 2 is E = Du = h1 + 4w = 04-12, O = 04-19 → 🟡 with [hexa]. Before 04-01
+// the run at B joins, so the shown dates from B on rest on
+// hepb-birth-dose-2, and suspending it now gives ⚪ SUSPENDED as suspending
+// hepb-birth-dose does. From 04-01 on no run applies hepb-birth-dose (it is
+// not in effect on today or on 02-15), so suspending it changes nothing.
+func TestExtraDoseSuccessorSuspended(t *testing.T) {
+	t.Parallel()
+	e := splitBirthDose(t, "", false)
+	shown := at(t, "hepb", engine.BucketUpcoming, nextDose(t, 2, "2026-04-12", "2026-04-12", "2026-04-19"), hexaUsed, false)
+	shown.Products = []string{"hexa"}
+	susp := unknownAt("hepb", hexaUsed, false, suspended)
+	for _, tc := range []struct {
+		today, suspend string
+		want           engine.Assessment
+	}{
+		{"2026-03-20", "", shown},
+		{"2026-03-20", "hepb-birth-dose", susp},
+		{"2026-03-20", "hepb-birth-dose-2", susp},
+		{"2026-03-31", "", shown},
+		{"2026-03-31", "hepb-birth-dose", susp},
+		{"2026-03-31", "hepb-birth-dose-2", susp},
+		{"2026-04-01", "", shown},
+		{"2026-04-01", "hepb-birth-dose", shown},
+		{"2026-04-01", "hepb-birth-dose-2", susp},
+		{"2026-04-02", "", shown},
+		{"2026-04-02", "hepb-birth-dose", shown},
+		{"2026-04-02", "hepb-birth-dose-2", susp},
+	} {
+		name := tc.suspend
+		if name == "" {
+			name = "none"
+		}
+		t.Run(tc.today+"/"+name, func(t *testing.T) {
+			t.Parallel()
+			in := engine.Input{
+				Today: mustDate(t, tc.today), Profile: engine.Profile{Birth: dayDate("2026-01-01")},
+				Doses: []engine.DoseRecord{
+					doseOf("hepb", "m1", dayDate("2026-02-15"), "hepb-mono"),
+					doseOf("hepb", "h1", dayDate("2026-03-15"), "hexa"),
+				},
+			}
+			if tc.suspend != "" {
+				in = suspendRule(in, tc.suspend)
+			}
+			checkAssessment(t, pick(t, historyOutput(t, e, in), "hepb"), tc.want)
+		})
+	}
+}
+
+// TestExtraDoseSuccessorScope (step 7 "Later segments" and step 10 layer
+// 3; issue #97, Q254–Q256): today 2026-03-20.
+//   - No dose left (a): birth 2026-02-20 and m1 hepb-mono 2026-03-01 alone.
+//     m1 is in hepb-birth-dose's window and before birth + 3m, so it is
+//     removed today and at B; dose 1 is E = b + 6w = 04-03, Du = b + 2m =
+//     04-20, O = 04-27 → 🟡. The run at 04-01 joins: suspending
+//     hepb-birth-dose-2 gives ⚪ SUSPENDED.
+//   - A successor after O (b, c): with hepb-birth-dose-2 until 2026-05-01
+//     and hepb-birth-dose-3 from then, the repro input still shows O =
+//     04-19, so no run is made at 05-01: suspending hepb-birth-dose-3
+//     changes nothing, suspending hepb-birth-dose-2 gives ⚪ SUSPENDED.
+//   - A failing run (d–f): with hepb-birth-dose-2 until 2026-04-10,
+//     hepb-birth-dose-3 from then and hepb-hexa ending on 04-10, the run at
+//     04-10 removes m1 with hepb-birth-dose-3 but has no series (⚪
+//     NO_SERIES_IN_EFFECT), so it fails: ⚪ RULE_CHANGE_PENDING. The run at
+//     04-01 joined before it, so its rule is still read (as Q185 does for
+//     booster rules); the failing run's rule is not (Q256).
+func TestExtraDoseSuccessorScope(t *testing.T) {
+	t.Parallel()
+	today := mustDate(t, "2026-03-20")
+	repro := engine.Input{Today: today, Profile: engine.Profile{Birth: dayDate("2026-01-01")}, Doses: []engine.DoseRecord{
+		doseOf("hepb", "m1", dayDate("2026-02-15"), "hepb-mono"), doseOf("hepb", "h1", dayDate("2026-03-15"), "hexa"),
+	}}
+	noDose := engine.Input{Today: today, Profile: engine.Profile{Birth: dayDate("2026-02-20")}, Doses: []engine.DoseRecord{
+		doseOf("hepb", "m1", dayDate("2026-03-01"), "hepb-mono"),
+	}}
+	shown := at(t, "hepb", engine.BucketUpcoming, nextDose(t, 2, "2026-04-12", "2026-04-12", "2026-04-19"), hexaUsed, false)
+	first := at(t, "hepb", engine.BucketUpcoming, nextDose(t, 1, "2026-04-03", "2026-04-20", "2026-04-27"), hexaUsed, false)
+	shown.Products, first.Products = []string{"hexa"}, []string{"hexa"}
+	susp := unknownAt("hepb", hexaUsed, false, suspended)
+	pend := unknownAt("hepb", hexaUsed, false, rulePending)
+	one, late, fails := splitBirthDose(t, "", false), splitBirthDose(t, "2026-05-01", false), splitBirthDose(t, "2026-04-10", true)
+	for _, tc := range []struct {
+		name string
+		e    *engine.Engine
+		in   engine.Input
+		want engine.Assessment
+	}{
+		{"a/no dose left, successor suspended", one, suspendRule(noDose, "hepb-birth-dose-2"), susp},
+		{"a/no dose left, no suspension", one, noDose, first},
+		{"b/successor after O suspended", late, suspendRule(repro, "hepb-birth-dose-3"), shown},
+		{"c/joined successor suspended", late, suspendRule(repro, "hepb-birth-dose-2"), susp},
+		{"d/failing run, no suspension", fails, repro, pend},
+		{"e/failing run, joined successor suspended", fails, suspendRule(repro, "hepb-birth-dose-2"),
+			unknownAt("hepb", hexaUsed, false, rulePending, suspended)},
+		{"f/failing run, its own rule suspended", fails, suspendRule(repro, "hepb-birth-dose-3"), pend},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			checkAssessment(t, pick(t, historyOutput(t, tc.e, tc.in), "hepb"), tc.want)
+		})
+	}
+}
+
+// TestBoosterExtraSuccessorSuspended (step 8 "Later segments" and step 10
+// layer 3; issue #97, Q254): illustrative-boosters with product tet-mono
+// [tetanus] and rule tet-extra {extraDose, [tet-mono], P1M} split at
+// 2028-01-01 into an identical tet-extra-2. datedBoosterInput plus m
+// tet-mono on 2000-01-10 (before birth + 1m): m is removed today by
+// tet-extra and at B by tet-extra-2, so the booster stays dose 5 at
+// 2029-06-01, 2034-06-01, 2034-06-08, and the run at B agrees. Its
+// extraDose rule now reaches layer 3 with its booster rule. With
+// tetanus-booster also split at 2028-01-01 into tetanus-booster-2 with
+// every P20Y (d, e), the run at B gives Du 2044-06-01, so the check fails:
+// ⚪ RULE_CHANGE_PENDING, and tet-extra-2, which only the failing run
+// applied, is not read (Q256).
+func TestBoosterExtraSuccessorSuspended(t *testing.T) {
+	t.Parallel()
+	variant := func(boosterSplit bool) *engine.Engine {
+		warns := []ruleset.ProblemCode{ruleset.RuleValidityBounded}
+		if boosterSplit {
+			warns = append(warns, ruleset.RuleValidityBounded)
+		}
+		return ruleVariant(t, "illustrative-boosters", func(s *ruleset.Snapshot) {
+			s.Products = append(s.Products, ruleset.Product{ID: "tet-mono", Name: "tet-mono", Diseases: []string{"tetanus"}})
+			s.Rules = append(s.Rules, ruleset.Rule{ID: "tet-extra", Kind: ruleset.RuleExtraDose, Disease: "tetanus",
+				Products: []string{"tet-mono"}, MaxAgeAtDose: spanOf(t, "P1M")})
+			splitRule(t, "tet-extra", "2028-01-01", nil)(s)
+			if boosterSplit {
+				splitRule(t, "tetanus-booster", "2028-01-01", func(r *ruleset.Rule) { r.Every = spanOf(t, "P20Y") })(s)
+			}
+		}, warns...)
+	}
+	e, fails := variant(false), variant(true)
+	in := datedBoosterInput(t)
+	in.Doses = append(in.Doses, doseOf("tetanus", "m", dayDate("2000-01-10"), "tet-mono"))
+	susp := unknownAt("tetanus", tetUsed, false, completeR, boosterDue, suspended)
+	pend := unknownAt("tetanus", tetUsed, false, completeR, boosterDue, rulePending)
+	for _, tc := range []struct {
+		name string
+		e    *engine.Engine
+		in   engine.Input
+		want engine.Assessment
+	}{
+		{"a/no suspension", e, in, datedBoosterAssessment(t)},
+		{"b/today's extraDose rule suspended", e, suspendRule(in, "tet-extra"), susp},
+		{"c/B's extraDose rule suspended", e, suspendRule(in, "tet-extra-2"), susp},
+		{"d/failing check, no suspension", fails, in, pend},
+		{"e/failing check, B's extraDose rule suspended", fails, suspendRule(in, "tet-extra-2"), pend},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			checkAssessment(t, pick(t, historyOutput(t, tc.e, tc.in), "tetanus"), tc.want)
+		})
 	}
 }

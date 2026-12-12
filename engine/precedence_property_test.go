@@ -558,14 +558,26 @@ func TestPropertyPending(t *testing.T) {
 //     (assessBase's doc comment, compareResults in engine/ends.go, SAD §5.3
 //     step 10 layer 3). On the fixtures every rule is unbounded, so the
 //     successor case is the split variants';
-//   - for an extraDose rule, only the disease clause.
+//   - for an extraDose rule, only the disease clause, except on the issue
+//     #97 draws below.
 //
 // The engine's applied set for booster and extraDose rules cannot be read
 // from the output, so those kinds are checked in one direction only.
 //
+// Since issue #97 it also draws extraVariant's split illustrative-switch
+// timelines of hepb-birth-dose with extraInput's hepb histories near the
+// cut (own seed; a rejected variant is drawn again), each hepb extraDose
+// rule of the variant suspended in turn, and checks them with
+// checkExtraRuleReach too: a rule the shown next dose rests on, read
+// through the variant without it, gives SUSPENDED, and a rule that starts
+// after today and after the shown overdue date changes nothing (Q254,
+// Q256).
+//
 // Counters: SUSPENDED from each of the four rule kinds and from a successor
 // booster rule not yet in effect, and a sameProduct suspension that did not
-// apply.
+// apply. The issue #97 draws keep their own, so they feed none of these: an
+// extraDose rule that only a later run can apply deciding SUSPENDED over a
+// shown next dose, and an extraDose rule starting after O changing nothing.
 func TestPropertyRuleSuspensionScope(t *testing.T) {
 	t.Parallel()
 	want := []string{"illustrative-boosters", "illustrative-pregnancy", "illustrative-switch"}
@@ -606,6 +618,32 @@ func TestPropertyRuleSuspensionScope(t *testing.T) {
 		in := boosterInput(rng, cut)
 		checkRuleSuspension(t, "illustrative-boosters~82", e, s, in, s.Rules[rng.IntN(len(s.Rules))], counts)
 	}
+	// Successor extraDose rules (issue #97, Q254): extraVariant's split
+	// hepb-birth-dose timelines with extraInput's hepb histories near the
+	// cut, each hepb extraDose rule of the variant suspended in turn. A
+	// rejected variant is drawn again. They keep their own counters, so
+	// they feed none of the counters above.
+	sw := loadSnapshot(t, "illustrative-switch")
+	rng = rand.New(rand.NewPCG(97, 254))
+	extra := map[string]int{}
+	for cases := 0; cases < propertyRuns; {
+		s, cut := extraVariant(t, rng, sw)
+		if len(ruleset.Rejects(ruleset.Validate(s))) > 0 {
+			continue
+		}
+		e, err := engine.New(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cases++
+		in := extraInput(rng, cut)
+		for _, r := range s.Rules {
+			if r.Disease == "hepb" && r.Kind == ruleset.RuleExtraDose {
+				checkRuleSuspension(t, "illustrative-switch~97", e, s, in, r, extra)
+				checkExtraRuleReach(t, e, s, in, r, extra)
+			}
+		}
+	}
 	requireCounters(t, counts,
 		"SUSPENDED by "+string(ruleset.RuleSameProduct),
 		"SUSPENDED by "+string(ruleset.RulePrePregnancy),
@@ -614,6 +652,56 @@ func TestPropertyRuleSuspensionScope(t *testing.T) {
 		"sameProduct not applied",
 		"SUSPENDED by a successor booster rule",
 	)
+	requireCounters(t, extra,
+		"a later run's extraDose rule decides SUSPENDED",
+		"an extraDose rule starting after O changes nothing",
+	)
+}
+
+// checkExtraRuleReach is TestPropertyRuleSuspensionScope's check of an
+// extraDose rule r of an extraVariant s (issue #97, Q254; F11.8, P1), when
+// A, base's hepb assessment, shows a next dose:
+//   - when the variant without r gives another hepb assessment, A rests on
+//     r, so suspending r gives SUSPENDED;
+//   - when r starts after today and after A's overdue date, no run applies
+//     r (its records are all on or before today, and illustrative-switch
+//     has no maximum age, so no cap moves O before a boundary a run was
+//     made at), so suspending r changes nothing.
+//
+// Counters: a rule that starts after today (so only a later run can apply
+// it) decides SUSPENDED, and one that starts after O changes nothing.
+func checkExtraRuleReach(t *testing.T, e *engine.Engine, s *ruleset.Snapshot, in engine.Input, r ruleset.Rule, counts map[string]int) {
+	t.Helper()
+	outA, _ := evaluate(t, e, s, in)
+	a := pick(t, outA, "hepb")
+	if a.NextDose == nil {
+		return
+	}
+	outB, _ := evaluate(t, e, s, suspendRule(cloneProfileInput(in), r.ID))
+	got := hasCode(pick(t, outB, "hepb"), engine.ReasonSuspended)
+	without := cloneSnapshot(s)
+	without.Rules = slices.DeleteFunc(slices.Clone(s.Rules), func(x ruleset.Rule) bool { return x.ID == r.ID })
+	ew, err := engine.New(without)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outW, _ := evaluate(t, ew, without, in)
+	if w := pick(t, outW, "hepb"); !reflect.DeepEqual(w, a) && !got {
+		t.Fatalf("illustrative-switch~97: hepb rests on %s (without it: %+v) but suspending it keeps\n  %+v\n  (input %+v, rules %+v)",
+			r.ID, w, a, in, s.Rules)
+	}
+	from, _, hasFrom, _ := windowOf(ruleset.Series{ValidFrom: r.ValidFrom, ValidTo: r.ValidTo})
+	later := hasFrom && in.Today.Before(from)
+	if later && a.NextDose.Overdue.Before(from) {
+		if got {
+			t.Fatalf("illustrative-switch~97: suspending %s, which starts after O, gives SUSPENDED over\n  %+v\n  (input %+v, rules %+v)",
+				r.ID, a, in, s.Rules)
+		}
+		counts["an extraDose rule starting after O changes nothing"]++
+	}
+	if got && later {
+		counts["a later run's extraDose rule decides SUSPENDED"]++
+	}
 }
 
 // checkRuleSuspension is TestPropertyRuleSuspensionScope's check of one
@@ -660,7 +748,7 @@ func checkRuleSuspension(t *testing.T, name string, e *engine.Engine, s *ruleset
 				name, r.Kind, r.ID, got, wantSuspended, a, b, suspended)
 		}
 		switch {
-		case got && successor:
+		case got && successor && r.Kind == ruleset.RuleBooster:
 			counts["SUSPENDED by a successor booster rule"]++
 		case got:
 			counts["SUSPENDED by "+string(r.Kind)]++

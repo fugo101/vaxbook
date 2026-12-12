@@ -1,9 +1,24 @@
 package engine
 
 import (
+	"errors"
 	"slices"
 	"testing"
+
+	"github.com/fugo101/vaxbook/ruleset"
 )
+
+// NewUnchecked prepares an Engine for s as New does, without
+// ruleset.Validate. It is test-only: a few tests pin the engine's choice
+// on a shape that Validate rejects since issue #95
+// (FIRST_DOSE_MIN_AGE_ABOVE_REACH), because no accepted snapshot reaches
+// that engine path with exact dates.
+func NewUnchecked(s *ruleset.Snapshot) (*Engine, error) {
+	if s == nil {
+		return nil, errors.New("engine: nil rule set snapshot")
+	}
+	return build(s)
+}
 
 // DisagreeingRecords returns, for each disease of e, the records whose
 // DOSE_AFTER_MAX_AGE a maximum-age disagreement dropped (issue #15 In scope

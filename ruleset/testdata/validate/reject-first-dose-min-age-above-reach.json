@@ -1,0 +1,88 @@
+{
+  "snapshot": {
+    "version": "validate-first-dose-min-age-above-reach",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ"
+      }
+    ],
+    "series": [
+      {
+        "id": "a-young",
+        "disease": "a",
+        "stage": "childhood",
+        "startAge": {
+          "min": "P0D",
+          "max": "P12M"
+        },
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P9M",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P12M"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "a-old",
+        "disease": "a",
+        "stage": "childhood",
+        "startAge": {
+          "min": "P12M",
+          "max": "P5Y"
+        },
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P13M",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P13M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "problems": [
+    {
+      "code": "FIRST_DOSE_MIN_AGE_ABOVE_START_AGE",
+      "severity": "warn",
+      "path": "/series/0/plans/0/doses/0/minAge"
+    },
+    {
+      "code": "FIRST_DOSE_MIN_AGE_ABOVE_REACH",
+      "severity": "reject",
+      "path": "/series/1",
+      "params": {
+        "id": "a-young"
+      }
+    },
+    {
+      "code": "FIRST_DOSE_MIN_AGE_ABOVE_START_AGE",
+      "severity": "warn",
+      "path": "/series/1/plans/0/doses/0/minAge"
+    },
+    {
+      "code": "FIRST_DOSE_MIN_AGE_DIFFERS",
+      "severity": "warn",
+      "path": "/series/1/plans/0/doses/0/minAge",
+      "params": {
+        "id": "a-young"
+      }
+    }
+  ]
+}

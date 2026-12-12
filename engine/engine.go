@@ -309,6 +309,11 @@ func New(s *ruleset.Snapshot) (*Engine, error) {
 	if rejects := ruleset.Rejects(ruleset.Validate(s)); len(rejects) > 0 {
 		return nil, &ruleset.RejectedError{Problems: rejects}
 	}
+	return build(s)
+}
+
+// build prepares an Engine for a snapshot that New has validated.
+func build(s *ruleset.Snapshot) (*Engine, error) {
 	e := &Engine{version: s.Version, known: make(map[string]bool, len(s.Diseases)), products: make(map[string]bool, len(s.Products))}
 	for _, p := range s.Products {
 		e.products[p.ID] = true

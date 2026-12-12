@@ -1067,11 +1067,11 @@ func TestUnknownProductBracketChoice(t *testing.T) {
 	pairB := []ruleset.Series{from(twoDose(t, "s-young", "", "P6W", "P4W"), "P6W", "P1Y"), from(threeDose(t, "s-old", "", "P13M", "P4W"), "P1Y", "")}
 	gOld := ws(t, threeDose(t, "g-old", "", "P6W", "P4W"), "", "2020-01-01", "", "")
 	xa := twoDose(t, "xa", "px", "P6W", "P4W")
-	above, differs := ruleset.FirstDoseMinAgeAboveStartAge, ruleset.FirstDoseMinAgeDiffers
-	engineA := newEngine(t, oneDiseaseSnapshot([]string{"q", "px"}, gOld, pairA[0], pairA[1], xa), above, above)
-	engineB := newEngine(t, oneDiseaseSnapshot([]string{"q", "px"}, gOld, pairB[0], pairB[1], xa), above, differs)
-	engineC := newEngine(t, oneDiseaseSnapshot([]string{"px"}, ws(t, threeDose(t, "p-old", "px", "P6W", "P4W"), "", "2020-01-01", "", ""),
-		pairA[0], pairA[1]), above, above)
+	above, differs, reach := ruleset.FirstDoseMinAgeAboveStartAge, ruleset.FirstDoseMinAgeDiffers, ruleset.FirstDoseMinAgeAboveReach
+	engineA := newEngineUnchecked(t, oneDiseaseSnapshot([]string{"q", "px"}, gOld, pairA[0], pairA[1], xa), above, reach, above)
+	engineB := newEngineUnchecked(t, oneDiseaseSnapshot([]string{"q", "px"}, gOld, pairB[0], pairB[1], xa), reach, above, differs)
+	engineC := newEngineUnchecked(t, oneDiseaseSnapshot([]string{"px"}, ws(t, threeDose(t, "p-old", "px", "P6W", "P4W"), "", "2020-01-01", "", ""),
+		pairA[0], pairA[1]), above, reach, above)
 	monthBirth, dayBirth := monthDate("2016-06"), dayDate("2016-06-26")
 	uncertain := func(a, b string) engine.Reason {
 		return engine.Reason{Code: engine.ReasonAgeAtStartUncertain, Params: engine.ReasonParams{Candidates: []engine.SeriesRef{{Series: a}, {Series: b}}}}
@@ -1153,8 +1153,8 @@ func TestUnknownProductBracketChoice(t *testing.T) {
 		t.Parallel()
 		s2E := twoDose(t, "s2", "", "P13M", "P2W")
 		s2E.Plans[0].Doses[0] = tolerant(t, s2E.Plans[0].Doses[0], "P8W")
-		e := newEngine(t, oneDiseaseSnapshot([]string{"q", "px"}, ws(t, threeDose(t, "g-old", "", "P55W", "P4W"), "", "2020-01-01", "", ""),
-			pairA[0], from(s2E, "P1Y", ""), twoDose(t, "xa", "px", "P6W", "P2W")), above, above)
+		e := newEngineUnchecked(t, oneDiseaseSnapshot([]string{"q", "px"}, ws(t, threeDose(t, "g-old", "", "P55W", "P4W"), "", "2020-01-01", "", ""),
+			pairA[0], from(s2E, "P1Y", ""), twoDose(t, "xa", "px", "P6W", "P2W")), above, reach, above)
 		px := unknownWith([]string{"s1", "xa"}, true, uncertain("s1", "s2"), safest("", "s1", "px", "xa"),
 			invalidDose("rf", 1, engine.CheckMinAge), invalidDose("rk", 1, engine.CheckMinAge))
 		check(t, e, monthBirth, "rk", []reading{

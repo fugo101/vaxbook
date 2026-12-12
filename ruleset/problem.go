@@ -174,6 +174,17 @@ const (
 	// series), product; one problem per such series, in rule-set order.
 	// Added in #85.
 	ExtraDoseProductOfferedBeforeMaxAge ProblemCode = "EXTRA_DOSE_PRODUCT_OFFERED_BEFORE_MAX_AGE"
+	// FirstDoseMinAgeAboveReach: a series whose start-age bracket has a
+	// lower bracket in its product group, in any window, has a plan whose
+	// dose-1 minimum age is not certainly at or before its startAge.min,
+	// or not certainly at or before the max of a bracket below it whose
+	// window overlaps its own, unless one bracket below it with a max
+	// certainly at or after that minimum age is in effect on every day the
+	// two windows share (SAD §5.2 span comparison): a dose 1 on a date
+	// shown under a lower bracket could fall in this bracket's reach before
+	// its minimum age (P1, Q235, Q239). Path: the series. Params: id (the
+	// first such lower series, in rule-set order). Added in #95.
+	FirstDoseMinAgeAboveReach ProblemCode = "FIRST_DOSE_MIN_AGE_ABOVE_REACH"
 )
 
 // Problem is one finding of Validate. Path is a JSON pointer (RFC 6901)

@@ -158,6 +158,7 @@ func TestValidateStartAge(t *testing.T) {
 		{"differs: above too, each once", func(t *testing.T) s {
 			return s{bracketSeries(t, "a", "", "P1Y", "P2Y", "P1Y"), bracketSeries(t, "b", "", "P2Y", "", "P3Y")}
 		}, []Problem{
+			reject(FirstDoseMinAgeAboveReach, "/series/1", ProblemParams{ID: "a"}),
 			warn(FirstDoseMinAgeAboveStartAge, "/series/1/plans/0/doses/0/minAge", ProblemParams{}),
 			warn(FirstDoseMinAgeDiffers, "/series/1/plans/0/doses/0/minAge", ProblemParams{ID: "a"}),
 		}},
@@ -192,6 +193,131 @@ func TestValidateStartAge(t *testing.T) {
 		}, []Problem{
 			reject(InvalidValue, "/series/0/startAge/min", ProblemParams{Value: Span{N: 1000, Unit: Years}.String()}),
 			warn(FirstDoseMinAgeDiffers, "/series/1/plans/0/doses/0/minAge", ProblemParams{ID: "a"}),
+		}},
+		// FIRST_DOSE_MIN_AGE_ABOVE_REACH (issue #95, Q239–Q242): dose 1's
+		// minAge in every plan of a bracket above another of its group is
+		// at most its min and, on each day, at most where its reach starts.
+		{"above reach: the issue's shape (xcn)", func(t *testing.T) s {
+			return s{bracketSeries(t, "c", "", "P0D", "P12M", "P12M"), bracketSeries(t, "u", "", "P12M", "", "P18M")}
+		}, []Problem{
+			warn(FirstDoseMinAgeAboveStartAge, "/series/0/plans/0/doses/0/minAge", ProblemParams{}),
+			reject(FirstDoseMinAgeAboveReach, "/series/1", ProblemParams{ID: "c"}),
+			warn(FirstDoseMinAgeAboveStartAge, "/series/1/plans/0/doses/0/minAge", ProblemParams{}),
+			warn(FirstDoseMinAgeDiffers, "/series/1/plans/0/doses/0/minAge", ProblemParams{ID: "c"}),
+		}},
+		{"above reach: at the min, no gap", func(t *testing.T) s {
+			return s{bracketSeries(t, "c", "", "P0D", "P12M", "P0D"), bracketSeries(t, "u", "", "P12M", "", "P1Y")}
+		}, []Problem{warn(FirstDoseMinAgeDiffers, "/series/1/plans/0/doses/0/minAge", ProblemParams{ID: "c"})}},
+		{"above reach: at the min, over a gap", func(t *testing.T) s {
+			return s{bracketSeries(t, "c", "", "P0D", "P12M", "P0D"), bracketSeries(t, "u", "", "P18M", "", "P18M")}
+		}, []Problem{
+			reject(FirstDoseMinAgeAboveReach, "/series/1", ProblemParams{ID: "c"}),
+			warn(FirstDoseMinAgeDiffers, "/series/1/plans/0/doses/0/minAge", ProblemParams{ID: "c"}),
+		}},
+		{"above reach: at the floor, over a gap", func(t *testing.T) s {
+			return s{bracketSeries(t, "c", "", "P0D", "P12M", "P0D"), bracketSeries(t, "u", "", "P18M", "", "P12M")}
+		}, []Problem{warn(FirstDoseMinAgeDiffers, "/series/1/plans/0/doses/0/minAge", ProblemParams{ID: "c"})}},
+		{"above reach: weeks against the floor in months is the 28/31-day band", func(t *testing.T) s {
+			return s{bracketSeries(t, "c", "", "P0D", "P12M", "P0D"), bracketSeries(t, "u", "", "P18M", "", "P52W")}
+		}, []Problem{
+			reject(FirstDoseMinAgeAboveReach, "/series/1", ProblemParams{ID: "c"}),
+			warn(FirstDoseMinAgeDiffers, "/series/1/plans/0/doses/0/minAge", ProblemParams{ID: "c"}),
+		}},
+		{"above reach: weeks against the min in months is the 28/31-day band", func(t *testing.T) s {
+			c := bracketSeries(t, "c", "", "P0D", "P12M", "P0D")
+			c.ValidTo = ruleDate(t, "2025-01-01")
+			u := bracketSeries(t, "u", "", "P12M", "", "P52W")
+			u.ValidFrom = ruleDate(t, "2025-01-01")
+			return s{c, u}
+		}, []Problem{
+			reject(FirstDoseMinAgeAboveReach, "/series/1", ProblemParams{ID: "c"}),
+			warn(FirstDoseMinAgeAboveStartAge, "/series/1/plans/0/doses/0/minAge", ProblemParams{}),
+		}},
+		{"above reach: a bracket whose min is in the band below is lower", func(t *testing.T) s {
+			c := bracketSeries(t, "c", "", "P1M", "", "P0D")
+			c.ValidTo = ruleDate(t, "2025-01-01")
+			u := bracketSeries(t, "u", "", "P30D", "", "P31D")
+			u.ValidFrom = ruleDate(t, "2025-01-01")
+			return s{c, u}
+		}, []Problem{
+			reject(FirstDoseMinAgeAboveReach, "/series/1", ProblemParams{ID: "c"}),
+			warn(FirstDoseMinAgeAboveStartAge, "/series/1/plans/0/doses/0/minAge", ProblemParams{}),
+		}},
+		{"above reach: a gap under a bracket in another window is not a floor", func(t *testing.T) s {
+			c := bracketSeries(t, "c", "", "P0D", "P12M", "P0D")
+			c.ValidTo = ruleDate(t, "2025-01-01")
+			u := bracketSeries(t, "u", "", "P18M", "", "P18M")
+			u.ValidFrom = ruleDate(t, "2025-01-01")
+			return s{c, u}
+		}, nil},
+		{"above reach: none for a series with an empty window", func(t *testing.T) s {
+			u := bracketSeries(t, "u", "", "P12M", "", "P18M")
+			u.ValidFrom, u.ValidTo = ruleDate(t, "2025-01-01"), ruleDate(t, "2025-01-01")
+			return s{bracketSeries(t, "c", "", "P0D", "P12M", "P0D"), u}
+		}, []Problem{
+			reject(ValidityEmpty, "/series/1", ProblemParams{}),
+			warn(FirstDoseMinAgeAboveStartAge, "/series/1/plans/0/doses/0/minAge", ProblemParams{}),
+		}},
+		{"above reach: every plan is checked", func(t *testing.T) s {
+			return s{bracketSeries(t, "c", "", "P0D", "P12M", "P0D"), bracketSeries(t, "u", "", "P12M", "", "P0D", "P18M")}
+		}, []Problem{
+			reject(FirstDoseMinAgeAboveReach, "/series/1", ProblemParams{ID: "c"}),
+			warn(FirstDoseMinAgeAboveStartAge, "/series/1/plans/1/doses/0/minAge", ProblemParams{}),
+			warn(FirstDoseMinAgeDiffers, "/series/1/plans/1/doses/0/minAge", ProblemParams{ID: "c"}),
+		}},
+		{"above reach: one Reject per series, id the first lower series", func(t *testing.T) s {
+			return s{
+				bracketSeries(t, "c", "", "P0D", "P6M", "P0D"), bracketSeries(t, "e", "", "P6M", "P12M", "P6M"),
+				bracketSeries(t, "u", "", "P12M", "", "P18M"),
+			}
+		}, []Problem{
+			warn(FirstDoseMinAgeDiffers, "/series/1/plans/0/doses/0/minAge", ProblemParams{ID: "c"}),
+			reject(FirstDoseMinAgeAboveReach, "/series/2", ProblemParams{ID: "c"}),
+			warn(FirstDoseMinAgeAboveStartAge, "/series/2/plans/0/doses/0/minAge", ProblemParams{}),
+			warn(FirstDoseMinAgeDiffers, "/series/2/plans/0/doses/0/minAge", ProblemParams{ID: "c"}),
+		}},
+		{"above reach: the lowest bracket is not bounded", func(t *testing.T) s {
+			return s{bracketSeries(t, "c", "", "P0D", "P12M", "P6M"), bracketSeries(t, "u", "", "P12M", "", "P6M")}
+		}, []Problem{warn(FirstDoseMinAgeAboveStartAge, "/series/0/plans/0/doses/0/minAge", ProblemParams{})}},
+		{"above reach: only within a group", func(t *testing.T) s {
+			return s{bracketSeries(t, "c", "p", "P0D", "P12M", "P0D"), bracketSeries(t, "u", "q", "P12M", "", "P18M")}
+		}, []Problem{warn(FirstDoseMinAgeAboveStartAge, "/series/1/plans/0/doses/0/minAge", ProblemParams{})}},
+		{"above reach: a lower bracket in another window still bounds by the min", func(t *testing.T) s {
+			c := bracketSeries(t, "c", "", "P0D", "P12M", "P0D")
+			c.ValidTo = ruleDate(t, "2025-01-01")
+			u := bracketSeries(t, "u", "", "P12M", "", "P18M")
+			u.ValidFrom = ruleDate(t, "2025-01-01")
+			return s{c, u}
+		}, []Problem{
+			reject(FirstDoseMinAgeAboveReach, "/series/1", ProblemParams{ID: "c"}),
+			warn(FirstDoseMinAgeAboveStartAge, "/series/1/plans/0/doses/0/minAge", ProblemParams{}),
+		}},
+		{"above reach: the bracket below ends, so the reach grows down", func(t *testing.T) s {
+			e := bracketSeries(t, "e", "", "P6M", "P12M", "P6M")
+			e.ValidTo = ruleDate(t, "2025-01-01")
+			return s{bracketSeries(t, "c", "", "P0D", "P6M", "P0D"), e, bracketSeries(t, "u", "", "P12M", "", "P12M")}
+		}, []Problem{
+			warn(FirstDoseMinAgeDiffers, "/series/1/plans/0/doses/0/minAge", ProblemParams{ID: "c"}),
+			reject(FirstDoseMinAgeAboveReach, "/series/2", ProblemParams{ID: "c"}),
+			warn(FirstDoseMinAgeDiffers, "/series/2/plans/0/doses/0/minAge", ProblemParams{ID: "c"}),
+		}},
+		{"above reach: a bracket below that covers the same days", func(t *testing.T) s {
+			e := bracketSeries(t, "e", "", "P6M", "P12M", "P6M")
+			e.ValidTo = ruleDate(t, "2025-01-01")
+			u := bracketSeries(t, "u", "", "P12M", "", "P12M")
+			u.ValidTo = ruleDate(t, "2025-01-01")
+			return s{bracketSeries(t, "c", "", "P0D", "P6M", "P0D"), e, u}
+		}, []Problem{
+			warn(FirstDoseMinAgeDiffers, "/series/1/plans/0/doses/0/minAge", ProblemParams{ID: "c"}),
+			warn(FirstDoseMinAgeDiffers, "/series/2/plans/0/doses/0/minAge", ProblemParams{ID: "c"}),
+		}},
+		{"above reach: a lower series with an empty window is ignored", func(t *testing.T) s {
+			c := bracketSeries(t, "c", "", "P0D", "P12M", "P0D")
+			c.ValidFrom, c.ValidTo = ruleDate(t, "2025-01-01"), ruleDate(t, "2025-01-01")
+			return s{c, bracketSeries(t, "u", "", "P12M", "", "P18M")}
+		}, []Problem{
+			reject(ValidityEmpty, "/series/0", ProblemParams{}),
+			warn(FirstDoseMinAgeAboveStartAge, "/series/1/plans/0/doses/0/minAge", ProblemParams{}),
 		}},
 		{"warns after the earlier series' problems", func(t *testing.T) s {
 			a := bracketSeries(t, "a", "", "P1Y", "P2Y", "P1Y")

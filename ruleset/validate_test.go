@@ -285,6 +285,8 @@ func TestProblemCodeStrings(t *testing.T) {
 		RuleValidityBounded:       "RULE_VALIDITY_BOUNDED",
 		DuePastBracketMax:         "DUE_PAST_BRACKET_MAX",
 		PrePregnancyNoLiveProduct: "PRE_PREGNANCY_NO_LIVE_PRODUCT",
+		// #85: one Reject.
+		ExtraDoseProductOfferedBeforeMaxAge: "EXTRA_DOSE_PRODUCT_OFFERED_BEFORE_MAX_AGE",
 	}
 	for c, s := range want {
 		if string(c) != s {

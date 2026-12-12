@@ -154,16 +154,26 @@ const (
 	// No params. Added in #63 and kept after #61 as an authoring hint (Q154).
 	RuleValidityBounded ProblemCode = "RULE_VALIDITY_BOUNDED"
 	// DuePastBracketMax: Warn. A start-age bracket's dose-1 due or overdue
-	// date can lie at or past its max, and a bracket certainly above it in
+	// date (from the later of birth + minAge and birth + offset, #85) can
+	// lie at or past its max, and a bracket certainly above it in
 	// the same product group, of a series whose validity window overlaps,
 	// has its own maxAgeStart or maxAgeComplete (#46). Path: the series'
 	// startAge max. Params: id (the first such series above, in rule-set
-	// order). Added in #63.
+	// order). Not reported on an empty bracket (START_AGE_EMPTY, #85).
+	// Added in #63.
 	DuePastBracketMax ProblemCode = "DUE_PAST_BRACKET_MAX"
 	// PrePregnancyNoLiveProduct: Warn. A prePregnancy rule's known disease
 	// is listed by no live product of the catalog, retired ones included.
 	// Path: the rule's disease. Params: disease. Added in #63.
 	PrePregnancyNoLiveProduct ProblemCode = "PRE_PREGNANCY_NO_LIVE_PRODUCT"
+	// ExtraDoseProductOfferedBeforeMaxAge: a series whose validity window
+	// overlaps an extraDose rule's can offer one of the rule's products
+	// for a dose at an age not certainly at or after the rule's
+	// maxAgeAtDose, so a dose of a shown product on a shown date could be
+	// set aside (P1, Q177). Path: the rule's product. Params: id (the
+	// series), product; one problem per such series, in rule-set order.
+	// Added in #85.
+	ExtraDoseProductOfferedBeforeMaxAge ProblemCode = "EXTRA_DOSE_PRODUCT_OFFERED_BEFORE_MAX_AGE"
 )
 
 // Problem is one finding of Validate. Path is a JSON pointer (RFC 6901)

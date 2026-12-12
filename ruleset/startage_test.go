@@ -300,6 +300,9 @@ func TestValidateDuePastBracketMax(t *testing.T) {
 		return sr
 	}
 	limitStart := func(t *testing.T, sr Series, max string) Series { sr.MaxAgeStart = span(t, max); return sr }
+	aboveStart := func(i int) Problem {
+		return Problem{Code: FirstDoseMinAgeAboveStartAge, Severity: Warn, Path: "/series/" + strconv.Itoa(i) + "/plans/0/doses/0/minAge"}
+	}
 	due := func(i int, id string) Problem {
 		return Problem{Code: DuePastBracketMax, Severity: Warn, Path: "/series/" + strconv.Itoa(i) + "/startAge/max", Params: ProblemParams{ID: id}}
 	}
@@ -388,6 +391,21 @@ func TestValidateDuePastBracketMax(t *testing.T) {
 				limitStart(t, bracket(t, "mid", "P20W", "P30W", "P10W", "P21W", ""), "P35W"),
 			}
 		}, []Problem{due(0, "up")}},
+		// The engine's dose-1 due date is the later of birth + minAge and
+		// birth + offset (issue #85, PR73:3).
+		{"minAge P15Y at max, offset P10Y", func(t *testing.T) s {
+			return s{bracket(t, "lo", "P9Y", "P15Y", "P15Y", "P10Y", ""), limitStart(t, bracket(t, "up", "P15Y", "", "P15Y", "P16Y", ""), "P16Y")}
+		}, []Problem{due(0, "up"), aboveStart(0)}},
+		{"minAge P14Y below max, offset P10Y", func(t *testing.T) s {
+			return s{bracket(t, "lo", "P9Y", "P15Y", "P14Y", "P10Y", ""), limitStart(t, bracket(t, "up", "P15Y", "", "P14Y", "P16Y", ""), "P16Y")}
+		}, []Problem{aboveStart(0)}},
+		{"minAge P14Y with buffer P1Y", func(t *testing.T) s {
+			return s{bracket(t, "lo", "P9Y", "P15Y", "P14Y", "P10Y", "P1Y"), limitStart(t, bracket(t, "up", "P15Y", "", "P14Y", "P16Y", ""), "P16Y")}
+		}, []Problem{due(0, "up"), aboveStart(0)}},
+		// A bracket with START_AGE_EMPTY gets only that Reject (PR73:4).
+		{"empty bracket due past its max", func(t *testing.T) s {
+			return s{bracket(t, "lo", "P20W", "P20W", "P10W", "P19W", ""), limitStart(t, bracket(t, "up", "P20W", "", "P10W", "P25W", ""), "P30W")}
+		}, []Problem{{Code: StartAgeEmpty, Severity: Reject, Path: "/series/0/startAge"}}},
 		{"one plan of two past max", func(t *testing.T) s {
 			r := lowerUpper(t, "P13W", "")
 			late := r[0].Plans[0]

@@ -468,6 +468,15 @@ func TestValidatePregnancy(t *testing.T) {
 		{"setAt after 2199", func(p *engine.Profile) { p.Pregnancy.SetAt = mustDate(t, "2200-01-01") },
 			problem(engine.OutOfRange, "/profile/pregnancy/setAt", "")},
 		{"pregnant with sex male", sex(engine.SexMale), nil},
+		// The dates of a planning flag are not checked (issue #85, Q172,
+		// Q133 (a)): a stale date left from a pregnant flag never blanks a
+		// profile.
+		{"planning with dates 1000-01-01", func(p *engine.Profile) {
+			p.Pregnancy = &engine.Pregnancy{Status: engine.PregnancyPlanning, DueDate: mustDate(t, "1000-01-01"), SetAt: mustDate(t, "1000-01-01")}
+		}, nil},
+		{"planning with dates 9999-12-31", func(p *engine.Profile) {
+			p.Pregnancy = &engine.Pregnancy{Status: engine.PregnancyPlanning, DueDate: mustDate(t, "9999-12-31"), SetAt: mustDate(t, "9999-12-31")}
+		}, nil},
 		// g1's today is 2026-06-01. A setAt after today is read as today,
 		// and a dueDate before setAt needs no handling (#62, Q133 (a)).
 		{"setAt after today", func(p *engine.Profile) { p.Pregnancy.SetAt = mustDate(t, "2026-07-01") }, nil},

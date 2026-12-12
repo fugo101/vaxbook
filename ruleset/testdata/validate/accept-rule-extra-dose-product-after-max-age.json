@@ -1,0 +1,84 @@
+{
+  "snapshot": {
+    "version": "validate-accept-rule-extra-dose-product-after-max-age",
+    "illustrative": true,
+    "diseases": [
+      {
+        "id": "a",
+        "name": "Bệnh minh hoạ A"
+      }
+    ],
+    "products": [
+      {
+        "id": "x",
+        "name": "Vắc xin minh hoạ X",
+        "diseases": [
+          "a"
+        ],
+        "live": false
+      },
+      {
+        "id": "y",
+        "name": "Vắc xin minh hoạ Y",
+        "diseases": [
+          "a"
+        ],
+        "live": false
+      }
+    ],
+    "series": [
+      {
+        "id": "a-x",
+        "disease": "a",
+        "product": "x",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P2M",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P1M"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "a-y",
+        "disease": "a",
+        "product": "y",
+        "stage": "childhood",
+        "plans": [
+          {
+            "id": "main",
+            "doses": [
+              {
+                "minAge": "P0D",
+                "recommended": {
+                  "from": "birth",
+                  "offset": "P1M"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "a-x-extra",
+        "kind": "extraDose",
+        "disease": "a",
+        "products": [
+          "x"
+        ],
+        "maxAgeAtDose": "P2M"
+      }
+    ]
+  },
+  "problems": []
+}

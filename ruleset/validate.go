@@ -54,6 +54,12 @@ func Validate(s *Snapshot) []Problem {
 		}
 	}
 	products, live := v.products(s.Products, diseases)
+	retired := make(map[string]bool, len(s.Products))
+	for _, pr := range s.Products {
+		if _, seen := retired[pr.ID]; !seen {
+			retired[pr.ID] = pr.Retired
+		}
+	}
 	series := make(map[string]bool, len(s.Series))
 	firstSeries := make(map[string]*Series, len(s.Series)) // series ID → its series, first one wins
 	f := startAgeFindings(s.Series)
@@ -115,7 +121,7 @@ func Validate(s *Snapshot) []Problem {
 		v.date(p+"/validTo", sr.ValidTo)
 		v.plans(p, sr.Plans, f.warnings(sr, i))
 	}
-	v.rules(s.Rules, diseases, infoOnly, live, products, firstSeries)
+	v.rules(s.Rules, diseases, infoOnly, live, products, firstSeries, offerings{series: s.Series, retired: retired})
 	return v.problems
 }
 
@@ -128,7 +134,7 @@ func Validate(s *Snapshot) []Problem {
 // prePregnancy rule of a known disease that no live product lists (live)
 // gets the PRE_PREGNANCY_NO_LIVE_PRODUCT Warn on its disease, a Warn
 // because live flags are edited apart from rules (issue #63, s7-oos:4c).
-func (v *validator) rules(rules []Rule, diseases, infoOnly, live map[string]bool, products map[string]map[string]bool, firstSeries map[string]*Series) {
+func (v *validator) rules(rules []Rule, diseases, infoOnly, live map[string]bool, products map[string]map[string]bool, firstSeries map[string]*Series, o offerings) {
 	ids := make(map[string]bool, len(rules))
 	for i, r := range rules {
 		p := "/rules/" + strconv.Itoa(i)
@@ -181,7 +187,7 @@ func (v *validator) rules(rules []Rule, diseases, infoOnly, live map[string]bool
 		case RuleBooster:
 			v.booster(p, r, firstSeries)
 		case RuleExtraDose:
-			v.extraDose(p, r, diseases, products)
+			v.extraDose(p, r, diseases, products, o, diseases[r.Disease] && !infoOnly[r.Disease])
 		case RulePrePregnancy:
 			v.requiredSpan(p+"/leadTime", r.LeadTime)
 		}
@@ -236,8 +242,14 @@ func (v *validator) booster(p string, r Rule, firstSeries map[string]*Series) {
 
 // extraDose checks the members of an extraDose rule (issue #17 In scope 2).
 // Since issue #63 each known product must list the rule's disease, when
-// that disease is known, as for a series' product.
-func (v *validator) extraDose(p string, r Rule, diseases map[string]bool, products map[string]map[string]bool) {
+// that disease is known, as for a series' product. Since issue #85 (Q177)
+// a product with no other problem, of a scheduled disease, gets the
+// EXTRA_DOSE_PRODUCT_OFFERED_BEFORE_MAX_AGE Reject once per series that
+// can offer it for a dose the rule could set aside (offeredEarly).
+func (v *validator) extraDose(p string, r Rule, diseases map[string]bool, products map[string]map[string]bool, o offerings, scheduled bool) {
+	// An unusable maxAgeAtDose (its own Reject below) reads as the zero
+	// span, at or after which every dose is.
+	maxAge, _ := usableMaxAge(r.MaxAgeAtDose)
 	switch {
 	case r.Products == nil:
 		v.reject(Required, p+"/products", ProblemParams{})
@@ -253,6 +265,10 @@ func (v *validator) extraDose(p string, r Rule, diseases map[string]bool, produc
 			v.reject(UnknownReference, pp, ProblemParams{Product: id})
 		case diseases[r.Disease] && !products[id][r.Disease]:
 			v.reject(ProductDiseaseMismatch, pp, ProblemParams{Disease: r.Disease, Product: id})
+		case scheduled:
+			for _, sid := range o.offeredEarly(r, id, maxAge) {
+				v.reject(ExtraDoseProductOfferedBeforeMaxAge, pp, ProblemParams{ID: sid, Product: id})
+			}
 		}
 	}
 	v.requiredSpan(p+"/maxAgeAtDose", r.MaxAgeAtDose)
@@ -393,17 +409,20 @@ func startAgeFindings(series []Series) startAgeFinding {
 
 // duePastMax returns the ID for the DUE_PAST_BRACKET_MAX Warn of series sr
 // (issue #63; kept after #46 as an authoring hint, Q147), or "". sr's
-// bracket has a max, a series among others (its group, windows overlapping)
+// bracket has a max and is not empty (an empty one has the START_AGE_EMPTY
+// Reject, issue #85), a series among others (its group, windows overlapping)
 // has a valid bracket certainly above that max and a usable maxAgeStart or
 // maxAgeComplete, and for some plan dose 1's due or overdue date can lie at
 // or past birth + max. The engine caps such a date at the bracket above's
 // limit when that limit would reject it (SAD §5.3 step 7 "Brackets above",
 // issue #46), so the lower bracket's rejected recommended date is never
-// shown. Testing the overdue date, due + max(buffer, 7 days), covers the
-// due date. Dose 1 anchored elsewhere than birth, or with an invalid or
-// zero offset, is skipped: it has its own Reject.
+// shown. Dose 1's due date is the later of birth + minAge and birth +
+// offset (SAD §5.3 step 4), so both terms are tested (issue #85). Testing
+// the overdue date, due + max(buffer, 7 days), covers the due date. Dose 1
+// anchored elsewhere than birth, or with an invalid or zero offset, is
+// skipped: it has its own Reject.
 func duePastMax(series []Series, sr Series, others []int) string {
-	if !validBracket(sr.StartAge) || sr.StartAge.Max == nil {
+	if !validBracket(sr.StartAge) || sr.StartAge.Max == nil || !spanLess(sr.StartAge.Min, *sr.StartAge.Max) {
 		return ""
 	}
 	bound := *sr.StartAge.Max
@@ -432,9 +451,15 @@ func duePastMax(series []Series, sr Series, others []int) string {
 		if o := d.Recommended.Offset; d.Recommended.From != FromBirth || o == (Span{}) || !o.valid() {
 			continue
 		}
-		if !certainlyBefore(d.Recommended.Offset, grace, bound) ||
-			d.Buffer != nil && d.Buffer.valid() && !certainlyBefore(d.Recommended.Offset, *d.Buffer, bound) {
-			return limit
+		terms := []Span{d.Recommended.Offset}
+		if d.MinAge != nil && d.MinAge.valid() {
+			terms = append(terms, *d.MinAge)
+		}
+		for _, t := range terms {
+			if !certainlyBefore(t, grace, bound) ||
+				d.Buffer != nil && d.Buffer.valid() && !certainlyBefore(t, *d.Buffer, bound) {
+				return limit
+			}
 		}
 	}
 	return ""

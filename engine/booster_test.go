@@ -104,14 +104,14 @@ func suspendRule(in engine.Input, id string) engine.Input {
 	return in
 }
 
-// TestStoredImmuneOnBoosterDiseaseIgnored (#62, Q133 (a); F13.2 spec:578):
-// a stored immune declaration on a disease with a booster rule, whatever
-// the rule's window, is ignored, so the engine advises: Validate reports
-// nothing and the output is the output without the declaration. F13.2
-// spec:578's non-selectability is a write-side rule. On a disease with no
-// booster rule an immune declaration is the S5 acknowledged result. The
-// ended rule's rule set gets only the RULE_VALIDITY_BOUNDED Warn (issue
-// #63).
+// TestStoredImmuneOnBoosterDiseaseIgnored (#62, Q133 (a); F13.2 "Đã có miễn
+// dịch" ("Already immune") for tetanus): a stored immune declaration on a
+// disease with a booster rule, whatever the rule's window, is ignored, so
+// the engine advises: Validate reports nothing and the output is the output
+// without the declaration. That F13.2 row's non-selectability is a
+// write-side rule. On a disease with no booster rule an immune declaration
+// is the S5 acknowledged result. The ended rule's rule set gets only the
+// RULE_VALIDITY_BOUNDED Warn (issue #63).
 func TestStoredImmuneOnBoosterDiseaseIgnored(t *testing.T) {
 	t.Parallel()
 	base := goldenInput(t, "booster-every-n-overdue")
@@ -192,8 +192,8 @@ func TestStoredImmuneOnBoosterDiseaseIgnored(t *testing.T) {
 	})
 }
 
-// TestRuleSuspension (In scope 9, F11.8 spec:525): a rule suspension
-// appends SUSPENDED (⚪) only to an assessment the rule produced. Pins the
+// TestRuleSuspension (In scope 9, F11.8): a rule suspension appends
+// SUSPENDED (⚪) only to an assessment the rule produced. Pins the
 // applied-rule tracking of each kind (rows 1–3: the extraDose removal, the
 // SWITCHED_PRODUCT emission, the booster end) and its restriction to rules
 // that applied (rows 4–6).
@@ -222,7 +222,8 @@ func TestRuleSuspension(t *testing.T) {
 	t1.Doses = g4.Doses[:1]
 	checkAssessment(t, pick(t, historyOutput(t, bo, suspendRule(t1, "tetanus-booster")), "tetanus"),
 		overdueAt(t, "tetanus", tetUsed, 2, "2000-03-29", "2000-04-01", "2000-04-08"))
-	// 6. An unknown rule id: no problem and no change (sad:356, F11.5).
+	// 6. An unknown rule id: no problem and no change (SAD §5.3 step 10
+	// layer 3, F11.5).
 	unknown := suspendRule(g4, "no-such-rule")
 	if got := bo.Validate(unknown); got != nil {
 		t.Errorf("Validate = %v, want no problem", got)
@@ -664,9 +665,9 @@ func TestSwitchScope(t *testing.T) {
 	})
 }
 
-// TestSeasonWindow (In scope 7, sad:345): the target window is the first
-// yearly window that starts after the last dose and ends after
-// max(today, E); Du = max(E, its start), O = its end. Pins the target
+// TestSeasonWindow (In scope 7, SAD §5.3 step 8 "By season"): the target
+// window is the first yearly window that starts after the last dose and ends
+// after max(today, E); Du = max(E, its start), O = its end. Pins the target
 // window choice, including a window that wraps the year end, and that a
 // dose given in a window never makes that window due.
 func TestSeasonWindow(t *testing.T) {
@@ -689,10 +690,10 @@ func TestSeasonWindow(t *testing.T) {
 		at(t, "flu", engine.BucketComplete, nextDose(t, 2, "2025-10-08", "2026-09-01", "2026-12-01"), fluUsed, false, completeR, boosterDue))
 }
 
-// TestLevelFourUnknown (In scope 8, sad:346): g5's level-4 last dose with
-// onLastDoseUnknown absent or unknown gives ⚪ with step 7's
-// PREVIOUS_DOSE_DATE_UNKNOWN and no next dose. Pins the unknown-last-dose
-// test on a booster and the unknown outcome.
+// TestLevelFourUnknown (In scope 8, SAD §5.3 step 8 "Last dose unknown"):
+// g5's level-4 last dose with onLastDoseUnknown absent or unknown gives ⚪
+// with step 7's PREVIOUS_DOSE_DATE_UNKNOWN and no next dose. Pins the
+// unknown-last-dose test on a booster and the unknown outcome.
 func TestLevelFourUnknown(t *testing.T) {
 	t.Parallel()
 	unknown := ruleset.LastDoseUnknown
@@ -706,11 +707,12 @@ func TestLevelFourUnknown(t *testing.T) {
 	}
 }
 
-// TestBoosterHistoryCases (In scope 8, sad:346, spec:433): a ⚪ from the
-// history with no dated dose becomes the treatAsDue booster for a certain
-// adult. Rows 1–2 pin the hook after layer 6 (forgotChildhood) and layer 7
-// (an unknown declaration, createdAt 06-15 after dose 1's Du 1981-08-15);
-// rows 3–4 pin its adult and no-dated-dose conditions (main's output).
+// TestBoosterHistoryCases (In scope 8; boosterOverHistory implements SAD
+// §5.3 step 8 and F05.12 (adult condition)): a ⚪ from the history with no
+// dated dose becomes the treatAsDue booster for a certain adult. Rows 1–2
+// pin the hook after layer 6 (forgotChildhood) and layer 7 (an unknown
+// declaration, createdAt 06-15 after dose 1's Du 1981-08-15); rows 3–4 pin
+// its adult and no-dated-dose conditions (main's output).
 func TestBoosterHistoryCases(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-boosters")

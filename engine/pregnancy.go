@@ -20,13 +20,14 @@ type pregnancyState uint8
 const (
 	_ pregnancyState = iota // the zero value, no pregnancy state
 	// statePregnant: status pregnant and today ≤ dueDate. The flag turns off
-	// after the estimated delivery date (spec:382), so the engine decides it
-	// from today.
+	// after the estimated delivery date (F05.7 "Pregnant"), so the engine
+	// decides it from today.
 	statePregnant
 	// statePostpartum: status pregnant and dueDate < today ≤ dueDate +
 	// postpartumMonths.
 	statePostpartum
-	// statePlanning: status planning, which never expires (spec:383).
+	// statePlanning: status planning, which never expires (F05.7 "Planning a
+	// pregnancy").
 	statePlanning
 )
 

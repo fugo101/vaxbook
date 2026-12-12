@@ -96,9 +96,10 @@ func randomPregnancy(rng *rand.Rand, today engine.Date) *engine.Pregnancy {
 // ran). The pregnant input's output is deterministic: a repeated
 // evaluation, and the same input with its records and the diseases within
 // each record shuffled, give the same bytes (issue #64 part 2 acceptance
-// 11). It runs on every fixture whose snapshot has a live product, on randomInput with a flag of randomPregnancy, base
-// being the same input with no flag, and so runs checkAssessmentShape's
-// pregnancy allowances on generated inputs (#50).
+// 11). It runs on every fixture whose snapshot has a live product, on
+// randomInput with a flag of randomPregnancy, base being the same input with
+// no flag, and so runs checkAssessmentShape's pregnancy allowances on
+// generated inputs (#50).
 //
 // Companion checks (beyond #18's wording): pregnancyDeferred appears only
 // while pregnant, and only where base's assessment is 🔴, 🟠 or 🟡 with

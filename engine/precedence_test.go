@@ -178,8 +178,9 @@ func TestLevelFiveCutOff(t *testing.T) {
 	}
 }
 
-// TestHistoryDeclarationOverStatus (In scope 7, sad:355): a history
-// declaration switches layer 6 off for its disease, so it is not pending.
+// TestHistoryDeclarationOverStatus (In scope 7, SAD §5.3 step 10 "History
+// declarations"): a history declaration switches layer 6 off for its
+// disease, so it is not pending.
 func TestHistoryDeclarationOverStatus(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-history")
@@ -208,10 +209,11 @@ func TestOptionTwoYieldsToRecords(t *testing.T) {
 	checkPending(t, out)
 }
 
-// TestOptionTwoAdultStage (In scope 7, EQ13, sad:352): forgotChildhood masks
-// only milestones of childhood-stage series. One generic series late-1, one
-// dose with min age 9y at 9y; birth 2015-01-01, today 2026-01-01: E = Du =
-// 2024-01-01, O = 2024-01-08 → 🔴. Aged 11, so no variant.
+// TestOptionTwoAdultStage (In scope 7, EQ13, SAD §5.3 step 10 layer 6):
+// forgotChildhood masks only milestones of childhood-stage series. One
+// generic series late-1, one dose with min age 9y at 9y; birth 2015-01-01,
+// today 2026-01-01: E = Du = 2024-01-01, O = 2024-01-08 → 🔴. Aged 11, so no
+// variant.
 func TestOptionTwoAdultStage(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -556,13 +558,13 @@ func TestHistoryLayersAfterLaterRuns(t *testing.T) {
 
 // TestHistoryLayersAnyRunDue (issue #55, Q131 (a); the layer-7 twin of the
 // golden not-entered-before-later-run, which needs a disease with no dose
-// record: a dose record wins over layer 7, sad:402). Layers 6 and 7 mask a
-// milestone that is before the cut-off under the rules of any run: today's
-// run's due date, a joined later run's or the merged one. In-test snapshot
-// of disease q: t-2025 (until 2026-01-01; one dose minAge 6w due birth +
-// 2m) and t-2026 (from then; one dose minAge 6w due birth + 3m). Birth
-// 2025-10-26, day (6w@b = 12-07, 2m@b = 12-26, 3m@b = 2026-01-26), no dose,
-// today 2025-12-31.
+// record: a dose record wins over layer 7, SAD §5.3 step 10 layer 7). Layers
+// 6 and 7 mask a milestone that is before the cut-off under the rules of any
+// run: today's run's due date, a joined later run's or the merged one.
+// In-test snapshot of disease q: t-2025 (until 2026-01-01; one dose minAge
+// 6w due birth + 2m) and t-2026 (from then; one dose minAge 6w due birth +
+// 3m). Birth 2025-10-26, day (6w@b = 12-07, 2m@b = 12-26, 3m@b =
+// 2026-01-26), no dose, today 2025-12-31.
 //   - Today's run (t-2025): E = 12-07, Du = 12-26, O = 2026-01-02. B =
 //     01-01 ∈ (12-31, 01-02] → the run at B (t-2026): E_B = 12-07, Du_B =
 //     01-26, O_B = 02-02, clean, k = 1. Merge: Du\* = 01-26, O\* = 02-02;
@@ -732,13 +734,13 @@ func TestHistoryLayersFailedMergeRun(t *testing.T) {
 
 // TestHistoryLayersCappedDue (issue #50, from PR #48; issue #62): layers 6
 // and 7 compare the shown, capped due date with the cut-off, strictly
-// (sad:396, sad:402). A cap only lowers a due date, and a lowered due date
-// is never before today, so a cut-off in (capped Du, uncapped Du] lies after
-// today. Issue #62 (Q133 (a)) reads a historyStatusAt or a createdAt after
-// today as today, so a capped due date is never masked: each case pairs a
-// cut-off in (capped Du, uncapped Du], which before #62 masked, with its
-// mirror at the boundary, cut-off = capped Du, and both now show the
-// result unchanged.
+// (SAD §5.3 step 10 layers 6 and 7). A cap only lowers a due date, and a
+// lowered due date is never before today, so a cut-off in (capped Du,
+// uncapped Du] lies after today. Issue #62 (Q133 (a)) reads a
+// historyStatusAt or a createdAt after today as today, so a capped due date
+// is never masked: each case pairs a cut-off in (capped Du, uncapped Du],
+// which before #62 masked, with its mirror at the boundary, cut-off = capped
+// Du, and both now show the result unchanged.
 //
 // No later runs. Series c of disease q (generic, childhood, maxAgeComplete
 // 2y; one dose minAge 1y due birth + 3y). Birth 2024-03-01, day, no dose,

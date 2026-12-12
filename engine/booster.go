@@ -59,7 +59,8 @@ func (pl placement) undatedLast() []string {
 // r stays as it is.
 //
 //   - Number n + 1: the booster continues the series and every booster
-//     already given, which are counted, not checked (sad:299).
+//     already given, which are counted, not checked (SAD §5.3 step 8
+//     "Number").
 //   - Last dose: the latest dated record at its today-capped R.Hi (step
 //     7's convention). It is unknown when unknown is not empty: an undated
 //     record may be the latest dose by step 7's rule at k = n + 1
@@ -158,16 +159,14 @@ func seasonTarget(sw ruleset.SeasonWindow, last, after Date) (start, end Date) {
 
 // boosterOverHistory wraps the per-birth-date result at, after layers 6
 // and 7 (historyLayers), with step 8's unknown last dose for a series ⚪
-// from the history (SAD §5.3 step 8, sad:346, spec:433; issue #17 In
-// scope 8). It applies to an end that layer 6 or 7 just masked (its last
-// reason is NOT_ENTERED, FORGOT_CHILDHOOD or DECLARED_UNKNOWN) when the
-// disease has no dated dose record (dated; an extra dose counts), its
-// booster rule in effect today has treatAsDue with afterSeries among the
-// end's series, and the person is certainly an adult (pc.adult). The adult
-// condition narrows the literal sad:346 and spec:433 (In scope 8 Default):
-// the booster follows a complete primary series, and an infant's diseases
-// stay in historyIncompletePending (EQ22); it only keeps S5's ⚪ where the
-// literal text would show 🟠.
+// from the history. It implements SAD §5.3 step 8 and F05.12 (adult
+// condition; issue #17 In scope 8). It applies to an end that layer 6 or 7
+// just masked (its last reason is NOT_ENTERED, FORGOT_CHILDHOOD or
+// DECLARED_UNKNOWN) when the disease has no dated dose record (dated; an
+// extra dose counts), its booster rule in effect today has treatAsDue with
+// afterSeries among the end's series, and the person is certainly an adult
+// (pc.adult): the booster follows a complete primary series, and an infant's
+// diseases stay in historyIncompletePending (EQ22).
 //
 // The end then becomes the booster due today: number = afterSeries' dose
 // count + 1, E = Du = today, O = today + max(buffer, 7 days), never 🔴, so

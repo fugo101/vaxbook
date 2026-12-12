@@ -10,15 +10,15 @@ import (
 
 // TestPropertyBoosterNeverRed (issue #17; SAD §5.7): a seasonal booster and
 // a treatAsDue booster (a level-4 last dose, or a series ⚪ from the history
-// with no dated dose) are never 🔴 (sad:345, sad:346, sad:348). Random
-// inputs on illustrative-boosters with a pinned seed: today in 2001–2040,
-// birth 2000-01-01 or 1981-06-15 (day). Tetanus gets a complete primary
-// series (t1 ≥ b + 6w, t2 ≥ t1 + 4w, t3 ≥ t2 + 4w), sometimes a dated
-// booster after it, with the last dose dated (day, month or year) or level
-// 4; or no dose with a random S5 history: notFinished or forgotChildhood
-// at a day in [birth, today], an unknown declaration, or nothing. Records
-// after today are left out. Flu gets one dose at a random day in
-// [b + 6m, today].
+// with no dated dose) are never 🔴 (SAD §5.3 step 8 "By season" and "Last
+// dose unknown", step 9). Random inputs on illustrative-boosters with a
+// pinned seed: today in 2001–2040, birth 2000-01-01 or 1981-06-15 (day).
+// Tetanus gets a complete primary series (t1 ≥ b + 6w, t2 ≥ t1 + 4w, t3 ≥
+// t2 + 4w), sometimes a dated booster after it, with the last dose dated
+// (day, month or year) or level 4; or no dose with a random S5 history:
+// notFinished or forgotChildhood at a day in [birth, today], an unknown
+// declaration, or nothing. Records after today are left out. Flu gets one
+// dose at a random day in [b + 6m, today].
 //
 // Property: no flu assessment with BOOSTER_DUE is overdue, and no tetanus
 // assessment with BOOSTER_DUE whose last record is level 4 or that has no

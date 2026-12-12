@@ -167,13 +167,19 @@ func distanceOnly(class string) bool {
 // result would otherwise show a last day past an earlier birth date's (P1).
 // For the same reason a later result showing dates also disagrees with an
 // earlier one whose own last day, in some product group of the later one's
-// candidates, is strictly earlier than the later one's in that group and
-// before the shown overdue date (endsBefore, issue #84 PR78:3, Q196): an
-// uncapped later sub-range could otherwise show a date past the group max
-// of an older birth day.
+// candidates, or of a joined later run's candidates that offer a product
+// it shows (Q253), is strictly earlier than the later one's in that group
+// and before the shown overdue date (issue #84 PR78:3, Q196), each last
+// day read over today's run and every later run that joined the merge
+// (issue #96, Q247), or that has no candidate in a group whose product the
+// later one shows (issue #96, Q234, Q246; endsBefore): an uncapped later
+// sub-range could otherwise show a date past the group max of an older
+// birth day, today or under a later segment.
 // With doses given the ends share their limits, so only the code can differ.
-// Agreement is an equivalence, so the results all agree when each agrees
-// with the latest one. Then the latest result is used, with its series
+// Each earlier result is compared with the latest one, and agreement is
+// not symmetric: endsBefore asks whether the earlier result can reject a
+// date the latest one shows. The results all agree when each agrees with
+// the latest one. Then the latest result is used, with its series
 // (seriesUsed, without the live candidates dropped while pregnant: used)
 // and products (issue #23 Q40, amended in PR #27), and it also
 // carries the candidate and doubt series of every result and the later
@@ -201,7 +207,7 @@ func distanceOnly(class string) bool {
 // Q58; the live-item difference comes from A3 or a start-age bracket). On
 // S3b's inputs this is "some result is outOfAge and another is not": two
 // outOfAge results agree. Later runs that differ give the hint as usual.
-func compareResults(rs []endResult, hint Hint, today Date, groupOf []int) endResult {
+func compareResults(rs []endResult, hint Hint, today Date, dz *diseaseModel) endResult {
 	later := rs[len(rs)-1]
 	agree, limit := true, ageLimit(later.reasons)
 	outOfAge := later.block == BlockOutOfAge
@@ -210,7 +216,7 @@ func compareResults(rs []endResult, hint Hint, today Date, groupOf []int) endRes
 		bothOut := r.block == BlockOutOfAge && outOfAge
 		outOfAge = bothOut
 		otherItem := r.bucket != BucketUnknown && later.bucket != BucketUnknown && r.item != later.item
-		pastLast := later.bucket != BucketUnknown && later.hasNext && r.endsBefore(later, today, groupOf)
+		pastLast := later.bucket != BucketUnknown && later.hasNext && r.endsBefore(later, today, dz)
 		agree = agree && (bothOut || r.k == later.k &&
 			slices.EqualFunc(blockingOnly(r.reasons), blockingOnly(later.reasons), sameReason) &&
 			capKey(r.reasons) == capKey(later.reasons) &&
@@ -280,18 +286,30 @@ func compareResults(rs []endResult, hint Hint, today Date, groupOf []int) endRes
 	return res
 }
 
-// lastDay returns the day merge's EQ15 cap (capSwitch) would use at this
-// evaluated date for the candidates at k in groups (selected by series,
-// with nil allowing all groups). With F = f, the cap uses L_k, the smallest
-// L_c,k, while F is within it, and Lim, the smallest Limit_c,k, otherwise.
-// The bound is absent if no candidate has the applicable limit. The limits
-// read b_old and the start-age bracket term reads the sub-range's older
-// end b_s (Q73), so the day holds throughout that sub-range.
-func (r endResult) lastDay(f Date, groups func(int) bool) bound {
+// lastDay returns the day merge's EQ15 switch (capSwitch) would cap at,
+// with F = f, over this evaluated date's candidates at k in the product
+// group of product ("" for the generic group; every candidate when dz is
+// nil) in today's run and in every later run that joined its merge
+// (endResult.later), each run's series read on its own segment's model:
+// L_k, the smallest L_c,k over those runs, while f is not past it, else
+// Lim, the smallest Limit_c,k (absent when no such candidate has a limit).
+// mergeRuns reads L_k* and Lim* over the same runs, so a later segment that
+// narrows the group's maximum before the shown overdue date counts (SAD
+// §5.3 steps 4 and 7, issue #96, Q247). The limits read b_old and the start-age
+// bracket term reads the sub-range's older end b_s (Q73), so the day holds
+// throughout that sub-range.
+func (r endResult) lastDay(f Date, dz *diseaseModel, product string) bound {
+	runs := []laterRun{{r: r}}
+	if dz != nil {
+		runs[0].dz = *dz
+	}
+	runs = append(runs, r.later...)
 	var lk, lim bound
-	for _, i := range r.atK {
-		if groups == nil || groups(r.series[i]) {
-			lk, lim = lk.min(r.cands[i].limits.lk), lim.min(r.cands[i].limits.lim)
+	for _, lr := range runs {
+		for _, i := range lr.r.atK {
+			if dz == nil || lr.dz.series[lr.r.series[i]].product == product {
+				lk, lim = lk.min(lr.r.cands[i].limits.lk), lim.min(lr.r.cands[i].limits.lim)
+			}
 		}
 	}
 	if lk.exceededBy(f) {
@@ -300,31 +318,71 @@ func (r endResult) lastDay(f Date, groups func(int) bool) bound {
 	return lk
 }
 
-// endsBefore reports whether, in any product group of later's candidates
-// at k, this result's last day is strictly before later's last day and
-// before later's shown overdue date (issue #84 PR78:3, Q196). Both bounds
-// use F = max(today, later's earliest date). A later run can narrow the
-// shown products (Q124 (a)), so each group is compared on its own to keep
-// a dropped product's bound from hiding a difference in another group.
-// Equal bounds leave the cap to later's own merge. A group missing from
-// later has no product it shows. groupOf maps each series to its product
-// group, or is nil to treat all series as one group.
-func (r endResult) endsBefore(later endResult, today Date, groupOf []int) bool {
+// endsBefore reports whether this earlier evaluated date can reject a date
+// that later, the latest one, shows (issue #84 PR78:3, Q196; issue #96).
+// For each product group of later's candidates at k (by product, "" for
+// the generic group):
+//   - when later shows a product of the group, or no product at all, and
+//     this date has no candidate at k in it (A3 removed it, or no bracket
+//     of the group is open at this date's age), a dose of that product
+//     falls under a group this date has closed: true (Q234, Q246);
+//   - when this date's last day in the group (lastDay, with F = max(today,
+//     later's earliest date)) is strictly before later's and later's shown
+//     overdue date is past it: true.
+//
+// The last-day test also runs for each product group of the candidates at
+// k of a later run that joined later's merge (endResult.later) whose
+// series offers, on that run's model, a product later shows (any, when it
+// shows none): a product's own series can end at a boundary and leave its
+// doses to the generic group there, or start there and take them from it
+// (A2), so in a later segment a shown product can fall under a group that
+// today's run lacks (issue #96, Q253). Results that show dates agree only
+// with the same later runs (Q123 (a)), so this date has the same groups
+// there and no lacking test is needed.
+//
+// Each group is compared on its own, so that a group whose product a later
+// run drops (Q124 (a)) cannot hide another group's earlier last day. Equal
+// last days leave the cap to later's own merge. A group missing from later
+// has no product it shows. A dz of nil treats every series as one group.
+func (r endResult) endsBefore(later endResult, today Date, dz *diseaseModel) bool {
 	f := maxDate(today, later.next.Earliest)
-	before := func(in func(int) bool) bool {
-		rl, ll := r.lastDay(f, in), later.lastDay(f, in)
+	before := func(product string) bool {
+		rl, ll := r.lastDay(f, dz, product), later.lastDay(f, dz, product)
 		return rl != ll && rl.min(ll) == rl && rl.exceededBy(later.next.Overdue)
 	}
-	if groupOf == nil {
-		return before(nil)
+	if dz == nil {
+		return before("")
 	}
 	for _, i := range later.atK {
-		g := groupOf[later.series[i]]
-		if before(func(c int) bool { return groupOf[c] == g }) {
+		c := later.series[i]
+		p := dz.series[c].product
+		if !r.hasGroup(dz, p) && later.shows(dz, c) || before(p) {
 			return true
 		}
 	}
+	for _, lr := range later.later {
+		for _, i := range lr.r.atK {
+			c := lr.r.series[i]
+			if later.shows(&lr.dz, c) && before(lr.dz.series[c].product) {
+				return true
+			}
+		}
+	}
 	return false
+}
+
+// hasGroup reports whether this evaluated date has a candidate at k in
+// today's run whose product is product ("" for the generic group).
+func (r endResult) hasGroup(dz *diseaseModel, product string) bool {
+	return slices.ContainsFunc(r.atK, func(i int) bool { return dz.series[r.series[i]].product == product })
+}
+
+// shows reports whether the result shows a product that series c of dz
+// (today's model or a later run's) offers (productsFor), or shows no
+// product at all, so that a dose given on its dates can fall under c's
+// product group (A2).
+func (r endResult) shows(dz *diseaseModel, c int) bool {
+	return len(r.products) == 0 || slices.ContainsFunc(dz.productsFor([]int{c}), func(p string) bool { return slices.Contains(r.products, p) })
 }
 
 // ageLimit reports whether reasons hold an age-limit reason (issue #15

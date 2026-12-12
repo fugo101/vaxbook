@@ -299,12 +299,17 @@ func distanceOnlyClass(c string) bool {
 // With no dose given and a month- or year-precision birth date:
 //   - the result is ⚪ BIRTH_DATE_IMPRECISE iff some day disagrees with the
 //     latest day: another next dose number, or another class unless both
-//     are distance-only (notYetScheduled, 🟡, ✅ ON_TRACK);
+//     are distance-only (notYetScheduled, 🟡, ✅ ON_TRACK), or, when the
+//     latest day shows a next dose, a day that is not outOfAge has no
+//     series of a product group of the latest day's seriesUsed whose
+//     product the latest day shows, any of its groups when it shows none
+//     (lostGroup; issue #96, Q234, Q246);
 //   - otherwise it is the latest day's result: the same class, nextDose,
 //     seriesUsed, products and reasons;
 //   - a ⚪ has the latest day's seriesUsed, and its hint is fullBirthDate
-//     iff the birth date is month-precise or some day is outOfAge while
-//     another is not (an end hits an age limit), else birthMonth.
+//     iff the birth date is month-precise, some day is outOfAge while
+//     another is not (an end hits an age limit) or some day lacks such a
+//     group (Q248), else birthMonth.
 //
 // With a maximum age (maxAgeStart, maxAgeComplete, or the group's last
 // bracket max when the older sub-range end can pull it before a shown
@@ -342,12 +347,18 @@ func TestPropertyNoDoseBirthRangeOracle(t *testing.T) {
 	}
 }
 
-type noDoseRangeCounts struct{ strict, guarded, varied int }
+// noDoseRangeCounts counts the oracle's assessments that take the strict
+// clauses (strict), that take the weak clauses because of the
+// bracket-term guard (guarded), strict ones of bracketed diseases whose
+// days choose different seriesUsed (varied), and strict ones where an
+// earlier day lacks a shown product group of the latest day (lost).
+type noDoseRangeCounts struct{ strict, guarded, varied, lost int }
 
 func (c *noDoseRangeCounts) add(other noDoseRangeCounts) {
 	c.strict += other.strict
 	c.guarded += other.guarded
 	c.varied += other.varied
+	c.lost += other.lost
 }
 
 func noDoseBirthRangeLoop(t *testing.T, fx fixture, runs int) noDoseRangeCounts {
@@ -365,9 +376,7 @@ func noDoseBirthRangeLoop(t *testing.T, fx fixture, runs int) noDoseRangeCounts 
 // checkNoDoseBirthRange compares one undosed range with its exact birth
 // days, oldest first. Windowed fixtures use the evaluation with later
 // runs switched off to match the oracle's view of today's snapshot. It
-// counts assessments taking the strict clauses,
-// assessments taking the weak clauses because of the bracket-term guard,
-// and strict assessments of bracketed diseases with varying seriesUsed.
+// returns the counts of noDoseRangeCounts.
 func checkNoDoseBirthRange(t *testing.T, fx fixture, in engine.Input) noDoseRangeCounts {
 	t.Helper()
 	lo, hi, ok := testPeriod(in.Profile.Birth, in.Today)
@@ -431,15 +440,25 @@ func checkNoDoseBirthRange(t *testing.T, fx fixture, in engine.Input) noDoseRang
 		}
 		counts.strict++
 		lc, lk := shownClass(latest)
-		agree, outOfAge, startable, differ := true, false, false, false
+		agree, outOfAge, startable, differ, lost := true, false, false, false, false
+		var shown map[string]bool
+		if latest.NextDose != nil && latest.Bucket != engine.BucketUnknown {
+			shown = shownGroups(snap, latest)
+		}
 		for _, d := range dayAssessments {
 			c, k := shownClass(d)
 			if sameClass := c == lc || distanceOnlyClass(c) && distanceOnlyClass(lc); k != lk || !sameClass {
 				agree = false
 			}
+			if shown != nil && lostGroup(snap, d, latest, shown) {
+				agree, lost = false, true
+			}
 			outOfAge = outOfAge || d.Block == engine.BlockOutOfAge
 			startable = startable || d.Block != engine.BlockOutOfAge
 			differ = differ || !slices.Equal(d.SeriesUsed, latest.SeriesUsed)
+		}
+		if lost {
+			counts.lost++
 		}
 		if differ && bracketed(snap, a.Disease) {
 			counts.varied++
@@ -456,7 +475,7 @@ func checkNoDoseBirthRange(t *testing.T, fx fixture, in engine.Input) noDoseRang
 			continue
 		}
 		want := engine.HintBirthMonth
-		if in.Profile.Birth.Precision == engine.Month || outOfAge && startable {
+		if in.Profile.Birth.Precision == engine.Month || outOfAge && startable || lost {
 			want = engine.HintFullBirthDate
 		}
 		if got := reasonsWith(a, engine.ReasonBirthDateImprecise)[0].Params.Hint; got != want {
@@ -573,8 +592,9 @@ func TestCheckNoDoseRangeP1(t *testing.T) {
 // and the birth-range guard (issue #40), in addition to seed 29 in fixtures.
 // Across the seeds it requires a reached-bracket skip, a shown day where the
 // new dose's A2 tier kept a check that the skip with no product drops
-// (earliestCounts.tierKept; issue #86, PR75:4, Q211), and a birth-range
-// guard.
+// (earliestCounts.tierKept; issue #86, PR75:4, Q211), a birth-range
+// guard, and a birth range where an earlier day lacks a product group that
+// the latest day uses and shows (noDoseRangeCounts.lost, issue #96).
 func TestPropertyStartAgeGroupsWindowsSeeds(t *testing.T) {
 	t.Parallel()
 	var earliest earliestCounts
@@ -598,6 +618,9 @@ func TestPropertyStartAgeGroupsWindowsSeeds(t *testing.T) {
 	}
 	if birthRange.guarded == 0 {
 		t.Error("no birth-range bracket-term guard across the named seeds")
+	}
+	if birthRange.lost == 0 {
+		t.Error("no birth range where an earlier day lacks a product group that the latest day uses and shows (issue #96)")
 	}
 }
 

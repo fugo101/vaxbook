@@ -295,7 +295,7 @@ func TestStartAgeNoDoseCountedFirstAtPositionOne(t *testing.T) {
 	for i := range s.Series {
 		s.Series[i].Plans[0].Doses[0].MinAge = spanOf(t, "P16Y")
 	}
-	e := newEngine(t, s, ruleset.FirstDoseMinAgeAboveStartAge, ruleset.FirstDoseMinAgeAboveStartAge)
+	e := newEngineUnchecked(t, s, ruleset.FirstDoseMinAgeAboveStartAge, ruleset.FirstDoseMinAgeAboveReach, ruleset.FirstDoseMinAgeAboveStartAge)
 	got := hpvAssessment(t, e, "2016-01-01", "2000-01-01", hpvDose("r1", "2012-01-01", "gardasil9"), hpvDose("r2", "2015-07-01", "gardasil9"))
 	checkAssessment(t, got, engine.Assessment{
 		Disease:    "hpv",
@@ -729,4 +729,22 @@ func TestNoDoseSplitFromRetiredFallback(t *testing.T) {
 		Estimated:  true,
 		Reasons:    []engine.Reason{{Code: engine.ReasonBirthDateImprecise, Params: engine.ReasonParams{Hint: engine.HintBirthMonth}}},
 	})
+}
+
+// newEngineUnchecked builds an engine with engine.NewUnchecked for a
+// snapshot whose Validate result is exactly problems (codes, in order).
+func newEngineUnchecked(t testing.TB, s *ruleset.Snapshot, problems ...ruleset.ProblemCode) *engine.Engine {
+	t.Helper()
+	var got []ruleset.ProblemCode
+	for _, p := range ruleset.Validate(s) {
+		got = append(got, p.Code)
+	}
+	if !slices.Equal(got, problems) {
+		t.Fatalf("Validate gives %v, want %v", got, problems)
+	}
+	e, err := engine.NewUnchecked(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
 }

@@ -75,6 +75,9 @@ func Validate(s *Snapshot) []Problem {
 		if emptyWindow(sr.ValidFrom, sr.ValidTo) {
 			v.reject(ValidityEmpty, p, ProblemParams{})
 		}
+		if id := f.aboveReach[i]; id != "" {
+			v.reject(FirstDoseMinAgeAboveReach, p, ProblemParams{ID: id})
+		}
 		if v.id(p+"/id", sr.ID) {
 			if series[sr.ID] {
 				v.reject(DuplicateID, p+"/id", ProblemParams{ID: sr.ID})
@@ -316,7 +319,8 @@ func validBracket(sa *StartAge) bool {
 // product group whose validity windows overlap (windowsOverlap): series that
 // are never in effect on the same day never compete for a dose. Intervals
 // that overlap pairwise share a day, so the pairwise checks validate the
-// group in effect on every day.
+// group in effect on every day. aboveReach is the exception: it reads the
+// lower brackets of a group in every window (issue #95, aboveReachOf).
 type startAgeFinding struct {
 	// required: the series has no startAge and another series of its
 	// product group overlaps its window.
@@ -341,6 +345,10 @@ type startAgeFinding struct {
 	// series may be due or overdue at or past its bracket max
 	// (DUE_PAST_BRACKET_MAX, issue #63); else "".
 	duePast []string
+	// aboveReach is, per series, the ID of the lower bracket that the
+	// FIRST_DOSE_MIN_AGE_ABOVE_REACH Reject names (issue #95,
+	// aboveReachOf); else "".
+	aboveReach []string
 }
 
 // minAgeRef is a dose-1 minimum age to compare with, and its series' ID.
@@ -368,8 +376,9 @@ func startAgeFindings(series []Series) startAgeFinding {
 		groups[k] = append(groups[k], i)
 	}
 	n := len(series)
-	f := startAgeFinding{required: make([]bool, n), overlaps: make([][]string, n), refs: make([][]minAgeRef, n), duePast: make([]string, n)}
+	f := startAgeFinding{required: make([]bool, n), overlaps: make([][]string, n), refs: make([][]minAgeRef, n), duePast: make([]string, n), aboveReach: make([]string, n)}
 	for i, sr := range series {
+		f.aboveReach[i] = aboveReachOf(series, i, groups[keys[i]])
 		var others []int // the other series of the group whose windows overlap i's
 		for _, e := range groups[keys[i]] {
 			if e != i && windowsOverlap(series[e], sr) {
@@ -459,6 +468,72 @@ func duePastMax(series []Series, sr Series, others []int) string {
 			if !certainlyBefore(t, grace, bound) ||
 				d.Buffer != nil && d.Buffer.valid() && !certainlyBefore(t, *d.Buffer, bound) {
 				return limit
+			}
+		}
+	}
+	return ""
+}
+
+// aboveReachOf returns the ID for the FIRST_DOSE_MIN_AGE_ABOVE_REACH Reject
+// of series i (issue #95, Q239–Q242), or "". group holds the indexes of
+// i's product group, every window. Each series counted has a valid bracket
+// and a window that holds a day.
+//
+// A series e of the group is a lower bracket of u = series[i] when e's
+// min may be below u's (not SpanAtMost(u.min, e.min)), in any window, as
+// #85's check reads every window. It is a bracket below u when its max is
+// certainly at or below u's min (the engine's bracket order). On a day on
+// which brackets below u are in effect, u's reach starts at the max of
+// the nearest one (SAD §5.3 step 3, Q33): a gap below u is u's. A dose 1
+// at an age in u's reach is judged by u, so dose 1's minAge of every plan
+// of u must be certainly at or before that day's reach start, or u could
+// reject a dose 1 on a date shown under a bracket below it (P1).
+//
+// For each lower bracket e in rule-set order and each plan's valid dose-1
+// minAge m, e is named when
+//   - m is not certainly at or before u's min, or
+//   - e is below u, e's window shares a day with u's, m is not certainly
+//     at or before e's max, and no bracket g below u with m certainly at
+//     or before g's max is in effect on every day the windows of e and u
+//     share (within). On such a day u's reach starts at or after g's max.
+//
+// A tolerance only lowers the check of a given dose, so it is not read. An
+// absent or invalid minAge has its own Reject.
+func aboveReachOf(series []Series, i int, group []int) string {
+	u := series[i]
+	if !validBracket(u.StartAge) || emptyWindow(u.ValidFrom, u.ValidTo) {
+		return ""
+	}
+	start := u.StartAge.Min
+	type lowerBracket struct {
+		Series
+		below bool // its max is certainly at or before u's min
+	}
+	var lower []lowerBracket
+	for _, j := range group {
+		e := series[j]
+		if j == i || !validBracket(e.StartAge) || emptyWindow(e.ValidFrom, e.ValidTo) || SpanAtMost(start, e.StartAge.Min) {
+			continue
+		}
+		lower = append(lower, lowerBracket{Series: e, below: e.StartAge.Max != nil && SpanAtMost(*e.StartAge.Max, start)})
+	}
+	// covered reports whether a bracket g below u, with m certainly at or
+	// before its max, is in effect on every day e's and u's windows share.
+	covered := func(e lowerBracket, m Span) bool {
+		from, to := later(e.ValidFrom, u.ValidFrom), earlier(e.ValidTo, u.ValidTo)
+		return slices.ContainsFunc(lower, func(g lowerBracket) bool {
+			return g.below && SpanAtMost(m, *g.StartAge.Max) && within(from, to, g.ValidFrom, g.ValidTo)
+		})
+	}
+	for _, e := range lower {
+		for _, pl := range u.Plans {
+			if len(pl.Doses) == 0 || pl.Doses[0].MinAge == nil || !pl.Doses[0].MinAge.valid() {
+				continue
+			}
+			m := *pl.Doses[0].MinAge
+			if !SpanAtMost(m, start) ||
+				e.below && windowsOverlap(e.Series, u) && !SpanAtMost(m, *e.StartAge.Max) && !covered(e, m) {
+				return e.ID
 			}
 		}
 	}

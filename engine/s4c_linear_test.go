@@ -132,6 +132,10 @@ func TestCompileManySeriesInEffect(t *testing.T) {
 			return oneDiseaseSnapshot(products, series...)
 		}},
 		{"one bracketed group", 0, func(n int) *ruleset.Snapshot {
+			// Dose 1 at birth: a minAge of P6W would put it above g1's
+			// reach, which Validate rejects since issue #95
+			// (FIRST_DOSE_MIN_AGE_ABOVE_REACH).
+			doses := []ruleset.DoseRule{rule(t, "P0D", "", "", ruleset.FromBirth, "P2M"), doses[1]}
 			var series []ruleset.Series
 			for k := range n {
 				series = append(series, ws(t, qSeries(t, fmt.Sprintf("g%d", k), "", "", "", doses), start.AddDays(7*k).String(), "",

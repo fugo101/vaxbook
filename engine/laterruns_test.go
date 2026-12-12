@@ -960,7 +960,7 @@ func TestLaterRunSplitAtB(t *testing.T) {
 // give ⚪ BIRTH_DATE_IMPRECISE{fullBirthDate}; dates alone still never make
 // results differ. One dose each: w (until 2026-02-15, no bracket) minAge
 // P50W due birth + P50W; from 2026-02-15, x [6w, 1y) minAge P6W due birth
-// + P2M and y [1y, —) minAge P56W due birth + P56W. Birth month 2025-02,
+// + P2M and y [1y, —) minAge P1Y due birth + P56W. Birth month 2025-02,
 // no dose, today 2025-12-01. Today's choice is w alone, one sub-range.
 //   - 02-01: {1, 2026-01-17, 01-17, 01-24}, O < B, no run, 🟡.
 //   - 02-28: {1, 2026-02-13, 02-13, 02-20}, O ≥ B. The run at B chooses x
@@ -972,23 +972,26 @@ func TestLaterRunSplitAtB(t *testing.T) {
 //
 // Only 02-28 ran B → ⚪ [BIRTH_DATE_IMPRECISE{fullBirthDate}], est,
 // seriesUsed [w]. Before Q123 the dates agreed on the latest's: 🟡 {1,
-// 2026-02-13, 2026-02-13, 2026-02-20}, est; for a birth date of 2025-02-15
-// a dose on 2026-02-15 (age 1y, so y) is DOSE_INVALID{minAge}.
+// 2026-02-13, 2026-02-13, 2026-02-20}, est. That mattered while y's minAge
+// was P56W: for a birth date of 2025-02-15 a dose on 2026-02-15 (age 1y,
+// so y) was DOSE_INVALID{minAge}. Validate now rejects that minAge as
+// FIRST_DOSE_MIN_AGE_ABOVE_REACH (issue #95), so y's is P1Y.
 //
 // Two dates that ran the same B with different series disagree too. w with
 // minAge P52W due birth + P52W, and the boundary on 2026-02-01 (x open at B
 // iff b + 1y > B, c = 02-02):
 //   - 02-01: {1, 2026-01-31, 01-31, 02-07}; the run at B chooses y (age 1y
-//     at B): E_B = Du_B = 56w@b = 02-28, O_B = 03-07, e_B = 02-28 → {1,
-//     2026-02-28, 02-28, 03-07}, 🟡.
+//     at B): E_B = 1y@b = B, Du_B = 56w@b = 02-28, O_B = 03-07, and today's
+//     e = 01-31 < B → {1, 2026-01-31, 02-28, 03-07}, 🟡.
 //   - 02-28: {1, 2026-02-27, 02-27, 03-06}; the run at B chooses x, e_B = B,
 //     today's e = 02-27 is not before B, so E\* = B → {1, 2026-02-01, 02-27,
 //     03-06}, 🟡. The split adds c = 02-02: {1, 02-01, 02-01, 02-08}, run
 //     at B with x, E\* = B → {1, 2026-02-01, 02-01, 02-08}, 🟡.
 //
 // → ⚪ [BIRTH_DATE_IMPRECISE{fullBirthDate}], est, seriesUsed [w]. Before
-// Q123: 🟡 {1, 2026-02-01, 2026-02-27, 2026-03-06}, est; for a birth date
-// of 2025-02-01 a dose on 2026-02-01 (age 1y, so y) is DOSE_INVALID{minAge}.
+// Q123: 🟡 {1, 2026-02-01, 2026-02-27, 2026-03-06}, est; with y's old
+// minAge P56W, a dose on 2026-02-01 for a birth date of 2025-02-01 (age
+// 1y, so y) was DOSE_INVALID{minAge}.
 // With the later runs switched off both cases show today's latest dates.
 //
 // Later runs that differ give the hint as usual (Q127 (a)): the first
@@ -1021,7 +1024,7 @@ func TestLaterRunStepFourRuns(t *testing.T) {
 		snap := oneDiseaseSnapshot(nil,
 			ws(t, one("w", c.w, c.w), "", c.b, "", ""),
 			ws(t, one("x", "P6W", "P2M"), c.b, "", "P6W", "P1Y"),
-			ws(t, one("y", "P56W", "P56W"), c.b, "", "P1Y", ""),
+			ws(t, one("y", "P1Y", "P56W"), c.b, "", "P1Y", ""),
 		)
 		e := newEngine(t, snap, warnCodes(snap)...)
 		month, used := monthDate("2025-02"), []string{"w"}

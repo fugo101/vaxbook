@@ -2354,14 +2354,14 @@ func TestPropertyUnknownProductVersions(t *testing.T) {
 		from := func(sr ruleset.Series, min, max string) ruleset.Series { return ws(t, sr, "2020-01-01", "", min, max) }
 		s2 := twoDose(t, "s2", "", "P13M", "P4W")
 		s2.Plans[0].Doses[0] = tolerant(t, s2.Plans[0].Doses[0], "P8W")
-		above, differs := ruleset.FirstDoseMinAgeAboveStartAge, ruleset.FirstDoseMinAgeDiffers
+		above, differs, reach := ruleset.FirstDoseMinAgeAboveStartAge, ruleset.FirstDoseMinAgeDiffers, ruleset.FirstDoseMinAgeAboveReach
 		pairs := []struct {
 			series []ruleset.Series
 			warns  []ruleset.ProblemCode
 		}{
-			{[]ruleset.Series{from(threeDose(t, "s1", "", "P13M", "P4W"), "P6W", "P1Y"), from(s2, "P1Y", "")}, []ruleset.ProblemCode{above, above}},
+			{[]ruleset.Series{from(threeDose(t, "s1", "", "P13M", "P4W"), "P6W", "P1Y"), from(s2, "P1Y", "")}, []ruleset.ProblemCode{above, reach, above}},
 			{[]ruleset.Series{from(twoDose(t, "s-young", "", "P6W", "P4W"), "P6W", "P1Y"), from(threeDose(t, "s-old", "", "P13M", "P4W"), "P1Y", "")},
-				[]ruleset.ProblemCode{above, differs}},
+				[]ruleset.ProblemCode{reach, above, differs}},
 		}
 		gOld := ws(t, threeDose(t, "g-old", "", "P6W", "P4W"), "", "2020-01-01", "", "")
 		qOld := ws(t, threeDose(t, "q-old", "q", "P6W", "P4W"), "", "2020-01-01", "", "")
@@ -2394,7 +2394,7 @@ func TestPropertyUnknownProductVersions(t *testing.T) {
 						series = append(series, twoDose(t, "xa", "px", "P6W", "P4W"))
 					}
 					s := oneDiseaseSnapshot([]string{"q", "px"}, series...)
-					e := newEngine(t, s, pair.warns...)
+					e := newEngineUnchecked(t, s, pair.warns...)
 					for _, birth := range []engine.RecalledDate{dayDate("2016-06-26"), monthDate("2016-06")} {
 						for mask := range 1 << len(days) {
 							n := bits.OnesCount(uint(mask))

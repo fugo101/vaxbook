@@ -714,3 +714,316 @@ func matchedBrackets(a engine.Assessment) map[string]bool {
 	}
 	return m
 }
+
+// TestPropertyBracketMinAgeOnShownDates (issue #95, P1, Q235, Q239–Q242):
+// for a snapshot that ruleset.Validate accepts, with no dose of a disease
+// whose product group has several start-age brackets, a dose 1 of a shown
+// product (of no product when none is shown) on the shown due or overdue
+// date is never DOSE_INVALID or DOSE_POSSIBLY_INVALID for its minimum age.
+// The bracket whose reach holds that date judges the dose; its reach can
+// start below its min (a gap is the upper bracket's, Q33), and on a day
+// when the bracket just below has ended, at an older bracket's max, so
+// FIRST_DOSE_MIN_AGE_ABOVE_REACH bounds dose 1's minAge by each of them.
+// The birth date is day-precise. A day before today that lands in the
+// reach of a series outside today's choice and fails its minimum age is
+// skipped, as in TestPropertyDoseOnEarliestDateCounts (reachedBracketSkip,
+// Q113 (a)).
+//
+// The inputs are randomDayInput's with the doses removed, on every
+// fixture with a bracketed disease (minimal-start-age-groups~windows
+// included, and its named seeds of TestPropertyStartAgeGroupsWindowsSeeds),
+// bracketAboveCase's groups (issue #46: upper brackets with their own
+// maximum ages, so a shown date can be capped; dose 1's minAge is P6W in
+// every bracket, so none has the shape), and bracketMinAgeCase's groups,
+// which draw an upper bracket's dose-1 minAge at, between and above its
+// floor and min. Counters fail the test when no draw is rejected with
+// FIRST_DOSE_MIN_AGE_ABOVE_REACH (the generator no longer draws the
+// shape), or when no checked date lies in another bracket's reach, in a
+// gap below a bracket, or in a reach that grew down because the bracket
+// below it has ended.
+func TestPropertyBracketMinAgeOnShownDates(t *testing.T) {
+	t.Parallel()
+	var c minAgeShownCounts
+	for _, fx := range fixtures(t) {
+		if !slices.ContainsFunc(fx.snap.Series, func(sr ruleset.Series) bool { return sr.StartAge != nil }) {
+			continue
+		}
+		rng := rand.New(rand.NewPCG(95, uint64(len(fx.name))))
+		for range propertyRuns {
+			in := randomDayInput(t, rng, fx.snap)
+			in.Doses = []engine.DoseRecord{}
+			c.add(checkMinAgeOnShownDates(t, fx, in))
+		}
+	}
+	for _, seed := range []uint64{3, 8, 10, 18, 19, 24, 27, 31, 32, 36, 38, 40, 41, 153} {
+		fx := seededVariant(t, "minimal-start-age-groups", "~windows", fixtureWindows(t), seed)
+		rng := rand.New(rand.NewPCG(95, seed))
+		for range propertyRuns / 4 {
+			in := randomDayInput(t, rng, fx.snap)
+			in.Doses = []engine.DoseRecord{}
+			c.add(checkMinAgeOnShownDates(t, fx, in))
+		}
+	}
+	above := rand.New(rand.NewPCG(95, 46))
+	for cases := 0; cases < propertyRuns; {
+		fx, in, ok := bracketAboveCase(t, above)
+		if !ok {
+			continue
+		}
+		cases++
+		c.add(checkMinAgeOnShownDates(t, fx, in))
+	}
+	rng := rand.New(rand.NewPCG(95, 95))
+	shape := 0
+	for cases := 0; cases < propertyRuns; {
+		fx, in, problems := bracketMinAgeCase(t, rng)
+		if len(ruleset.Rejects(problems)) > 0 {
+			if slices.ContainsFunc(problems, func(p ruleset.Problem) bool { return p.Code == ruleset.FirstDoseMinAgeAboveReach }) {
+				shape++
+			}
+			continue
+		}
+		cases++
+		c.add(checkMinAgeOnShownDates(t, fx, in))
+	}
+	t.Logf("%+v, %d generated groups rejected with FIRST_DOSE_MIN_AGE_ABOVE_REACH", c, shape)
+	switch {
+	case shape == 0:
+		t.Error("no generated group was rejected with FIRST_DOSE_MIN_AGE_ABOVE_REACH: bracketMinAgeCase no longer draws the shape")
+	case c.other == 0:
+		t.Error("no checked date lay in the reach of a bracket other than the shown series")
+	case c.gap == 0:
+		t.Error("no checked date lay in a gap below a bracket")
+	case c.grown == 0:
+		t.Error("no checked date lay in a reach that grew down because the bracket just below it had ended")
+	}
+}
+
+// minAgeShownCounts counts TestPropertyBracketMinAgeOnShownDates's checked
+// doses (checked), the days skipped as reachedBracketSkip says (skipped),
+// and the checked days that lie in the reach of a series outside the
+// assessment's seriesUsed (other), in a gap below that series' bracket
+// (gap), and in its reach on a day when a bracket of its group that ended
+// would have held them (grown).
+type minAgeShownCounts struct{ checked, skipped, other, gap, grown int }
+
+func (c *minAgeShownCounts) add(o minAgeShownCounts) {
+	c.checked += o.checked
+	c.skipped += o.skipped
+	c.other += o.other
+	c.gap += o.gap
+	c.grown += o.grown
+}
+
+// checkMinAgeOnShownDates checks TestPropertyBracketMinAgeOnShownDates on
+// one no-dose input with a day-precise birth date.
+func checkMinAgeOnShownDates(t *testing.T, fx fixture, in engine.Input) minAgeShownCounts {
+	t.Helper()
+	var c minAgeShownCounts
+	b, _, ok := testPeriod(in.Profile.Birth, in.Today)
+	if !ok || in.Profile.Birth.Precision != engine.Day {
+		return c
+	}
+	out, _ := evaluate(t, fx.engine, fx.snap, in)
+	for i, a := range out.Assessments {
+		if a.NextDose == nil || a.NextDose.Number != 1 || !multiBracket(fx.snap, a.Disease) {
+			continue
+		}
+		products := []*string{nil}
+		if len(a.Products) > 0 {
+			products = nil
+			for j := range a.Products {
+				products = append(products, &a.Products[j])
+			}
+		}
+		for _, day := range []engine.Date{a.NextDose.Due, a.NextDose.Overdue} {
+			for _, p := range products {
+				if reachedBracketSkip(fx, in, a.Disease, day, p) {
+					c.skipped++
+					continue
+				}
+				next := cloneInput(in)
+				next.Today = slices.MaxFunc([]engine.Date{in.Today, day}, engine.Date.Compare)
+				rec := engine.DoseRecord{ID: "shown-dose-one", Diseases: []string{a.Disease}, Date: dayDate(day.String()), Product: p}
+				next.Doses = append(next.Doses, rec)
+				after, _ := evaluate(t, fx.engine, fx.snap, next)
+				got := after.Assessments[i]
+				for _, r := range got.Reasons {
+					if (r.Code == engine.ReasonDoseInvalid || r.Code == engine.ReasonDosePossiblyInvalid) && r.Params.Dose == rec.ID &&
+						slices.Contains(r.Params.Checks, engine.CheckMinAge) {
+						product := "no product"
+						if p != nil {
+							product = *p
+						}
+						t.Fatalf("%s %s: a dose 1 of %s on the shown day %s (next dose %+v) is %s{minAge}\nbefore %+v\nafter  %+v\ninput %+v",
+							fx.name, a.Disease, product, day, *a.NextDose, r.Code, a, got, in)
+					}
+				}
+				c.checked++
+				c.add(reachKind(fx.snap, a, b, next.Today, day))
+			}
+		}
+	}
+	return c
+}
+
+// multiBracket reports whether a product group of the disease has two
+// series with a start-age bracket, in any window.
+func multiBracket(s *ruleset.Snapshot, disease string) bool {
+	groups := map[string]int{}
+	for _, sr := range s.Series {
+		if sr.Disease != disease || sr.StartAge == nil {
+			continue
+		}
+		g := "\x00"
+		if sr.Product != nil {
+			g = *sr.Product
+		}
+		groups[g]++
+		if groups[g] > 1 {
+			return true
+		}
+	}
+	return false
+}
+
+// reachKind classifies a checked day for the counters: the series whose
+// reach holds day in the segment in effect on asOf, by group (reachAt),
+// outside a's seriesUsed (other); and, before that series' min, day in the
+// bracket of a series of that group that is not in effect on asOf (grown),
+// else day in a gap below it (gap).
+func reachKind(s *ruleset.Snapshot, a engine.Assessment, b, asOf, day engine.Date) minAgeShownCounts {
+	var c minAgeShownCounts
+	seg := snapshotOn(s, asOf)
+	groups := map[string][]ruleset.Series{}
+	for _, sr := range seg.Series {
+		if sr.Disease == a.Disease && sr.StartAge != nil {
+			g := "\x00"
+			if sr.Product != nil {
+				g = *sr.Product
+			}
+			groups[g] = append(groups[g], sr)
+		}
+	}
+	for _, group := range groups {
+		if len(group) < 2 {
+			continue
+		}
+		sr := reachAt(group, b, day)
+		if slices.Contains(a.SeriesUsed, sr.ID) {
+			continue
+		}
+		c.other = 1
+		if !day.Before(b.AddSpan(sr.StartAge.Min)) {
+			continue
+		}
+		// Below sr's min: in the bracket of a series of the group that is
+		// not in effect on asOf (grown), else in a gap below sr (gap).
+		if slices.ContainsFunc(s.Series, func(e ruleset.Series) bool {
+			return e.Disease == a.Disease && e.StartAge != nil && e.StartAge.Max != nil && !inEffect(e, asOf) &&
+				(e.Product == nil) == (sr.Product == nil) && (e.Product == nil || *e.Product == *sr.Product) &&
+				!day.Before(b.AddSpan(e.StartAge.Min)) && day.Before(b.AddSpan(*e.StartAge.Max))
+		}) {
+			c.grown = 1
+		} else {
+			c.gap = 1
+		}
+	}
+	return c
+}
+
+// bracketMinAgeCase draws a no-dose input and a generic group of two or
+// three start-age brackets in months for
+// TestPropertyBracketMinAgeOnShownDates (issue #95), with the group's
+// Validate problems; the caller checks only the accepted draws.
+//   - A gap of 1–6 months lies below the second bracket one time in three.
+//   - Each upper bracket's dose-1 minAge is at the lowest bracket's max, at
+//     its floor (the max below), in the gap, at its min, or 1–3 months
+//     above its min, written in weeks one time in four (the 28/31-day
+//     band); the lowest bracket's is at birth or 1–3 months past its min.
+//     At the lowest max, the top bracket of three is accepted when the
+//     middle one ends, so its reach that grew down is checked.
+//   - Dose 1 is due from 1 month before its bracket's max to 3 months
+//     past it, with a buffer of 1–6 weeks one time in four, so due and
+//     overdue dates fall in the reach above.
+//   - One time in two the group is split at a date in [today, today + 1y]
+//     into "-old" copies before it (each with its own dose-1 minAge drawn
+//     the same way) and the group after it; in a three-bracket group the
+//     middle bracket then ends at that date instead one time in two, so
+//     that the top bracket's reach grows down to the lowest max.
+//
+// The birth date makes the age today fall anywhere below the last floor +
+// 8 months.
+func bracketMinAgeCase(t *testing.T, rng *rand.Rand) (fixture, engine.Input, []ruleset.Problem) {
+	t.Helper()
+	months := func(n int) string { return fmt.Sprintf("P%dM", n) }
+	n := 2 + rng.IntN(2)
+	mins, maxes := []int{0}, []int{}
+	for k := range n - 1 {
+		maxes = append(maxes, mins[k]+6+rng.IntN(19))
+		next := maxes[k]
+		if k == 0 && rng.IntN(3) == 0 {
+			next += 1 + rng.IntN(6)
+		}
+		mins = append(mins, next)
+	}
+	group := func(suffix string) []ruleset.Series {
+		var series []ruleset.Series
+		for k := range n {
+			minAge := "P0D"
+			switch {
+			case k == 0 && rng.IntN(2) == 0:
+				minAge = months(1 + rng.IntN(3))
+			case k > 0:
+				m := []int{maxes[0], maxes[k-1], maxes[k-1] + rng.IntN(mins[k]-maxes[k-1]+1), mins[k], mins[k] + 1 + rng.IntN(3)}[rng.IntN(5)]
+				minAge = months(m)
+				if rng.IntN(4) == 0 {
+					minAge = fmt.Sprintf("P%dW", (m*365/12+rng.IntN(7))/7)
+				}
+			}
+			top := mins[k] + 12
+			if k < n-1 {
+				top = maxes[k]
+			}
+			d1 := rule(t, minAge, "", "", ruleset.FromBirth, months(max(1, top-1+rng.IntN(5))))
+			if rng.IntN(4) == 0 {
+				d1.Buffer = spanOf(t, fmt.Sprintf("P%dW", 1+rng.IntN(6)))
+			}
+			sr := qSeries(t, fmt.Sprintf("m%d%s", k, suffix), "", "", "", []ruleset.DoseRule{d1})
+			maxAge := ""
+			if k < n-1 {
+				maxAge = months(maxes[k])
+			}
+			series = append(series, ws(t, sr, "", "", months(mins[k]), maxAge))
+		}
+		return series
+	}
+	series := group("")
+	today := mustDate(t, "2020-01-01").AddDays(rng.IntN(3650))
+	if rng.IntN(2) == 0 {
+		y, m, d := today.AddDays(rng.IntN(366)).YMD()
+		cut := &ruleset.Date{Year: y, Month: m, Day: d}
+		if n == 3 && rng.IntN(2) == 0 {
+			series[1].ValidTo = cut
+		} else {
+			before := group("-old")
+			for i := range series {
+				before[i].ValidTo = cut
+				series[i].ValidFrom = cut
+			}
+			series = append(before, series...)
+		}
+	}
+	s := oneDiseaseSnapshot(nil, series...)
+	problems := ruleset.Validate(s)
+	if len(ruleset.Rejects(problems)) > 0 {
+		return fixture{}, engine.Input{}, problems
+	}
+	e, err := engine.New(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	birth := today.AddDays(-rng.IntN((mins[n-1] + 8) * 31))
+	in := engine.Input{Today: today, Profile: engine.Profile{Birth: dayDate(birth.String())}, Doses: []engine.DoseRecord{}}
+	return fixture{name: "bracket-min-age", snap: s, engine: e}, in, problems
+}

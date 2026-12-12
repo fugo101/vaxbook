@@ -287,6 +287,8 @@ func TestProblemCodeStrings(t *testing.T) {
 		PrePregnancyNoLiveProduct: "PRE_PREGNANCY_NO_LIVE_PRODUCT",
 		// #85: one Reject.
 		ExtraDoseProductOfferedBeforeMaxAge: "EXTRA_DOSE_PRODUCT_OFFERED_BEFORE_MAX_AGE",
+		// #95: one Reject.
+		FirstDoseMinAgeAboveReach: "FIRST_DOSE_MIN_AGE_ABOVE_REACH",
 	}
 	for c, s := range want {
 		if string(c) != s {

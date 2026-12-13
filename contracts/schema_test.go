@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/fugo101/vaxbook/engine"
@@ -481,6 +482,33 @@ func TestSchemaEnumsMatchConstants(t *testing.T) {
 		if got := enum(c.def, c.member); !slices.Equal(got, c.want) {
 			t.Errorf("$defs/%s.%s enum %v, Go constants %v", c.def, c.member, got, c.want)
 		}
+	}
+}
+
+// TestSuspensionKindsAgree: GET /api/v1/ruleset/current sends suspensions in
+// the engine.Input shape (issue #104, Q224), so the Suspension.kind enum of
+// openapi.yaml lists exactly the engine's SuspensionKind constants, as the
+// rule set schema's does (TestSchemaEnumsMatchConstants).
+func TestSuspensionKindsAgree(t *testing.T) {
+	t.Parallel()
+	doc, err := openapi3.NewLoader().LoadFromFile("openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := doc.Components.Schemas["Suspension"]
+	if ref == nil || ref.Value == nil || ref.Value.Properties["kind"] == nil {
+		t.Fatal("openapi.yaml has no Suspension.kind")
+	}
+	var got []string
+	for _, v := range ref.Value.Properties["kind"].Value.Enum {
+		s, _ := v.(string)
+		got = append(got, s)
+	}
+	slices.Sort(got)
+	want := []string{string(engine.SuspendDisease), string(engine.SuspendSeries), string(engine.SuspendRule)}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("openapi.yaml Suspension.kind enum %v, Go constants %v", got, want)
 	}
 }
 

@@ -1,0 +1,139 @@
+{
+  "version": "illustrative-vn-s2",
+  "illustrative": true,
+  "diseases": [
+    {
+      "id": "pertussis",
+      "name": "Ho gà"
+    },
+    {
+      "id": "measles",
+      "name": "Sởi"
+    },
+    {
+      "id": "hpv",
+      "name": "HPV"
+    }
+  ],
+  "series": [
+    {
+      "id": "pertussis-primary",
+      "disease": "pertussis",
+      "stage": "childhood",
+      "plans": [
+        {
+          "id": "p-2-3-4",
+          "doses": [
+            {
+              "minAge": "P6W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P2M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P3M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P4M"
+              }
+            }
+          ]
+        },
+        {
+          "id": "p-2-4-6",
+          "doses": [
+            {
+              "minAge": "P6W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P2M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P4M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P6M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "measles-primary",
+      "disease": "measles",
+      "stage": "childhood",
+      "plans": [
+        {
+          "id": "main",
+          "doses": [
+            {
+              "minAge": "P9M",
+              "recommended": {
+                "from": "birth",
+                "offset": "P9M"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "birth",
+                "offset": "P18M"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hpv-generic",
+      "disease": "hpv",
+      "stage": "childhood",
+      "plans": [
+        {
+          "id": "p-0-2-6",
+          "doses": [
+            {
+              "minAge": "P9Y",
+              "recommended": {
+                "from": "birth",
+                "offset": "P9Y"
+              }
+            },
+            {
+              "minInterval": "P4W",
+              "recommended": {
+                "from": "firstDose",
+                "offset": "P2M"
+              }
+            },
+            {
+              "minInterval": "P12W",
+              "minIntervalFromFirst": "P5M",
+              "recommended": {
+                "from": "firstDose",
+                "offset": "P6M"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

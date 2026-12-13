@@ -178,6 +178,9 @@ func TestUndeclaredContentTypeGets415(t *testing.T) {
 	}
 }
 
+// TestEveryAPIResponseIsNoStore: every response under /api/v1, success or
+// problem, is no-store (SAD §9) and names the current rule set in
+// X-RuleSet-Version (issue #104, Q279).
 func TestEveryAPIResponseIsNoStore(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -187,8 +190,14 @@ func TestEveryAPIResponseIsNoStore(t *testing.T) {
 		if rec.Code != want {
 			t.Errorf("%s: status %d, want %d; body %s", name, rec.Code, want, rec.Body)
 		}
-		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		// The headers as written: rec.Header() would also show a header set
+		// after the response was written, which a client never receives.
+		hdr := rec.Result().Header
+		if got := hdr.Get("Cache-Control"); got != "no-store" {
 			t.Errorf("%s (%d): Cache-Control = %q, want no-store", name, rec.Code, got)
+		}
+		if got := hdr.Get(httpapi.RuleSetVersionHeader); got != h.ruleSet.Version {
+			t.Errorf("%s (%d): X-RuleSet-Version = %q, want %q", name, rec.Code, got, h.ruleSet.Version)
 		}
 		return rec
 	}

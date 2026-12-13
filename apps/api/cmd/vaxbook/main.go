@@ -23,6 +23,7 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/clock"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/config"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/logging"
+	"github.com/fugo101/vaxbook/apps/api/internal/rulesource"
 	"github.com/fugo101/vaxbook/apps/api/internal/store"
 )
 
@@ -40,6 +41,12 @@ func run() error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
+	}
+	// Before the database: a snapshot that does not load, or an illustrative
+	// one in prod, stops the binary as a refused mailer does (Q221).
+	rules, err := rulesource.Embedded(cfg.Env)
+	if err != nil {
+		return err
 	}
 	logger := logging.New(os.Stdout, cfg.LogLevel)
 	slog.SetDefault(logger)
@@ -70,6 +77,7 @@ func run() error {
 		Identity: identity.New(client, mailer, clock.Real{}, cfg.OTPPepper),
 		Ping:     db.PingContext,
 		Logger:   logger,
+		RuleSet:  func() *rulesource.Current { return rules },
 	})
 	if err != nil {
 		return err

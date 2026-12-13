@@ -41,7 +41,7 @@ Before you open a PR, run the same check as CI:
 go tool -modfile=tools/go.mod task gen:check lint test
 ```
 
-This works without Task installed. `test` needs a running Docker daemon (the tests start a throwaway Postgres with testcontainers) and Node 26 (the engine tests also run as WASM). A docs-only change needs no local Go check; CI still runs the full check. Check that links resolve and that the change has no personal identifiers. `go test ./internal/repocheck` is relevant when you touch workflows, the Dockerfile or the tool pins.
+This works without Task installed. `test` needs a running Docker daemon (the tests start a throwaway Postgres with testcontainers) and Node 26 (the engine tests also run as WASM). A docs-only change needs no local Go check; CI still runs the full check. Check that links resolve and that the change has no personal identifiers. `go test ./internal/repocheck` is relevant when you touch workflows, the Dockerfile or the tool pins, and `go tool -modfile=tools/go.mod task docker:smoke` (CI's image smoke test) when you touch the Dockerfile, `apps/api/cmd` or the configuration.
 
 ## Branches, commits and PR titles
 

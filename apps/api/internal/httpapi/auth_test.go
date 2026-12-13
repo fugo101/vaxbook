@@ -1,13 +1,18 @@
 package httpapi_test
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/fugo101/vaxbook/apps/api/internal/httpapi"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/storetest"
 )
 
 func TestRequestOTPAnswersTheSameForKnownAndUnknownEmails(t *testing.T) {
@@ -202,6 +207,60 @@ func TestCodeExpiresAfterTenMinutes(t *testing.T) {
 	requireProblem(t, h.verify("a@example.com", code), http.StatusBadRequest)
 }
 
+// The other side of the boundary (issue #101): one second before its ten
+// minutes end, the code still signs in.
+func TestCodeIsStillValidAtNineMinutesFiftyNine(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.requestOTP("a@example.com")
+	h.clock.Advance(10*time.Minute - time.Second)
+	if rec := h.verify("a@example.com", h.mailer.code(t, "a@example.com")); rec.Code != http.StatusOK {
+		t.Fatalf("verify at 9m59s: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// TestConcurrentFirstRequestsSendOneCode forces two first requests for one
+// email to race to the insert (issue #101, Q275). The test holds a SHARE lock
+// on otp_challenges: both requests' SELECT ... FOR UPDATE pass it and find no
+// row, and both inserts wait for it. Once both wait, the test lets them go. One
+// insert wins; the other hits the unique index on email_hash, which must give
+// 429 (not 500), and only one code is sent.
+func TestConcurrentFirstRequestsSendOneCode(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	lock, err := h.db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Rollback() }()
+	if _, err := lock.ExecContext(t.Context(), "LOCK TABLE otp_challenges IN SHARE MODE"); err != nil {
+		t.Fatal(err)
+	}
+
+	recs := make([]*httptest.ResponseRecorder, 2)
+	var wg sync.WaitGroup
+	for i := range recs {
+		wg.Go(func() { recs[i] = h.requestOTP("new@example.com") })
+	}
+	storetest.WaitForLockWaiters(t, h.db, "otp_challenges", len(recs))
+	if err := lock.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+
+	slices.SortFunc(recs, func(a, b *httptest.ResponseRecorder) int { return a.Code - b.Code })
+	if recs[0].Code != http.StatusAccepted {
+		t.Fatalf("statuses %d and %d, want 202 and 429; bodies %s %s", recs[0].Code, recs[1].Code, recs[0].Body, recs[1].Body)
+	}
+	requireProblem(t, recs[1], http.StatusTooManyRequests)
+	if got := recs[1].Header().Get("Retry-After"); got != "60" {
+		t.Errorf("Retry-After = %q, want 60", got)
+	}
+	if h.mailer.sent != 1 {
+		t.Fatalf("sent %d codes, want 1", h.mailer.sent)
+	}
+}
+
 func TestNewCodeInvalidatesThePreviousOne(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -296,6 +355,19 @@ func TestSessionIsExtendedByUseAndExpiresWhenIdle(t *testing.T) {
 	requireProblem(t, h.do(req{method: http.MethodGet, path: "/api/v1/me", cookie: token}), http.StatusUnauthorized)
 }
 
+// The other side of the boundary (issue #101): a session unused for one second
+// less than 30 days is still live. The end of
+// TestSessionIsExtendedByUseAndExpiresWhenIdle pins the expiry itself.
+func TestSessionIsStillValidJustBeforeThirtyIdleDays(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	token, _ := h.signIn("a@example.com")
+	h.clock.Advance(30*24*time.Hour - time.Second)
+	if rec := h.do(req{method: http.MethodGet, path: "/api/v1/me", cookie: token}); rec.Code != http.StatusOK {
+		t.Fatalf("/me after 30 days less 1s idle: %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestWritesRequireTheCSRFHeader(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -378,6 +450,77 @@ func TestLogsHoldNoEmailOrCode(t *testing.T) {
 	}
 	if !strings.Contains(logs, `"route":"POST /api/v1/auth/otp"`) {
 		t.Errorf("access log does not name the route:\n%s", logs)
+	}
+}
+
+// TestStoredDataHoldsNoEmailCodeOrToken reads the tables directly (issue #101,
+// SAD §9): a pending challenge holds neither its email nor its code, as text or
+// as bytes, and a session row holds neither the cookie token nor the random
+// bytes it encodes. Whole rows are read, so a column added later is checked too.
+func TestStoredDataHoldsNoEmailCodeOrToken(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	const email = "secret.person@example.com"
+	token, _ := h.signIn(email)
+	h.clock.Advance(time.Minute)
+	if rec := h.requestOTP(email); rec.Code != http.StatusAccepted {
+		t.Fatalf("request otp: %d %s", rec.Code, rec.Body)
+	}
+	code := h.mailer.code(t, email)
+
+	rows := func(query string) []string {
+		t.Helper()
+		rs, err := h.db.QueryContext(t.Context(), query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = rs.Close() }()
+		var out []string
+		for rs.Next() {
+			var row string
+			if err := rs.Scan(&row); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, row)
+		}
+		if err := rs.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	// to_jsonb renders bytea as "\\x" and lowercase hex.
+	challenges := rows(`SELECT to_jsonb(c)::text FROM otp_challenges c`)
+	if len(challenges) != 1 {
+		t.Fatalf("%d challenges, want 1", len(challenges))
+	}
+	for name, s := range map[string]string{
+		"email":          email,
+		"email as bytes": hex.EncodeToString([]byte(email)),
+		"code":           `"` + code + `"`,
+		"code as bytes":  hex.EncodeToString([]byte(code)),
+	} {
+		if strings.Contains(challenges[0], s) {
+			t.Errorf("otp_challenges holds the %s: %s", name, challenges[0])
+		}
+	}
+
+	sessions := rows(`SELECT to_jsonb(s)::text FROM sessions s`)
+	if len(sessions) != 1 {
+		t.Fatalf("%d sessions, want 1", len(sessions))
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, s := range map[string]string{
+		"cookie token":          token,
+		"cookie token as bytes": hex.EncodeToString([]byte(token)),
+		"token's random bytes":  hex.EncodeToString(raw),
+	} {
+		if strings.Contains(sessions[0], s) {
+			t.Errorf("sessions holds the %s: %s", name, sessions[0])
+		}
 	}
 }
 

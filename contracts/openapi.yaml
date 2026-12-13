@@ -14,6 +14,9 @@ info:
       methods gets 405 with `Allow`. A path that is not in canonical form (an
       empty, `.` or `..` segment) gets 404, never a redirect.
     - Every response carries `Cache-Control: no-store`.
+    - A request body is sent with a `Content-Type` its operation declares,
+      or the request gets 415. A JSON body is exactly one JSON value: data
+      after it gets 400 `malformed request body`.
     - Every write request must carry the header `X-VaxBook-CSRF: 1` (SAD §8).
     - Authenticated operations declare the `session` security scheme; the
       `__Host-session` cookie is set by `POST /auth/otp/verify` (ADR-0010).
@@ -55,6 +58,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "413":
           $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
@@ -94,6 +99,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "413":
           $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "500":
           $ref: "#/components/responses/InternalServerError"
 
@@ -244,6 +251,12 @@ components:
             $ref: "#/components/schemas/Problem"
     ContentTooLarge:
       description: The request body is larger than the server accepts.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    UnsupportedMediaType:
+      description: The request body's `Content-Type` is not one the operation declares.
       content:
         application/problem+json:
           schema:

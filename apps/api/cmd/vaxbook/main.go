@@ -76,7 +76,6 @@ func run() error {
 	}
 
 	srv := &http.Server{
-		Addr:              cfg.HTTPAddr,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
@@ -87,10 +86,16 @@ func run() error {
 		// requests finish (Shutdown drains them), not cancel their DB work.
 	}
 
+	// Listen before logging, so the log names the bound address (a port of 0
+	// gets a free one; the shutdown test relies on it).
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.HTTPAddr)
+	if err != nil {
+		return err
+	}
 	errc := make(chan error, 1)
 	go func() {
-		logger.Info("listening", slog.String("addr", cfg.HTTPAddr), slog.String("env", string(cfg.Env)))
-		errc <- srv.ListenAndServe()
+		logger.Info("listening", slog.String("addr", ln.Addr().String()), slog.String("env", string(cfg.Env)))
+		errc <- srv.Serve(ln)
 	}()
 
 	select {

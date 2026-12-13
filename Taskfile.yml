@@ -149,3 +149,9 @@ tasks:
     desc: Build the container image
     cmds:
       - docker build -t {{.IMAGE}} .
+
+  docker:smoke:
+    desc: Build the image and run CI's smoke test on it against a throwaway Postgres (scripts/image-smoke.sh)
+    deps: [docker:build]
+    cmds:
+      - bash scripts/image-smoke.sh {{.IMAGE}}

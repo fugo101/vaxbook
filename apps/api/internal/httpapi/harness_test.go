@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -34,6 +35,7 @@ var testPepper = []byte("test-pepper-test-pepper-test-pepper!")
 type harness struct {
 	t      *testing.T
 	h      http.Handler
+	db     *sql.DB // for tests that read what is stored
 	mailer *fakeMailer
 	clock  *clock.Fake
 	logs   *bytes.Buffer
@@ -55,18 +57,22 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &harness{t: t, h: h, mailer: mailer, clock: clk, logs: logs}
+	return &harness{t: t, h: h, db: db, mailer: mailer, clock: clk, logs: logs}
 }
 
 // req describes one request. Write requests carry the CSRF header unless noCSRF.
+// A body is sent as application/json unless contentType or noContentType says
+// otherwise.
 type req struct {
-	method string
-	path   string
-	body   string
-	host   string
-	cookie string
-	noCSRF bool
-	header http.Header // added to the request's headers
+	method        string
+	path          string
+	body          string
+	host          string
+	cookie        string
+	noCSRF        bool
+	contentType   string
+	noContentType bool
+	header        http.Header // added to the request's headers
 }
 
 func (h *harness) do(r req) *httptest.ResponseRecorder {
@@ -80,7 +86,11 @@ func (h *harness) do(r req) *httptest.ResponseRecorder {
 	if r.host != "" {
 		hr.Host = r.host
 	}
-	if r.body != "" {
+	switch {
+	case r.noContentType:
+	case r.contentType != "":
+		hr.Header.Set("Content-Type", r.contentType)
+	case r.body != "":
 		hr.Header.Set("Content-Type", "application/json")
 	}
 	if r.method != http.MethodGet && !r.noCSRF {

@@ -107,20 +107,51 @@ func (s *Server) init(ctx context.Context) error {
 // NewDB returns a fresh migrated database for t, dropped when t ends.
 func (s *Server) NewDB(t testing.TB) *sql.DB {
 	t.Helper()
-	ctx := context.Background()
-	name := fmt.Sprintf("test_%d", s.seq.Add(1))
-	if _, err := s.admin.ExecContext(ctx, fmt.Sprintf("CREATE DATABASE %s TEMPLATE %s", name, templateDB)); err != nil {
-		t.Fatalf("storetest: create database: %v", err)
-	}
-	db, err := store.Open(ctx, s.urlFor(name))
+	db, err := store.Open(context.Background(), s.NewURL(t))
 	if err != nil {
 		t.Fatalf("storetest: %v", err)
 	}
+	t.Cleanup(func() { _ = db.Close() }) // runs before NewURL's drop
+	return db
+}
+
+// NewURL creates a fresh migrated database for t and returns its URL, for a
+// test that hands the database to another process. The database is dropped
+// when t ends, even if that process is still connected.
+func (s *Server) NewURL(t testing.TB) string {
+	t.Helper()
+	name := fmt.Sprintf("test_%d", s.seq.Add(1))
+	if _, err := s.admin.ExecContext(context.Background(), fmt.Sprintf("CREATE DATABASE %s TEMPLATE %s", name, templateDB)); err != nil {
+		t.Fatalf("storetest: create database: %v", err)
+	}
 	t.Cleanup(func() {
-		_ = db.Close()
 		_, _ = s.admin.ExecContext(context.Background(), "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
 	})
-	return db
+	return s.urlFor(name)
+}
+
+// WaitForLockWaiters waits until n lock requests on table, in db's database,
+// are waiting. Tests use it to hold requests at a known point (a lock the test
+// holds) instead of guessing a delay.
+func WaitForLockWaiters(t testing.TB, db *sql.DB, table string, n int) {
+	t.Helper()
+	const q = `SELECT count(*) FROM pg_locks
+		WHERE NOT granted AND relation = $1::regclass
+		AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var waiting int
+		if err := db.QueryRowContext(context.Background(), q, table).Scan(&waiting); err != nil {
+			t.Fatalf("storetest: %v", err)
+		}
+		if waiting == n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("storetest: %d lock requests waiting on %s after 30s, want %d", waiting, table, n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func (s *Server) urlFor(db string) string {

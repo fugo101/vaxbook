@@ -1,9 +1,12 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -69,7 +72,9 @@ func authFrom(ctx context.Context) auth {
 // operationMiddleware runs after routing, for every generated operation:
 //  1. if the spec gives the operation a security requirement, it requires a live
 //     session (401 otherwise) and puts it in the context;
-//  2. it validates the request against the spec (400, or 413 for a large body).
+//  2. if the operation has a request body, it checks what kin-openapi does not
+//     (checkBody: 413, 415, or 400 for trailing data);
+//  3. it validates the request against the spec (400).
 func operationMiddleware(ops operations, ids *identity.Service, logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +93,11 @@ func operationMiddleware(ops operations, ids *identity.Service, logger *slog.Log
 				}
 				r = r.WithContext(context.WithValue(r.Context(), authKey{}, a))
 			}
+			if rb := op.route.Operation.RequestBody; rb != nil && rb.Value != nil {
+				if !checkBody(w, r, rb.Value) {
+					return
+				}
+			}
 
 			params := map[string]string{}
 			for _, p := range op.route.Operation.Parameters {
@@ -105,17 +115,50 @@ func operationMiddleware(ops operations, ids *identity.Service, logger *slog.Log
 				},
 			})
 			if err != nil {
-				var tooLarge *http.MaxBytesError
-				if errors.As(err, &tooLarge) {
-					problem.Write(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("request body is larger than %d bytes", tooLarge.Limit))
-					return
-				}
 				problem.Write(w, http.StatusBadRequest, validationDetail(err))
 				return
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// checkBody reads the body of an operation that declares one, writes the
+// response and returns false if the body is too large (413), has a
+// Content-Type the operation does not declare (415, Q277), or, for a JSON
+// type, is not exactly one JSON value (400 "malformed request body", Q278):
+// kin-openapi and the generated decoder each read the first value only, so
+// `{…}x` and `{…}{…}` would pass. It puts the body back for them. An empty
+// body is left to kin-openapi, which reports a missing required one.
+func checkBody(w http.ResponseWriter, r *http.Request, rb *openapi3.RequestBody) bool {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			problem.Write(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("request body is larger than %d bytes", tooLarge.Limit))
+			return false
+		}
+		problem.Write(w, http.StatusBadRequest, "malformed request body")
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	if len(body) == 0 {
+		return true
+	}
+	ct := r.Header.Get("Content-Type")
+	if rb.Content.Get(ct) == nil { // the lookup kin-openapi itself uses
+		problem.Write(w, http.StatusUnsupportedMediaType, "content type must be "+strings.Join(slices.Sorted(maps.Keys(rb.Content)), " or "))
+		return false
+	}
+	// The media type as kin-openapi's decoder reads it: parameters cut off,
+	// case folded. mime.ParseMediaType gives "" for some headers kin accepts
+	// (a repeated parameter), which would skip this check.
+	mt, _, _ := strings.Cut(ct, ";")
+	if mt = strings.ToLower(strings.TrimSpace(mt)); (mt == "application/json" || strings.HasSuffix(mt, "+json")) && !json.Valid(body) {
+		problem.Write(w, http.StatusBadRequest, "malformed request body")
+		return false
+	}
+	return true
 }
 
 // authenticate reads the session cookie and resolves it. On failure it writes the

@@ -39,6 +39,7 @@ func TestEveryStatusARouteCanReturnIsDeclared(t *testing.T) {
 		if op.route.Operation.RequestBody != nil {
 			want["400"] = "a body that does not decode or validate"
 			want["413"] = "a body above MaxBodyBytes (middleware.MaxBody)"
+			want["415"] = "a body whose Content-Type the operation does not declare (checkBody)"
 		}
 		for code, why := range want {
 			if op.route.Operation.Responses.Value(code) == nil {

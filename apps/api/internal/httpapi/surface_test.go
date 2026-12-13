@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -95,6 +96,10 @@ func TestValidationDetailNamesTheFieldOnly(t *testing.T) {
 		{"additionalProperties, key not echoed", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{"email":"a@example.com","secret.person@example.com":1}`}, "unknown field in request body"},
 		{"not an object", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `["a@example.com"]`}, "invalid request body"},
 		{"malformed", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{"email":`}, "malformed request body"},
+		{"trailing data", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{"email":"a@example.com"}x`}, "malformed request body"},
+		{"two JSON values", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{"email":"a@example.com"}{"email":"b@example.com"}`}, "malformed request body"},
+		{"trailing data, verify", req{method: http.MethodPost, path: "/api/v1/auth/otp/verify", body: `{"email":"a@example.com","code":"123456"}x`}, "malformed request body"},
+		{"trailing data, repeated parameter", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{"email":"a@example.com"}x`, contentType: "application/json; charset=utf-8; charset=latin1"}, "malformed request body"},
 		{"no body", req{method: http.MethodPost, path: "/api/v1/auth/otp"}, "missing request body"},
 		{"two CSRF headers", req{method: http.MethodPost, path: "/api/v1/auth/logout", cookie: token, header: http.Header{"X-Vaxbook-Csrf": {"1"}}}, "invalid parameter X-VaxBook-CSRF"},
 	}
@@ -112,6 +117,64 @@ func TestValidationDetailNamesTheFieldOnly(t *testing.T) {
 	// The rejected logout kept the session.
 	if rec := h.do(req{method: http.MethodGet, path: "/api/v1/me", cookie: token}); rec.Code != http.StatusOK {
 		t.Fatalf("/me after the rejected logout: %d", rec.Code)
+	}
+}
+
+// TestJSONBodyMayHaveWhitespaceAroundItsValue: only data after the one JSON
+// value is rejected (issue #101, Q278); whitespace around it, such as the
+// newline a file upload ends with, is part of a valid body.
+func TestJSONBodyMayHaveWhitespaceAroundItsValue(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	if rec := h.do(req{method: http.MethodPost, path: "/api/v1/auth/otp", body: " \n{\"email\":\"a@example.com\"} \r\n\t"}); rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d, want 202; body %s", rec.Code, rec.Body)
+	}
+}
+
+// TestUndeclaredContentTypeGets415: a body whose Content-Type the operation
+// does not declare, or that has none, gets 415 naming the declared type
+// (issue #101, Q277). Media type parameters and case do not matter.
+func TestUndeclaredContentTypeGets415(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	otp := func(r req) req {
+		r.method, r.path = http.MethodPost, "/api/v1/auth/otp"
+		if r.body == "" {
+			r.body = `{"email":"a@example.com"}`
+		}
+		return r
+	}
+	cases := []struct {
+		name string
+		r    req
+	}{
+		{"text/plain", otp(req{contentType: "text/plain"})},
+		{"form", otp(req{contentType: "application/x-www-form-urlencoded", body: "email=a%40example.com"})},
+		{"another JSON type", otp(req{contentType: "application/merge-patch+json"})},
+		{"no Content-Type", otp(req{noContentType: true})},
+		{"verify", req{method: http.MethodPost, path: "/api/v1/auth/otp/verify", body: `{"email":"a@example.com","code":"123456"}`, contentType: "text/plain"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := requireProblem(t, h.do(c.r), http.StatusUnsupportedMediaType)
+			if p.Detail != "content type must be application/json" {
+				t.Errorf("detail = %q", p.Detail)
+			}
+		})
+	}
+	if h.mailer.sent != 0 {
+		t.Fatalf("rejected requests sent %d codes", h.mailer.sent)
+	}
+	// A missing body is still 400, whatever the Content-Type.
+	p := requireProblem(t, h.do(req{method: http.MethodPost, path: "/api/v1/auth/otp", contentType: "text/plain"}), http.StatusBadRequest)
+	if p.Detail != "missing request body" {
+		t.Errorf("no body: detail = %q", p.Detail)
+	}
+	for i, ct := range []string{"application/json; charset=utf-8", "Application/JSON"} {
+		email := fmt.Sprintf("ok%d@example.com", i)
+		if rec := h.do(otp(req{contentType: ct, body: jsonBody(map[string]string{"email": email})})); rec.Code != http.StatusAccepted {
+			t.Errorf("%s: status %d, want 202; body %s", ct, rec.Code, rec.Body)
+		}
 	}
 }
 
@@ -145,6 +208,7 @@ func TestEveryAPIResponseIsNoStore(t *testing.T) {
 	do("no CSRF header", req{method: http.MethodPost, path: "/api/v1/auth/logout", cookie: token, noCSRF: true}, http.StatusForbidden)
 	do("unknown path", req{method: http.MethodGet, path: "/api/v1/nope"}, http.StatusNotFound)
 	do("wrong method", req{method: http.MethodPost, path: "/api/v1/me"}, http.StatusMethodNotAllowed)
+	do("unsupported content type", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{"email":"a@example.com"}`, contentType: "text/plain"}, http.StatusUnsupportedMediaType)
 	do("body too large", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{"email":"` + strings.Repeat("a", httpapi.MaxBodyBytes) + `@example.com"}`}, http.StatusRequestEntityTooLarge)
 	do("logout", req{method: http.MethodPost, path: "/api/v1/auth/logout", cookie: token}, http.StatusNoContent)
 	h.mailer.fail = true

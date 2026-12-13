@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# image-smoke.sh IMAGE: run the built image the way a deploy does and check
+# what the deploy relies on (issue #101, SAD §10): the image runs as a non-root
+# user, VAXBOOK_ENV=prod refuses the console mailer, and against a throwaway
+# Postgres the binary applies every migration, answers /healthz with 200,
+# `vaxbook healthcheck` exits 0, and SIGTERM exits 0.
+#
+# CI runs it in the "Container image builds" job. Locally: task docker:smoke
+# (builds the image first). Needs Docker, curl and openssl.
+set -euo pipefail
+
+image=${1:?usage: image-smoke.sh IMAGE}
+root=$(cd "$(dirname "$0")/.." && pwd)
+# The Postgres image of compose.dev.yaml, which store.PostgresImage follows
+# (TestPostgresImageMatchesCompose).
+pg_image=$(sed -nE 's/^[[:space:]]+image:[[:space:]]*"?(postgres:[^"[:space:]]+).*/\1/p' "$root/compose.dev.yaml" | head -n 1)
+migrations=$(find "$root/apps/api/internal/store/migrations" -name '*.sql' | wc -l | tr -d ' ')
+name=vaxbook-smoke-$$
+pepper=$(openssl rand -base64 48)
+
+cleanup() {
+	docker rm -f "$name-app" "$name-db" >/dev/null 2>&1 || true
+	docker network rm "$name" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+fail() {
+	echo "image-smoke: FAIL: $*" >&2
+	if docker container inspect "$name-app" >/dev/null 2>&1; then
+		echo "--- server log" >&2
+		docker logs "$name-app" >&2 || true
+	fi
+	exit 1
+}
+
+# 1. The image runs as a non-root user.
+user=$(docker image inspect -f '{{.Config.User}}' "$image")
+case ${user%%:*} in
+"" | root | 0) fail "image user is '$user', want a non-root user" ;;
+esac
+echo "ok: image user is $user"
+
+# 2. prod refuses the console mailer, before it touches the database (the URL
+# points nowhere, so a server that did not refuse would fail differently).
+set +e
+out=$(docker run --rm -e VAXBOOK_ENV=prod -e VAXBOOK_MAILER=console \
+	-e VAXBOOK_DATABASE_URL=postgres://vaxbook@127.0.0.1:1/vaxbook -e VAXBOOK_APP_HOST=localhost \
+	-e VAXBOOK_OTP_PEPPER="$pepper" "$image" 2>&1)
+rc=$?
+set -e
+[ "$rc" -ne 0 ] || fail "VAXBOOK_ENV=prod with VAXBOOK_MAILER=console exited 0"
+grep -q 'VAXBOOK_MAILER=console' <<<"$out" || fail "VAXBOOK_ENV=prod with VAXBOOK_MAILER=console: exit $rc, but not refused for the mailer: $out"
+echo "ok: VAXBOOK_ENV=prod refuses the console mailer (exit $rc)"
+
+# 3. Start Postgres and the server on a private network.
+docker network create "$name" >/dev/null
+docker run -d --name "$name-db" --network "$name" \
+	-e POSTGRES_USER=vaxbook -e POSTGRES_PASSWORD=vaxbook -e POSTGRES_DB=vaxbook "$pg_image" >/dev/null
+for i in $(seq 60); do
+	# TCP, not the socket: the image's first-start init server listens on the socket only.
+	docker exec "$name-db" pg_isready -q -h 127.0.0.1 -U vaxbook -d vaxbook && break
+	[ "$i" -lt 60 ] || fail "$pg_image not ready after 60s"
+	sleep 1
+done
+docker run -d --name "$name-app" --network "$name" -p 127.0.0.1::8080 \
+	-e VAXBOOK_ENV=dev -e VAXBOOK_MAILER=console -e VAXBOOK_APP_HOST=localhost \
+	-e VAXBOOK_OTP_PEPPER="$pepper" \
+	-e VAXBOOK_DATABASE_URL="postgres://vaxbook:vaxbook@$name-db:5432/vaxbook?sslmode=disable" \
+	"$image" >/dev/null
+addr=$(docker port "$name-app" 8080/tcp | head -n 1)
+
+# 4. /healthz answers 200.
+for i in $(seq 60); do
+	code=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://$addr/healthz" || true)
+	[ "$code" = 200 ] && break
+	[ "$(docker inspect -f '{{.State.Running}}' "$name-app")" = true ] || fail "server exited during startup"
+	[ "$i" -lt 60 ] || fail "/healthz answered '$code' after 60s, want 200"
+	sleep 1
+done
+echo "ok: /healthz answers 200"
+
+# 5. Every migration ran.
+applied=$(docker exec "$name-db" psql -U vaxbook -d vaxbook -tAc \
+	'SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied' 2>&1) ||
+	fail "no goose_db_version table: $applied"
+[ "$applied" = "$migrations" ] || fail "$applied migrations applied, want $migrations"
+echo "ok: $applied migrations applied"
+
+# 6. The image's health check command exits 0.
+docker exec "$name-app" /vaxbook healthcheck || fail "vaxbook healthcheck exited $?"
+echo "ok: vaxbook healthcheck exits 0"
+
+# 7. SIGTERM exits 0.
+docker kill -s TERM "$name-app" >/dev/null
+for i in $(seq 30); do
+	[ "$(docker inspect -f '{{.State.Running}}' "$name-app")" = false ] && break
+	[ "$i" -lt 30 ] || fail "server still running 30s after SIGTERM"
+	sleep 1
+done
+rc=$(docker inspect -f '{{.State.ExitCode}}' "$name-app")
+[ "$rc" = 0 ] || fail "server exited $rc after SIGTERM, want 0"
+echo "ok: SIGTERM exits 0"

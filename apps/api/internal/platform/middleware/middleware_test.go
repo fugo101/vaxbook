@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -43,13 +44,46 @@ func TestPanicBecomesProblem500(t *testing.T) {
 		t.Fatal("no request id on the 500")
 	}
 	out := logs.String()
-	for _, want := range []string{`"msg":"panic"`, `"panic":"boom"`, `"stack":`, id, `"status":500`} {
+	for _, want := range []string{`"msg":"panic"`, `"panic_type":"string"`, `"stack":`, id, `"status":500`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("logs missing %s:\n%s", want, out)
 		}
 	}
 	if strings.Contains(out, "secret@example.com") {
 		t.Errorf("logs contain the query string:\n%s", out)
+	}
+}
+
+// TestPanicLogsOnlyItsType: a panic value can quote request data, such as an
+// error that names a nickname, so the log keeps its type and the stack only
+// (issue #9, SAD §9).
+func TestPanicLogsOnlyItsType(t *testing.T) {
+	const secret = "secret.person@example.com"
+	cases := map[string]struct {
+		value any
+		typ   string
+	}{
+		"string": {secret, `"panic_type":"string"`},
+		"error":  {fmt.Errorf("lookup %s", secret), `"panic_type":"*errors.errorString"`},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			logger, logs := newLogger()
+			h := middleware.Chain(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				panic(c.value)
+			}), logger)
+			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+
+			out := logs.String()
+			for _, want := range []string{`"msg":"panic"`, c.typ, `"stack":`} {
+				if !strings.Contains(out, want) {
+					t.Errorf("logs missing %s:\n%s", want, out)
+				}
+			}
+			if strings.Contains(out, "secret.person") {
+				t.Errorf("logs contain the panic value:\n%s", out)
+			}
+		})
 	}
 }
 
@@ -71,7 +105,7 @@ func TestPanicAfterWritingAbortsTheConnection(t *testing.T) {
 	}()
 
 	out := logs.String()
-	for _, want := range []string{`"panic":"late"`, `"status":200`, `"aborted":true`} {
+	for _, want := range []string{`"panic_type":"string"`, `"status":200`, `"aborted":true`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("logs missing %s:\n%s", want, out)
 		}

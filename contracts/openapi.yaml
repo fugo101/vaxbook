@@ -7,7 +7,13 @@ info:
     This file is the source of truth (SAD §8): Go and TypeScript code is generated from it.
 
     Conventions:
-    - Errors use `application/problem+json` (RFC 9457).
+    - Errors use `application/problem+json` (RFC 9457). A validation error's
+      `detail` names the failing field by JSON pointer (RFC 6901), or the
+      failing parameter, and nothing else.
+    - A path that no operation has gets 404; a path whose operations use other
+      methods gets 405 with `Allow`. A path that is not in canonical form (an
+      empty, `.` or `..` segment) gets 404, never a redirect.
+    - Every response carries `Cache-Control: no-store`.
     - Every write request must carry the header `X-VaxBook-CSRF: 1` (SAD §8).
     - Authenticated operations declare the `session` security scheme; the
       `__Host-session` cookie is set by `POST /auth/otp/verify` (ADR-0010).
@@ -45,8 +51,14 @@ paths:
           description: A code was sent, if the address can receive mail.
         "400":
           $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /auth/otp/verify:
     post:
@@ -78,6 +90,12 @@ paths:
                 $ref: "#/components/schemas/Me"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /auth/logout:
     post:
@@ -96,8 +114,14 @@ paths:
               description: Clears the `__Host-session` cookie.
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /me:
     get:
@@ -115,6 +139,8 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
 components:
   securitySchemes:
@@ -206,6 +232,24 @@ components:
             $ref: "#/components/schemas/Problem"
     Unauthorized:
       description: No valid session.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: "The write request lacks `X-VaxBook-CSRF: 1`."
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ContentTooLarge:
+      description: The request body is larger than the server accepts.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    InternalServerError:
+      description: The server failed; the problem has no detail.
       content:
         application/problem+json:
           schema:

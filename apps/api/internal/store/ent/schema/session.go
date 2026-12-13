@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"entgo.io/ent"
+	"entgo.io/ent/dialect"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
@@ -21,7 +22,10 @@ func (Session) Mixin() []ent.Mixin {
 
 func (Session) Fields() []ent.Field {
 	return []ent.Field{
-		field.String("id").MinLen(64).MaxLen(64).Immutable(),
+		// ent sizes strings for MySQL only, so Postgres needs the type spelled
+		// out to hold the column to the hash's length (issue #9).
+		field.String("id").MinLen(64).MaxLen(64).Immutable().
+			SchemaType(map[string]string{dialect.Postgres: "varchar(64)"}),
 		field.UUID("account_id", uuid.UUID{}).Immutable(),
 		field.Time("last_seen_at").Default(time.Now),
 		field.Time("expires_at"),

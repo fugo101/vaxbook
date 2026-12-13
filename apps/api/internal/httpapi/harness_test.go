@@ -66,6 +66,7 @@ type req struct {
 	host   string
 	cookie string
 	noCSRF bool
+	header http.Header // added to the request's headers
 }
 
 func (h *harness) do(r req) *httptest.ResponseRecorder {
@@ -87,6 +88,11 @@ func (h *harness) do(r req) *httptest.ResponseRecorder {
 	}
 	if r.cookie != "" {
 		hr.AddCookie(&http.Cookie{Name: httpapi.SessionCookie, Value: r.cookie})
+	}
+	for k, vs := range r.header {
+		for _, v := range vs {
+			hr.Header.Add(k, v)
+		}
 	}
 	rec := httptest.NewRecorder()
 	h.h.ServeHTTP(rec, hr)

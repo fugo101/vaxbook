@@ -3,7 +3,9 @@
 # what the deploy relies on (issue #101, SAD §10): the image runs as a non-root
 # user, VAXBOOK_ENV=prod refuses the console mailer, and against a throwaway
 # Postgres the binary applies every migration, answers /healthz with 200,
-# `vaxbook healthcheck` exits 0, and SIGTERM exits 0.
+# serves the current rule set (issue #104: /api/v1/ruleset/current answers 200
+# with X-RuleSet-Version, and the SHA-256 of the file at its url is its
+# checksum), `vaxbook healthcheck` exits 0, and SIGTERM exits 0.
 #
 # CI runs it in the "Container image builds" job. Locally: task docker:smoke
 # (builds the image first). Needs Docker, curl and openssl.
@@ -79,18 +81,37 @@ for i in $(seq 60); do
 done
 echo "ok: /healthz answers 200"
 
-# 5. Every migration ran.
+# 5. The app host serves the current rule set. Requests name the app host,
+# localhost: 127.0.0.1 matches no app route. Values are read with sed, so the
+# script needs no JSON tool.
+current=$(curl -s -m 5 -D - -H 'Host: localhost' "http://$addr/api/v1/ruleset/current" | tr -d '\r') ||
+	fail "GET /api/v1/ruleset/current failed"
+status=$(sed -nE '1s/^HTTP\/[0-9.]+ ([0-9]+).*/\1/p' <<<"$current")
+[ "$status" = 200 ] || fail "GET /api/v1/ruleset/current answered '$status', want 200: $current"
+version=$(grep -i '^x-ruleset-version:' <<<"$current" | cut -d' ' -f2 || true)
+[ -n "$version" ] || fail "GET /api/v1/ruleset/current has no X-RuleSet-Version: $current"
+body=$(tail -n 1 <<<"$current")
+checksum=$(sed -nE 's/.*"checksum":"([0-9a-f]{64})".*/\1/p' <<<"$body")
+url=$(sed -nE 's/.*"url":"(\/rules\/[^"]+)".*/\1/p' <<<"$body")
+[ -n "$checksum" ] || fail "GET /api/v1/ruleset/current: no checksum in $body"
+[ "$url" = "/rules/$version.json" ] || fail "GET /api/v1/ruleset/current: url '$url', want /rules/$version.json"
+sum=$(curl -sf -m 5 -H 'Host: localhost' "http://$addr$url" | openssl dgst -sha256 | sed 's/^.*= //') ||
+	fail "GET $url failed"
+[ "$sum" = "$checksum" ] || fail "SHA-256 of $url is $sum, want the checksum $checksum"
+echo "ok: rule set $version is served, and the SHA-256 of $url is its checksum"
+
+# 6. Every migration ran.
 applied=$(docker exec "$name-db" psql -U vaxbook -d vaxbook -tAc \
 	'SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied' 2>&1) ||
 	fail "no goose_db_version table: $applied"
 [ "$applied" = "$migrations" ] || fail "$applied migrations applied, want $migrations"
 echo "ok: $applied migrations applied"
 
-# 6. The image's health check command exits 0.
+# 7. The image's health check command exits 0.
 docker exec "$name-app" /vaxbook healthcheck || fail "vaxbook healthcheck exited $?"
 echo "ok: vaxbook healthcheck exits 0"
 
-# 7. SIGTERM exits 0.
+# 8. SIGTERM exits 0.
 docker kill -s TERM "$name-app" >/dev/null
 for i in $(seq 30); do
 	[ "$(docker inspect -f '{{.State.Running}}' "$name-app")" = false ] && break

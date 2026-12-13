@@ -3,4 +3,10 @@
 !go.sum
 !apps/
 !contracts/
+!engine/
+!ruleset/
 apps/**/*_test.go
+engine/**/*_test.go
+ruleset/**/*_test.go
+engine/testdata/
+ruleset/testdata/

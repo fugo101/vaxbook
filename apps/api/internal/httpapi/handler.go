@@ -14,10 +14,22 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/identity"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/middleware"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/problem"
+	"github.com/fugo101/vaxbook/apps/api/internal/rulesource"
 )
 
 // BaseURL is where the user API is mounted on the app host.
 const BaseURL = "/api/v1"
+
+// RuleSetVersionHeader carries the version of the current rule set on every
+// response under BaseURL (ADR-0002, Q279). A client whose loaded version
+// differs calls GET /api/v1/ruleset/current (SAD §7.1).
+const RuleSetVersionHeader = "X-RuleSet-Version"
+
+// rulesPath is where the app host serves rule set snapshots, outside BaseURL
+// (SAD §5.8): rulesPath + ruleFileName(version).
+const rulesPath = "/rules/"
+
+func ruleFileName(version string) string { return version + ".json" }
 
 // MaxBodyBytes caps API request bodies. Endpoints that need more (guest import)
 // will raise it per operation.
@@ -30,6 +42,10 @@ type Options struct {
 	// Ping checks the database for /healthz.
 	Ping   func(context.Context) error
 	Logger *slog.Logger
+	// RuleSet returns the current rule set. It is called once per request
+	// that needs it, so a request sees one rule set even when the source
+	// replaces it (Q288).
+	RuleSet func() *rulesource.Current
 }
 
 // NewHandler returns the root handler of the process (SAD §4: one process, routed
@@ -73,28 +89,73 @@ func NewHandler(o Options) (http.Handler, error) {
 		},
 	})
 	app.Handle("GET /healthz", healthz(o.Ping, o.Logger)) // host patterns win over the root's
+	// ServeMux rejects "{version}.json" as a wildcard segment, so the handler
+	// matches the whole file name.
+	app.Handle("GET "+rulesPath+"{file}", ruleFile(o.RuleSet))
 	app.Handle("/", unmatched(app))
 
 	root := http.NewServeMux()
 	root.Handle("GET /healthz", healthz(o.Ping, o.Logger))
 	// CSRF wraps the app host only: the generated code binds the CSRF header
 	// parameter before per-operation middleware runs, so the check must come first.
-	root.Handle(o.AppHost+"/", noStore(middleware.CSRF(app)))
+	root.Handle(o.AppHost+"/", apiHeaders(o.RuleSet, middleware.CSRF(app)))
 	root.Handle("/", unmatched(root))
 
 	return middleware.Chain(normalizeHost(canonicalOnly(root)), o.Logger), nil
 }
 
-// noStore marks every response under BaseURL, success or problem, as not to be
-// stored (SAD §9): API responses carry health data, and a shared device must not
-// keep them in its cache. Other paths of the app host (static assets, published
-// rule sets, SAD §5.8) set their own caching.
-func noStore(next http.Handler) http.Handler {
+// apiHeaders sets the headers of every response under BaseURL, success or
+// problem, before anything on the app host can answer:
+//   - Cache-Control: no-store (SAD §9): API responses carry health data, and a
+//     shared device must not keep them in its cache;
+//   - X-RuleSet-Version, the version of the current rule set (Q279).
+//
+// It reads the current rule set once and puts it in the request context, so
+// that the header and the body of GET /ruleset/current name the same rule set.
+// Other paths of the app host (static assets, the published rule sets of SAD
+// §5.8) set their own caching and carry no version.
+func apiHeaders(current func() *rulesource.Current, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == BaseURL || strings.HasPrefix(r.URL.Path, BaseURL+"/") {
-			w.Header().Set("Cache-Control", "no-store")
+		if r.URL.Path != BaseURL && !strings.HasPrefix(r.URL.Path, BaseURL+"/") {
+			next.ServeHTTP(w, r)
+			return
 		}
-		next.ServeHTTP(w, r)
+		rs := current()
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set(RuleSetVersionHeader, rs.Version)
+		inner := r.WithContext(context.WithValue(r.Context(), ruleSetKey{}, rs))
+		// The app mux records the route it matched on inner; the access log
+		// reads it from r, the request it holds (SAD §9: logs name the route).
+		defer func() { r.Pattern = inner.Pattern }()
+		next.ServeHTTP(w, inner)
+	})
+}
+
+type ruleSetKey struct{}
+
+// ruleSetFrom returns the rule set apiHeaders read for this request.
+func ruleSetFrom(ctx context.Context) *rulesource.Current {
+	rs, ok := ctx.Value(ruleSetKey{}).(*rulesource.Current)
+	if !ok {
+		panic("httpapi: no rule set in context; is the route outside BaseURL?")
+	}
+	return rs
+}
+
+// ruleFile serves the current rule set's snapshot at /rules/{version}.json
+// (SAD §5.8), exactly the bytes its checksum is over (Q225). The bytes of a
+// version never change, so the file is cached as immutable. Any other file
+// name gets a 404 problem, which is no-store, so a miss is never cached.
+func ruleFile(current func() *rulesource.Current) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rs := current()
+		if r.PathValue("file") != ruleFileName(rs.Version) {
+			problem.Write(w, http.StatusNotFound, "")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		_, _ = w.Write(rs.Bytes)
 	})
 }
 

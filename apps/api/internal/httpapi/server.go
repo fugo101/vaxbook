@@ -77,6 +77,20 @@ func (s *server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutRespo
 	return Logout204Response{Headers: Logout204ResponseHeaders{SetCookie: &cleared}}, nil
 }
 
+func (s *server) GetRuleSetCurrent(ctx context.Context, _ GetRuleSetCurrentRequestObject) (GetRuleSetCurrentResponseObject, error) {
+	rs := ruleSetFrom(ctx)
+	suspensions := make([]Suspension, 0, len(rs.Suspensions)) // [], never null (Q224)
+	for _, sp := range rs.Suspensions {
+		suspensions = append(suspensions, Suspension{Kind: SuspensionKind(sp.Kind), Id: sp.ID})
+	}
+	return GetRuleSetCurrent200JSONResponse{
+		Version:     rs.Version,
+		Checksum:    rs.Checksum,
+		Url:         rulesPath + ruleFileName(rs.Version),
+		Suspensions: suspensions,
+	}, nil
+}
+
 func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponseObject, error) {
 	return GetMe200JSONResponse(toMe(authFrom(ctx).session.Account)), nil
 }

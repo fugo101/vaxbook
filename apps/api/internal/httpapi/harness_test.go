@@ -19,6 +19,8 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/httpapi"
 	"github.com/fugo101/vaxbook/apps/api/internal/identity"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/clock"
+	"github.com/fugo101/vaxbook/apps/api/internal/platform/config"
+	"github.com/fugo101/vaxbook/apps/api/internal/rulesource"
 	"github.com/fugo101/vaxbook/apps/api/internal/store"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/storetest"
 )
@@ -33,12 +35,13 @@ var testPepper = []byte("test-pepper-test-pepper-test-pepper!")
 
 // harness drives the real root handler, wired as in main, against a fresh database.
 type harness struct {
-	t      *testing.T
-	h      http.Handler
-	db     *sql.DB // for tests that read what is stored
-	mailer *fakeMailer
-	clock  *clock.Fake
-	logs   *bytes.Buffer
+	t       *testing.T
+	h       http.Handler
+	db      *sql.DB // for tests that read what is stored
+	mailer  *fakeMailer
+	clock   *clock.Fake
+	logs    *bytes.Buffer
+	ruleSet *rulesource.Current // the embedded rule set, as main loads it
 }
 
 func newHarness(t *testing.T) *harness {
@@ -48,16 +51,21 @@ func newHarness(t *testing.T) *harness {
 	logger := slog.New(slog.NewJSONHandler(&lockedWriter{w: logs}, nil))
 	clk := clock.NewFake(time.Date(2026, 11, 21, 9, 0, 0, 123456789, time.UTC)) // sub-µs part catches precision bugs
 	mailer := &fakeMailer{codes: map[string]string{}}
+	rs, err := rulesource.Embedded(config.EnvDev)
+	if err != nil {
+		t.Fatal(err)
+	}
 	h, err := httpapi.NewHandler(httpapi.Options{
 		AppHost:  appHost,
 		Identity: identity.New(store.NewClient(db), mailer, clk, testPepper),
 		Ping:     db.PingContext,
 		Logger:   logger,
+		RuleSet:  func() *rulesource.Current { return rs },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &harness{t: t, h: h, db: db, mailer: mailer, clock: clk, logs: logs}
+	return &harness{t: t, h: h, db: db, mailer: mailer, clock: clk, logs: logs, ruleSet: rs}
 }
 
 // req describes one request. Write requests carry the CSRF header unless noCSRF.

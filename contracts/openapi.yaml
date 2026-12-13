@@ -14,6 +14,9 @@ info:
       methods gets 405 with `Allow`. A path that is not in canonical form (an
       empty, `.` or `..` segment) gets 404, never a redirect.
     - Every response carries `Cache-Control: no-store`.
+    - Every response to a canonical path carries `X-RuleSet-Version`, the
+      version of the current rule set. A client whose loaded version differs
+      calls `GET /ruleset/current` (SAD §7.1).
     - A request body is sent with a `Content-Type` its operation declares,
       or the request gets 415. A JSON body is exactly one JSON value: data
       after it gets 400 `malformed request body`.
@@ -30,6 +33,7 @@ servers:
 tags:
   - name: auth
   - name: me
+  - name: ruleset
 
 paths:
   /auth/otp:
@@ -149,6 +153,26 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
+  /ruleset/current:
+    get:
+      tags: [ruleset]
+      operationId: getRuleSetCurrent
+      summary: The current rule set and the suspensions in force.
+      description: |
+        The snapshot itself is served at `url` on the app host, outside
+        `/api/v1`, as `application/json` with `Cache-Control: public,
+        max-age=31536000, immutable`: the bytes of a version never change.
+        It is the engine contract (`contracts/ruleset.schema.json`).
+      responses:
+        "200":
+          description: The current rule set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuleSetCurrent"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
 components:
   securitySchemes:
     session:
@@ -212,6 +236,42 @@ components:
         created_at:
           type: string
           format: date-time
+
+    RuleSetCurrent:
+      type: object
+      additionalProperties: false
+      required: [version, checksum, url, suspensions]
+      properties:
+        version:
+          type: string
+          pattern: "^[A-Za-z0-9._-]{1,64}$"
+        checksum:
+          type: string
+          description: SHA-256 of the bytes served at `url`, in lowercase hex.
+          pattern: "^[0-9a-f]{64}$"
+        url:
+          type: string
+          description: Path of the snapshot on the app host, `/rules/{version}.json`.
+        suspensions:
+          type: array
+          description: |
+            The admin suspensions in force, in the shape of the engine
+            Input's `suspensions`. They are not part of the snapshot, so that
+            they survive a rollback.
+          items:
+            $ref: "#/components/schemas/Suspension"
+
+    Suspension:
+      type: object
+      description: An admin suspension (`Suspension` of `contracts/ruleset.schema.json`).
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+          enum: [disease, series, rule]
+        id:
+          type: string
 
     Problem:
       type: object

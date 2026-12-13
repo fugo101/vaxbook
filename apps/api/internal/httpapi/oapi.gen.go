@@ -22,6 +22,27 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for SuspensionKind.
+const (
+	Disease SuspensionKind = "disease"
+	Rule    SuspensionKind = "rule"
+	Series  SuspensionKind = "series"
+)
+
+// Valid indicates whether the value is a known member of the SuspensionKind enum.
+func (e SuspensionKind) Valid() bool {
+	switch e {
+	case Disease:
+		return true
+	case Rule:
+		return true
+	case Series:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Csrf.
 const (
 	CsrfN1 Csrf = "1"
@@ -111,6 +132,30 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// RuleSetCurrent defines model for RuleSetCurrent.
+type RuleSetCurrent struct {
+	// Checksum SHA-256 of the bytes served at `url`, in lowercase hex.
+	Checksum string `json:"checksum"`
+
+	// Suspensions The admin suspensions in force, in the shape of the engine
+	// Input's `suspensions`. They are not part of the snapshot, so that
+	// they survive a rollback.
+	Suspensions []Suspension `json:"suspensions"`
+
+	// Url Path of the snapshot on the app host, `/rules/{version}.json`.
+	Url     string `json:"url"`
+	Version string `json:"version"`
+}
+
+// Suspension An admin suspension (`Suspension` of `contracts/ruleset.schema.json`).
+type Suspension struct {
+	Id   string         `json:"id"`
+	Kind SuspensionKind `json:"kind"`
+}
+
+// SuspensionKind defines model for Suspension.Kind.
+type SuspensionKind string
+
 // Csrf defines model for Csrf.
 type Csrf string
 
@@ -182,6 +227,9 @@ type ServerInterface interface {
 	// GetMe The signed-in account.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// GetRuleSetCurrent The current rule set and the suspensions in force.
+	// (GET /ruleset/current)
+	GetRuleSetCurrent(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -342,6 +390,20 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
+// GetRuleSetCurrent operation middleware
+func (siw *ServerInterfaceWrapper) GetRuleSetCurrent(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRuleSetCurrent(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -466,6 +528,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/otp/verify", wrapper.VerifyOtp)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ruleset/current", wrapper.GetRuleSetCurrent)
 
 	return m
 }
@@ -879,6 +942,43 @@ func (response GetMe500ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w 
 	return err
 }
 
+type GetRuleSetCurrentRequestObject struct {
+}
+
+type GetRuleSetCurrentResponseObject interface {
+	VisitGetRuleSetCurrentResponse(w http.ResponseWriter) error
+}
+
+type GetRuleSetCurrent200JSONResponse RuleSetCurrent
+
+func (response GetRuleSetCurrent200JSONResponse) VisitGetRuleSetCurrentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRuleSetCurrent500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response GetRuleSetCurrent500ApplicationProblemPlusJSONResponse) VisitGetRuleSetCurrentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// Logout End the current session immediately.
@@ -893,6 +993,9 @@ type StrictServerInterface interface {
 	// GetMe The signed-in account.
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// GetRuleSetCurrent The current rule set and the suspensions in force.
+	// (GET /ruleset/current)
+	GetRuleSetCurrent(ctx context.Context, request GetRuleSetCurrentRequestObject) (GetRuleSetCurrentResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1053,44 +1156,77 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetRuleSetCurrent operation middleware
+func (sh *strictHandler) GetRuleSetCurrent(w http.ResponseWriter, r *http.Request) {
+	var request GetRuleSetCurrentRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRuleSetCurrent(ctx, request.(GetRuleSetCurrentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRuleSetCurrent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRuleSetCurrentResponseObject); ok {
+		if err := validResponse.VisitGetRuleSetCurrentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"9MtvFlN4SM48Wf5fo5hfzP83AA==",
+	"1FjvctvGEX+VnWtmYk0B/pElp2amHxTFcdzGsUeS00xN1TgCC+Kiwx16dxDFaPg8fY8+WWfvABIkochK",
+	"XKX9ZIu43fvt3u5v/9yyVJeVVqicZZNbVnHDS3Ro/F+n1uT0b4Y2NaJyQis2Ya9r62CGkIwT0ArwGs0S",
+	"FkY4BIP/rNE6eHJ+8jX8+19/OhiwiAkSKpBnaFjEFC+RTdiP8Q/85iutr+LT87NvWMRIVBjM2MSZGiNm",
+	"0wJLTrenWlnHJmzMIuaWFUlbZ4Sas9VqRYK20sqiR/wVz84ChkbSofL/5VUlRcrJhGFl9Exi+cefLNlz",
+	"27nqM4M5m7A/DDdeGYavdvg2SIVLtz1yUWxMFxaEuuZSZAO2ithpgHCh9XfczPH3QjXT2ZKgSQJhwBVc",
+	"gSsQLJprNMDTFCtnPeJvtJmJLEP12Fi3Q0jy9MpCsh0nExgnHuQr5dAoLs89/hfGaPPYcBvX5VxIzL70",
+	"3mzugYJbUBoydFxIj/dC69dcLZvYtI+K1SyBz7lQILlDQxkZktGjOENnlvFJ7tDsZ/o5plplFpyGBReU",
+	"9Lk29ETOLIWak6oNvCY1hXI4R0NIVhF7p3jtCm3Ez5g9ptHfa/A5CBatFVr5R3inbF1V2jjMXmMm+IVH",
+	"/Psl5OcWkoYfYsKSUIYq7UAr9PGkKzQeC2SYSm6QMnTVOt2/32tvAc8yQee4fGtIyAm0bJJzaTFiVeen",
+	"W5Ya5A6zD9zbm2tT0v9Yxh3GTpS4T7IRw5ILuXU8/NJzVGRb5+paZPvHVl26f8/8kVZjB9/lWlDPfsLU",
+	"kf43ruoQ/APsvtuGkt98h2ruCjY5PD7aBRuxm3iu41+2IKi6A+8PaES+fOgz6QxDQXYOjWIT9o/3o/j5",
+	"5e2z1WcPe6JPZl4UQPVZ2Qb9HoOcfXMKz4+Ov1hTY+BEO2C7BocPHSLpxJSyjqsUez9ax11t+wgoYk44",
+	"2S/lmtTfRnsC785egcEcDaoUQWSonMiJ67b4naQj0AYSPtO1m8wkV1fJ4N5A919bWGvofQ49qyWeozut",
+	"jWmZ6QGxU2B6Zeue5zj/9iQ+PH4GOvf2zJYObShkGXAHSW1kEgGVCr1Ak3KLUOCNf6ztOORxfnn77Kg/",
+	"Fm1tK1REu3YfApEgz0qhoHOMrsy1SdFfTtBswStscaKaC4VT9UpVtSPW7IgmA7gocAncoOfOihvXylnF",
+	"K1toF4HV1PO4qXJ01tbmWlwjcDBayhlPrwZTxSImHJb2PoI/X9+9CSTGjeFL+rs2ct/mt9wVu5hAB0N5",
+	"VUGhrYsgGZpaoh3eXqMh9asBVZ6+sIpYc2SXIU7iv/P451H8fPAhvrwdR/0vtBOVra5oEzjBju2X7AvT",
+	"ji/uC9GdTFN7QQBPko26hNyVUGE2PHU2eAbdIDxCcMzBPomE6rPnrSuh/AdUlBTvWSYscutTEA2JRowu",
+	"6Jh4h6u8Il/k9r1BgY9pbYRbnhPKgKjpPzw4MjzV+krgZg768OFbbV3cHtsEVCX+isvQRQiV6/2gemfR",
+	"xDlPiZxO3r4ihzWtctSm9E6IQa0yNJAMeSWG1+NkMFUXhbCQC4kgrD9rdW3SkHimdsVmkpvASw1cZUCd",
+	"yrnHAVQPSHCOCg1VbciNLkG4wVRN1alW18SfWtnJVMXgu3QLtUVI7uqzEnjSloyDAZyEJs4fAyTxz+1U",
+	"ASShWCRATgy4qQ0nT+QCZQazJfzl/M33UGmqBiYoffZ8ND7wtO0KJDWtzHrojbyBSruCfkZpcUDAT6Ci",
+	"BCYCAaU7XRn1+XN0Fo5GR18CD8cWhbad1i0YrF2Bhu4s0RU6W4sdw0K4ApITKfUiGWxd1TSDQkHKlVYi",
+	"5ZJIsoQnXJEqLCu3jCAZJL4UDQYJWJyXqNzBGlUECv2ABwYzYTB13qIXfmZvJ2dIuaE0gOSUpwXG1JMa",
+	"LSegdGydNpj0CTkNvIPM414r+jFuKlj8Q2CXJGq93tBNy4dpKHFACQiU4nACqRT0U/Ck1DzDbC2WiTxH",
+	"48Mg5VJaSF6+uICWIIaNuqQN3C8G44PmEXdnYevvIPfzvT7c2Z7mO6JLQ/islQVHj48Jtg+5Vjve8NTJ",
+	"pe/l/YdrLmucQMYdJz2cRi4QrYbRCJKSS3pfzLagdp2/PSKXtXXe5UsPKUx1fSNzZx/jXVG7ghIz9Snb",
+	"idTGUK8taSgpgZbVwJMvftk+ZLLNXQkEbguudZSDyds35xcwpBFwqF01vPadcAJPTr4+i0ej8egg1F0p",
+	"UlQWA4P7lkugoSpR+Xg8HIw2hNn5bdPhscZiIkLWqY5sNBiHg7pCxSvBJuyp/8l3NIWn6IBP6rmufadV",
+	"6TBcrB3zKmMT9l34Hm2tyN73twqbI0O/Qltd7qypDkdHPc2ZmCt6j9rtzOiURqehbuwJnUrkJlDgHe/R",
+	"O6VvFmiriB2NRnc1PWvUw85mzYuM7xfZGv690NP7hTbrp1XEjj8GWd8uqFuN/TOt6/D7S3oNW5clN0s2",
+	"YS9UtsVDzUEQZUk7Aody6TswPqf3ZmQRuyT167DuxsxOlyMXfGmBK7tAY+FwdBjBokCqBaCNZ3e62o9X",
+	"wKVBni19UeGKVnK6Vm3rilOFKvPljDiXJGdIlSUDpyETNtVE8wbnwjo0mAWllmhJ4aKp1Kopp2iniqsl",
+	"IDdSoIEKVUYVz5/KG4azvGyghSTdTocmFt646rekhNfxlc6Wv7CGedj6pbMfWK1Wu2vl1V4eHvZNgd4P",
+	"Cx5KRAQiVCqeZQatJf+DwRRpgijbBd+vyqGHpsPR+CMkdjfOXu74Y7K1ZztGwofP7xfe3W/+5txd5+c5",
+	"qgw4WDFXsVDhaZymDGnSJrzKPTnalJ67U5XIN64r3wC2d1Ep1Aohl3oxCSEQkpJKXLOnanvsXBjrpsrW",
+	"aYrW5rUEf2MTxAP4m9FqHgHeVBSN/ppaXSm9CCZZ4FJSK7BJvaPRqC/xwjbpfzHvArKPS7vRJ7v4Nfat",
+	"WptaKtQDSunFo9fQ/4v8/0R5/OImLbia424uU7nhmzV9bxaX/rXm2NOWvUT3Gtmjx9fFhgwGv7ofeoTu",
+	"hnBanwue0FrEGy+X2Ph4Z4DqOHzf8vUOSziLMg8d/9YScX+7pWtnRYZTtV4/RMAtJLsvkzQT8c4oWtUz",
+	"KdJoqkp+E/M5/vnp+Pjps9FoFFGnVjs+k5hMOltNnQNfD41hCA4BOJiqV65dd4TNIrSLJnhy786ph5Jf",
+	"otvZ1/4X43Hnpjtic2+q/oSZ3KffFzRfunqWut14a5xKQeeDmC4J1ctvTlkTHL5ONTK37ejnGWEVrf8u",
+	"sftXq3l1ufrPAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

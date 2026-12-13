@@ -13,6 +13,7 @@ task gen                      # regenerate code from contracts/openapi.yaml and 
 task migrate:diff NAME=foo    # write a goose migration for ent schema changes
 task gen:check                # what CI runs: generated code and migrations are up to date
 task bench                    # engine benchmark and WASM sizes, native and js/wasm; needs Node and brotli (not run in CI)
+task docker:smoke             # build the image and run CI's image smoke test on it against a throwaway Postgres
 
 cp .env.example .env.dev      # then edit; never commit real values
 task run                      # starts compose.dev.yaml Postgres and the server on :8080

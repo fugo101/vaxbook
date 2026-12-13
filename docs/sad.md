@@ -819,12 +819,12 @@ sequenceDiagram
 ## 8. API
 
 - **OpenAPI 3.1** in `contracts/openapi.yaml`, written first, then code is generated. Go uses the oapi-codegen 2.8 strict server (target `std-http-server`) on the standard library `net/http` `ServeMux`, **no web framework**. TS uses openapi-typescript 7 + openapi-fetch.
-- **Per-operation middleware** looks the operation up in the embedded spec by `r.Pattern`: if the operation declares `security`, it requires a live session; then it validates the request against the spec with kin-openapi. oapi-codegen does not expose `security` itself, so the spec stays the single place that says which operations need a session.
+- **Per-operation middleware** looks the operation up in the embedded spec by `r.Pattern`: if the operation declares `security`, it requires a live session; if it declares a request body, it reads the body, answers 415 to a `Content-Type` the operation does not declare (kin-openapi would answer 400), and checks that a JSON body is one value (kin-openapi reads only the first); then it validates the request against the spec with kin-openapi. oapi-codegen does not expose `security` itself, so the spec stays the single place that says which operations need a session.
 - **Middleware order:** recover (outermost) → request id → access log → canonical path → host routing → no-store (`/api/v1`) → CSRF (app host) → body limit → per-operation middleware. A path that is not in canonical form (an empty, `.` or `..` segment) gets 404, never a redirect. A path no route has gets 404, and a path whose routes use other methods gets 405 with `Allow`.
 - **Route groups:**
   - `/api/v1`: auth, me, profiles, doses, declarations, pregnancy, consents, guest-import, export, notifications, feedback, ruleset.
   - `/admin/api/v1`: catalog (reads the snapshot), changesets, revisions, findings, versions, publish, rollback, suspensions, feedback-queue, stats.
-- **Errors:** use `application/problem+json`. Every status an operation can return, those of the shared middleware included, is declared in `contracts/openapi.yaml`, and a test checks this. A validation error's `detail` names the failing field by JSON pointer (RFC 6901), or the failing parameter, and never quotes the schema, the value or a key the caller chose: an unknown field is named by the object that holds it.
+- **Errors:** use `application/problem+json`. Every status an operation can return, those of the shared middleware included, is declared in `contracts/openapi.yaml`, and a test checks this. A validation error's `detail` names the failing field by JSON pointer (RFC 6901), or the failing parameter, and never quotes the schema, the value or a key the caller chose: an unknown field is named by the object that holds it. A body whose `Content-Type` the operation does not declare, or that has none, gets 415; a JSON body with data after its one value (`{…}x`, `{…}{…}`) gets 400 `malformed request body`.
 - **CSRF:** every write request must carry the header `X-VaxBook-CSRF: 1`, in addition to `SameSite=Lax`.
 - **MCP tools** (F12): read the catalog, rules, versions, changesets, and moderated reports; create or edit changesets in Draft state; add findings; run the engine on simulated profiles; compare against source documents. There are **no** tools to publish, approve, roll back, suspend, or change finding status.
 
@@ -863,7 +863,7 @@ sequenceDiagram
 - **Traefik labels:** three `Host(...)` routers on the `web` entrypoint, no TLS configuration (TLS terminates at Cloudflare).
 - **Prometheus:** scrapes `/metrics` on an internal port via `<monitoring-network>`.
 - **CI/CD:**
-  - GitHub Actions runs on **GitHub-hosted runners**, not on a self-hosted runner on the VPS. Steps: gen, test (including native and WASM golden tests), multi-stage build, push the image to GHCR.
+  - GitHub Actions runs on **GitHub-hosted runners**, not on a self-hosted runner on the VPS. Steps: gen, test (including native and WASM golden tests), multi-stage build, an image smoke test (`scripts/image-smoke.sh`, `task docker:smoke` locally: the image user is not root, `VAXBOOK_ENV=prod` refuses the console mailer, and against a throwaway Postgres every migration is applied, `/healthz` answers 200, `vaxbook healthcheck` exits 0 and SIGTERM exits 0), push the image to GHCR.
   - release-please tags `x.y.z`.
   - Deploy: on the VPS, change the tag in `.env`, then `docker compose pull && up -d` (can be added to the operator's existing update script).
   - Rollback: change the tag back. If the current rule set uses snapshot members the older binary does not know, roll the rule set back too, or the older engine refuses it and assesses nothing (§5.1).

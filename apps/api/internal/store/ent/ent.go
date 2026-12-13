@@ -13,6 +13,8 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/consentrecord"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/otpchallenge"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/session"
 )
@@ -75,9 +77,11 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			account.Table:      account.ValidColumn,
-			otpchallenge.Table: otpchallenge.ValidColumn,
-			session.Table:      session.ValidColumn,
+			account.Table:              account.ValidColumn,
+			consentrecord.Table:        consentrecord.ValidColumn,
+			disclaimeracceptance.Table: disclaimeracceptance.ValidColumn,
+			otpchallenge.Table:         otpchallenge.ValidColumn,
+			session.Table:              session.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

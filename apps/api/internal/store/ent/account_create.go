@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/session"
 	"github.com/google/uuid"
 )
@@ -69,6 +70,21 @@ func (_c *AccountCreate) AddSessions(v ...*Session) *AccountCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddSessionIDs(ids...)
+}
+
+// AddDisclaimerAcceptanceIDs adds the "disclaimer_acceptances" edge to the DisclaimerAcceptance entity by IDs.
+func (_c *AccountCreate) AddDisclaimerAcceptanceIDs(ids ...uuid.UUID) *AccountCreate {
+	_c.mutation.AddDisclaimerAcceptanceIDs(ids...)
+	return _c
+}
+
+// AddDisclaimerAcceptances adds the "disclaimer_acceptances" edges to the DisclaimerAcceptance entity.
+func (_c *AccountCreate) AddDisclaimerAcceptances(v ...*DisclaimerAcceptance) *AccountCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddDisclaimerAcceptanceIDs(ids...)
 }
 
 // Mutation returns the AccountMutation object of the builder.
@@ -181,6 +197,22 @@ func (_c *AccountCreate) createSpec() (*Account, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(session.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.DisclaimerAcceptancesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   account.DisclaimerAcceptancesTable,
+			Columns: []string{account.DisclaimerAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(disclaimeracceptance.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

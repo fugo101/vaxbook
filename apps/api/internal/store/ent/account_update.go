@@ -11,8 +11,10 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/predicate"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/session"
+	"github.com/google/uuid"
 )
 
 // AccountUpdate is the builder for updating Account entities.
@@ -57,6 +59,21 @@ func (_u *AccountUpdate) AddSessions(v ...*Session) *AccountUpdate {
 	return _u.AddSessionIDs(ids...)
 }
 
+// AddDisclaimerAcceptanceIDs adds the "disclaimer_acceptances" edge to the DisclaimerAcceptance entity by IDs.
+func (_u *AccountUpdate) AddDisclaimerAcceptanceIDs(ids ...uuid.UUID) *AccountUpdate {
+	_u.mutation.AddDisclaimerAcceptanceIDs(ids...)
+	return _u
+}
+
+// AddDisclaimerAcceptances adds the "disclaimer_acceptances" edges to the DisclaimerAcceptance entity.
+func (_u *AccountUpdate) AddDisclaimerAcceptances(v ...*DisclaimerAcceptance) *AccountUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddDisclaimerAcceptanceIDs(ids...)
+}
+
 // Mutation returns the AccountMutation object of the builder.
 func (_u *AccountUpdate) Mutation() *AccountMutation {
 	return _u.mutation
@@ -81,6 +98,27 @@ func (_u *AccountUpdate) RemoveSessions(v ...*Session) *AccountUpdate {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveSessionIDs(ids...)
+}
+
+// ClearDisclaimerAcceptances clears all "disclaimer_acceptances" edges to the DisclaimerAcceptance entity.
+func (_u *AccountUpdate) ClearDisclaimerAcceptances() *AccountUpdate {
+	_u.mutation.ClearDisclaimerAcceptances()
+	return _u
+}
+
+// RemoveDisclaimerAcceptanceIDs removes the "disclaimer_acceptances" edge to DisclaimerAcceptance entities by IDs.
+func (_u *AccountUpdate) RemoveDisclaimerAcceptanceIDs(ids ...uuid.UUID) *AccountUpdate {
+	_u.mutation.RemoveDisclaimerAcceptanceIDs(ids...)
+	return _u
+}
+
+// RemoveDisclaimerAcceptances removes "disclaimer_acceptances" edges to DisclaimerAcceptance entities.
+func (_u *AccountUpdate) RemoveDisclaimerAcceptances(v ...*DisclaimerAcceptance) *AccountUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveDisclaimerAcceptanceIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -180,6 +218,51 @@ func (_u *AccountUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.DisclaimerAcceptancesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   account.DisclaimerAcceptancesTable,
+			Columns: []string{account.DisclaimerAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(disclaimeracceptance.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedDisclaimerAcceptancesIDs(); len(nodes) > 0 && !_u.mutation.DisclaimerAcceptancesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   account.DisclaimerAcceptancesTable,
+			Columns: []string{account.DisclaimerAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(disclaimeracceptance.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.DisclaimerAcceptancesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   account.DisclaimerAcceptancesTable,
+			Columns: []string{account.DisclaimerAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(disclaimeracceptance.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{account.Label}
@@ -229,6 +312,21 @@ func (_u *AccountUpdateOne) AddSessions(v ...*Session) *AccountUpdateOne {
 	return _u.AddSessionIDs(ids...)
 }
 
+// AddDisclaimerAcceptanceIDs adds the "disclaimer_acceptances" edge to the DisclaimerAcceptance entity by IDs.
+func (_u *AccountUpdateOne) AddDisclaimerAcceptanceIDs(ids ...uuid.UUID) *AccountUpdateOne {
+	_u.mutation.AddDisclaimerAcceptanceIDs(ids...)
+	return _u
+}
+
+// AddDisclaimerAcceptances adds the "disclaimer_acceptances" edges to the DisclaimerAcceptance entity.
+func (_u *AccountUpdateOne) AddDisclaimerAcceptances(v ...*DisclaimerAcceptance) *AccountUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddDisclaimerAcceptanceIDs(ids...)
+}
+
 // Mutation returns the AccountMutation object of the builder.
 func (_u *AccountUpdateOne) Mutation() *AccountMutation {
 	return _u.mutation
@@ -253,6 +351,27 @@ func (_u *AccountUpdateOne) RemoveSessions(v ...*Session) *AccountUpdateOne {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveSessionIDs(ids...)
+}
+
+// ClearDisclaimerAcceptances clears all "disclaimer_acceptances" edges to the DisclaimerAcceptance entity.
+func (_u *AccountUpdateOne) ClearDisclaimerAcceptances() *AccountUpdateOne {
+	_u.mutation.ClearDisclaimerAcceptances()
+	return _u
+}
+
+// RemoveDisclaimerAcceptanceIDs removes the "disclaimer_acceptances" edge to DisclaimerAcceptance entities by IDs.
+func (_u *AccountUpdateOne) RemoveDisclaimerAcceptanceIDs(ids ...uuid.UUID) *AccountUpdateOne {
+	_u.mutation.RemoveDisclaimerAcceptanceIDs(ids...)
+	return _u
+}
+
+// RemoveDisclaimerAcceptances removes "disclaimer_acceptances" edges to DisclaimerAcceptance entities.
+func (_u *AccountUpdateOne) RemoveDisclaimerAcceptances(v ...*DisclaimerAcceptance) *AccountUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveDisclaimerAcceptanceIDs(ids...)
 }
 
 // Where appends a list predicates to the AccountUpdate builder.
@@ -375,6 +494,51 @@ func (_u *AccountUpdateOne) sqlSave(ctx context.Context) (_node *Account, err er
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(session.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.DisclaimerAcceptancesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   account.DisclaimerAcceptancesTable,
+			Columns: []string{account.DisclaimerAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(disclaimeracceptance.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedDisclaimerAcceptancesIDs(); len(nodes) > 0 && !_u.mutation.DisclaimerAcceptancesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   account.DisclaimerAcceptancesTable,
+			Columns: []string{account.DisclaimerAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(disclaimeracceptance.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.DisclaimerAcceptancesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   account.DisclaimerAcceptancesTable,
+			Columns: []string{account.DisclaimerAcceptancesColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(disclaimeracceptance.FieldID, field.TypeUUID),
 			},
 		}
 		for _, k := range nodes {

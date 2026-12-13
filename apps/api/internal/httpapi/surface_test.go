@@ -26,6 +26,8 @@ func TestWrongMethodGets405WithAllow(t *testing.T) {
 		{req{method: http.MethodOptions, path: "/api/v1/me"}, "GET, HEAD"},
 		{req{method: http.MethodGet, path: "/api/v1/auth/logout"}, "POST"},
 		{req{method: http.MethodPut, path: "/api/v1/auth/otp"}, "POST"},
+		{req{method: http.MethodGet, path: "/api/v1/consents"}, "POST"},
+		{req{method: http.MethodGet, path: "/api/v1/disclaimer-acceptances"}, "POST"},
 		{req{method: http.MethodPost, path: "/healthz"}, "GET, HEAD"},
 		{req{method: http.MethodPost, path: "/healthz", host: "other.test"}, "GET, HEAD"},
 	}
@@ -101,6 +103,9 @@ func TestValidationDetailNamesTheFieldOnly(t *testing.T) {
 		{"trailing data, verify", req{method: http.MethodPost, path: "/api/v1/auth/otp/verify", body: `{"email":"a@example.com","code":"123456"}x`}, "malformed request body"},
 		{"trailing data, repeated parameter", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{"email":"a@example.com"}x`, contentType: "application/json; charset=utf-8; charset=latin1"}, "malformed request body"},
 		{"no body", req{method: http.MethodPost, path: "/api/v1/auth/otp"}, "missing request body"},
+		{"required, consent", req{method: http.MethodPost, path: "/api/v1/consents", cookie: token, body: `{"kind":"storeHealthData"}`}, "missing field /action"},
+		{"additionalProperties, consent", req{method: http.MethodPost, path: "/api/v1/consents", cookie: token, body: `{"kind":"storeHealthData","action":"withdraw","admin":true}`}, "unknown field in request body"},
+		{"enum, consent", req{method: http.MethodPost, path: "/api/v1/consents", cookie: token, body: `{"kind":"adultProfile","action":"grant","text_version":"1"}`}, "invalid field /kind"},
 		{"two CSRF headers", req{method: http.MethodPost, path: "/api/v1/auth/logout", cookie: token, header: http.Header{"X-Vaxbook-Csrf": {"1"}}}, "invalid parameter X-VaxBook-CSRF"},
 	}
 	for _, c := range cases {
@@ -212,6 +217,8 @@ func TestEveryAPIResponseIsNoStore(t *testing.T) {
 	do("wrong code", verify(wrongCode(code)), http.StatusBadRequest)
 	token := sessionCookie(t, do("verify", verify(code), http.StatusOK)).Value
 	do("me", req{method: http.MethodGet, path: "/api/v1/me", cookie: token}, http.StatusOK)
+	do("grant", req{method: http.MethodPost, path: "/api/v1/consents", cookie: token, body: `{"kind":"emailReminders","action":"grant","text_version":"1"}`}, http.StatusOK)
+	do("accept disclaimer", req{method: http.MethodPost, path: "/api/v1/disclaimer-acceptances", cookie: token, body: `{"version":"1"}`}, http.StatusOK)
 	do("invalid body", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{}`}, http.StatusBadRequest)
 	do("no session", req{method: http.MethodGet, path: "/api/v1/me"}, http.StatusUnauthorized)
 	do("no CSRF header", req{method: http.MethodPost, path: "/api/v1/auth/logout", cookie: token, noCSRF: true}, http.StatusForbidden)

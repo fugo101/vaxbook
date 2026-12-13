@@ -21,6 +21,30 @@ func (f AccountFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, err
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.AccountMutation", m)
 }
 
+// The ConsentRecordFunc type is an adapter to allow the use of ordinary
+// function as ConsentRecord mutator.
+type ConsentRecordFunc func(context.Context, *ent.ConsentRecordMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ConsentRecordFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ConsentRecordMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ConsentRecordMutation", m)
+}
+
+// The DisclaimerAcceptanceFunc type is an adapter to allow the use of ordinary
+// function as DisclaimerAcceptance mutator.
+type DisclaimerAcceptanceFunc func(context.Context, *ent.DisclaimerAcceptanceMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DisclaimerAcceptanceFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DisclaimerAcceptanceMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DisclaimerAcceptanceMutation", m)
+}
+
 // The OtpChallengeFunc type is an adapter to allow the use of ordinary
 // function as OtpChallenge mutator.
 type OtpChallengeFunc func(context.Context, *ent.OtpChallengeMutation) (ent.Value, error)

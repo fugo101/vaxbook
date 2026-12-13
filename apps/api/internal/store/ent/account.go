@@ -32,9 +32,11 @@ type Account struct {
 type AccountEdges struct {
 	// Sessions holds the value of the sessions edge.
 	Sessions []*Session `json:"sessions,omitempty"`
+	// DisclaimerAcceptances holds the value of the disclaimer_acceptances edge.
+	DisclaimerAcceptances []*DisclaimerAcceptance `json:"disclaimer_acceptances,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [1]bool
+	loadedTypes [2]bool
 }
 
 // SessionsOrErr returns the Sessions value or an error if the edge
@@ -44,6 +46,15 @@ func (e AccountEdges) SessionsOrErr() ([]*Session, error) {
 		return e.Sessions, nil
 	}
 	return nil, &NotLoadedError{edge: "sessions"}
+}
+
+// DisclaimerAcceptancesOrErr returns the DisclaimerAcceptances value or an error if the edge
+// was not loaded in eager-loading.
+func (e AccountEdges) DisclaimerAcceptancesOrErr() ([]*DisclaimerAcceptance, error) {
+	if e.loadedTypes[1] {
+		return e.DisclaimerAcceptances, nil
+	}
+	return nil, &NotLoadedError{edge: "disclaimer_acceptances"}
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -106,6 +117,11 @@ func (_m *Account) Value(name string) (ent.Value, error) {
 // QuerySessions queries the "sessions" edge of the Account entity.
 func (_m *Account) QuerySessions() *SessionQuery {
 	return NewAccountClient(_m.config).QuerySessions(_m)
+}
+
+// QueryDisclaimerAcceptances queries the "disclaimer_acceptances" edge of the Account entity.
+func (_m *Account) QueryDisclaimerAcceptances() *DisclaimerAcceptanceQuery {
+	return NewAccountClient(_m.config).QueryDisclaimerAcceptances(_m)
 }
 
 // Update returns a builder for updating this Account.

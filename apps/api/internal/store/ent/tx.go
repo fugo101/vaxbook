@@ -16,6 +16,10 @@ type Tx struct {
 	config
 	// Account is the client for interacting with the Account builders.
 	Account *AccountClient
+	// ConsentRecord is the client for interacting with the ConsentRecord builders.
+	ConsentRecord *ConsentRecordClient
+	// DisclaimerAcceptance is the client for interacting with the DisclaimerAcceptance builders.
+	DisclaimerAcceptance *DisclaimerAcceptanceClient
 	// OtpChallenge is the client for interacting with the OtpChallenge builders.
 	OtpChallenge *OtpChallengeClient
 	// Session is the client for interacting with the Session builders.
@@ -152,6 +156,8 @@ func (tx *Tx) Client() *Client {
 
 func (tx *Tx) init() {
 	tx.Account = NewAccountClient(tx.config)
+	tx.ConsentRecord = NewConsentRecordClient(tx.config)
+	tx.DisclaimerAcceptance = NewDisclaimerAcceptanceClient(tx.config)
 	tx.OtpChallenge = NewOtpChallengeClient(tx.config)
 	tx.Session = NewSessionClient(tx.config)
 }

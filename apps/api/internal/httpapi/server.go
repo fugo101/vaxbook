@@ -6,12 +6,14 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/fugo101/vaxbook/apps/api/internal/consent"
 	"github.com/fugo101/vaxbook/apps/api/internal/identity"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/problem"
 )
@@ -24,6 +26,7 @@ const SessionCookie = "__Host-session"
 // server implements StrictServerInterface.
 type server struct {
 	identity *identity.Service
+	consent  *consent.Service
 }
 
 var _ StrictServerInterface = (*server)(nil)
@@ -61,9 +64,13 @@ func (s *server) VerifyOtp(ctx context.Context, req VerifyOtpRequestObject) (Ver
 	if err != nil {
 		return nil, err
 	}
+	state, err := s.consent.State(ctx, acc.ID)
+	if err != nil {
+		return nil, err
+	}
 	cookie := sessionCookie(token, identity.SessionIdleTTL)
 	return VerifyOtp200JSONResponse{
-		Body:    toMe(acc),
+		Body:    toMe(acc, state),
 		Headers: VerifyOtp200ResponseHeaders{SetCookie: &cookie},
 	}, nil
 }
@@ -92,7 +99,56 @@ func (s *server) GetRuleSetCurrent(ctx context.Context, _ GetRuleSetCurrentReque
 }
 
 func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponseObject, error) {
-	return GetMe200JSONResponse(toMe(authFrom(ctx).session.Account)), nil
+	acc := authFrom(ctx).session.Account
+	state, err := s.consent.State(ctx, acc.ID)
+	if err != nil {
+		return nil, err
+	}
+	return GetMe200JSONResponse(toMe(acc, state)), nil
+}
+
+func (s *server) RecordConsent(ctx context.Context, req RecordConsentRequestObject) (RecordConsentResponseObject, error) {
+	accountID := authFrom(ctx).session.Account.ID
+	kind := consent.Kind(req.Body.Kind)
+	var (
+		st  consent.KindState
+		err error
+	)
+	switch req.Body.Action {
+	case Grant:
+		if req.Body.TextVersion == nil { // absent or null
+			return RecordConsent400ApplicationProblemPlusJSONResponse{
+				BadRequestApplicationProblemPlusJSONResponse: BadRequestApplicationProblemPlusJSONResponse(toProblem(http.StatusBadRequest, "missing field /text_version")),
+			}, nil
+		}
+		st, err = s.consent.Grant(ctx, accountID, kind, *req.Body.TextVersion)
+	case Withdraw:
+		st, err = s.consent.Withdraw(ctx, accountID, kind) // text_version is ignored (Q281)
+	default:
+		return nil, fmt.Errorf("httpapi: consent action %q", req.Body.Action)
+	}
+	if errors.Is(err, consent.ErrNotCurrentVersion) {
+		return RecordConsent400ApplicationProblemPlusJSONResponse{
+			BadRequestApplicationProblemPlusJSONResponse: BadRequestApplicationProblemPlusJSONResponse(toProblem(http.StatusBadRequest, "text_version is not the current version")),
+		}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return RecordConsent200JSONResponse(toConsentState(st)), nil
+}
+
+func (s *server) AcceptDisclaimer(ctx context.Context, req AcceptDisclaimerRequestObject) (AcceptDisclaimerResponseObject, error) {
+	st, err := s.consent.AcceptDisclaimer(ctx, authFrom(ctx).session.Account.ID, req.Body.Version)
+	if errors.Is(err, consent.ErrNotCurrentVersion) {
+		return AcceptDisclaimer400ApplicationProblemPlusJSONResponse{
+			BadRequestApplicationProblemPlusJSONResponse: BadRequestApplicationProblemPlusJSONResponse(toProblem(http.StatusBadRequest, "version is not the current version")),
+		}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return AcceptDisclaimer200JSONResponse(toDisclaimerState(st)), nil
 }
 
 // sessionCookie renders the Set-Cookie value. A negative maxAge deletes the cookie.
@@ -113,8 +169,36 @@ func sessionCookie(token string, maxAge time.Duration) string {
 	return c.String()
 }
 
-func toMe(a identity.Account) Me {
-	return Me{Id: a.ID, Email: openapi_types.Email(a.Email), CreatedAt: a.CreatedAt.UTC()}
+func toMe(a identity.Account, st consent.State) Me {
+	consents := make([]ConsentState, 0, len(st.Consents))
+	for _, c := range st.Consents {
+		consents = append(consents, toConsentState(c))
+	}
+	return Me{
+		Id:         a.ID,
+		Email:      openapi_types.Email(a.Email),
+		CreatedAt:  a.CreatedAt.UTC(),
+		Consents:   consents,
+		Disclaimer: toDisclaimerState(st.Disclaimer),
+	}
+}
+
+func toConsentState(c consent.KindState) ConsentState {
+	out := ConsentState{Kind: ConsentKind(c.Kind), Granted: c.Granted, CurrentTextVersion: c.CurrentTextVersion}
+	if !c.At.IsZero() {
+		at := c.At.UTC()
+		out.At = &at
+		out.TextVersion = &c.TextVersion
+	}
+	return out
+}
+
+func toDisclaimerState(d consent.DisclaimerState) DisclaimerState {
+	out := DisclaimerState{CurrentVersion: d.CurrentVersion}
+	if d.AcceptedVersion != "" {
+		out.AcceptedVersion = &d.AcceptedVersion
+	}
+	return out
 }
 
 func toProblem(status int, detail string) Problem {

@@ -17,6 +17,8 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/consentrecord"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/otpchallenge"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/session"
 
@@ -30,6 +32,10 @@ type Client struct {
 	Schema *migrate.Schema
 	// Account is the client for interacting with the Account builders.
 	Account *AccountClient
+	// ConsentRecord is the client for interacting with the ConsentRecord builders.
+	ConsentRecord *ConsentRecordClient
+	// DisclaimerAcceptance is the client for interacting with the DisclaimerAcceptance builders.
+	DisclaimerAcceptance *DisclaimerAcceptanceClient
 	// OtpChallenge is the client for interacting with the OtpChallenge builders.
 	OtpChallenge *OtpChallengeClient
 	// Session is the client for interacting with the Session builders.
@@ -46,6 +52,8 @@ func NewClient(opts ...Option) *Client {
 func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
 	c.Account = NewAccountClient(c.config)
+	c.ConsentRecord = NewConsentRecordClient(c.config)
+	c.DisclaimerAcceptance = NewDisclaimerAcceptanceClient(c.config)
 	c.OtpChallenge = NewOtpChallengeClient(c.config)
 	c.Session = NewSessionClient(c.config)
 }
@@ -138,11 +146,13 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 	cfg := c.config
 	cfg.driver = tx
 	return &Tx{
-		ctx:          ctx,
-		config:       cfg,
-		Account:      NewAccountClient(cfg),
-		OtpChallenge: NewOtpChallengeClient(cfg),
-		Session:      NewSessionClient(cfg),
+		ctx:                  ctx,
+		config:               cfg,
+		Account:              NewAccountClient(cfg),
+		ConsentRecord:        NewConsentRecordClient(cfg),
+		DisclaimerAcceptance: NewDisclaimerAcceptanceClient(cfg),
+		OtpChallenge:         NewOtpChallengeClient(cfg),
+		Session:              NewSessionClient(cfg),
 	}, nil
 }
 
@@ -160,11 +170,13 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 	cfg := c.config
 	cfg.driver = &txDriver{tx: tx, drv: c.driver}
 	return &Tx{
-		ctx:          ctx,
-		config:       cfg,
-		Account:      NewAccountClient(cfg),
-		OtpChallenge: NewOtpChallengeClient(cfg),
-		Session:      NewSessionClient(cfg),
+		ctx:                  ctx,
+		config:               cfg,
+		Account:              NewAccountClient(cfg),
+		ConsentRecord:        NewConsentRecordClient(cfg),
+		DisclaimerAcceptance: NewDisclaimerAcceptanceClient(cfg),
+		OtpChallenge:         NewOtpChallengeClient(cfg),
+		Session:              NewSessionClient(cfg),
 	}, nil
 }
 
@@ -194,6 +206,8 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	c.Account.Use(hooks...)
+	c.ConsentRecord.Use(hooks...)
+	c.DisclaimerAcceptance.Use(hooks...)
 	c.OtpChallenge.Use(hooks...)
 	c.Session.Use(hooks...)
 }
@@ -202,6 +216,8 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	c.Account.Intercept(interceptors...)
+	c.ConsentRecord.Intercept(interceptors...)
+	c.DisclaimerAcceptance.Intercept(interceptors...)
 	c.OtpChallenge.Intercept(interceptors...)
 	c.Session.Intercept(interceptors...)
 }
@@ -211,6 +227,10 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 	switch m := m.(type) {
 	case *AccountMutation:
 		return c.Account.mutate(ctx, m)
+	case *ConsentRecordMutation:
+		return c.ConsentRecord.mutate(ctx, m)
+	case *DisclaimerAcceptanceMutation:
+		return c.DisclaimerAcceptance.mutate(ctx, m)
 	case *OtpChallengeMutation:
 		return c.OtpChallenge.mutate(ctx, m)
 	case *SessionMutation:
@@ -344,6 +364,22 @@ func (c *AccountClient) QuerySessions(_m *Account) *SessionQuery {
 	return query
 }
 
+// QueryDisclaimerAcceptances queries the disclaimer_acceptances edge of a Account.
+func (c *AccountClient) QueryDisclaimerAcceptances(_m *Account) *DisclaimerAcceptanceQuery {
+	query := (&DisclaimerAcceptanceClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(account.Table, account.FieldID, id),
+			sqlgraph.To(disclaimeracceptance.Table, disclaimeracceptance.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, account.DisclaimerAcceptancesTable, account.DisclaimerAcceptancesColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // Hooks returns the client hooks.
 func (c *AccountClient) Hooks() []Hook {
 	return c.hooks.Account
@@ -366,6 +402,304 @@ func (c *AccountClient) mutate(ctx context.Context, m *AccountMutation) (Value, 
 		return (&AccountDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Account mutation op: %q", m.Op())
+	}
+}
+
+// ConsentRecordClient is a client for the ConsentRecord schema.
+type ConsentRecordClient struct {
+	config
+}
+
+// NewConsentRecordClient returns a client for the ConsentRecord from the given config.
+func NewConsentRecordClient(c config) *ConsentRecordClient {
+	return &ConsentRecordClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `consentrecord.Hooks(f(g(h())))`.
+func (c *ConsentRecordClient) Use(hooks ...Hook) {
+	c.hooks.ConsentRecord = append(c.hooks.ConsentRecord, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `consentrecord.Intercept(f(g(h())))`.
+func (c *ConsentRecordClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ConsentRecord = append(c.inters.ConsentRecord, interceptors...)
+}
+
+// Create returns a builder for creating a ConsentRecord entity.
+func (c *ConsentRecordClient) Create() *ConsentRecordCreate {
+	mutation := newConsentRecordMutation(c.config, OpCreate)
+	return &ConsentRecordCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ConsentRecord entities.
+func (c *ConsentRecordClient) CreateBulk(builders ...*ConsentRecordCreate) *ConsentRecordCreateBulk {
+	return &ConsentRecordCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ConsentRecordClient) MapCreateBulk(slice any, setFunc func(*ConsentRecordCreate, int)) *ConsentRecordCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ConsentRecordCreateBulk{err: fmt.Errorf("calling to ConsentRecordClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ConsentRecordCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ConsentRecordCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ConsentRecord.
+func (c *ConsentRecordClient) Update() *ConsentRecordUpdate {
+	mutation := newConsentRecordMutation(c.config, OpUpdate)
+	return &ConsentRecordUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ConsentRecordClient) UpdateOne(_m *ConsentRecord) *ConsentRecordUpdateOne {
+	mutation := newConsentRecordMutation(c.config, OpUpdateOne, withConsentRecord(_m))
+	return &ConsentRecordUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ConsentRecordClient) UpdateOneID(id uuid.UUID) *ConsentRecordUpdateOne {
+	mutation := newConsentRecordMutation(c.config, OpUpdateOne, withConsentRecordID(id))
+	return &ConsentRecordUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ConsentRecord.
+func (c *ConsentRecordClient) Delete() *ConsentRecordDelete {
+	mutation := newConsentRecordMutation(c.config, OpDelete)
+	return &ConsentRecordDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ConsentRecordClient) DeleteOne(_m *ConsentRecord) *ConsentRecordDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ConsentRecordClient) DeleteOneID(id uuid.UUID) *ConsentRecordDeleteOne {
+	builder := c.Delete().Where(consentrecord.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ConsentRecordDeleteOne{builder}
+}
+
+// Query returns a query builder for ConsentRecord.
+func (c *ConsentRecordClient) Query() *ConsentRecordQuery {
+	return &ConsentRecordQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeConsentRecord},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ConsentRecord entity by its id.
+func (c *ConsentRecordClient) Get(ctx context.Context, id uuid.UUID) (*ConsentRecord, error) {
+	return c.Query().Where(consentrecord.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ConsentRecordClient) GetX(ctx context.Context, id uuid.UUID) *ConsentRecord {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryAccount queries the account edge of a ConsentRecord.
+func (c *ConsentRecordClient) QueryAccount(_m *ConsentRecord) *AccountQuery {
+	query := (&AccountClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(consentrecord.Table, consentrecord.FieldID, id),
+			sqlgraph.To(account.Table, account.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, false, consentrecord.AccountTable, consentrecord.AccountColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ConsentRecordClient) Hooks() []Hook {
+	return c.hooks.ConsentRecord
+}
+
+// Interceptors returns the client interceptors.
+func (c *ConsentRecordClient) Interceptors() []Interceptor {
+	return c.inters.ConsentRecord
+}
+
+func (c *ConsentRecordClient) mutate(ctx context.Context, m *ConsentRecordMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ConsentRecordCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ConsentRecordUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ConsentRecordUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ConsentRecordDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ConsentRecord mutation op: %q", m.Op())
+	}
+}
+
+// DisclaimerAcceptanceClient is a client for the DisclaimerAcceptance schema.
+type DisclaimerAcceptanceClient struct {
+	config
+}
+
+// NewDisclaimerAcceptanceClient returns a client for the DisclaimerAcceptance from the given config.
+func NewDisclaimerAcceptanceClient(c config) *DisclaimerAcceptanceClient {
+	return &DisclaimerAcceptanceClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `disclaimeracceptance.Hooks(f(g(h())))`.
+func (c *DisclaimerAcceptanceClient) Use(hooks ...Hook) {
+	c.hooks.DisclaimerAcceptance = append(c.hooks.DisclaimerAcceptance, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `disclaimeracceptance.Intercept(f(g(h())))`.
+func (c *DisclaimerAcceptanceClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DisclaimerAcceptance = append(c.inters.DisclaimerAcceptance, interceptors...)
+}
+
+// Create returns a builder for creating a DisclaimerAcceptance entity.
+func (c *DisclaimerAcceptanceClient) Create() *DisclaimerAcceptanceCreate {
+	mutation := newDisclaimerAcceptanceMutation(c.config, OpCreate)
+	return &DisclaimerAcceptanceCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DisclaimerAcceptance entities.
+func (c *DisclaimerAcceptanceClient) CreateBulk(builders ...*DisclaimerAcceptanceCreate) *DisclaimerAcceptanceCreateBulk {
+	return &DisclaimerAcceptanceCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DisclaimerAcceptanceClient) MapCreateBulk(slice any, setFunc func(*DisclaimerAcceptanceCreate, int)) *DisclaimerAcceptanceCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DisclaimerAcceptanceCreateBulk{err: fmt.Errorf("calling to DisclaimerAcceptanceClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DisclaimerAcceptanceCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DisclaimerAcceptanceCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DisclaimerAcceptance.
+func (c *DisclaimerAcceptanceClient) Update() *DisclaimerAcceptanceUpdate {
+	mutation := newDisclaimerAcceptanceMutation(c.config, OpUpdate)
+	return &DisclaimerAcceptanceUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DisclaimerAcceptanceClient) UpdateOne(_m *DisclaimerAcceptance) *DisclaimerAcceptanceUpdateOne {
+	mutation := newDisclaimerAcceptanceMutation(c.config, OpUpdateOne, withDisclaimerAcceptance(_m))
+	return &DisclaimerAcceptanceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DisclaimerAcceptanceClient) UpdateOneID(id uuid.UUID) *DisclaimerAcceptanceUpdateOne {
+	mutation := newDisclaimerAcceptanceMutation(c.config, OpUpdateOne, withDisclaimerAcceptanceID(id))
+	return &DisclaimerAcceptanceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DisclaimerAcceptance.
+func (c *DisclaimerAcceptanceClient) Delete() *DisclaimerAcceptanceDelete {
+	mutation := newDisclaimerAcceptanceMutation(c.config, OpDelete)
+	return &DisclaimerAcceptanceDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DisclaimerAcceptanceClient) DeleteOne(_m *DisclaimerAcceptance) *DisclaimerAcceptanceDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DisclaimerAcceptanceClient) DeleteOneID(id uuid.UUID) *DisclaimerAcceptanceDeleteOne {
+	builder := c.Delete().Where(disclaimeracceptance.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DisclaimerAcceptanceDeleteOne{builder}
+}
+
+// Query returns a query builder for DisclaimerAcceptance.
+func (c *DisclaimerAcceptanceClient) Query() *DisclaimerAcceptanceQuery {
+	return &DisclaimerAcceptanceQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDisclaimerAcceptance},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DisclaimerAcceptance entity by its id.
+func (c *DisclaimerAcceptanceClient) Get(ctx context.Context, id uuid.UUID) (*DisclaimerAcceptance, error) {
+	return c.Query().Where(disclaimeracceptance.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DisclaimerAcceptanceClient) GetX(ctx context.Context, id uuid.UUID) *DisclaimerAcceptance {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryAccount queries the account edge of a DisclaimerAcceptance.
+func (c *DisclaimerAcceptanceClient) QueryAccount(_m *DisclaimerAcceptance) *AccountQuery {
+	query := (&AccountClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(disclaimeracceptance.Table, disclaimeracceptance.FieldID, id),
+			sqlgraph.To(account.Table, account.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, disclaimeracceptance.AccountTable, disclaimeracceptance.AccountColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *DisclaimerAcceptanceClient) Hooks() []Hook {
+	return c.hooks.DisclaimerAcceptance
+}
+
+// Interceptors returns the client interceptors.
+func (c *DisclaimerAcceptanceClient) Interceptors() []Interceptor {
+	return c.inters.DisclaimerAcceptance
+}
+
+func (c *DisclaimerAcceptanceClient) mutate(ctx context.Context, m *DisclaimerAcceptanceMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DisclaimerAcceptanceCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DisclaimerAcceptanceUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DisclaimerAcceptanceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DisclaimerAcceptanceDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DisclaimerAcceptance mutation op: %q", m.Op())
 	}
 }
 
@@ -654,10 +988,11 @@ func (c *SessionClient) mutate(ctx context.Context, m *SessionMutation) (Value, 
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		Account, OtpChallenge, Session []ent.Hook
+		Account, ConsentRecord, DisclaimerAcceptance, OtpChallenge, Session []ent.Hook
 	}
 	inters struct {
-		Account, OtpChallenge, Session []ent.Interceptor
+		Account, ConsentRecord, DisclaimerAcceptance, OtpChallenge,
+		Session []ent.Interceptor
 	}
 )
 

@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/fugo101/vaxbook/apps/api/internal/consent"
 	"github.com/fugo101/vaxbook/apps/api/internal/httpapi"
 	"github.com/fugo101/vaxbook/apps/api/internal/identity"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/clock"
@@ -75,6 +76,7 @@ func run() error {
 	handler, err := httpapi.NewHandler(httpapi.Options{
 		AppHost:  cfg.AppHost,
 		Identity: identity.New(client, mailer, clock.Real{}, cfg.OTPPepper),
+		Consent:  consent.New(client, clock.Real{}, consent.Current()),
 		Ping:     db.PingContext,
 		Logger:   logger,
 		RuleSet:  func() *rulesource.Current { return rules },

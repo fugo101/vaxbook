@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fugo101/vaxbook/apps/api/internal/consent"
 	"github.com/fugo101/vaxbook/apps/api/internal/identity"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/middleware"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/problem"
@@ -39,6 +40,7 @@ const MaxBodyBytes = 64 << 10
 type Options struct {
 	AppHost  string // host of the user app; requests for other hosts get 404
 	Identity *identity.Service
+	Consent  *consent.Service
 	// Ping checks the database for /healthz.
 	Ping   func(context.Context) error
 	Logger *slog.Logger
@@ -62,7 +64,7 @@ func NewHandler(o Options) (http.Handler, error) {
 	}
 
 	app := http.NewServeMux()
-	strict := NewStrictHandlerWithOptions(&server{identity: o.Identity}, nil, StrictHTTPServerOptions{
+	strict := NewStrictHandlerWithOptions(&server{identity: o.Identity, consent: o.Consent}, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			var tooLarge *http.MaxBytesError
 			if errors.As(err, &tooLarge) {

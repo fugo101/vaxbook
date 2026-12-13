@@ -22,6 +22,60 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for ConsentKind.
+const (
+	ConsentKindEmailReminders  ConsentKind = "emailReminders"
+	ConsentKindStoreHealthData ConsentKind = "storeHealthData"
+)
+
+// Valid indicates whether the value is a known member of the ConsentKind enum.
+func (e ConsentKind) Valid() bool {
+	switch e {
+	case ConsentKindEmailReminders:
+		return true
+	case ConsentKindStoreHealthData:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConsentRequestAction.
+const (
+	Grant    ConsentRequestAction = "grant"
+	Withdraw ConsentRequestAction = "withdraw"
+)
+
+// Valid indicates whether the value is a known member of the ConsentRequestAction enum.
+func (e ConsentRequestAction) Valid() bool {
+	switch e {
+	case Grant:
+		return true
+	case Withdraw:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ConsentRequestKind.
+const (
+	ConsentRequestKindEmailReminders  ConsentRequestKind = "emailReminders"
+	ConsentRequestKindStoreHealthData ConsentRequestKind = "storeHealthData"
+)
+
+// Valid indicates whether the value is a known member of the ConsentRequestKind enum.
+func (e ConsentRequestKind) Valid() bool {
+	switch e {
+	case ConsentRequestKindEmailReminders:
+		return true
+	case ConsentRequestKindStoreHealthData:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SuspensionKind.
 const (
 	Disease SuspensionKind = "disease"
@@ -103,11 +157,96 @@ func (e VerifyOtpParamsXVaxBookCSRF) Valid() bool {
 	}
 }
 
+// Defines values for RecordConsentParamsXVaxBookCSRF.
+const (
+	RecordConsentParamsXVaxBookCSRFN1 RecordConsentParamsXVaxBookCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the RecordConsentParamsXVaxBookCSRF enum.
+func (e RecordConsentParamsXVaxBookCSRF) Valid() bool {
+	switch e {
+	case RecordConsentParamsXVaxBookCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AcceptDisclaimerParamsXVaxBookCSRF.
+const (
+	AcceptDisclaimerParamsXVaxBookCSRFN1 AcceptDisclaimerParamsXVaxBookCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the AcceptDisclaimerParamsXVaxBookCSRF enum.
+func (e AcceptDisclaimerParamsXVaxBookCSRF) Valid() bool {
+	switch e {
+	case AcceptDisclaimerParamsXVaxBookCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// ConsentKind `storeHealthData` is "Lưu dữ liệu tiêm chủng" ("Save vaccination
+// data", F02.3); `emailReminders` is "Nhận email nhắc lịch" ("Receive
+// reminder emails", F08).
+type ConsentKind string
+
+// ConsentRequest defines model for ConsentRequest.
+type ConsentRequest struct {
+	Action ConsentRequestAction `json:"action"`
+	Kind   ConsentRequestKind   `json:"kind"`
+
+	// TextVersion Required for `grant`, ignored for `withdraw`.
+	TextVersion *string `json:"text_version"`
+}
+
+// ConsentRequestAction defines model for ConsentRequest.Action.
+type ConsentRequestAction string
+
+// ConsentRequestKind defines model for ConsentRequest.Kind.
+type ConsentRequestKind string
+
+// ConsentState defines model for ConsentState.
+type ConsentState struct {
+	// At When the latest grant or withdrawal was recorded; absent if there is none.
+	At                 *time.Time `json:"at,omitempty"`
+	CurrentTextVersion string     `json:"current_text_version"`
+	Granted            bool       `json:"granted"`
+
+	// Kind `storeHealthData` is "Lưu dữ liệu tiêm chủng" ("Save vaccination
+	// data", F02.3); `emailReminders` is "Nhận email nhắc lịch" ("Receive
+	// reminder emails", F08).
+	Kind ConsentKind `json:"kind"`
+
+	// TextVersion The text version of the latest grant, or of the grant the latest
+	// withdrawal withdrew; absent if there is none. A grant whose
+	// version is not `current_text_version` stays in force, and the
+	// client can ask the user to consent to the current text.
+	TextVersion *string `json:"text_version,omitempty"`
+}
+
+// DisclaimerAcceptanceRequest defines model for DisclaimerAcceptanceRequest.
+type DisclaimerAcceptanceRequest struct {
+	Version string `json:"version"`
+}
+
+// DisclaimerState defines model for DisclaimerState.
+type DisclaimerState struct {
+	// AcceptedVersion The version of the latest acceptance; absent if there is none.
+	AcceptedVersion *string `json:"accepted_version,omitempty"`
+	CurrentVersion  string  `json:"current_version"`
+}
+
 // Me defines model for Me.
 type Me struct {
-	CreatedAt time.Time           `json:"created_at"`
-	Email     openapi_types.Email `json:"email"`
-	Id        openapi_types.UUID  `json:"id"`
+	// Consents One entry per account-level kind, always in this order:
+	// `storeHealthData`, then `emailReminders`.
+	Consents   []ConsentState      `json:"consents"`
+	CreatedAt  time.Time           `json:"created_at"`
+	Disclaimer DisclaimerState     `json:"disclaimer"`
+	Email      openapi_types.Email `json:"email"`
+	Id         openapi_types.UUID  `json:"id"`
 }
 
 // OtpRequest defines model for OtpRequest.
@@ -207,11 +346,35 @@ type VerifyOtpParams struct {
 // VerifyOtpParamsXVaxBookCSRF defines parameters for VerifyOtp.
 type VerifyOtpParamsXVaxBookCSRF string
 
+// RecordConsentParams defines parameters for RecordConsent.
+type RecordConsentParams struct {
+	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
+	XVaxBookCSRF RecordConsentParamsXVaxBookCSRF `json:"X-VaxBook-CSRF"`
+}
+
+// RecordConsentParamsXVaxBookCSRF defines parameters for RecordConsent.
+type RecordConsentParamsXVaxBookCSRF string
+
+// AcceptDisclaimerParams defines parameters for AcceptDisclaimer.
+type AcceptDisclaimerParams struct {
+	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
+	XVaxBookCSRF AcceptDisclaimerParamsXVaxBookCSRF `json:"X-VaxBook-CSRF"`
+}
+
+// AcceptDisclaimerParamsXVaxBookCSRF defines parameters for AcceptDisclaimer.
+type AcceptDisclaimerParamsXVaxBookCSRF string
+
 // RequestOtpJSONRequestBody defines body for RequestOtp for application/json ContentType.
 type RequestOtpJSONRequestBody = OtpRequest
 
 // VerifyOtpJSONRequestBody defines body for VerifyOtp for application/json ContentType.
 type VerifyOtpJSONRequestBody = OtpVerify
+
+// RecordConsentJSONRequestBody defines body for RecordConsent for application/json ContentType.
+type RecordConsentJSONRequestBody = ConsentRequest
+
+// AcceptDisclaimerJSONRequestBody defines body for AcceptDisclaimer for application/json ContentType.
+type AcceptDisclaimerJSONRequestBody = DisclaimerAcceptanceRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -224,7 +387,13 @@ type ServerInterface interface {
 	// VerifyOtp Exchange a sign-in code for a session.
 	// (POST /auth/otp/verify)
 	VerifyOtp(w http.ResponseWriter, r *http.Request, params VerifyOtpParams)
-	// GetMe The signed-in account.
+	// RecordConsent Grant or withdraw an account-level consent.
+	// (POST /consents)
+	RecordConsent(w http.ResponseWriter, r *http.Request, params RecordConsentParams)
+	// AcceptDisclaimer Accept the current version of the disclaimer.
+	// (POST /disclaimer-acceptances)
+	AcceptDisclaimer(w http.ResponseWriter, r *http.Request, params AcceptDisclaimerParams)
+	// GetMe The signed-in account, its consents and its disclaimer acceptance.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
 	// GetRuleSetCurrent The current rule set and the suspensions in force.
@@ -367,6 +536,96 @@ func (siw *ServerInterfaceWrapper) VerifyOtp(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.VerifyOtp(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RecordConsent operation middleware
+func (siw *ServerInterfaceWrapper) RecordConsent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RecordConsentParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-VaxBook-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-VaxBook-CSRF")]; found {
+		var XVaxBookCSRF RecordConsentParamsXVaxBookCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-VaxBook-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-VaxBook-CSRF", valueList[0], &XVaxBookCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-VaxBook-CSRF", Err: err})
+			return
+		}
+
+		params.XVaxBookCSRF = XVaxBookCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-VaxBook-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-VaxBook-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RecordConsent(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptDisclaimer operation middleware
+func (siw *ServerInterfaceWrapper) AcceptDisclaimer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AcceptDisclaimerParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-VaxBook-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-VaxBook-CSRF")]; found {
+		var XVaxBookCSRF AcceptDisclaimerParamsXVaxBookCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-VaxBook-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-VaxBook-CSRF", valueList[0], &XVaxBookCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-VaxBook-CSRF", Err: err})
+			return
+		}
+
+		params.XVaxBookCSRF = XVaxBookCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-VaxBook-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-VaxBook-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptDisclaimer(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -529,6 +788,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ruleset/current", wrapper.GetRuleSetCurrent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/consents", wrapper.RecordConsent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/disclaimer-acceptances", wrapper.AcceptDisclaimer)
 
 	return m
 }
@@ -889,6 +1150,244 @@ func (response VerifyOtp500ApplicationProblemPlusJSONResponse) VisitVerifyOtpRes
 	return err
 }
 
+type RecordConsentRequestObject struct {
+	Params RecordConsentParams
+	Body   *RecordConsentJSONRequestBody
+}
+
+type RecordConsentResponseObject interface {
+	VisitRecordConsentResponse(w http.ResponseWriter) error
+}
+
+type RecordConsent200JSONResponse ConsentState
+
+func (response RecordConsent200JSONResponse) VisitRecordConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordConsent400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response RecordConsent400ApplicationProblemPlusJSONResponse) VisitRecordConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordConsent401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response RecordConsent401ApplicationProblemPlusJSONResponse) VisitRecordConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordConsent403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response RecordConsent403ApplicationProblemPlusJSONResponse) VisitRecordConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordConsent413ApplicationProblemPlusJSONResponse struct {
+	ContentTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response RecordConsent413ApplicationProblemPlusJSONResponse) VisitRecordConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ContentTooLargeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordConsent415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response RecordConsent415ApplicationProblemPlusJSONResponse) VisitRecordConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordConsent500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response RecordConsent500ApplicationProblemPlusJSONResponse) VisitRecordConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptDisclaimerRequestObject struct {
+	Params AcceptDisclaimerParams
+	Body   *AcceptDisclaimerJSONRequestBody
+}
+
+type AcceptDisclaimerResponseObject interface {
+	VisitAcceptDisclaimerResponse(w http.ResponseWriter) error
+}
+
+type AcceptDisclaimer200JSONResponse DisclaimerState
+
+func (response AcceptDisclaimer200JSONResponse) VisitAcceptDisclaimerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptDisclaimer400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AcceptDisclaimer400ApplicationProblemPlusJSONResponse) VisitAcceptDisclaimerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptDisclaimer401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AcceptDisclaimer401ApplicationProblemPlusJSONResponse) VisitAcceptDisclaimerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptDisclaimer403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AcceptDisclaimer403ApplicationProblemPlusJSONResponse) VisitAcceptDisclaimerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptDisclaimer413ApplicationProblemPlusJSONResponse struct {
+	ContentTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response AcceptDisclaimer413ApplicationProblemPlusJSONResponse) VisitAcceptDisclaimerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ContentTooLargeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptDisclaimer415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response AcceptDisclaimer415ApplicationProblemPlusJSONResponse) VisitAcceptDisclaimerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptDisclaimer500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response AcceptDisclaimer500ApplicationProblemPlusJSONResponse) VisitAcceptDisclaimerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -990,7 +1489,13 @@ type StrictServerInterface interface {
 	// VerifyOtp Exchange a sign-in code for a session.
 	// (POST /auth/otp/verify)
 	VerifyOtp(ctx context.Context, request VerifyOtpRequestObject) (VerifyOtpResponseObject, error)
-	// GetMe The signed-in account.
+	// RecordConsent Grant or withdraw an account-level consent.
+	// (POST /consents)
+	RecordConsent(ctx context.Context, request RecordConsentRequestObject) (RecordConsentResponseObject, error)
+	// AcceptDisclaimer Accept the current version of the disclaimer.
+	// (POST /disclaimer-acceptances)
+	AcceptDisclaimer(ctx context.Context, request AcceptDisclaimerRequestObject) (AcceptDisclaimerResponseObject, error)
+	// GetMe The signed-in account, its consents and its disclaimer acceptance.
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
 	// GetRuleSetCurrent The current rule set and the suspensions in force.
@@ -1132,6 +1637,72 @@ func (sh *strictHandler) VerifyOtp(w http.ResponseWriter, r *http.Request, param
 	}
 }
 
+// RecordConsent operation middleware
+func (sh *strictHandler) RecordConsent(w http.ResponseWriter, r *http.Request, params RecordConsentParams) {
+	var request RecordConsentRequestObject
+
+	request.Params = params
+
+	var body RecordConsentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RecordConsent(ctx, request.(RecordConsentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RecordConsent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RecordConsentResponseObject); ok {
+		if err := validResponse.VisitRecordConsentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AcceptDisclaimer operation middleware
+func (sh *strictHandler) AcceptDisclaimer(w http.ResponseWriter, r *http.Request, params AcceptDisclaimerParams) {
+	var request AcceptDisclaimerRequestObject
+
+	request.Params = params
+
+	var body AcceptDisclaimerJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AcceptDisclaimer(ctx, request.(AcceptDisclaimerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcceptDisclaimer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcceptDisclaimerResponseObject); ok {
+		if err := validResponse.VisitAcceptDisclaimerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -1185,48 +1756,62 @@ func (sh *strictHandler) GetRuleSetCurrent(w http.ResponseWriter, r *http.Reques
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"sftXq3l1ufrPAA==",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

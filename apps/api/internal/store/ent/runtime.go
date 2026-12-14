@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/consentrecord"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/otpchallenge"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/schema"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/session"
@@ -35,6 +37,32 @@ func init() {
 	accountDescID := accountMixinFields0[0].Descriptor()
 	// account.DefaultID holds the default value on creation for the id field.
 	account.DefaultID = accountDescID.Default.(func() uuid.UUID)
+	consentrecordMixin := schema.ConsentRecord{}.Mixin()
+	consentrecordMixinFields0 := consentrecordMixin[0].Fields()
+	_ = consentrecordMixinFields0
+	consentrecordFields := schema.ConsentRecord{}.Fields()
+	_ = consentrecordFields
+	// consentrecordDescTextVersion is the schema descriptor for text_version field.
+	consentrecordDescTextVersion := consentrecordFields[3].Descriptor()
+	// consentrecord.TextVersionValidator is a validator for the "text_version" field. It is called by the builders before save.
+	consentrecord.TextVersionValidator = consentrecordDescTextVersion.Validators[0].(func(string) error)
+	// consentrecordDescID is the schema descriptor for id field.
+	consentrecordDescID := consentrecordMixinFields0[0].Descriptor()
+	// consentrecord.DefaultID holds the default value on creation for the id field.
+	consentrecord.DefaultID = consentrecordDescID.Default.(func() uuid.UUID)
+	disclaimeracceptanceMixin := schema.DisclaimerAcceptance{}.Mixin()
+	disclaimeracceptanceMixinFields0 := disclaimeracceptanceMixin[0].Fields()
+	_ = disclaimeracceptanceMixinFields0
+	disclaimeracceptanceFields := schema.DisclaimerAcceptance{}.Fields()
+	_ = disclaimeracceptanceFields
+	// disclaimeracceptanceDescVersion is the schema descriptor for version field.
+	disclaimeracceptanceDescVersion := disclaimeracceptanceFields[1].Descriptor()
+	// disclaimeracceptance.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	disclaimeracceptance.VersionValidator = disclaimeracceptanceDescVersion.Validators[0].(func(string) error)
+	// disclaimeracceptanceDescID is the schema descriptor for id field.
+	disclaimeracceptanceDescID := disclaimeracceptanceMixinFields0[0].Descriptor()
+	// disclaimeracceptance.DefaultID holds the default value on creation for the id field.
+	disclaimeracceptance.DefaultID = disclaimeracceptanceDescID.Default.(func() uuid.UUID)
 	otpchallengeMixin := schema.OtpChallenge{}.Mixin()
 	otpchallengeMixinFields0 := otpchallengeMixin[0].Fields()
 	_ = otpchallengeMixinFields0

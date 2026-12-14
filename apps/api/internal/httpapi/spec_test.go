@@ -2,7 +2,10 @@ package httpapi
 
 import (
 	"net/http"
+	"slices"
 	"testing"
+
+	"github.com/fugo101/vaxbook/apps/api/internal/consent"
 )
 
 // TestEveryStatusARouteCanReturnIsDeclared: generated clients learn the
@@ -45,6 +48,30 @@ func TestEveryStatusARouteCanReturnIsDeclared(t *testing.T) {
 			if op.route.Operation.Responses.Value(code) == nil {
 				t.Errorf("%s: status %s (%s) is not declared in contracts/openapi.yaml", pattern, code, why)
 			}
+		}
+	}
+}
+
+// TestConsentKindsAgree: the kinds a client may send and the kinds the API
+// lists are the account-level kinds of package consent, in its order (issue
+// #105). The request body repeats ConsentKind's values inline, so it is
+// checked too.
+func TestConsentKindsAgree(t *testing.T) {
+	spec, err := GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []any
+	for _, k := range consent.Kinds() {
+		want = append(want, string(k))
+	}
+	schemas := spec.Components.Schemas
+	for name, got := range map[string][]any{
+		"ConsentKind":         schemas["ConsentKind"].Value.Enum,
+		"ConsentRequest.kind": schemas["ConsentRequest"].Value.Properties["kind"].Value.Enum,
+	} {
+		if !slices.Equal(got, want) {
+			t.Errorf("%s enum = %v, want %v", name, got, want)
 		}
 	}
 }

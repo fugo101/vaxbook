@@ -9,6 +9,12 @@ import (
 // Account is the predicate function for account builders.
 type Account func(*sql.Selector)
 
+// ConsentRecord is the predicate function for consentrecord builders.
+type ConsentRecord func(*sql.Selector)
+
+// DisclaimerAcceptance is the predicate function for disclaimeracceptance builders.
+type DisclaimerAcceptance func(*sql.Selector)
+
 // OtpChallenge is the predicate function for otpchallenge builders.
 type OtpChallenge func(*sql.Selector)
 

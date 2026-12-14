@@ -20,6 +20,65 @@ var (
 		Columns:    AccountsColumns,
 		PrimaryKey: []*schema.Column{AccountsColumns[0]},
 	}
+	// ConsentRecordsColumns holds the columns for the "consent_records" table.
+	ConsentRecordsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "profile_id", Type: field.TypeUUID, Nullable: true},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"storeHealthData", "emailReminders"}},
+		{Name: "text_version", Type: field.TypeString},
+		{Name: "action", Type: field.TypeEnum, Enums: []string{"grant", "withdraw"}},
+		{Name: "at", Type: field.TypeTime},
+		{Name: "account_id", Type: field.TypeUUID},
+	}
+	// ConsentRecordsTable holds the schema information for the "consent_records" table.
+	ConsentRecordsTable = &schema.Table{
+		Name:       "consent_records",
+		Columns:    ConsentRecordsColumns,
+		PrimaryKey: []*schema.Column{ConsentRecordsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "consent_records_accounts_account",
+				Columns:    []*schema.Column{ConsentRecordsColumns[6]},
+				RefColumns: []*schema.Column{AccountsColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "consentrecord_account_id_kind_at",
+				Unique:  false,
+				Columns: []*schema.Column{ConsentRecordsColumns[6], ConsentRecordsColumns[2], ConsentRecordsColumns[5]},
+			},
+		},
+	}
+	// DisclaimerAcceptancesColumns holds the columns for the "disclaimer_acceptances" table.
+	DisclaimerAcceptancesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "version", Type: field.TypeString},
+		{Name: "at", Type: field.TypeTime},
+		{Name: "account_id", Type: field.TypeUUID},
+	}
+	// DisclaimerAcceptancesTable holds the schema information for the "disclaimer_acceptances" table.
+	DisclaimerAcceptancesTable = &schema.Table{
+		Name:       "disclaimer_acceptances",
+		Columns:    DisclaimerAcceptancesColumns,
+		PrimaryKey: []*schema.Column{DisclaimerAcceptancesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "disclaimer_acceptances_accounts_disclaimer_acceptances",
+				Columns:    []*schema.Column{DisclaimerAcceptancesColumns[3]},
+				RefColumns: []*schema.Column{AccountsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "disclaimeracceptance_account_id",
+				Unique:  false,
+				Columns: []*schema.Column{DisclaimerAcceptancesColumns[3]},
+			},
+		},
+	}
 	// OtpChallengesColumns holds the columns for the "otp_challenges" table.
 	OtpChallengesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -73,11 +132,15 @@ var (
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		AccountsTable,
+		ConsentRecordsTable,
+		DisclaimerAcceptancesTable,
 		OtpChallengesTable,
 		SessionsTable,
 	}
 )
 
 func init() {
+	ConsentRecordsTable.ForeignKeys[0].RefTable = AccountsTable
+	DisclaimerAcceptancesTable.ForeignKeys[0].RefTable = AccountsTable
 	SessionsTable.ForeignKeys[0].RefTable = AccountsTable
 }

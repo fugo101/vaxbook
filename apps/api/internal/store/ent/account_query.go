@@ -14,6 +14,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/predicate"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/session"
 	"github.com/google/uuid"
@@ -22,12 +23,13 @@ import (
 // AccountQuery is the builder for querying Account entities.
 type AccountQuery struct {
 	config
-	ctx          *QueryContext
-	order        []account.OrderOption
-	inters       []Interceptor
-	predicates   []predicate.Account
-	withSessions *SessionQuery
-	modifiers    []func(*sql.Selector)
+	ctx                       *QueryContext
+	order                     []account.OrderOption
+	inters                    []Interceptor
+	predicates                []predicate.Account
+	withSessions              *SessionQuery
+	withDisclaimerAcceptances *DisclaimerAcceptanceQuery
+	modifiers                 []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -79,6 +81,28 @@ func (_q *AccountQuery) QuerySessions() *SessionQuery {
 			sqlgraph.From(account.Table, account.FieldID, selector),
 			sqlgraph.To(session.Table, session.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, account.SessionsTable, account.SessionsColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryDisclaimerAcceptances chains the current query on the "disclaimer_acceptances" edge.
+func (_q *AccountQuery) QueryDisclaimerAcceptances() *DisclaimerAcceptanceQuery {
+	query := (&DisclaimerAcceptanceClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(account.Table, account.FieldID, selector),
+			sqlgraph.To(disclaimeracceptance.Table, disclaimeracceptance.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, account.DisclaimerAcceptancesTable, account.DisclaimerAcceptancesColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -273,12 +297,13 @@ func (_q *AccountQuery) Clone() *AccountQuery {
 		return nil
 	}
 	return &AccountQuery{
-		config:       _q.config,
-		ctx:          _q.ctx.Clone(),
-		order:        append([]account.OrderOption{}, _q.order...),
-		inters:       append([]Interceptor{}, _q.inters...),
-		predicates:   append([]predicate.Account{}, _q.predicates...),
-		withSessions: _q.withSessions.Clone(),
+		config:                    _q.config,
+		ctx:                       _q.ctx.Clone(),
+		order:                     append([]account.OrderOption{}, _q.order...),
+		inters:                    append([]Interceptor{}, _q.inters...),
+		predicates:                append([]predicate.Account{}, _q.predicates...),
+		withSessions:              _q.withSessions.Clone(),
+		withDisclaimerAcceptances: _q.withDisclaimerAcceptances.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -293,6 +318,17 @@ func (_q *AccountQuery) WithSessions(opts ...func(*SessionQuery)) *AccountQuery 
 		opt(query)
 	}
 	_q.withSessions = query
+	return _q
+}
+
+// WithDisclaimerAcceptances tells the query-builder to eager-load the nodes that are connected to
+// the "disclaimer_acceptances" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *AccountQuery) WithDisclaimerAcceptances(opts ...func(*DisclaimerAcceptanceQuery)) *AccountQuery {
+	query := (&DisclaimerAcceptanceClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withDisclaimerAcceptances = query
 	return _q
 }
 
@@ -374,8 +410,9 @@ func (_q *AccountQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Acco
 	var (
 		nodes       = []*Account{}
 		_spec       = _q.querySpec()
-		loadedTypes = [1]bool{
+		loadedTypes = [2]bool{
 			_q.withSessions != nil,
+			_q.withDisclaimerAcceptances != nil,
 		}
 	)
 	_spec.ScanValues = func(columns []string) ([]any, error) {
@@ -406,6 +443,15 @@ func (_q *AccountQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Acco
 			return nil, err
 		}
 	}
+	if query := _q.withDisclaimerAcceptances; query != nil {
+		if err := _q.loadDisclaimerAcceptances(ctx, query, nodes,
+			func(n *Account) { n.Edges.DisclaimerAcceptances = []*DisclaimerAcceptance{} },
+			func(n *Account, e *DisclaimerAcceptance) {
+				n.Edges.DisclaimerAcceptances = append(n.Edges.DisclaimerAcceptances, e)
+			}); err != nil {
+			return nil, err
+		}
+	}
 	return nodes, nil
 }
 
@@ -424,6 +470,36 @@ func (_q *AccountQuery) loadSessions(ctx context.Context, query *SessionQuery, n
 	}
 	query.Where(predicate.Session(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(account.SessionsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.AccountID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "account_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *AccountQuery) loadDisclaimerAcceptances(ctx context.Context, query *DisclaimerAcceptanceQuery, nodes []*Account, init func(*Account), assign func(*Account, *DisclaimerAcceptance)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*Account)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(disclaimeracceptance.FieldAccountID)
+	}
+	query.Where(predicate.DisclaimerAcceptance(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(account.DisclaimerAcceptancesColumn), fks...))
 	}))
 	neighbors, err := query.All(ctx)
 	if err != nil {

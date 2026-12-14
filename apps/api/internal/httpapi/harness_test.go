@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fugo101/vaxbook/apps/api/internal/consent"
 	"github.com/fugo101/vaxbook/apps/api/internal/httpapi"
 	"github.com/fugo101/vaxbook/apps/api/internal/identity"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/clock"
@@ -41,31 +42,50 @@ type harness struct {
 	mailer  *fakeMailer
 	clock   *clock.Fake
 	logs    *bytes.Buffer
+	logger  *slog.Logger
 	ruleSet *rulesource.Current // the embedded rule set, as main loads it
+	consent *consent.Service
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	db := pg.NewDB(t)
 	logs := &bytes.Buffer{}
-	logger := slog.New(slog.NewJSONHandler(&lockedWriter{w: logs}, nil))
-	clk := clock.NewFake(time.Date(2026, 11, 21, 9, 0, 0, 123456789, time.UTC)) // sub-µs part catches precision bugs
-	mailer := &fakeMailer{codes: map[string]string{}}
 	rs, err := rulesource.Embedded(config.EnvDev)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := httpapi.NewHandler(httpapi.Options{
+	h := &harness{
+		t:       t,
+		db:      pg.NewDB(t),
+		mailer:  &fakeMailer{codes: map[string]string{}},
+		clock:   clock.NewFake(time.Date(2026, 11, 21, 9, 0, 0, 123456789, time.UTC)), // sub-µs part catches precision bugs
+		logs:    logs,
+		logger:  slog.New(slog.NewJSONHandler(&lockedWriter{w: logs}, nil)),
+		ruleSet: rs,
+	}
+	h.useVersions(consent.Current())
+	return h
+}
+
+// useVersions rebuilds the handler on the same database, clock, mailer and
+// logs with versions as the current consent and disclaimer versions, as a
+// release with new texts would run (issue #105).
+func (h *harness) useVersions(versions consent.Versions) {
+	h.t.Helper()
+	client := store.NewClient(h.db)
+	h.consent = consent.New(client, h.clock, versions)
+	handler, err := httpapi.NewHandler(httpapi.Options{
 		AppHost:  appHost,
-		Identity: identity.New(store.NewClient(db), mailer, clk, testPepper),
-		Ping:     db.PingContext,
-		Logger:   logger,
-		RuleSet:  func() *rulesource.Current { return rs },
+		Identity: identity.New(client, h.mailer, h.clock, testPepper),
+		Consent:  h.consent,
+		Ping:     h.db.PingContext,
+		Logger:   h.logger,
+		RuleSet:  func() *rulesource.Current { return h.ruleSet },
 	})
 	if err != nil {
-		t.Fatal(err)
+		h.t.Fatal(err)
 	}
-	return &harness{t: t, h: h, db: db, mailer: mailer, clock: clk, logs: logs, ruleSet: rs}
+	h.h = handler
 }
 
 // req describes one request. Write requests carry the CSRF header unless noCSRF.

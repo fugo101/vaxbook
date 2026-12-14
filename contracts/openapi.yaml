@@ -21,6 +21,7 @@ info:
       or the request gets 415. A JSON body is exactly one JSON value: data
       after it gets 400 `malformed request body`.
     - Every write request must carry the header `X-VaxBook-CSRF: 1` (SAD §8).
+    - Property names are snake_case.
     - Authenticated operations declare the `session` security scheme; the
       `__Host-session` cookie is set by `POST /auth/otp/verify` (ADR-0010).
   license:
@@ -34,6 +35,7 @@ tags:
   - name: auth
   - name: me
   - name: ruleset
+  - name: consent
 
 paths:
   /auth/otp:
@@ -138,7 +140,7 @@ paths:
     get:
       tags: [me]
       operationId: getMe
-      summary: The signed-in account.
+      summary: The signed-in account, its consents and its disclaimer acceptance.
       security:
         - session: []
       responses:
@@ -170,6 +172,89 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RuleSetCurrent"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /consents:
+    post:
+      tags: [consent]
+      operationId: recordConsent
+      summary: Grant or withdraw an account-level consent.
+      description: |
+        A `grant` needs `text_version`, the version of the text the user
+        agreed to, and only the current version is accepted: any other gets
+        400, and the client re-reads `GET /me`. A `withdraw` ignores
+        `text_version`; its record names the version of the grant it
+        withdraws. A record is written only when the kind's state or text
+        version changes, so repeating a request writes nothing and gets the
+        same answer.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentRequest"
+      responses:
+        "200":
+          description: The kind's state after the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /disclaimer-acceptances:
+    post:
+      tags: [consent]
+      operationId: acceptDisclaimer
+      summary: Accept the current version of the disclaimer.
+      description: |
+        Only the current version is accepted: any other gets 400, and the
+        client re-reads `GET /me`. A guest's acceptance is posted after sign-in
+        when it has the current version (F01.3). Accepting the version already
+        accepted writes nothing.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisclaimerAcceptanceRequest"
+      responses:
+        "200":
+          description: The disclaimer state after the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DisclaimerState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "500":
           $ref: "#/components/responses/InternalServerError"
 
@@ -225,7 +310,7 @@ components:
     Me:
       type: object
       additionalProperties: false
-      required: [id, email, created_at]
+      required: [id, email, created_at, consents, disclaimer]
       properties:
         id:
           type: string
@@ -236,6 +321,88 @@ components:
         created_at:
           type: string
           format: date-time
+        consents:
+          type: array
+          description: |
+            One entry per account-level kind, always in this order:
+            `storeHealthData`, then `emailReminders`.
+          items:
+            $ref: "#/components/schemas/ConsentState"
+        disclaimer:
+          $ref: "#/components/schemas/DisclaimerState"
+
+    ConsentKind:
+      type: string
+      description: |
+        `storeHealthData` is "Lưu dữ liệu tiêm chủng" ("Save vaccination
+        data", F02.3); `emailReminders` is "Nhận email nhắc lịch" ("Receive
+        reminder emails", F08).
+      enum: [storeHealthData, emailReminders]
+
+    ConsentRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, action]
+      properties:
+        kind:
+          # The values of ConsentKind, inline: kin-openapi validates a request
+          # body whose schema holds a $ref with its older validator, whose
+          # errors give other validation details (TestConsentKindsAgree).
+          type: string
+          enum: [storeHealthData, emailReminders]
+        action:
+          type: string
+          enum: [grant, withdraw]
+        text_version:
+          type: [string, "null"]
+          description: Required for `grant`, ignored for `withdraw`.
+
+    ConsentState:
+      type: object
+      additionalProperties: false
+      required: [kind, granted, current_text_version]
+      properties:
+        kind:
+          $ref: "#/components/schemas/ConsentKind"
+        granted:
+          type: boolean
+        at:
+          type: string
+          format: date-time
+          description: When the latest grant or withdrawal was recorded; absent if there is none.
+        text_version:
+          type: string
+          description: |
+            The text version of the latest grant, or of the grant the latest
+            withdrawal withdrew; absent if there is none. A grant whose
+            version is not `current_text_version` stays in force, and the
+            client can ask the user to consent to the current text.
+          pattern: "^[A-Za-z0-9._-]{1,64}$"
+        current_text_version:
+          type: string
+          pattern: "^[A-Za-z0-9._-]{1,64}$"
+
+    DisclaimerAcceptanceRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          type: string
+          pattern: "^[A-Za-z0-9._-]{1,64}$"
+
+    DisclaimerState:
+      type: object
+      additionalProperties: false
+      required: [current_version]
+      properties:
+        current_version:
+          type: string
+          pattern: "^[A-Za-z0-9._-]{1,64}$"
+        accepted_version:
+          type: string
+          description: The version of the latest acceptance; absent if there is none.
+          pattern: "^[A-Za-z0-9._-]{1,64}$"
 
     RuleSetCurrent:
       type: object

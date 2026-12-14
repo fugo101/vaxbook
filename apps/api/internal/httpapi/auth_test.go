@@ -439,11 +439,17 @@ func TestResponsesCarryARequestID(t *testing.T) {
 func TestLogsHoldNoEmailOrCode(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
-	h.signIn("secret.person@example.com")
+	token, _ := h.signIn("secret.person@example.com")
 	h.requestOTP("not-an-email")
+	// A rejected text version is the caller's own text (issue #105).
+	const marker = "secret-version-marker"
+	requireProblem(t, h.postConsent(token, map[string]string{"kind": "storeHealthData", "action": "grant", "text_version": marker}), http.StatusBadRequest)
 	logs := h.logs.String()
 	if strings.Contains(logs, "secret.person") {
 		t.Errorf("logs contain the email:\n%s", logs)
+	}
+	if strings.Contains(logs, marker) {
+		t.Errorf("logs contain the text version sent:\n%s", logs)
 	}
 	if strings.Contains(logs, `"code"`) {
 		t.Errorf("logs contain a code field:\n%s", logs)

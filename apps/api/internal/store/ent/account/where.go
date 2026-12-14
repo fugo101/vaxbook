@@ -194,6 +194,29 @@ func HasSessionsWith(preds ...predicate.Session) predicate.Account {
 	})
 }
 
+// HasDisclaimerAcceptances applies the HasEdge predicate on the "disclaimer_acceptances" edge.
+func HasDisclaimerAcceptances() predicate.Account {
+	return predicate.Account(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, DisclaimerAcceptancesTable, DisclaimerAcceptancesColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasDisclaimerAcceptancesWith applies the HasEdge predicate on the "disclaimer_acceptances" edge with a given conditions (other predicates).
+func HasDisclaimerAcceptancesWith(preds ...predicate.DisclaimerAcceptance) predicate.Account {
+	return predicate.Account(func(s *sql.Selector) {
+		step := newDisclaimerAcceptancesStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // And groups predicates with the AND operator between them.
 func And(predicates ...predicate.Account) predicate.Account {
 	return predicate.Account(sql.AndPredicates(predicates...))

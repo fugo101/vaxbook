@@ -746,12 +746,13 @@ erDiagram
 | `DoseRecordDisease` | (dose_record_id, disease_id) PK, dose_number? |
 | `DiseaseDeclaration` | (profile_id, disease_id) unique, kind (history: unknown / confirmedNotVaccinated; acknowledged: immune / doctorAdvisedAgainst / postponedUntil / declined, EQ23), created_at (cut-off for level 5), until_date?, reask_at?, origin (level5 / forgotChildhood / quickButton / user) |
 | `PregnancyStatus` | profile_id PK, kind (pregnant / planning), due_date? / set_at? (the day the pregnant flag was turned on; the Input's `setAt`) / reconfirm_at? |
-| `ConsentRecord` | account_id, profile_id?, kind (storeHealthData / emailReminders / adultProfile), text_version, action (grant / withdraw), at — **append-only** |
-| `DisclaimerAcceptance` | account_id, version, at |
+| `ConsentRecord` | account_id (foreign key `ON DELETE NO ACTION`, Q280), profile_id? (no foreign key, so a withdraw record outlives its profile), kind (storeHealthData / emailReminders / adultProfile), text_version, action (grant / withdraw; a withdraw names the version of the grant it withdraws, Q281), at — **append-only**. The latest row of a kind, by `(at, id)`, is its state; a row is written only when the state or the text version changes (Q228) |
+| `DisclaimerAcceptance` | account_id, version, at. The latest row, by `(at, id)`, is the accepted version |
 | `Notification` | account_id, profile_id?, kind, params jsonb, created_at, read_at |
 | `EmailDispatch` | account_id, send_date, item_keys[] (unique `(profile, disease, dose_number, due_date, milestone)` in a child table), resend_id, status |
 
-- **Hard delete** (F01.4): foreign keys use `ON DELETE CASCADE` from Profile and Account. The two tables that do not cascade are `ConsentRecord` (deleted per account when the account is deleted) and `AuditLog` (contains no PII).
+- **Hard delete** (F01.4): foreign keys use `ON DELETE CASCADE` from Profile and Account. The two tables that do not cascade are `ConsentRecord` (deleted per account when the account is deleted: its account foreign key is `NO ACTION`, so a deletion that forgets it fails, Q280) and `AuditLog` (contains no PII).
+- **Consent and disclaimer versions** (Q227): the current text version of each consent kind and of the disclaimer is a constant in `consent`; the texts ship in the web app of the same binary. A grant or an acceptance of any other version gets 400. A grant stays in force when its text gets a new version (Q283); `GET /api/v1/me` shows both versions. Every consent or disclaimer write locks the account row (`FOR UPDATE`) in its transaction (Q282).
 - **Logs and journals** contain only internal UUIDs, never email addresses or nicknames.
 
 ### 6.2 Editorial data
@@ -814,7 +815,7 @@ sequenceDiagram
 
 - The dialog has a "Tải về trước" ("Download first") button (reuses the F01.7 exporter).
 - **Keep a copy on this device:** the client writes the bundle into IndexedDB as guest data **before** calling the delete API.
-- Server: one transaction hard-deletes the profile(s) entirely, writes `ConsentRecord(withdraw)` and an audit entry (IDs only). Deleting the account also deletes all sessions.
+- Server: one transaction locks the account row (Q282), hard-deletes the profile(s) entirely, writes `ConsentRecord(withdraw)` and an audit entry (IDs only). The audit entry waits for `AuditLog`, which comes with editorial ((e) in §18). Deleting the account also deletes all sessions.
 
 ---
 
@@ -824,7 +825,7 @@ sequenceDiagram
 - **Per-operation middleware** looks the operation up in the embedded spec by `r.Pattern`: if the operation declares `security`, it requires a live session; if it declares a request body, it reads the body, answers 415 to a `Content-Type` the operation does not declare (kin-openapi would answer 400), and checks that a JSON body is one value (kin-openapi reads only the first); then it validates the request against the spec with kin-openapi. oapi-codegen does not expose `security` itself, so the spec stays the single place that says which operations need a session.
 - **Middleware order:** recover (outermost) → request id → access log → canonical path → host routing → no-store and `X-RuleSet-Version` (`/api/v1`) → CSRF (app host) → body limit → per-operation middleware. A path that is not in canonical form (an empty, `.` or `..` segment) gets 404, never a redirect. A path no route has gets 404, and a path whose routes use other methods gets 405 with `Allow`.
 - **Route groups:**
-  - `/api/v1`: auth, me, profiles, doses, declarations, pregnancy, consents, guest-import, export, notifications, feedback, ruleset.
+  - `/api/v1`: auth, me, profiles, doses, declarations, pregnancy, consents, disclaimer-acceptances, guest-import, export, notifications, feedback, ruleset.
   - `/admin/api/v1`: catalog (reads the snapshot), changesets, revisions, findings, versions, publish, rollback, suspensions, feedback-queue, stats.
 - **Errors:** use `application/problem+json`. Every status an operation can return, those of the shared middleware included, is declared in `contracts/openapi.yaml`, and a test checks this. A validation error's `detail` names the failing field by JSON pointer (RFC 6901), or the failing parameter, and never quotes the schema, the value or a key the caller chose: an unknown field is named by the object that holds it. A body whose `Content-Type` the operation does not declare, or that has none, gets 415; a JSON body with data after its one value (`{…}x`, `{…}{…}`) gets 400 `malformed request body`.
 - **CSRF:** every write request must carry the header `X-VaxBook-CSRF: 1`, in addition to `SameSite=Lax`.

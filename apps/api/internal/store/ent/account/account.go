@@ -21,6 +21,8 @@ const (
 	FieldEmail = "email"
 	// EdgeSessions holds the string denoting the sessions edge name in mutations.
 	EdgeSessions = "sessions"
+	// EdgeDisclaimerAcceptances holds the string denoting the disclaimer_acceptances edge name in mutations.
+	EdgeDisclaimerAcceptances = "disclaimer_acceptances"
 	// Table holds the table name of the account in the database.
 	Table = "accounts"
 	// SessionsTable is the table that holds the sessions relation/edge.
@@ -30,6 +32,13 @@ const (
 	SessionsInverseTable = "sessions"
 	// SessionsColumn is the table column denoting the sessions relation/edge.
 	SessionsColumn = "account_id"
+	// DisclaimerAcceptancesTable is the table that holds the disclaimer_acceptances relation/edge.
+	DisclaimerAcceptancesTable = "disclaimer_acceptances"
+	// DisclaimerAcceptancesInverseTable is the table name for the DisclaimerAcceptance entity.
+	// It exists in this package in order to avoid circular dependency with the "disclaimeracceptance" package.
+	DisclaimerAcceptancesInverseTable = "disclaimer_acceptances"
+	// DisclaimerAcceptancesColumn is the table column denoting the disclaimer_acceptances relation/edge.
+	DisclaimerAcceptancesColumn = "account_id"
 )
 
 // Columns holds all SQL columns for account fields.
@@ -89,10 +98,31 @@ func BySessions(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 		sqlgraph.OrderByNeighborTerms(s, newSessionsStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByDisclaimerAcceptancesCount orders the results by disclaimer_acceptances count.
+func ByDisclaimerAcceptancesCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newDisclaimerAcceptancesStep(), opts...)
+	}
+}
+
+// ByDisclaimerAcceptances orders the results by disclaimer_acceptances terms.
+func ByDisclaimerAcceptances(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newDisclaimerAcceptancesStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
 func newSessionsStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(SessionsInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, SessionsTable, SessionsColumn),
+	)
+}
+func newDisclaimerAcceptancesStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(DisclaimerAcceptancesInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, DisclaimerAcceptancesTable, DisclaimerAcceptancesColumn),
 	)
 }

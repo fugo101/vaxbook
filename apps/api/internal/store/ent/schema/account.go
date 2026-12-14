@@ -31,5 +31,7 @@ func (Account) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("sessions", Session.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("disclaimer_acceptances", DisclaimerAcceptance.Type).
+			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}
 }

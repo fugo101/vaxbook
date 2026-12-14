@@ -20,8 +20,16 @@ type Tx struct {
 	ConsentRecord *ConsentRecordClient
 	// DisclaimerAcceptance is the client for interacting with the DisclaimerAcceptance builders.
 	DisclaimerAcceptance *DisclaimerAcceptanceClient
+	// DoseRecord is the client for interacting with the DoseRecord builders.
+	DoseRecord *DoseRecordClient
+	// DoseRecordDisease is the client for interacting with the DoseRecordDisease builders.
+	DoseRecordDisease *DoseRecordDiseaseClient
 	// OtpChallenge is the client for interacting with the OtpChallenge builders.
 	OtpChallenge *OtpChallengeClient
+	// Profile is the client for interacting with the Profile builders.
+	Profile *ProfileClient
+	// ProfileMembership is the client for interacting with the ProfileMembership builders.
+	ProfileMembership *ProfileMembershipClient
 	// Session is the client for interacting with the Session builders.
 	Session *SessionClient
 
@@ -158,7 +166,11 @@ func (tx *Tx) init() {
 	tx.Account = NewAccountClient(tx.config)
 	tx.ConsentRecord = NewConsentRecordClient(tx.config)
 	tx.DisclaimerAcceptance = NewDisclaimerAcceptanceClient(tx.config)
+	tx.DoseRecord = NewDoseRecordClient(tx.config)
+	tx.DoseRecordDisease = NewDoseRecordDiseaseClient(tx.config)
 	tx.OtpChallenge = NewOtpChallengeClient(tx.config)
+	tx.Profile = NewProfileClient(tx.config)
+	tx.ProfileMembership = NewProfileMembershipClient(tx.config)
 	tx.Session = NewSessionClient(tx.config)
 }
 

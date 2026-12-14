@@ -25,7 +25,7 @@ func (ConsentRecord) Fields() []ent.Field {
 		field.UUID("profile_id", uuid.UUID{}).Optional().Nillable().Immutable(),
 		// ent stores an enum as varchar with no check constraint, so a new
 		// kind needs no migration (Q226).
-		field.Enum("kind").Values("storeHealthData", "emailReminders").Immutable(),
+		field.Enum("kind").Values("storeHealthData", "emailReminders", "adultProfile").Immutable(),
 		field.String("text_version").NotEmpty().Immutable(),
 		field.Enum("action").Values("grant", "withdraw").Immutable(),
 		field.Time("at").Immutable(),

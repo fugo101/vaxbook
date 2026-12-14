@@ -22,6 +22,7 @@ func TestCurrentVersionsAreWellFormed(t *testing.T) {
 	for name, version := range map[string]string{
 		"StoreHealthData": v.StoreHealthData,
 		"EmailReminders":  v.EmailReminders,
+		"AdultProfile":    v.AdultProfile,
 		"Disclaimer":      v.Disclaimer,
 	} {
 		if !pattern.MatchString(version) {

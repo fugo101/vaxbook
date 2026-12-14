@@ -1,5 +1,6 @@
-h1:NWXE+QgECA3C/dLuTo/4uC5cpH6hNCEGYYEbfzipeKM=
+h1:aZibJ0GfkYEBQHWhV/axvqYlDe2wKRdx8zfEUzQ8WdY=
 20261121000000_extensions.sql h1:I+Ga7FC6QKz9n1LYQgLk8nxDL0W3xUu9T/rFSBGeyNc=
 20261121103606_identity.sql h1:bcbP0lRzuEFMQZEi2P9tokY6ThT7G+OwPKTCBrK5H+U=
 20261212171826_session_id_length.sql h1:VDrmInxKSps8yBLTcSiBzEP+pnr2k2QEaoHX62Vr0Hs=
 20261213152128_consent.sql h1:wV6uMQ/IqcncBsTb5kWr97T3uKnYOmlpx+Ykji7btEc=
+20261214025410_add_profiles.sql h1:IuzUl8svg8MYrcxvevCOQap19sej4KA2P5BmBXWaLpc=

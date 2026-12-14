@@ -13,6 +13,7 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/predicate"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profile"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/session"
 	"github.com/google/uuid"
 )
@@ -74,6 +75,21 @@ func (_u *AccountUpdate) AddDisclaimerAcceptances(v ...*DisclaimerAcceptance) *A
 	return _u.AddDisclaimerAcceptanceIDs(ids...)
 }
 
+// AddProfileIDs adds the "profiles" edge to the Profile entity by IDs.
+func (_u *AccountUpdate) AddProfileIDs(ids ...uuid.UUID) *AccountUpdate {
+	_u.mutation.AddProfileIDs(ids...)
+	return _u
+}
+
+// AddProfiles adds the "profiles" edges to the Profile entity.
+func (_u *AccountUpdate) AddProfiles(v ...*Profile) *AccountUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddProfileIDs(ids...)
+}
+
 // Mutation returns the AccountMutation object of the builder.
 func (_u *AccountUpdate) Mutation() *AccountMutation {
 	return _u.mutation
@@ -119,6 +135,27 @@ func (_u *AccountUpdate) RemoveDisclaimerAcceptances(v ...*DisclaimerAcceptance)
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveDisclaimerAcceptanceIDs(ids...)
+}
+
+// ClearProfiles clears all "profiles" edges to the Profile entity.
+func (_u *AccountUpdate) ClearProfiles() *AccountUpdate {
+	_u.mutation.ClearProfiles()
+	return _u
+}
+
+// RemoveProfileIDs removes the "profiles" edge to Profile entities by IDs.
+func (_u *AccountUpdate) RemoveProfileIDs(ids ...uuid.UUID) *AccountUpdate {
+	_u.mutation.RemoveProfileIDs(ids...)
+	return _u
+}
+
+// RemoveProfiles removes "profiles" edges to Profile entities.
+func (_u *AccountUpdate) RemoveProfiles(v ...*Profile) *AccountUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveProfileIDs(ids...)
 }
 
 // Save executes the query and returns the number of nodes affected by the update operation.
@@ -263,6 +300,63 @@ func (_u *AccountUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
+	if _u.mutation.ProfilesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2M,
+			Inverse: false,
+			Table:   account.ProfilesTable,
+			Columns: account.ProfilesPrimaryKey,
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(profile.FieldID, field.TypeUUID),
+			},
+		}
+		createE := &ProfileMembershipCreate{config: _u.config, mutation: newProfileMembershipMutation(_u.config, OpCreate)}
+		createE.defaults()
+		_, specE := createE.createSpec()
+		edge.Target.Fields = specE.Fields
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedProfilesIDs(); len(nodes) > 0 && !_u.mutation.ProfilesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2M,
+			Inverse: false,
+			Table:   account.ProfilesTable,
+			Columns: account.ProfilesPrimaryKey,
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(profile.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		createE := &ProfileMembershipCreate{config: _u.config, mutation: newProfileMembershipMutation(_u.config, OpCreate)}
+		createE.defaults()
+		_, specE := createE.createSpec()
+		edge.Target.Fields = specE.Fields
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ProfilesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2M,
+			Inverse: false,
+			Table:   account.ProfilesTable,
+			Columns: account.ProfilesPrimaryKey,
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(profile.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		createE := &ProfileMembershipCreate{config: _u.config, mutation: newProfileMembershipMutation(_u.config, OpCreate)}
+		createE.defaults()
+		_, specE := createE.createSpec()
+		edge.Target.Fields = specE.Fields
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{account.Label}
@@ -327,6 +421,21 @@ func (_u *AccountUpdateOne) AddDisclaimerAcceptances(v ...*DisclaimerAcceptance)
 	return _u.AddDisclaimerAcceptanceIDs(ids...)
 }
 
+// AddProfileIDs adds the "profiles" edge to the Profile entity by IDs.
+func (_u *AccountUpdateOne) AddProfileIDs(ids ...uuid.UUID) *AccountUpdateOne {
+	_u.mutation.AddProfileIDs(ids...)
+	return _u
+}
+
+// AddProfiles adds the "profiles" edges to the Profile entity.
+func (_u *AccountUpdateOne) AddProfiles(v ...*Profile) *AccountUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddProfileIDs(ids...)
+}
+
 // Mutation returns the AccountMutation object of the builder.
 func (_u *AccountUpdateOne) Mutation() *AccountMutation {
 	return _u.mutation
@@ -372,6 +481,27 @@ func (_u *AccountUpdateOne) RemoveDisclaimerAcceptances(v ...*DisclaimerAcceptan
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveDisclaimerAcceptanceIDs(ids...)
+}
+
+// ClearProfiles clears all "profiles" edges to the Profile entity.
+func (_u *AccountUpdateOne) ClearProfiles() *AccountUpdateOne {
+	_u.mutation.ClearProfiles()
+	return _u
+}
+
+// RemoveProfileIDs removes the "profiles" edge to Profile entities by IDs.
+func (_u *AccountUpdateOne) RemoveProfileIDs(ids ...uuid.UUID) *AccountUpdateOne {
+	_u.mutation.RemoveProfileIDs(ids...)
+	return _u
+}
+
+// RemoveProfiles removes "profiles" edges to Profile entities.
+func (_u *AccountUpdateOne) RemoveProfiles(v ...*Profile) *AccountUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveProfileIDs(ids...)
 }
 
 // Where appends a list predicates to the AccountUpdate builder.
@@ -544,6 +674,63 @@ func (_u *AccountUpdateOne) sqlSave(ctx context.Context) (_node *Account, err er
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.ProfilesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2M,
+			Inverse: false,
+			Table:   account.ProfilesTable,
+			Columns: account.ProfilesPrimaryKey,
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(profile.FieldID, field.TypeUUID),
+			},
+		}
+		createE := &ProfileMembershipCreate{config: _u.config, mutation: newProfileMembershipMutation(_u.config, OpCreate)}
+		createE.defaults()
+		_, specE := createE.createSpec()
+		edge.Target.Fields = specE.Fields
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedProfilesIDs(); len(nodes) > 0 && !_u.mutation.ProfilesCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2M,
+			Inverse: false,
+			Table:   account.ProfilesTable,
+			Columns: account.ProfilesPrimaryKey,
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(profile.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		createE := &ProfileMembershipCreate{config: _u.config, mutation: newProfileMembershipMutation(_u.config, OpCreate)}
+		createE.defaults()
+		_, specE := createE.createSpec()
+		edge.Target.Fields = specE.Fields
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.ProfilesIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2M,
+			Inverse: false,
+			Table:   account.ProfilesTable,
+			Columns: account.ProfilesPrimaryKey,
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(profile.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		createE := &ProfileMembershipCreate{config: _u.config, mutation: newProfileMembershipMutation(_u.config, OpCreate)}
+		createE.defaults()
+		_, specE := createE.createSpec()
+		edge.Target.Fields = specE.Fields
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	_node = &Account{config: _u.config}

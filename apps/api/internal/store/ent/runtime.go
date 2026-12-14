@@ -8,7 +8,11 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/consentrecord"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecord"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecorddisease"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/otpchallenge"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profile"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profilemembership"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/schema"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/session"
 	"github.com/google/uuid"
@@ -63,6 +67,28 @@ func init() {
 	disclaimeracceptanceDescID := disclaimeracceptanceMixinFields0[0].Descriptor()
 	// disclaimeracceptance.DefaultID holds the default value on creation for the id field.
 	disclaimeracceptance.DefaultID = disclaimeracceptanceDescID.Default.(func() uuid.UUID)
+	doserecordMixin := schema.DoseRecord{}.Mixin()
+	doserecordMixinFields0 := doserecordMixin[0].Fields()
+	_ = doserecordMixinFields0
+	doserecordFields := schema.DoseRecord{}.Fields()
+	_ = doserecordFields
+	// doserecordDescID is the schema descriptor for id field.
+	doserecordDescID := doserecordMixinFields0[0].Descriptor()
+	// doserecord.DefaultID holds the default value on creation for the id field.
+	doserecord.DefaultID = doserecordDescID.Default.(func() uuid.UUID)
+	doserecorddiseaseMixin := schema.DoseRecordDisease{}.Mixin()
+	doserecorddiseaseMixinFields0 := doserecorddiseaseMixin[0].Fields()
+	_ = doserecorddiseaseMixinFields0
+	doserecorddiseaseFields := schema.DoseRecordDisease{}.Fields()
+	_ = doserecorddiseaseFields
+	// doserecorddiseaseDescDiseaseID is the schema descriptor for disease_id field.
+	doserecorddiseaseDescDiseaseID := doserecorddiseaseFields[1].Descriptor()
+	// doserecorddisease.DiseaseIDValidator is a validator for the "disease_id" field. It is called by the builders before save.
+	doserecorddisease.DiseaseIDValidator = doserecorddiseaseDescDiseaseID.Validators[0].(func(string) error)
+	// doserecorddiseaseDescID is the schema descriptor for id field.
+	doserecorddiseaseDescID := doserecorddiseaseMixinFields0[0].Descriptor()
+	// doserecorddisease.DefaultID holds the default value on creation for the id field.
+	doserecorddisease.DefaultID = doserecorddiseaseDescID.Default.(func() uuid.UUID)
 	otpchallengeMixin := schema.OtpChallenge{}.Mixin()
 	otpchallengeMixinFields0 := otpchallengeMixin[0].Fields()
 	_ = otpchallengeMixinFields0
@@ -120,6 +146,29 @@ func init() {
 	otpchallengeDescID := otpchallengeMixinFields0[0].Descriptor()
 	// otpchallenge.DefaultID holds the default value on creation for the id field.
 	otpchallenge.DefaultID = otpchallengeDescID.Default.(func() uuid.UUID)
+	profileMixin := schema.Profile{}.Mixin()
+	profileMixinFields0 := profileMixin[0].Fields()
+	_ = profileMixinFields0
+	profileFields := schema.Profile{}.Fields()
+	_ = profileFields
+	// profileDescNickname is the schema descriptor for nickname field.
+	profileDescNickname := profileFields[0].Descriptor()
+	// profile.NicknameValidator is a validator for the "nickname" field. It is called by the builders before save.
+	profile.NicknameValidator = profileDescNickname.Validators[0].(func(string) error)
+	// profileDescID is the schema descriptor for id field.
+	profileDescID := profileMixinFields0[0].Descriptor()
+	// profile.DefaultID holds the default value on creation for the id field.
+	profile.DefaultID = profileDescID.Default.(func() uuid.UUID)
+	profilemembershipFields := schema.ProfileMembership{}.Fields()
+	_ = profilemembershipFields
+	// profilemembershipDescIsSelf is the schema descriptor for is_self field.
+	profilemembershipDescIsSelf := profilemembershipFields[3].Descriptor()
+	// profilemembership.DefaultIsSelf holds the default value on creation for the is_self field.
+	profilemembership.DefaultIsSelf = profilemembershipDescIsSelf.Default.(bool)
+	// profilemembershipDescNotifyEnabled is the schema descriptor for notify_enabled field.
+	profilemembershipDescNotifyEnabled := profilemembershipFields[4].Descriptor()
+	// profilemembership.DefaultNotifyEnabled holds the default value on creation for the notify_enabled field.
+	profilemembership.DefaultNotifyEnabled = profilemembershipDescNotifyEnabled.Default.(bool)
 	sessionMixin := schema.Session{}.Mixin()
 	sessionMixinFields0 := sessionMixin[0].Fields()
 	_ = sessionMixinFields0

@@ -11,11 +11,13 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/fugo101/vaxbook/apps/api/internal/consent"
 	"github.com/fugo101/vaxbook/apps/api/internal/identity"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/problem"
+	"github.com/fugo101/vaxbook/apps/api/internal/profiles"
 )
 
 // SessionCookie is the session cookie name. The __Host- prefix forces Secure,
@@ -27,6 +29,7 @@ const SessionCookie = "__Host-session"
 type server struct {
 	identity *identity.Service
 	consent  *consent.Service
+	profiles *profiles.Service
 }
 
 var _ StrictServerInterface = (*server)(nil)
@@ -110,6 +113,14 @@ func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 func (s *server) RecordConsent(ctx context.Context, req RecordConsentRequestObject) (RecordConsentResponseObject, error) {
 	accountID := authFrom(ctx).session.Account.ID
 	kind := consent.Kind(req.Body.Kind)
+	if kind == consent.AdultProfile {
+		return s.recordAdultConsent(ctx, accountID, req.Body)
+	}
+	if req.Body.ProfileId != nil {
+		return RecordConsent400ApplicationProblemPlusJSONResponse{
+			BadRequestApplicationProblemPlusJSONResponse: BadRequestApplicationProblemPlusJSONResponse(toProblem(http.StatusBadRequest, "profile_id is only for adultProfile")),
+		}, nil
+	}
 	var (
 		st  consent.KindState
 		err error
@@ -133,6 +144,39 @@ func (s *server) RecordConsent(ctx context.Context, req RecordConsentRequestObje
 		}, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	return RecordConsent200JSONResponse(toConsentState(st)), nil
+}
+
+// recordAdultConsent grants or withdraws a profile's adultProfile consent
+// (F03.5); a withdrawal deletes the profile (F01.5).
+func (s *server) recordAdultConsent(ctx context.Context, accountID uuid.UUID, body *RecordConsentJSONRequestBody) (RecordConsentResponseObject, error) {
+	bad := func(detail string) (RecordConsentResponseObject, error) {
+		return RecordConsent400ApplicationProblemPlusJSONResponse{
+			BadRequestApplicationProblemPlusJSONResponse: BadRequestApplicationProblemPlusJSONResponse(toProblem(http.StatusBadRequest, detail)),
+		}, nil
+	}
+	if body.ProfileId == nil {
+		return bad("missing field /profile_id")
+	}
+	grant := body.Action == Grant
+	if grant && body.TextVersion == nil {
+		return bad("missing field /text_version")
+	}
+	var version string
+	if grant {
+		version = *body.TextVersion
+	}
+	st, err := s.profiles.RecordAdultConsent(ctx, accountID, *body.ProfileId, grant, version)
+	switch {
+	case errors.Is(err, consent.ErrNotCurrentVersion):
+		return bad("text_version is not the current version")
+	case errors.Is(err, profiles.ErrNotFound):
+		return RecordConsent404ApplicationProblemPlusJSONResponse{
+			NotFoundApplicationProblemPlusJSONResponse: NotFoundApplicationProblemPlusJSONResponse(toProblem(http.StatusNotFound, notFoundDetail)),
+		}, nil
+	case err != nil:
 		return nil, err
 	}
 	return RecordConsent200JSONResponse(toConsentState(st)), nil

@@ -1,16 +1,22 @@
 // Package consent records an account's consents and its disclaimer
-// acceptances (SAD §4, §6.1; F01.5, F02.2, F02.3, F08).
+// acceptances (SAD §4, §6.1; F01.5, F02.2, F02.3, F03.5, F08).
 //
 // Consent records are append-only: a grant or a withdrawal adds a row, and the
-// latest row of a kind, by (at, id), is the kind's state. A row is written only
-// when the state or the text version changes (Q228). Every write locks the
-// account row first, so writes for one account run one at a time (Q282).
+// latest row of a kind, by (at, id), is the kind's state; for adultProfile,
+// the latest row of the kind and the profile. A row is written only when the
+// state or the text version changes (Q228). Every write locks the account row
+// first, so writes for one account run one at a time (Q282); the
+// adultProfile writes of a profile write run in its transaction, which holds
+// the account row in share mode and the profile.
 package consent
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,6 +41,12 @@ const (
 	EmailReminders Kind = "emailReminders"
 )
 
+// AdultProfile is the confirmation for a profile of another adult (F03.5),
+// granted per profile: "Tôi là người giám hộ, hoặc đã được người này đồng ý
+// cho lưu thông tin tiêm chủng" ("I am the guardian, or this person has
+// consented to storing their vaccination information").
+const AdultProfile Kind = "adultProfile"
+
 // Kinds are the account-level kinds, in the order State lists them.
 func Kinds() []Kind { return []Kind{StoreHealthData, EmailReminders} }
 
@@ -44,6 +56,7 @@ func Kinds() []Kind { return []Kind{StoreHealthData, EmailReminders} }
 const (
 	StoreHealthDataVersion = "1"
 	EmailRemindersVersion  = "1"
+	AdultProfileVersion    = "1"
 	DisclaimerVersion      = "1"
 )
 
@@ -51,6 +64,7 @@ const (
 type Versions struct {
 	StoreHealthData string
 	EmailReminders  string
+	AdultProfile    string
 	Disclaimer      string
 }
 
@@ -59,6 +73,7 @@ func Current() Versions {
 	return Versions{
 		StoreHealthData: StoreHealthDataVersion,
 		EmailReminders:  EmailRemindersVersion,
+		AdultProfile:    AdultProfileVersion,
 		Disclaimer:      DisclaimerVersion,
 	}
 }
@@ -69,8 +84,18 @@ func (v Versions) of(k Kind) (string, error) {
 		return v.StoreHealthData, nil
 	case EmailReminders:
 		return v.EmailReminders, nil
+	case AdultProfile:
+		return v.AdultProfile, nil
 	}
 	return "", fmt.Errorf("consent: unknown kind %q", k)
+}
+
+// accountVersion is the current version of an account-level kind.
+func (v Versions) accountVersion(k Kind) (string, error) {
+	if k == AdultProfile {
+		return "", errors.New("consent: adultProfile is granted per profile")
+	}
+	return v.of(k)
 }
 
 // ErrNotCurrentVersion means a grant or a disclaimer acceptance names a
@@ -102,17 +127,23 @@ type State struct {
 	Disclaimer DisclaimerState
 }
 
+// DeleteProfiles hard-deletes every profile of the account, in tx (F01.5).
+type DeleteProfiles func(ctx context.Context, tx *ent.Tx, accountID uuid.UUID) error
+
 // Service is the consent module.
 type Service struct {
-	db       *ent.Client
-	clock    clock.Clock
-	versions Versions
+	db             *ent.Client
+	clock          clock.Clock
+	versions       Versions
+	deleteProfiles DeleteProfiles
 }
 
 // New returns a Service whose current versions are versions; main passes
-// Current().
-func New(db *ent.Client, clk clock.Clock, versions Versions) *Service {
-	return &Service{db: db, clock: clk, versions: versions}
+// Current(). A withdrawal of storeHealthData calls deleteProfiles in its
+// transaction; main passes profiles.DeleteAll (package profiles imports
+// this one, for Has).
+func New(db *ent.Client, clk clock.Clock, versions Versions, deleteProfiles DeleteProfiles) *Service {
+	return &Service{db: db, clock: clk, versions: versions, deleteProfiles: deleteProfiles}
 }
 
 // Grant records that the account consents to kind, in the text of
@@ -120,7 +151,7 @@ func New(db *ent.Client, clk clock.Clock, versions Versions) *Service {
 // otherwise). It writes nothing when the kind is already granted in that
 // version.
 func (s *Service) Grant(ctx context.Context, accountID uuid.UUID, kind Kind, textVersion string) (KindState, error) {
-	current, err := s.versions.of(kind)
+	current, err := s.versions.accountVersion(kind)
 	if err != nil {
 		return KindState{}, err
 	}
@@ -129,44 +160,93 @@ func (s *Service) Grant(ctx context.Context, accountID uuid.UUID, kind Kind, tex
 	}
 	var out KindState
 	err = s.withAccountLock(ctx, accountID, func(tx *ent.Tx) error {
-		last, err := latest(ctx, tx.ConsentRecord.Query(), accountID, kind)
-		if err != nil {
-			return err
-		}
-		if last != nil && last.Action == consentrecord.ActionGrant && last.TextVersion == current {
-			out = toKindState(kind, last, current)
-			return nil
-		}
-		rec, err := s.record(ctx, tx, accountID, kind, consentrecord.ActionGrant, current)
-		out = toKindState(kind, rec, current)
+		st, err := s.grant(ctx, tx, accountID, kind, nil, current)
+		out = st
 		return err
 	})
 	return out, err
 }
 
+// grant writes a grant of kind in version current unless the latest record
+// is already one.
+func (s *Service) grant(ctx context.Context, tx *ent.Tx, accountID uuid.UUID, kind Kind, profileID *uuid.UUID, current string) (KindState, error) {
+	last, err := latest(ctx, tx.ConsentRecord.Query(), accountID, kind, profileID)
+	if err != nil {
+		return KindState{}, err
+	}
+	if last != nil && last.Action == consentrecord.ActionGrant && last.TextVersion == current {
+		return toKindState(kind, last, current), nil
+	}
+	rec, err := s.record(ctx, tx, accountID, kind, profileID, consentrecord.ActionGrant, current, last)
+	return toKindState(kind, rec, current), err
+}
+
 // Withdraw records that the account withdraws its consent to kind. The record
 // names the version of the grant it withdraws (Q281). It writes nothing when
-// the kind is not granted.
+// the kind is not granted. A withdrawal of storeHealthData also withdraws
+// every adultProfile grant of the account and deletes every profile of the
+// account, in the same transaction (F01.5, SAD §7.4).
 func (s *Service) Withdraw(ctx context.Context, accountID uuid.UUID, kind Kind) (KindState, error) {
-	current, err := s.versions.of(kind)
+	current, err := s.versions.accountVersion(kind)
 	if err != nil {
 		return KindState{}, err
 	}
 	var out KindState
 	err = s.withAccountLock(ctx, accountID, func(tx *ent.Tx) error {
-		last, err := latest(ctx, tx.ConsentRecord.Query(), accountID, kind)
-		if err != nil {
+		st, withdrawn, err := s.withdraw(ctx, tx, accountID, kind, nil, current)
+		out = st
+		if err != nil || !withdrawn || kind != StoreHealthData {
 			return err
 		}
-		if last == nil || last.Action != consentrecord.ActionGrant {
-			out = toKindState(kind, last, current)
-			return nil
+		if err := s.withdrawProfiles(ctx, tx, accountID); err != nil {
+			return err
 		}
-		rec, err := s.record(ctx, tx, accountID, kind, consentrecord.ActionWithdraw, last.TextVersion)
-		out = toKindState(kind, rec, current)
-		return err
+		return s.deleteProfiles(ctx, tx, accountID)
 	})
 	return out, err
+}
+
+// withdraw writes a withdrawal of kind when its latest record is a grant, and
+// reports whether it wrote one.
+func (s *Service) withdraw(ctx context.Context, tx *ent.Tx, accountID uuid.UUID, kind Kind, profileID *uuid.UUID, current string) (KindState, bool, error) {
+	last, err := latest(ctx, tx.ConsentRecord.Query(), accountID, kind, profileID)
+	if err != nil {
+		return KindState{}, false, err
+	}
+	if last == nil || last.Action != consentrecord.ActionGrant {
+		return toKindState(kind, last, current), false, nil
+	}
+	rec, err := s.record(ctx, tx, accountID, kind, profileID, consentrecord.ActionWithdraw, last.TextVersion, last)
+	return toKindState(kind, rec, current), err == nil, err
+}
+
+// withdrawProfiles withdraws every adultProfile grant of the account, before
+// its profiles are deleted: a profile created later with the same
+// client-generated ID must not find the old grant in force.
+func (s *Service) withdrawProfiles(ctx context.Context, tx *ent.Tx, accountID uuid.UUID) error {
+	recs, err := tx.ConsentRecord.Query().
+		Where(consentrecord.AccountID(accountID), consentrecord.KindEQ(consentrecord.Kind(AdultProfile))).
+		Order(ent.Asc(consentrecord.FieldAt, consentrecord.FieldID)).
+		All(ctx)
+	if err != nil {
+		return err
+	}
+	last := map[uuid.UUID]*ent.ConsentRecord{}
+	for _, rec := range recs {
+		if rec.ProfileID != nil {
+			last[*rec.ProfileID] = rec
+		}
+	}
+	for _, id := range slices.SortedFunc(maps.Keys(last), func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) }) {
+		rec := last[id]
+		if rec.Action != consentrecord.ActionGrant {
+			continue
+		}
+		if _, err := s.record(ctx, tx, accountID, AdultProfile, &id, consentrecord.ActionWithdraw, rec.TextVersion, rec); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Has reports whether kind is granted for the account, whatever the version
@@ -174,7 +254,7 @@ func (s *Service) Withdraw(ctx context.Context, accountID uuid.UUID, kind Kind) 
 // the account row in share mode at least, so that a withdrawal in progress
 // is waited for (Q282).
 func (s *Service) Has(ctx context.Context, tx *ent.Tx, accountID uuid.UUID, kind Kind) (bool, error) {
-	last, err := latest(ctx, tx.ConsentRecord.Query(), accountID, kind)
+	last, err := latest(ctx, tx.ConsentRecord.Query(), accountID, kind, nil)
 	if err != nil {
 		return false, err
 	}
@@ -194,10 +274,14 @@ func (s *Service) AcceptDisclaimer(ctx context.Context, accountID uuid.UUID, ver
 		if err != nil || (last != nil && last.Version == current) {
 			return err
 		}
+		var lastAt time.Time
+		if last != nil {
+			lastAt = last.At
+		}
 		return tx.DisclaimerAcceptance.Create().
 			SetAccountID(accountID).
 			SetVersion(current).
-			SetAt(s.now()).
+			SetAt(s.stamp(lastAt)).
 			Exec(ctx)
 	})
 	if err != nil {
@@ -214,7 +298,7 @@ func (s *Service) State(ctx context.Context, accountID uuid.UUID) (State, error)
 		if err != nil {
 			return State{}, err
 		}
-		last, err := latest(ctx, s.db.ConsentRecord.Query(), accountID, kind)
+		last, err := latest(ctx, s.db.ConsentRecord.Query(), accountID, kind, nil)
 		if err != nil {
 			return State{}, err
 		}
@@ -231,21 +315,62 @@ func (s *Service) State(ctx context.Context, accountID uuid.UUID) (State, error)
 	return out, nil
 }
 
-func (s *Service) record(ctx context.Context, tx *ent.Tx, accountID uuid.UUID, kind Kind, action consentrecord.Action, textVersion string) (*ent.ConsentRecord, error) {
+// ProfileState is the adultProfile state of a profile, read through c: the
+// service's client, or tx.Client() in a transaction.
+func (s *Service) ProfileState(ctx context.Context, c *ent.Client, accountID, profileID uuid.UUID) (KindState, error) {
+	last, err := latest(ctx, c.ConsentRecord.Query(), accountID, AdultProfile, &profileID)
+	if err != nil {
+		return KindState{}, err
+	}
+	return toKindState(AdultProfile, last, s.versions.AdultProfile), nil
+}
+
+// GrantProfile records, in tx, the adultProfile consent for a profile in the
+// text of textVersion, which must be the current version
+// (ErrNotCurrentVersion otherwise). It writes nothing when the profile has
+// the grant in that version. The caller holds the account row, in share mode
+// at least, and the profile, so the profile's records are written one at a
+// time.
+func (s *Service) GrantProfile(ctx context.Context, tx *ent.Tx, accountID, profileID uuid.UUID, textVersion string) (KindState, error) {
+	if textVersion != s.versions.AdultProfile {
+		return KindState{}, ErrNotCurrentVersion
+	}
+	return s.grant(ctx, tx, accountID, AdultProfile, &profileID, textVersion)
+}
+
+// WithdrawProfile records, in tx, the withdrawal of a profile's adultProfile
+// consent when it is granted, and reports whether it wrote one. The caller
+// holds the account row and the profile, as for GrantProfile, and deletes
+// the profile in the same transaction (F01.5).
+func (s *Service) WithdrawProfile(ctx context.Context, tx *ent.Tx, accountID, profileID uuid.UUID) (KindState, bool, error) {
+	return s.withdraw(ctx, tx, accountID, AdultProfile, &profileID, s.versions.AdultProfile)
+}
+
+// record writes a record that follows last (nil for the first of its kind).
+func (s *Service) record(ctx context.Context, tx *ent.Tx, accountID uuid.UUID, kind Kind, profileID *uuid.UUID, action consentrecord.Action, textVersion string, last *ent.ConsentRecord) (*ent.ConsentRecord, error) {
+	var lastAt time.Time
+	if last != nil {
+		lastAt = last.At
+	}
 	return tx.ConsentRecord.Create().
 		SetAccountID(accountID).
+		SetNillableProfileID(profileID).
 		SetKind(consentrecord.Kind(kind)).
 		SetAction(action).
 		SetTextVersion(textVersion).
-		SetAt(s.now()).
+		SetAt(s.stamp(lastAt)).
 		Save(ctx)
 }
 
-// latest is the kind's latest record, or nil. Two records with the same at
-// are ordered by their UUIDv7 ids, so the later write is the latest.
-func latest(ctx context.Context, q *ent.ConsentRecordQuery, accountID uuid.UUID, kind Kind) (*ent.ConsentRecord, error) {
+// latest is the latest record of kind, for adultProfile of the profile, or
+// nil. Two records with the same at are ordered by their UUIDv7 ids, so the
+// later write is the latest.
+func latest(ctx context.Context, q *ent.ConsentRecordQuery, accountID uuid.UUID, kind Kind, profileID *uuid.UUID) (*ent.ConsentRecord, error) {
+	q = q.Where(consentrecord.AccountID(accountID), consentrecord.KindEQ(consentrecord.Kind(kind)))
+	if profileID != nil {
+		q = q.Where(consentrecord.ProfileID(*profileID))
+	}
 	rec, err := q.
-		Where(consentrecord.AccountID(accountID), consentrecord.KindEQ(consentrecord.Kind(kind))).
 		Order(ent.Desc(consentrecord.FieldAt, consentrecord.FieldID)).
 		First(ctx)
 	if ent.IsNotFound(err) {
@@ -298,4 +423,18 @@ func (s *Service) withAccountLock(ctx context.Context, accountID uuid.UUID, fn f
 // returned right after a write equals the value read back later.
 func (s *Service) now() time.Time {
 	return s.clock.Now().UTC().Truncate(time.Microsecond)
+}
+
+// stamp is the time of a record that follows one made at last (zero for
+// none): now, or a microsecond after last when the clock does not read
+// later. A wall clock can step back, and the ids order two records of one
+// time only within one process (google/uuid keeps UUIDv7 monotonic in a
+// package variable), so without this a withdrawal could sort below the grant
+// it withdraws and leave it in force.
+func (s *Service) stamp(last time.Time) time.Time {
+	now := s.now()
+	if !last.IsZero() && !now.After(last) {
+		return last.Add(time.Microsecond)
+	}
+	return now
 }

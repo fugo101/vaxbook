@@ -33,5 +33,8 @@ func (Account) Edges() []ent.Edge {
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("disclaimer_acceptances", DisclaimerAcceptance.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
+		// The cascade is on ProfileMembership's own edges.
+		edge.To("profiles", Profile.Type).
+			Through("memberships", ProfileMembership.Type),
 	}
 }

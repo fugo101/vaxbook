@@ -21,7 +21,13 @@ info:
       or the request gets 415. A JSON body is exactly one JSON value: data
       after it gets 400 `malformed request body`.
     - Every write request must carry the header `X-VaxBook-CSRF: 1` (SAD §8).
-    - Property names are snake_case.
+    - Property names are snake_case, except that a member of the engine
+      contract (`contracts/ruleset.schema.json`) keeps its contract name
+      (`birth`, `historyStatus`, `doseNumbers`…), so a profile or dose
+      record reads like the engine input it maps to.
+    - A path parameter that is not a UUID gets 400 before the session is
+      checked. A profile that is not the caller's gets 404, the same answer
+      as a missing one.
     - Authenticated operations declare the `session` security scheme; the
       `__Host-session` cookie is set by `POST /auth/otp/verify` (ADR-0010).
   license:
@@ -36,6 +42,7 @@ tags:
   - name: me
   - name: ruleset
   - name: consent
+  - name: profiles
 
 paths:
   /auth/otp:
@@ -188,6 +195,16 @@ paths:
         withdraws. A record is written only when the kind's state or text
         version changes, so repeating a request writes nothing and gets the
         same answer.
+
+        `adultProfile` is the consent for one profile (F03.5): it needs
+        `profile_id`, which the other kinds refuse, and a profile that is
+        not the caller's gets 404. Its state is the profile's
+        `adult_profile_consent`.
+
+        A withdrawal that changes the state deletes what the consent
+        covered, in the same transaction (F01.5): withdrawing
+        `storeHealthData` deletes every profile of the account, and
+        withdrawing `adultProfile` deletes that profile.
       security:
         - session: []
       parameters:
@@ -211,6 +228,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "413":
           $ref: "#/components/responses/ContentTooLarge"
         "415":
@@ -258,6 +277,350 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
+  /profiles:
+    get:
+      tags: [profiles]
+      operationId: listProfiles
+      summary: The profiles of the signed-in account.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The profiles, in the order of their IDs.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Profile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      tags: [profiles]
+      operationId: createProfile
+      summary: Create a profile.
+      description: |
+        Needs the `storeHealthData` consent (403 otherwise), as every
+        profile and dose write does.
+
+        The profile is checked with the engine's `Validate` against the
+        current rule set: a problem under the profile gets 400 whose
+        `detail` is the problem's code and its pointer into the body, for
+        example `DATE_IN_FUTURE at /birth/value`.
+
+        `id`, when sent, must be a UUIDv7; an ID that already exists gets
+        409, whoever has it. At most one profile of an account has
+        `is_self` (409 otherwise). The server sets `historyStatusAt`.
+
+        A profile that is not the "Me" profile and whose person may be 18
+        or older (at the earliest possible birth date, or with no birth
+        date) needs the `adultProfile` consent (F03.5): the body carries
+        its `text_version`, and the server records the consent with the
+        profile. Without it the answer is 400 `missing field
+        /text_version`; a version that is not current gets 400.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileCreate"
+      responses:
+        "201":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /profiles/{profileId}:
+    get:
+      tags: [profiles]
+      operationId: getProfile
+      summary: One profile.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/ProfileId"
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    put:
+      tags: [profiles]
+      operationId: updateProfile
+      summary: Replace a profile's nickname and engine members.
+      description: |
+        The body replaces every member it has: an absent `sex` is blank.
+        The checks are those of `createProfile`, except that only a
+        problem under the profile is refused, not one of a stored dose
+        record (a new birth date may put a stored dose before it, F05.1).
+
+        A status other than the stored one sets `historyStatusAt` to now;
+        the same status keeps it.
+
+        A birth date that changes into the possibly-adult range of a
+        profile that is not "Me" and has no `adultProfile` grant needs
+        `text_version`, as on create.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/ProfileId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileUpdate"
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags: [profiles]
+      operationId: deleteProfile
+      summary: Delete a profile with its dose records.
+      description: |
+        A hard delete (F01.4). When the profile's `adultProfile` consent
+        is granted, the same transaction records its withdrawal, so a
+        profile created later with the same ID needs the consent again.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/ProfileId"
+      responses:
+        "204":
+          description: Deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /profiles/{profileId}/bundle:
+    get:
+      tags: [profiles]
+      operationId: getProfileBundle
+      summary: The profile as engine input, without `today` and `suspensions`.
+      description: |
+        The client adds `today` (the calendar date in Asia/Ho_Chi_Minh)
+        and the suspensions of `GET /ruleset/current`, and runs the
+        engine's `Evaluate` with the rule set named by
+        `X-RuleSet-Version` (SAD §7.1).
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/ProfileId"
+      responses:
+        "200":
+          description: The bundle.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bundle"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /profiles/{profileId}/doses:
+    get:
+      tags: [profiles]
+      operationId: listDoses
+      summary: A profile's dose records, with the details the bundle leaves out.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/ProfileId"
+      responses:
+        "200":
+          description: The dose records, in the order of their IDs.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Dose"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      tags: [profiles]
+      operationId: createDose
+      summary: Add a dose record to a profile.
+      description: |
+        The record is checked with the engine's `Validate` against the
+        current rule set, as part of the profile: a problem under the
+        record gets 400 whose `detail` is the problem's code and its
+        pointer into the body (`DATE_IN_FUTURE at /date/value`; a pointer
+        into `doseNumbers` stops at `/doseNumbers`). A problem elsewhere,
+        from stored data the rule set no longer fits, does not block it.
+
+        `id`, when sent, must be a UUIDv7; an ID that already exists gets
+        409, whoever has it.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/ProfileId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DoseCreate"
+      responses:
+        "201":
+          description: The dose record.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dose"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /profiles/{profileId}/doses/{doseId}:
+    put:
+      tags: [profiles]
+      operationId: updateDose
+      summary: Replace a dose record.
+      description: |
+        The body replaces every member it has. The checks are those of
+        `createDose`.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/ProfileId"
+        - $ref: "#/components/parameters/DoseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DoseUpdate"
+      responses:
+        "200":
+          description: The dose record.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dose"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags: [profiles]
+      operationId: deleteDose
+      summary: Delete a dose record.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/ProfileId"
+        - $ref: "#/components/parameters/DoseId"
+      responses:
+        "204":
+          description: Deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
 components:
   securitySchemes:
     session:
@@ -274,6 +637,20 @@ components:
       schema:
         type: string
         const: "1"
+    ProfileId:
+      name: profileId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DoseId:
+      name: doseId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
 
   schemas:
     OtpRequest:
@@ -336,8 +713,9 @@ components:
       description: |
         `storeHealthData` is "Lưu dữ liệu tiêm chủng" ("Save vaccination
         data", F02.3); `emailReminders` is "Nhận email nhắc lịch" ("Receive
-        reminder emails", F08).
-      enum: [storeHealthData, emailReminders]
+        reminder emails", F08); `adultProfile` is the confirmation for a
+        profile of another adult (F03.5), one per profile.
+      enum: [storeHealthData, emailReminders, adultProfile]
 
     ConsentRequest:
       type: object
@@ -349,13 +727,17 @@ components:
           # body whose schema holds a $ref with its older validator, whose
           # errors give other validation details (TestConsentKindsAgree).
           type: string
-          enum: [storeHealthData, emailReminders]
+          enum: [storeHealthData, emailReminders, adultProfile]
         action:
           type: string
           enum: [grant, withdraw]
         text_version:
           type: [string, "null"]
           description: Required for `grant`, ignored for `withdraw`.
+        profile_id:
+          type: string
+          format: uuid
+          description: Required for `adultProfile`, refused for the other kinds.
 
     ConsentState:
       type: object
@@ -403,6 +785,402 @@ components:
           type: string
           description: The version of the latest acceptance; absent if there is none.
           pattern: "^[A-Za-z0-9._-]{1,64}$"
+
+    BirthDate:
+      type: object
+      description: |
+        The date of birth as the user remembers it (engine `RecalledDate`):
+        `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for precision `day`,
+        `month` or `year`, and absent for `none` (not entered).
+      additionalProperties: false
+      required: [precision]
+      properties:
+        value:
+          type: string
+        precision:
+          type: string
+          enum: [day, month, year, none]
+      x-go-type: engine.RecalledDate
+      x-go-type-import:
+        path: github.com/fugo101/vaxbook/engine
+
+    DoseDate:
+      type: object
+      description: |
+        The date of a dose as the user remembers it (engine
+        `RecalledDate`): `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for
+        precision `day`, `month` or `year`, and absent for `unknown` (given,
+        time unknown).
+      additionalProperties: false
+      required: [precision]
+      properties:
+        value:
+          type: string
+        precision:
+          type: string
+          enum: [day, month, year, unknown]
+      x-go-type: engine.RecalledDate
+      x-go-type-import:
+        path: github.com/fugo101/vaxbook/engine
+
+    Sex:
+      type: string
+      enum: [male, female]
+      x-go-type: engine.Sex
+      x-go-type-import:
+        path: github.com/fugo101/vaxbook/engine
+
+    HistoryStatus:
+      type: string
+      description: The history status (F03.6); `notFinished` and `forgotChildhood` are options 1 and 2.
+      enum: [notFinished, forgotChildhood, notVaccinated, finished]
+      x-go-type: engine.HistoryStatus
+      x-go-type-import:
+        path: github.com/fugo101/vaxbook/engine
+
+    DoseNumbers:
+      type: object
+      description: |
+        The dose number the user entered for a disease of the record
+        (F04.1), by disease ID, from 1 to 999. The values are not typed
+        here: a pointer to a wrong one would name the caller's key (SAD
+        §8). A value that is not an integer gets 400 `malformed request
+        body`.
+      x-go-type: map[string]engine.DoseNumber
+      x-go-type-import:
+        path: github.com/fugo101/vaxbook/engine
+
+    ProfileCreate:
+      type: object
+      description: |
+        Request schemas hold no `$ref`: kin-openapi validates a body whose
+        schema has one with its older validator, whose errors give other
+        validation details. `birth`, `sex` and `historyStatus` are copies of
+        their component schemas (TestRequestBodiesHoldNoRef).
+      additionalProperties: false
+      required: [nickname, birth, historyStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: A UUIDv7 chosen by the client; the server makes one when absent.
+        is_self:
+          type: boolean
+          description: The "Me" profile (F03.2); false when absent. It cannot change.
+        nickname:
+          type: string
+          minLength: 1
+        birth:
+          type: object
+          description: |
+            The date of birth as the user remembers it (engine `RecalledDate`):
+            `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for precision `day`,
+            `month` or `year`, and absent for `none` (not entered).
+          additionalProperties: false
+          required: [precision]
+          properties:
+            value:
+              type: string
+            precision:
+              type: string
+              enum: [day, month, year, none]
+          x-go-type: engine.RecalledDate
+          x-go-type-import:
+            path: github.com/fugo101/vaxbook/engine
+        sex:
+          type: string
+          enum: [male, female]
+          x-go-type: engine.Sex
+          x-go-type-import:
+            path: github.com/fugo101/vaxbook/engine
+        historyStatus:
+          type: string
+          description: The history status (F03.6); `notFinished` and `forgotChildhood` are options 1 and 2.
+          enum: [notFinished, forgotChildhood, notVaccinated, finished]
+          x-go-type: engine.HistoryStatus
+          x-go-type-import:
+            path: github.com/fugo101/vaxbook/engine
+        text_version:
+          type: string
+          description: |
+            The version of the `adultProfile` text the user ticked; read
+            only when the profile needs that consent.
+
+    ProfileUpdate:
+      type: object
+      description: |
+        `birth`, `sex` and `historyStatus` are copies of their component
+        schemas (TestRequestBodiesHoldNoRef).
+      additionalProperties: false
+      required: [nickname, birth, historyStatus]
+      properties:
+        nickname:
+          type: string
+          minLength: 1
+        birth:
+          type: object
+          description: |
+            The date of birth as the user remembers it (engine `RecalledDate`):
+            `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for precision `day`,
+            `month` or `year`, and absent for `none` (not entered).
+          additionalProperties: false
+          required: [precision]
+          properties:
+            value:
+              type: string
+            precision:
+              type: string
+              enum: [day, month, year, none]
+          x-go-type: engine.RecalledDate
+          x-go-type-import:
+            path: github.com/fugo101/vaxbook/engine
+        sex:
+          type: string
+          enum: [male, female]
+          x-go-type: engine.Sex
+          x-go-type-import:
+            path: github.com/fugo101/vaxbook/engine
+        historyStatus:
+          type: string
+          description: The history status (F03.6); `notFinished` and `forgotChildhood` are options 1 and 2.
+          enum: [notFinished, forgotChildhood, notVaccinated, finished]
+          x-go-type: engine.HistoryStatus
+          x-go-type-import:
+            path: github.com/fugo101/vaxbook/engine
+        text_version:
+          type: string
+          description: |
+            The version of the `adultProfile` text the user ticked; read
+            only when the update needs that consent.
+
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [id, nickname, is_self, notify_enabled, birth, historyStatus, historyStatusAt, adult_profile_consent]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nickname:
+          type: string
+        is_self:
+          type: boolean
+        notify_enabled:
+          type: boolean
+          description: Reminders for this profile (F08); true for a new profile.
+        birth:
+          $ref: "#/components/schemas/BirthDate"
+        sex:
+          $ref: "#/components/schemas/Sex"
+        historyStatus:
+          $ref: "#/components/schemas/HistoryStatus"
+        historyStatusAt:
+          type: string
+          format: date
+          description: |
+            The calendar day in Asia/Ho_Chi_Minh on which the server
+            recorded the history status.
+          x-go-type: engine.Date
+          x-go-type-import:
+            path: github.com/fugo101/vaxbook/engine
+        adult_profile_consent:
+          $ref: "#/components/schemas/ConsentState"
+
+    DoseCreate:
+      type: object
+      description: |
+        `date` and `doseNumbers` are copies of their component schemas
+        (TestRequestBodiesHoldNoRef). The members of the engine's dose
+        record have their shape only: their content (a known disease, one
+        product at most, a date not after today…) is checked by the
+        engine's `Validate`.
+      additionalProperties: false
+      required: [diseases, date]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: A UUIDv7 chosen by the client; the server makes one when absent.
+        diseases:
+          type: array
+          items:
+            type: string
+        product:
+          type: string
+          description: A product ID of the rule set.
+        freeProduct:
+          type: string
+          description: The name of a product outside the catalog (F04.1).
+        date:
+          type: object
+          description: |
+            The date of a dose as the user remembers it (engine
+            `RecalledDate`): `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for
+            precision `day`, `month` or `year`, and absent for `unknown` (given,
+            time unknown).
+          additionalProperties: false
+          required: [precision]
+          properties:
+            value:
+              type: string
+            precision:
+              type: string
+              enum: [day, month, year, unknown]
+          x-go-type: engine.RecalledDate
+          x-go-type-import:
+            path: github.com/fugo101/vaxbook/engine
+        doseNumbers:
+          type: object
+          description: |
+            The dose number the user entered for a disease of the record
+            (F04.1), by disease ID, from 1 to 999. The values are not typed
+            here: a pointer to a wrong one would name the caller's key (SAD
+            §8). A value that is not an integer gets 400 `malformed request
+            body`.
+          x-go-type: map[string]engine.DoseNumber
+          x-go-type-import:
+            path: github.com/fugo101/vaxbook/engine
+        place:
+          type: string
+        lot:
+          type: string
+        note:
+          type: string
+
+    DoseUpdate:
+      type: object
+      description: |
+        `date` and `doseNumbers` are copies of their component schemas
+        (TestRequestBodiesHoldNoRef).
+      additionalProperties: false
+      required: [diseases, date]
+      properties:
+        diseases:
+          type: array
+          items:
+            type: string
+        product:
+          type: string
+          description: A product ID of the rule set.
+        freeProduct:
+          type: string
+          description: The name of a product outside the catalog (F04.1).
+        date:
+          type: object
+          description: |
+            The date of a dose as the user remembers it (engine
+            `RecalledDate`): `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for
+            precision `day`, `month` or `year`, and absent for `unknown` (given,
+            time unknown).
+          additionalProperties: false
+          required: [precision]
+          properties:
+            value:
+              type: string
+            precision:
+              type: string
+              enum: [day, month, year, unknown]
+          x-go-type: engine.RecalledDate
+          x-go-type-import:
+            path: github.com/fugo101/vaxbook/engine
+        doseNumbers:
+          type: object
+          description: |
+            The dose number the user entered for a disease of the record
+            (F04.1), by disease ID, from 1 to 999. The values are not typed
+            here: a pointer to a wrong one would name the caller's key (SAD
+            §8). A value that is not an integer gets 400 `malformed request
+            body`.
+          x-go-type: map[string]engine.DoseNumber
+          x-go-type-import:
+            path: github.com/fugo101/vaxbook/engine
+        place:
+          type: string
+        lot:
+          type: string
+        note:
+          type: string
+
+    Dose:
+      type: object
+      additionalProperties: false
+      required: [id, diseases, date]
+      properties:
+        id:
+          type: string
+          format: uuid
+        diseases:
+          type: array
+          description: In the order of their IDs.
+          items:
+            type: string
+        product:
+          type: string
+        freeProduct:
+          type: string
+        date:
+          $ref: "#/components/schemas/DoseDate"
+        doseNumbers:
+          $ref: "#/components/schemas/DoseNumbers"
+        place:
+          type: string
+        lot:
+          type: string
+        note:
+          type: string
+
+    Bundle:
+      type: object
+      description: |
+        Exactly the members of the engine `Input`
+        (`contracts/ruleset.schema.json` `$defs/Input`) without `today` and
+        `suspensions`: a nickname, a place, a lot or a note is never in it
+        (Q284).
+      additionalProperties: false
+      required: [profile, doses]
+      properties:
+        profile:
+          type: object
+          additionalProperties: false
+          required: [birth, historyStatus, historyStatusAt]
+          properties:
+            birth:
+              $ref: "#/components/schemas/BirthDate"
+            sex:
+              $ref: "#/components/schemas/Sex"
+            historyStatus:
+              $ref: "#/components/schemas/HistoryStatus"
+            historyStatusAt:
+              type: string
+              format: date
+              description: |
+                The calendar day in Asia/Ho_Chi_Minh on which the server
+                recorded the history status.
+        doses:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, diseases, date]
+            properties:
+              id:
+                type: string
+                format: uuid
+              diseases:
+                type: array
+                items:
+                  type: string
+              product:
+                type: string
+              freeProduct:
+                type: string
+              date:
+                $ref: "#/components/schemas/DoseDate"
+              doseNumbers:
+                $ref: "#/components/schemas/DoseNumbers"
+      x-go-type: profiles.Bundle
+      x-go-type-import:
+        path: github.com/fugo101/vaxbook/apps/api/internal/profiles
 
     RuleSetCurrent:
       type: object
@@ -471,7 +1249,22 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     Forbidden:
-      description: "The write request lacks `X-VaxBook-CSRF: 1`."
+      description: |
+        The write request lacks `X-VaxBook-CSRF: 1`, or it writes a profile
+        or a dose record and the account has not granted the
+        `storeHealthData` consent.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: The profile or dose record does not exist, or is not the caller's.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: The ID already exists, or the account already has a "Me" profile.
       content:
         application/problem+json:
           schema:

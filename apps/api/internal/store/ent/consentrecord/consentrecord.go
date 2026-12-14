@@ -75,6 +75,7 @@ type Kind string
 const (
 	KindStoreHealthData Kind = "storeHealthData"
 	KindEmailReminders  Kind = "emailReminders"
+	KindAdultProfile    Kind = "adultProfile"
 )
 
 func (k Kind) String() string {
@@ -84,7 +85,7 @@ func (k Kind) String() string {
 // KindValidator is a validator for the "kind" field enum values. It is called by the builders before save.
 func KindValidator(k Kind) error {
 	switch k {
-	case KindStoreHealthData, KindEmailReminders:
+	case KindStoreHealthData, KindEmailReminders, KindAdultProfile:
 		return nil
 	default:
 		return fmt.Errorf("consentrecord: invalid enum value for kind field: %q", k)

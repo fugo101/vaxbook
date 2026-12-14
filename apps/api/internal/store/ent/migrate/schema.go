@@ -3,6 +3,7 @@
 package migrate
 
 import (
+	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/dialect/sql/schema"
 	"entgo.io/ent/schema/field"
 )
@@ -24,7 +25,7 @@ var (
 	ConsentRecordsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "profile_id", Type: field.TypeUUID, Nullable: true},
-		{Name: "kind", Type: field.TypeEnum, Enums: []string{"storeHealthData", "emailReminders"}},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"storeHealthData", "emailReminders", "adultProfile"}},
 		{Name: "text_version", Type: field.TypeString},
 		{Name: "action", Type: field.TypeEnum, Enums: []string{"grant", "withdraw"}},
 		{Name: "at", Type: field.TypeTime},
@@ -79,6 +80,68 @@ var (
 			},
 		},
 	}
+	// DoseRecordsColumns holds the columns for the "dose_records" table.
+	DoseRecordsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "product_id", Type: field.TypeString, Nullable: true},
+		{Name: "free_product_name", Type: field.TypeString, Nullable: true},
+		{Name: "date_value", Type: field.TypeString, Nullable: true},
+		{Name: "date_precision", Type: field.TypeEnum, Enums: []string{"day", "month", "year", "unknown"}},
+		{Name: "place", Type: field.TypeString, Nullable: true},
+		{Name: "lot", Type: field.TypeString, Nullable: true},
+		{Name: "note", Type: field.TypeString, Nullable: true},
+		{Name: "record_source", Type: field.TypeEnum, Enums: []string{"self", "ocr", "sync"}, Default: "self"},
+		{Name: "profile_id", Type: field.TypeUUID},
+	}
+	// DoseRecordsTable holds the schema information for the "dose_records" table.
+	DoseRecordsTable = &schema.Table{
+		Name:       "dose_records",
+		Columns:    DoseRecordsColumns,
+		PrimaryKey: []*schema.Column{DoseRecordsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "dose_records_profiles_doses",
+				Columns:    []*schema.Column{DoseRecordsColumns[9]},
+				RefColumns: []*schema.Column{ProfilesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "doserecord_profile_id",
+				Unique:  false,
+				Columns: []*schema.Column{DoseRecordsColumns[9]},
+			},
+		},
+	}
+	// DoseRecordDiseasesColumns holds the columns for the "dose_record_diseases" table.
+	DoseRecordDiseasesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "disease_id", Type: field.TypeString},
+		{Name: "dose_number", Type: field.TypeInt, Nullable: true},
+		{Name: "dose_record_id", Type: field.TypeUUID},
+	}
+	// DoseRecordDiseasesTable holds the schema information for the "dose_record_diseases" table.
+	DoseRecordDiseasesTable = &schema.Table{
+		Name:       "dose_record_diseases",
+		Columns:    DoseRecordDiseasesColumns,
+		PrimaryKey: []*schema.Column{DoseRecordDiseasesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "dose_record_diseases_dose_records_diseases",
+				Columns:    []*schema.Column{DoseRecordDiseasesColumns[3]},
+				RefColumns: []*schema.Column{DoseRecordsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "doserecorddisease_dose_record_id_disease_id",
+				Unique:  true,
+				Columns: []*schema.Column{DoseRecordDiseasesColumns[3], DoseRecordDiseasesColumns[1]},
+			},
+		},
+	}
 	// OtpChallengesColumns holds the columns for the "otp_challenges" table.
 	OtpChallengesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -94,6 +157,65 @@ var (
 		Name:       "otp_challenges",
 		Columns:    OtpChallengesColumns,
 		PrimaryKey: []*schema.Column{OtpChallengesColumns[0]},
+	}
+	// ProfilesColumns holds the columns for the "profiles" table.
+	ProfilesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "nickname", Type: field.TypeString},
+		{Name: "birth_value", Type: field.TypeString, Nullable: true},
+		{Name: "birth_precision", Type: field.TypeEnum, Enums: []string{"day", "month", "year", "none"}},
+		{Name: "sex", Type: field.TypeEnum, Nullable: true, Enums: []string{"male", "female"}},
+		{Name: "history_status", Type: field.TypeEnum, Enums: []string{"notFinished", "forgotChildhood", "notVaccinated", "finished"}},
+		{Name: "history_status_at", Type: field.TypeTime},
+	}
+	// ProfilesTable holds the schema information for the "profiles" table.
+	ProfilesTable = &schema.Table{
+		Name:       "profiles",
+		Columns:    ProfilesColumns,
+		PrimaryKey: []*schema.Column{ProfilesColumns[0]},
+	}
+	// ProfileMembershipsColumns holds the columns for the "profile_memberships" table.
+	ProfileMembershipsColumns = []*schema.Column{
+		{Name: "role", Type: field.TypeEnum, Enums: []string{"owner"}, Default: "owner"},
+		{Name: "is_self", Type: field.TypeBool, Default: false},
+		{Name: "notify_enabled", Type: field.TypeBool, Default: true},
+		{Name: "account_id", Type: field.TypeUUID},
+		{Name: "profile_id", Type: field.TypeUUID},
+	}
+	// ProfileMembershipsTable holds the schema information for the "profile_memberships" table.
+	ProfileMembershipsTable = &schema.Table{
+		Name:       "profile_memberships",
+		Columns:    ProfileMembershipsColumns,
+		PrimaryKey: []*schema.Column{ProfileMembershipsColumns[3], ProfileMembershipsColumns[4]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "profile_memberships_accounts_account",
+				Columns:    []*schema.Column{ProfileMembershipsColumns[3]},
+				RefColumns: []*schema.Column{AccountsColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+			{
+				Symbol:     "profile_memberships_profiles_profile",
+				Columns:    []*schema.Column{ProfileMembershipsColumns[4]},
+				RefColumns: []*schema.Column{ProfilesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "profilemembership_account_id",
+				Unique:  true,
+				Columns: []*schema.Column{ProfileMembershipsColumns[3]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "is_self",
+				},
+			},
+			{
+				Name:    "profilemembership_profile_id",
+				Unique:  false,
+				Columns: []*schema.Column{ProfileMembershipsColumns[4]},
+			},
+		},
 	}
 	// SessionsColumns holds the columns for the "sessions" table.
 	SessionsColumns = []*schema.Column{
@@ -134,7 +256,11 @@ var (
 		AccountsTable,
 		ConsentRecordsTable,
 		DisclaimerAcceptancesTable,
+		DoseRecordsTable,
+		DoseRecordDiseasesTable,
 		OtpChallengesTable,
+		ProfilesTable,
+		ProfileMembershipsTable,
 		SessionsTable,
 	}
 )
@@ -142,5 +268,9 @@ var (
 func init() {
 	ConsentRecordsTable.ForeignKeys[0].RefTable = AccountsTable
 	DisclaimerAcceptancesTable.ForeignKeys[0].RefTable = AccountsTable
+	DoseRecordsTable.ForeignKeys[0].RefTable = ProfilesTable
+	DoseRecordDiseasesTable.ForeignKeys[0].RefTable = DoseRecordsTable
+	ProfileMembershipsTable.ForeignKeys[0].RefTable = AccountsTable
+	ProfileMembershipsTable.ForeignKeys[1].RefTable = ProfilesTable
 	SessionsTable.ForeignKeys[0].RefTable = AccountsTable
 }

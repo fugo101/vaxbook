@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fugo101/vaxbook/apps/api/internal/profiles"
+	"github.com/fugo101/vaxbook/engine"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -24,6 +26,7 @@ import (
 
 // Defines values for ConsentKind.
 const (
+	ConsentKindAdultProfile    ConsentKind = "adultProfile"
 	ConsentKindEmailReminders  ConsentKind = "emailReminders"
 	ConsentKindStoreHealthData ConsentKind = "storeHealthData"
 )
@@ -31,6 +34,8 @@ const (
 // Valid indicates whether the value is a known member of the ConsentKind enum.
 func (e ConsentKind) Valid() bool {
 	switch e {
+	case ConsentKindAdultProfile:
+		return true
 	case ConsentKindEmailReminders:
 		return true
 	case ConsentKindStoreHealthData:
@@ -60,6 +65,7 @@ func (e ConsentRequestAction) Valid() bool {
 
 // Defines values for ConsentRequestKind.
 const (
+	ConsentRequestKindAdultProfile    ConsentRequestKind = "adultProfile"
 	ConsentRequestKindEmailReminders  ConsentRequestKind = "emailReminders"
 	ConsentRequestKindStoreHealthData ConsentRequestKind = "storeHealthData"
 )
@@ -67,6 +73,8 @@ const (
 // Valid indicates whether the value is a known member of the ConsentRequestKind enum.
 func (e ConsentRequestKind) Valid() bool {
 	switch e {
+	case ConsentRequestKindAdultProfile:
+		return true
 	case ConsentRequestKindEmailReminders:
 		return true
 	case ConsentRequestKindStoreHealthData:
@@ -187,15 +195,120 @@ func (e AcceptDisclaimerParamsXVaxBookCSRF) Valid() bool {
 	}
 }
 
+// Defines values for CreateProfileParamsXVaxBookCSRF.
+const (
+	CreateProfileParamsXVaxBookCSRFN1 CreateProfileParamsXVaxBookCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the CreateProfileParamsXVaxBookCSRF enum.
+func (e CreateProfileParamsXVaxBookCSRF) Valid() bool {
+	switch e {
+	case CreateProfileParamsXVaxBookCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeleteProfileParamsXVaxBookCSRF.
+const (
+	DeleteProfileParamsXVaxBookCSRFN1 DeleteProfileParamsXVaxBookCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the DeleteProfileParamsXVaxBookCSRF enum.
+func (e DeleteProfileParamsXVaxBookCSRF) Valid() bool {
+	switch e {
+	case DeleteProfileParamsXVaxBookCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateProfileParamsXVaxBookCSRF.
+const (
+	UpdateProfileParamsXVaxBookCSRFN1 UpdateProfileParamsXVaxBookCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the UpdateProfileParamsXVaxBookCSRF enum.
+func (e UpdateProfileParamsXVaxBookCSRF) Valid() bool {
+	switch e {
+	case UpdateProfileParamsXVaxBookCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateDoseParamsXVaxBookCSRF.
+const (
+	CreateDoseParamsXVaxBookCSRFN1 CreateDoseParamsXVaxBookCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the CreateDoseParamsXVaxBookCSRF enum.
+func (e CreateDoseParamsXVaxBookCSRF) Valid() bool {
+	switch e {
+	case CreateDoseParamsXVaxBookCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeleteDoseParamsXVaxBookCSRF.
+const (
+	DeleteDoseParamsXVaxBookCSRFN1 DeleteDoseParamsXVaxBookCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the DeleteDoseParamsXVaxBookCSRF enum.
+func (e DeleteDoseParamsXVaxBookCSRF) Valid() bool {
+	switch e {
+	case DeleteDoseParamsXVaxBookCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateDoseParamsXVaxBookCSRF.
+const (
+	UpdateDoseParamsXVaxBookCSRFN1 UpdateDoseParamsXVaxBookCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the UpdateDoseParamsXVaxBookCSRF enum.
+func (e UpdateDoseParamsXVaxBookCSRF) Valid() bool {
+	switch e {
+	case UpdateDoseParamsXVaxBookCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// BirthDate The date of birth as the user remembers it (engine `RecalledDate`):
+// `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for precision `day`,
+// `month` or `year`, and absent for `none` (not entered).
+type BirthDate = engine.RecalledDate
+
+// Bundle Exactly the members of the engine `Input`
+// (`contracts/ruleset.schema.json` `$defs/Input`) without `today` and
+// `suspensions`: a nickname, a place, a lot or a note is never in it
+// (Q284).
+type Bundle = profiles.Bundle
+
 // ConsentKind `storeHealthData` is "Lưu dữ liệu tiêm chủng" ("Save vaccination
 // data", F02.3); `emailReminders` is "Nhận email nhắc lịch" ("Receive
-// reminder emails", F08).
+// reminder emails", F08); `adultProfile` is the confirmation for a
+// profile of another adult (F03.5), one per profile.
 type ConsentKind string
 
 // ConsentRequest defines model for ConsentRequest.
 type ConsentRequest struct {
 	Action ConsentRequestAction `json:"action"`
 	Kind   ConsentRequestKind   `json:"kind"`
+
+	// ProfileId Required for `adultProfile`, refused for the other kinds.
+	ProfileId *openapi_types.UUID `json:"profile_id,omitempty"`
 
 	// TextVersion Required for `grant`, ignored for `withdraw`.
 	TextVersion *string `json:"text_version"`
@@ -216,7 +329,8 @@ type ConsentState struct {
 
 	// Kind `storeHealthData` is "Lưu dữ liệu tiêm chủng" ("Save vaccination
 	// data", F02.3); `emailReminders` is "Nhận email nhắc lịch" ("Receive
-	// reminder emails", F08).
+	// reminder emails", F08); `adultProfile` is the confirmation for a
+	// profile of another adult (F03.5), one per profile.
 	Kind ConsentKind `json:"kind"`
 
 	// TextVersion The text version of the latest grant, or of the grant the latest
@@ -237,6 +351,107 @@ type DisclaimerState struct {
 	AcceptedVersion *string `json:"accepted_version,omitempty"`
 	CurrentVersion  string  `json:"current_version"`
 }
+
+// Dose defines model for Dose.
+type Dose struct {
+	// Date The date of a dose as the user remembers it (engine
+	// `RecalledDate`): `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for
+	// precision `day`, `month` or `year`, and absent for `unknown` (given,
+	// time unknown).
+	Date DoseDate `json:"date"`
+
+	// Diseases In the order of their IDs.
+	Diseases []string `json:"diseases"`
+
+	// DoseNumbers The dose number the user entered for a disease of the record
+	// (F04.1), by disease ID, from 1 to 999. The values are not typed
+	// here: a pointer to a wrong one would name the caller's key (SAD
+	// §8). A value that is not an integer gets 400 `malformed request
+	// body`.
+	DoseNumbers *DoseNumbers       `json:"doseNumbers,omitempty"`
+	FreeProduct *string            `json:"freeProduct,omitempty"`
+	Id          openapi_types.UUID `json:"id"`
+	Lot         *string            `json:"lot,omitempty"`
+	Note        *string            `json:"note,omitempty"`
+	Place       *string            `json:"place,omitempty"`
+	Product     *string            `json:"product,omitempty"`
+}
+
+// DoseCreate `date` and `doseNumbers` are copies of their component schemas
+// (TestRequestBodiesHoldNoRef). The members of the engine's dose
+// record have their shape only: their content (a known disease, one
+// product at most, a date not after today…) is checked by the
+// engine's `Validate`.
+type DoseCreate struct {
+	// Date The date of a dose as the user remembers it (engine
+	// `RecalledDate`): `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for
+	// precision `day`, `month` or `year`, and absent for `unknown` (given,
+	// time unknown).
+	Date     engine.RecalledDate `json:"date"`
+	Diseases []string            `json:"diseases"`
+
+	// DoseNumbers The dose number the user entered for a disease of the record
+	// (F04.1), by disease ID, from 1 to 999. The values are not typed
+	// here: a pointer to a wrong one would name the caller's key (SAD
+	// §8). A value that is not an integer gets 400 `malformed request
+	// body`.
+	DoseNumbers *map[string]engine.DoseNumber `json:"doseNumbers,omitempty"`
+
+	// FreeProduct The name of a product outside the catalog (F04.1).
+	FreeProduct *string `json:"freeProduct,omitempty"`
+
+	// Id A UUIDv7 chosen by the client; the server makes one when absent.
+	Id    *openapi_types.UUID `json:"id,omitempty"`
+	Lot   *string             `json:"lot,omitempty"`
+	Note  *string             `json:"note,omitempty"`
+	Place *string             `json:"place,omitempty"`
+
+	// Product A product ID of the rule set.
+	Product *string `json:"product,omitempty"`
+}
+
+// DoseDate The date of a dose as the user remembers it (engine
+// `RecalledDate`): `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for
+// precision `day`, `month` or `year`, and absent for `unknown` (given,
+// time unknown).
+type DoseDate = engine.RecalledDate
+
+// DoseNumbers The dose number the user entered for a disease of the record
+// (F04.1), by disease ID, from 1 to 999. The values are not typed
+// here: a pointer to a wrong one would name the caller's key (SAD
+// §8). A value that is not an integer gets 400 `malformed request
+// body`.
+type DoseNumbers = map[string]engine.DoseNumber
+
+// DoseUpdate `date` and `doseNumbers` are copies of their component schemas
+// (TestRequestBodiesHoldNoRef).
+type DoseUpdate struct {
+	// Date The date of a dose as the user remembers it (engine
+	// `RecalledDate`): `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for
+	// precision `day`, `month` or `year`, and absent for `unknown` (given,
+	// time unknown).
+	Date     engine.RecalledDate `json:"date"`
+	Diseases []string            `json:"diseases"`
+
+	// DoseNumbers The dose number the user entered for a disease of the record
+	// (F04.1), by disease ID, from 1 to 999. The values are not typed
+	// here: a pointer to a wrong one would name the caller's key (SAD
+	// §8). A value that is not an integer gets 400 `malformed request
+	// body`.
+	DoseNumbers *map[string]engine.DoseNumber `json:"doseNumbers,omitempty"`
+
+	// FreeProduct The name of a product outside the catalog (F04.1).
+	FreeProduct *string `json:"freeProduct,omitempty"`
+	Lot         *string `json:"lot,omitempty"`
+	Note        *string `json:"note,omitempty"`
+	Place       *string `json:"place,omitempty"`
+
+	// Product A product ID of the rule set.
+	Product *string `json:"product,omitempty"`
+}
+
+// HistoryStatus The history status (F03.6); `notFinished` and `forgotChildhood` are options 1 and 2.
+type HistoryStatus = engine.HistoryStatus
 
 // Me defines model for Me.
 type Me struct {
@@ -271,6 +486,74 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// Profile defines model for Profile.
+type Profile struct {
+	AdultProfileConsent ConsentState `json:"adult_profile_consent"`
+
+	// Birth The date of birth as the user remembers it (engine `RecalledDate`):
+	// `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for precision `day`,
+	// `month` or `year`, and absent for `none` (not entered).
+	Birth BirthDate `json:"birth"`
+
+	// HistoryStatus The history status (F03.6); `notFinished` and `forgotChildhood` are options 1 and 2.
+	HistoryStatus HistoryStatus `json:"historyStatus"`
+
+	// HistoryStatusAt The calendar day in Asia/Ho_Chi_Minh on which the server
+	// recorded the history status.
+	HistoryStatusAt engine.Date        `json:"historyStatusAt"`
+	Id              openapi_types.UUID `json:"id"`
+	IsSelf          bool               `json:"is_self"`
+	Nickname        string             `json:"nickname"`
+
+	// NotifyEnabled Reminders for this profile (F08); true for a new profile.
+	NotifyEnabled bool `json:"notify_enabled"`
+	Sex           *Sex `json:"sex,omitempty"`
+}
+
+// ProfileCreate Request schemas hold no `$ref`: kin-openapi validates a body whose
+// schema has one with its older validator, whose errors give other
+// validation details. `birth`, `sex` and `historyStatus` are copies of
+// their component schemas (TestRequestBodiesHoldNoRef).
+type ProfileCreate struct {
+	// Birth The date of birth as the user remembers it (engine `RecalledDate`):
+	// `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for precision `day`,
+	// `month` or `year`, and absent for `none` (not entered).
+	Birth engine.RecalledDate `json:"birth"`
+
+	// HistoryStatus The history status (F03.6); `notFinished` and `forgotChildhood` are options 1 and 2.
+	HistoryStatus engine.HistoryStatus `json:"historyStatus"`
+
+	// Id A UUIDv7 chosen by the client; the server makes one when absent.
+	Id *openapi_types.UUID `json:"id,omitempty"`
+
+	// IsSelf The "Me" profile (F03.2); false when absent. It cannot change.
+	IsSelf   *bool       `json:"is_self,omitempty"`
+	Nickname string      `json:"nickname"`
+	Sex      *engine.Sex `json:"sex,omitempty"`
+
+	// TextVersion The version of the `adultProfile` text the user ticked; read
+	// only when the profile needs that consent.
+	TextVersion *string `json:"text_version,omitempty"`
+}
+
+// ProfileUpdate `birth`, `sex` and `historyStatus` are copies of their component
+// schemas (TestRequestBodiesHoldNoRef).
+type ProfileUpdate struct {
+	// Birth The date of birth as the user remembers it (engine `RecalledDate`):
+	// `value` is `YYYY-MM-DD`, `YYYY-MM` or `YYYY` for precision `day`,
+	// `month` or `year`, and absent for `none` (not entered).
+	Birth engine.RecalledDate `json:"birth"`
+
+	// HistoryStatus The history status (F03.6); `notFinished` and `forgotChildhood` are options 1 and 2.
+	HistoryStatus engine.HistoryStatus `json:"historyStatus"`
+	Nickname      string               `json:"nickname"`
+	Sex           *engine.Sex          `json:"sex,omitempty"`
+
+	// TextVersion The version of the `adultProfile` text the user ticked; read
+	// only when the update needs that consent.
+	TextVersion *string `json:"text_version,omitempty"`
+}
+
 // RuleSetCurrent defines model for RuleSetCurrent.
 type RuleSetCurrent struct {
 	// Checksum SHA-256 of the bytes served at `url`, in lowercase hex.
@@ -286,6 +569,9 @@ type RuleSetCurrent struct {
 	Version string `json:"version"`
 }
 
+// Sex defines model for Sex.
+type Sex = engine.Sex
+
 // Suspension An admin suspension (`Suspension` of `contracts/ruleset.schema.json`).
 type Suspension struct {
 	Id   string         `json:"id"`
@@ -298,8 +584,17 @@ type SuspensionKind string
 // Csrf defines model for Csrf.
 type Csrf string
 
+// DoseId defines model for DoseId.
+type DoseId = openapi_types.UUID
+
+// ProfileId defines model for ProfileId.
+type ProfileId = openapi_types.UUID
+
 // BadRequest RFC 9457 problem details.
 type BadRequest = Problem
+
+// Conflict RFC 9457 problem details.
+type Conflict = Problem
 
 // ContentTooLarge RFC 9457 problem details.
 type ContentTooLarge = Problem
@@ -309,6 +604,9 @@ type Forbidden = Problem
 
 // InternalServerError RFC 9457 problem details.
 type InternalServerError = Problem
+
+// NotFound RFC 9457 problem details.
+type NotFound = Problem
 
 // TooManyRequests RFC 9457 problem details.
 type TooManyRequests = Problem
@@ -364,6 +662,60 @@ type AcceptDisclaimerParams struct {
 // AcceptDisclaimerParamsXVaxBookCSRF defines parameters for AcceptDisclaimer.
 type AcceptDisclaimerParamsXVaxBookCSRF string
 
+// CreateProfileParams defines parameters for CreateProfile.
+type CreateProfileParams struct {
+	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
+	XVaxBookCSRF CreateProfileParamsXVaxBookCSRF `json:"X-VaxBook-CSRF"`
+}
+
+// CreateProfileParamsXVaxBookCSRF defines parameters for CreateProfile.
+type CreateProfileParamsXVaxBookCSRF string
+
+// DeleteProfileParams defines parameters for DeleteProfile.
+type DeleteProfileParams struct {
+	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
+	XVaxBookCSRF DeleteProfileParamsXVaxBookCSRF `json:"X-VaxBook-CSRF"`
+}
+
+// DeleteProfileParamsXVaxBookCSRF defines parameters for DeleteProfile.
+type DeleteProfileParamsXVaxBookCSRF string
+
+// UpdateProfileParams defines parameters for UpdateProfile.
+type UpdateProfileParams struct {
+	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
+	XVaxBookCSRF UpdateProfileParamsXVaxBookCSRF `json:"X-VaxBook-CSRF"`
+}
+
+// UpdateProfileParamsXVaxBookCSRF defines parameters for UpdateProfile.
+type UpdateProfileParamsXVaxBookCSRF string
+
+// CreateDoseParams defines parameters for CreateDose.
+type CreateDoseParams struct {
+	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
+	XVaxBookCSRF CreateDoseParamsXVaxBookCSRF `json:"X-VaxBook-CSRF"`
+}
+
+// CreateDoseParamsXVaxBookCSRF defines parameters for CreateDose.
+type CreateDoseParamsXVaxBookCSRF string
+
+// DeleteDoseParams defines parameters for DeleteDose.
+type DeleteDoseParams struct {
+	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
+	XVaxBookCSRF DeleteDoseParamsXVaxBookCSRF `json:"X-VaxBook-CSRF"`
+}
+
+// DeleteDoseParamsXVaxBookCSRF defines parameters for DeleteDose.
+type DeleteDoseParamsXVaxBookCSRF string
+
+// UpdateDoseParams defines parameters for UpdateDose.
+type UpdateDoseParams struct {
+	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
+	XVaxBookCSRF UpdateDoseParamsXVaxBookCSRF `json:"X-VaxBook-CSRF"`
+}
+
+// UpdateDoseParamsXVaxBookCSRF defines parameters for UpdateDose.
+type UpdateDoseParamsXVaxBookCSRF string
+
 // RequestOtpJSONRequestBody defines body for RequestOtp for application/json ContentType.
 type RequestOtpJSONRequestBody = OtpRequest
 
@@ -375,6 +727,18 @@ type RecordConsentJSONRequestBody = ConsentRequest
 
 // AcceptDisclaimerJSONRequestBody defines body for AcceptDisclaimer for application/json ContentType.
 type AcceptDisclaimerJSONRequestBody = DisclaimerAcceptanceRequest
+
+// CreateProfileJSONRequestBody defines body for CreateProfile for application/json ContentType.
+type CreateProfileJSONRequestBody = ProfileCreate
+
+// UpdateProfileJSONRequestBody defines body for UpdateProfile for application/json ContentType.
+type UpdateProfileJSONRequestBody = ProfileUpdate
+
+// CreateDoseJSONRequestBody defines body for CreateDose for application/json ContentType.
+type CreateDoseJSONRequestBody = DoseCreate
+
+// UpdateDoseJSONRequestBody defines body for UpdateDose for application/json ContentType.
+type UpdateDoseJSONRequestBody = DoseUpdate
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -396,6 +760,36 @@ type ServerInterface interface {
 	// GetMe The signed-in account, its consents and its disclaimer acceptance.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ListProfiles The profiles of the signed-in account.
+	// (GET /profiles)
+	ListProfiles(w http.ResponseWriter, r *http.Request)
+	// CreateProfile Create a profile.
+	// (POST /profiles)
+	CreateProfile(w http.ResponseWriter, r *http.Request, params CreateProfileParams)
+	// DeleteProfile Delete a profile with its dose records.
+	// (DELETE /profiles/{profileId})
+	DeleteProfile(w http.ResponseWriter, r *http.Request, profileId ProfileId, params DeleteProfileParams)
+	// GetProfile One profile.
+	// (GET /profiles/{profileId})
+	GetProfile(w http.ResponseWriter, r *http.Request, profileId ProfileId)
+	// UpdateProfile Replace a profile's nickname and engine members.
+	// (PUT /profiles/{profileId})
+	UpdateProfile(w http.ResponseWriter, r *http.Request, profileId ProfileId, params UpdateProfileParams)
+	// GetProfileBundle The profile as engine input, without `today` and `suspensions`.
+	// (GET /profiles/{profileId}/bundle)
+	GetProfileBundle(w http.ResponseWriter, r *http.Request, profileId ProfileId)
+	// ListDoses A profile's dose records, with the details the bundle leaves out.
+	// (GET /profiles/{profileId}/doses)
+	ListDoses(w http.ResponseWriter, r *http.Request, profileId ProfileId)
+	// CreateDose Add a dose record to a profile.
+	// (POST /profiles/{profileId}/doses)
+	CreateDose(w http.ResponseWriter, r *http.Request, profileId ProfileId, params CreateDoseParams)
+	// DeleteDose Delete a dose record.
+	// (DELETE /profiles/{profileId}/doses/{doseId})
+	DeleteDose(w http.ResponseWriter, r *http.Request, profileId ProfileId, doseId DoseId, params DeleteDoseParams)
+	// UpdateDose Replace a dose record.
+	// (PUT /profiles/{profileId}/doses/{doseId})
+	UpdateDose(w http.ResponseWriter, r *http.Request, profileId ProfileId, doseId DoseId, params UpdateDoseParams)
 	// GetRuleSetCurrent The current rule set and the suspensions in force.
 	// (GET /ruleset/current)
 	GetRuleSetCurrent(w http.ResponseWriter, r *http.Request)
@@ -649,6 +1043,431 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
+// ListProfiles operation middleware
+func (siw *ServerInterfaceWrapper) ListProfiles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProfiles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateProfile operation middleware
+func (siw *ServerInterfaceWrapper) CreateProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateProfileParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-VaxBook-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-VaxBook-CSRF")]; found {
+		var XVaxBookCSRF CreateProfileParamsXVaxBookCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-VaxBook-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-VaxBook-CSRF", valueList[0], &XVaxBookCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-VaxBook-CSRF", Err: err})
+			return
+		}
+
+		params.XVaxBookCSRF = XVaxBookCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-VaxBook-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-VaxBook-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateProfile(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteProfile operation middleware
+func (siw *ServerInterfaceWrapper) DeleteProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profileId" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profileId", r.PathValue("profileId"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profileId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteProfileParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-VaxBook-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-VaxBook-CSRF")]; found {
+		var XVaxBookCSRF DeleteProfileParamsXVaxBookCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-VaxBook-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-VaxBook-CSRF", valueList[0], &XVaxBookCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-VaxBook-CSRF", Err: err})
+			return
+		}
+
+		params.XVaxBookCSRF = XVaxBookCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-VaxBook-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-VaxBook-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteProfile(w, r, profileId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProfile operation middleware
+func (siw *ServerInterfaceWrapper) GetProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profileId" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profileId", r.PathValue("profileId"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profileId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProfile(w, r, profileId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateProfile operation middleware
+func (siw *ServerInterfaceWrapper) UpdateProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profileId" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profileId", r.PathValue("profileId"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profileId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateProfileParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-VaxBook-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-VaxBook-CSRF")]; found {
+		var XVaxBookCSRF UpdateProfileParamsXVaxBookCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-VaxBook-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-VaxBook-CSRF", valueList[0], &XVaxBookCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-VaxBook-CSRF", Err: err})
+			return
+		}
+
+		params.XVaxBookCSRF = XVaxBookCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-VaxBook-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-VaxBook-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateProfile(w, r, profileId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProfileBundle operation middleware
+func (siw *ServerInterfaceWrapper) GetProfileBundle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profileId" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profileId", r.PathValue("profileId"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profileId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProfileBundle(w, r, profileId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDoses operation middleware
+func (siw *ServerInterfaceWrapper) ListDoses(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profileId" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profileId", r.PathValue("profileId"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profileId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDoses(w, r, profileId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDose operation middleware
+func (siw *ServerInterfaceWrapper) CreateDose(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profileId" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profileId", r.PathValue("profileId"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profileId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDoseParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-VaxBook-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-VaxBook-CSRF")]; found {
+		var XVaxBookCSRF CreateDoseParamsXVaxBookCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-VaxBook-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-VaxBook-CSRF", valueList[0], &XVaxBookCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-VaxBook-CSRF", Err: err})
+			return
+		}
+
+		params.XVaxBookCSRF = XVaxBookCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-VaxBook-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-VaxBook-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDose(w, r, profileId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteDose operation middleware
+func (siw *ServerInterfaceWrapper) DeleteDose(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profileId" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profileId", r.PathValue("profileId"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profileId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "doseId" -------------
+	var doseId DoseId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "doseId", r.PathValue("doseId"), &doseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "doseId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteDoseParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-VaxBook-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-VaxBook-CSRF")]; found {
+		var XVaxBookCSRF DeleteDoseParamsXVaxBookCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-VaxBook-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-VaxBook-CSRF", valueList[0], &XVaxBookCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-VaxBook-CSRF", Err: err})
+			return
+		}
+
+		params.XVaxBookCSRF = XVaxBookCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-VaxBook-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-VaxBook-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteDose(w, r, profileId, doseId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateDose operation middleware
+func (siw *ServerInterfaceWrapper) UpdateDose(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profileId" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profileId", r.PathValue("profileId"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profileId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "doseId" -------------
+	var doseId DoseId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "doseId", r.PathValue("doseId"), &doseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "doseId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateDoseParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-VaxBook-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-VaxBook-CSRF")]; found {
+		var XVaxBookCSRF UpdateDoseParamsXVaxBookCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-VaxBook-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-VaxBook-CSRF", valueList[0], &XVaxBookCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-VaxBook-CSRF", Err: err})
+			return
+		}
+
+		params.XVaxBookCSRF = XVaxBookCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-VaxBook-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-VaxBook-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateDose(w, r, profileId, doseId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRuleSetCurrent operation middleware
 func (siw *ServerInterfaceWrapper) GetRuleSetCurrent(w http.ResponseWriter, r *http.Request) {
 
@@ -790,17 +1609,31 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/ruleset/current", wrapper.GetRuleSetCurrent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/consents", wrapper.RecordConsent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/disclaimer-acceptances", wrapper.AcceptDisclaimer)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/profiles", wrapper.ListProfiles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/profiles", wrapper.CreateProfile)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/profiles/{profileId}", wrapper.DeleteProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/profiles/{profileId}", wrapper.GetProfile)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/profiles/{profileId}", wrapper.UpdateProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/profiles/{profileId}/bundle", wrapper.GetProfileBundle)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/profiles/{profileId}/doses", wrapper.ListDoses)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/profiles/{profileId}/doses", wrapper.CreateDose)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/profiles/{profileId}/doses/{doseId}", wrapper.DeleteDose)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/profiles/{profileId}/doses/{doseId}", wrapper.UpdateDose)
 
 	return m
 }
 
 type BadRequestApplicationProblemPlusJSONResponse Problem
 
+type ConflictApplicationProblemPlusJSONResponse Problem
+
 type ContentTooLargeApplicationProblemPlusJSONResponse Problem
 
 type ForbiddenApplicationProblemPlusJSONResponse Problem
 
 type InternalServerErrorApplicationProblemPlusJSONResponse Problem
+
+type NotFoundApplicationProblemPlusJSONResponse Problem
 
 type TooManyRequestsResponseHeaders struct {
 	RetryAfter *int
@@ -1221,6 +2054,22 @@ func (response RecordConsent403ApplicationProblemPlusJSONResponse) VisitRecordCo
 	return err
 }
 
+type RecordConsent404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response RecordConsent404ApplicationProblemPlusJSONResponse) VisitRecordConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RecordConsent413ApplicationProblemPlusJSONResponse struct {
 	ContentTooLargeApplicationProblemPlusJSONResponse
 }
@@ -1441,6 +2290,1072 @@ func (response GetMe500ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w 
 	return err
 }
 
+type ListProfilesRequestObject struct {
+}
+
+type ListProfilesResponseObject interface {
+	VisitListProfilesResponse(w http.ResponseWriter) error
+}
+
+type ListProfiles200JSONResponse []Profile
+
+func (response ListProfiles200JSONResponse) VisitListProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProfiles401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListProfiles401ApplicationProblemPlusJSONResponse) VisitListProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProfiles500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response ListProfiles500ApplicationProblemPlusJSONResponse) VisitListProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProfileRequestObject struct {
+	Params CreateProfileParams
+	Body   *CreateProfileJSONRequestBody
+}
+
+type CreateProfileResponseObject interface {
+	VisitCreateProfileResponse(w http.ResponseWriter) error
+}
+
+type CreateProfile201JSONResponse Profile
+
+func (response CreateProfile201JSONResponse) VisitCreateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProfile400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProfile400ApplicationProblemPlusJSONResponse) VisitCreateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProfile401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProfile401ApplicationProblemPlusJSONResponse) VisitCreateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProfile403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProfile403ApplicationProblemPlusJSONResponse) VisitCreateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProfile409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProfile409ApplicationProblemPlusJSONResponse) VisitCreateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProfile413ApplicationProblemPlusJSONResponse struct {
+	ContentTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProfile413ApplicationProblemPlusJSONResponse) VisitCreateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ContentTooLargeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProfile415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProfile415ApplicationProblemPlusJSONResponse) VisitCreateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProfile500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProfile500ApplicationProblemPlusJSONResponse) VisitCreateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProfileRequestObject struct {
+	ProfileId ProfileId `json:"profileId"`
+	Params    DeleteProfileParams
+}
+
+type DeleteProfileResponseObject interface {
+	VisitDeleteProfileResponse(w http.ResponseWriter) error
+}
+
+type DeleteProfile204Response struct {
+}
+
+func (response DeleteProfile204Response) VisitDeleteProfileResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteProfile400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteProfile400ApplicationProblemPlusJSONResponse) VisitDeleteProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProfile401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteProfile401ApplicationProblemPlusJSONResponse) VisitDeleteProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProfile403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteProfile403ApplicationProblemPlusJSONResponse) VisitDeleteProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProfile404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteProfile404ApplicationProblemPlusJSONResponse) VisitDeleteProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteProfile500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteProfile500ApplicationProblemPlusJSONResponse) VisitDeleteProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfileRequestObject struct {
+	ProfileId ProfileId `json:"profileId"`
+}
+
+type GetProfileResponseObject interface {
+	VisitGetProfileResponse(w http.ResponseWriter) error
+}
+
+type GetProfile200JSONResponse Profile
+
+func (response GetProfile200JSONResponse) VisitGetProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfile400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfile400ApplicationProblemPlusJSONResponse) VisitGetProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfile401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfile401ApplicationProblemPlusJSONResponse) VisitGetProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfile404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfile404ApplicationProblemPlusJSONResponse) VisitGetProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfile500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfile500ApplicationProblemPlusJSONResponse) VisitGetProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProfileRequestObject struct {
+	ProfileId ProfileId `json:"profileId"`
+	Params    UpdateProfileParams
+	Body      *UpdateProfileJSONRequestBody
+}
+
+type UpdateProfileResponseObject interface {
+	VisitUpdateProfileResponse(w http.ResponseWriter) error
+}
+
+type UpdateProfile200JSONResponse Profile
+
+func (response UpdateProfile200JSONResponse) VisitUpdateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProfile400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateProfile400ApplicationProblemPlusJSONResponse) VisitUpdateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProfile401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateProfile401ApplicationProblemPlusJSONResponse) VisitUpdateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProfile403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateProfile403ApplicationProblemPlusJSONResponse) VisitUpdateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProfile404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateProfile404ApplicationProblemPlusJSONResponse) VisitUpdateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProfile413ApplicationProblemPlusJSONResponse struct {
+	ContentTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateProfile413ApplicationProblemPlusJSONResponse) VisitUpdateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ContentTooLargeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProfile415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateProfile415ApplicationProblemPlusJSONResponse) VisitUpdateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateProfile500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateProfile500ApplicationProblemPlusJSONResponse) VisitUpdateProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfileBundleRequestObject struct {
+	ProfileId ProfileId `json:"profileId"`
+}
+
+type GetProfileBundleResponseObject interface {
+	VisitGetProfileBundleResponse(w http.ResponseWriter) error
+}
+
+type GetProfileBundle200JSONResponse Bundle
+
+func (response GetProfileBundle200JSONResponse) VisitGetProfileBundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfileBundle400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfileBundle400ApplicationProblemPlusJSONResponse) VisitGetProfileBundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfileBundle401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfileBundle401ApplicationProblemPlusJSONResponse) VisitGetProfileBundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfileBundle404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfileBundle404ApplicationProblemPlusJSONResponse) VisitGetProfileBundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProfileBundle500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response GetProfileBundle500ApplicationProblemPlusJSONResponse) VisitGetProfileBundleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDosesRequestObject struct {
+	ProfileId ProfileId `json:"profileId"`
+}
+
+type ListDosesResponseObject interface {
+	VisitListDosesResponse(w http.ResponseWriter) error
+}
+
+type ListDoses200JSONResponse []Dose
+
+func (response ListDoses200JSONResponse) VisitListDosesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDoses400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListDoses400ApplicationProblemPlusJSONResponse) VisitListDosesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDoses401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListDoses401ApplicationProblemPlusJSONResponse) VisitListDosesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDoses404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListDoses404ApplicationProblemPlusJSONResponse) VisitListDosesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDoses500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response ListDoses500ApplicationProblemPlusJSONResponse) VisitListDosesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDoseRequestObject struct {
+	ProfileId ProfileId `json:"profileId"`
+	Params    CreateDoseParams
+	Body      *CreateDoseJSONRequestBody
+}
+
+type CreateDoseResponseObject interface {
+	VisitCreateDoseResponse(w http.ResponseWriter) error
+}
+
+type CreateDose201JSONResponse Dose
+
+func (response CreateDose201JSONResponse) VisitCreateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDose400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateDose400ApplicationProblemPlusJSONResponse) VisitCreateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDose401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateDose401ApplicationProblemPlusJSONResponse) VisitCreateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDose403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateDose403ApplicationProblemPlusJSONResponse) VisitCreateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDose404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response CreateDose404ApplicationProblemPlusJSONResponse) VisitCreateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDose409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response CreateDose409ApplicationProblemPlusJSONResponse) VisitCreateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDose413ApplicationProblemPlusJSONResponse struct {
+	ContentTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateDose413ApplicationProblemPlusJSONResponse) VisitCreateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ContentTooLargeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDose415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateDose415ApplicationProblemPlusJSONResponse) VisitCreateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDose500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response CreateDose500ApplicationProblemPlusJSONResponse) VisitCreateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDoseRequestObject struct {
+	ProfileId ProfileId `json:"profileId"`
+	DoseId    DoseId    `json:"doseId"`
+	Params    DeleteDoseParams
+}
+
+type DeleteDoseResponseObject interface {
+	VisitDeleteDoseResponse(w http.ResponseWriter) error
+}
+
+type DeleteDose204Response struct {
+}
+
+func (response DeleteDose204Response) VisitDeleteDoseResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteDose400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteDose400ApplicationProblemPlusJSONResponse) VisitDeleteDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDose401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteDose401ApplicationProblemPlusJSONResponse) VisitDeleteDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDose403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteDose403ApplicationProblemPlusJSONResponse) VisitDeleteDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDose404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteDose404ApplicationProblemPlusJSONResponse) VisitDeleteDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDose500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteDose500ApplicationProblemPlusJSONResponse) VisitDeleteDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDoseRequestObject struct {
+	ProfileId ProfileId `json:"profileId"`
+	DoseId    DoseId    `json:"doseId"`
+	Params    UpdateDoseParams
+	Body      *UpdateDoseJSONRequestBody
+}
+
+type UpdateDoseResponseObject interface {
+	VisitUpdateDoseResponse(w http.ResponseWriter) error
+}
+
+type UpdateDose200JSONResponse Dose
+
+func (response UpdateDose200JSONResponse) VisitUpdateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDose400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDose400ApplicationProblemPlusJSONResponse) VisitUpdateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDose401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDose401ApplicationProblemPlusJSONResponse) VisitUpdateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDose403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDose403ApplicationProblemPlusJSONResponse) VisitUpdateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDose404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDose404ApplicationProblemPlusJSONResponse) VisitUpdateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDose413ApplicationProblemPlusJSONResponse struct {
+	ContentTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDose413ApplicationProblemPlusJSONResponse) VisitUpdateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ContentTooLargeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDose415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDose415ApplicationProblemPlusJSONResponse) VisitUpdateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDose500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDose500ApplicationProblemPlusJSONResponse) VisitUpdateDoseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRuleSetCurrentRequestObject struct {
 }
 
@@ -1498,6 +3413,36 @@ type StrictServerInterface interface {
 	// GetMe The signed-in account, its consents and its disclaimer acceptance.
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// ListProfiles The profiles of the signed-in account.
+	// (GET /profiles)
+	ListProfiles(ctx context.Context, request ListProfilesRequestObject) (ListProfilesResponseObject, error)
+	// CreateProfile Create a profile.
+	// (POST /profiles)
+	CreateProfile(ctx context.Context, request CreateProfileRequestObject) (CreateProfileResponseObject, error)
+	// DeleteProfile Delete a profile with its dose records.
+	// (DELETE /profiles/{profileId})
+	DeleteProfile(ctx context.Context, request DeleteProfileRequestObject) (DeleteProfileResponseObject, error)
+	// GetProfile One profile.
+	// (GET /profiles/{profileId})
+	GetProfile(ctx context.Context, request GetProfileRequestObject) (GetProfileResponseObject, error)
+	// UpdateProfile Replace a profile's nickname and engine members.
+	// (PUT /profiles/{profileId})
+	UpdateProfile(ctx context.Context, request UpdateProfileRequestObject) (UpdateProfileResponseObject, error)
+	// GetProfileBundle The profile as engine input, without `today` and `suspensions`.
+	// (GET /profiles/{profileId}/bundle)
+	GetProfileBundle(ctx context.Context, request GetProfileBundleRequestObject) (GetProfileBundleResponseObject, error)
+	// ListDoses A profile's dose records, with the details the bundle leaves out.
+	// (GET /profiles/{profileId}/doses)
+	ListDoses(ctx context.Context, request ListDosesRequestObject) (ListDosesResponseObject, error)
+	// CreateDose Add a dose record to a profile.
+	// (POST /profiles/{profileId}/doses)
+	CreateDose(ctx context.Context, request CreateDoseRequestObject) (CreateDoseResponseObject, error)
+	// DeleteDose Delete a dose record.
+	// (DELETE /profiles/{profileId}/doses/{doseId})
+	DeleteDose(ctx context.Context, request DeleteDoseRequestObject) (DeleteDoseResponseObject, error)
+	// UpdateDose Replace a dose record.
+	// (PUT /profiles/{profileId}/doses/{doseId})
+	UpdateDose(ctx context.Context, request UpdateDoseRequestObject) (UpdateDoseResponseObject, error)
 	// GetRuleSetCurrent The current rule set and the suspensions in force.
 	// (GET /ruleset/current)
 	GetRuleSetCurrent(ctx context.Context, request GetRuleSetCurrentRequestObject) (GetRuleSetCurrentResponseObject, error)
@@ -1727,6 +3672,299 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListProfiles operation middleware
+func (sh *strictHandler) ListProfiles(w http.ResponseWriter, r *http.Request) {
+	var request ListProfilesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListProfiles(ctx, request.(ListProfilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListProfiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListProfilesResponseObject); ok {
+		if err := validResponse.VisitListProfilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateProfile operation middleware
+func (sh *strictHandler) CreateProfile(w http.ResponseWriter, r *http.Request, params CreateProfileParams) {
+	var request CreateProfileRequestObject
+
+	request.Params = params
+
+	var body CreateProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateProfile(ctx, request.(CreateProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateProfileResponseObject); ok {
+		if err := validResponse.VisitCreateProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteProfile operation middleware
+func (sh *strictHandler) DeleteProfile(w http.ResponseWriter, r *http.Request, profileId ProfileId, params DeleteProfileParams) {
+	var request DeleteProfileRequestObject
+
+	request.ProfileId = profileId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteProfile(ctx, request.(DeleteProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteProfileResponseObject); ok {
+		if err := validResponse.VisitDeleteProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProfile operation middleware
+func (sh *strictHandler) GetProfile(w http.ResponseWriter, r *http.Request, profileId ProfileId) {
+	var request GetProfileRequestObject
+
+	request.ProfileId = profileId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetProfile(ctx, request.(GetProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProfileResponseObject); ok {
+		if err := validResponse.VisitGetProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateProfile operation middleware
+func (sh *strictHandler) UpdateProfile(w http.ResponseWriter, r *http.Request, profileId ProfileId, params UpdateProfileParams) {
+	var request UpdateProfileRequestObject
+
+	request.ProfileId = profileId
+	request.Params = params
+
+	var body UpdateProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateProfile(ctx, request.(UpdateProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateProfileResponseObject); ok {
+		if err := validResponse.VisitUpdateProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProfileBundle operation middleware
+func (sh *strictHandler) GetProfileBundle(w http.ResponseWriter, r *http.Request, profileId ProfileId) {
+	var request GetProfileBundleRequestObject
+
+	request.ProfileId = profileId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetProfileBundle(ctx, request.(GetProfileBundleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProfileBundle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProfileBundleResponseObject); ok {
+		if err := validResponse.VisitGetProfileBundleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDoses operation middleware
+func (sh *strictHandler) ListDoses(w http.ResponseWriter, r *http.Request, profileId ProfileId) {
+	var request ListDosesRequestObject
+
+	request.ProfileId = profileId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDoses(ctx, request.(ListDosesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDoses")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDosesResponseObject); ok {
+		if err := validResponse.VisitListDosesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDose operation middleware
+func (sh *strictHandler) CreateDose(w http.ResponseWriter, r *http.Request, profileId ProfileId, params CreateDoseParams) {
+	var request CreateDoseRequestObject
+
+	request.ProfileId = profileId
+	request.Params = params
+
+	var body CreateDoseJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDose(ctx, request.(CreateDoseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDose")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDoseResponseObject); ok {
+		if err := validResponse.VisitCreateDoseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteDose operation middleware
+func (sh *strictHandler) DeleteDose(w http.ResponseWriter, r *http.Request, profileId ProfileId, doseId DoseId, params DeleteDoseParams) {
+	var request DeleteDoseRequestObject
+
+	request.ProfileId = profileId
+	request.DoseId = doseId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteDose(ctx, request.(DeleteDoseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteDose")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteDoseResponseObject); ok {
+		if err := validResponse.VisitDeleteDoseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateDose operation middleware
+func (sh *strictHandler) UpdateDose(w http.ResponseWriter, r *http.Request, profileId ProfileId, doseId DoseId, params UpdateDoseParams) {
+	var request UpdateDoseRequestObject
+
+	request.ProfileId = profileId
+	request.DoseId = doseId
+	request.Params = params
+
+	var body UpdateDoseJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateDose(ctx, request.(UpdateDoseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateDose")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateDoseResponseObject); ok {
+		if err := validResponse.VisitUpdateDoseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetRuleSetCurrent operation middleware
 func (sh *strictHandler) GetRuleSetCurrent(w http.ResponseWriter, r *http.Request) {
 	var request GetRuleSetCurrentRequestObject
@@ -1756,62 +3994,114 @@ func (sh *strictHandler) GetRuleSetCurrent(w http.ResponseWriter, r *http.Reques
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

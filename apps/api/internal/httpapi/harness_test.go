@@ -21,6 +21,7 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/identity"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/clock"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/config"
+	"github.com/fugo101/vaxbook/apps/api/internal/profiles"
 	"github.com/fugo101/vaxbook/apps/api/internal/rulesource"
 	"github.com/fugo101/vaxbook/apps/api/internal/store"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/storetest"
@@ -36,15 +37,16 @@ var testPepper = []byte("test-pepper-test-pepper-test-pepper!")
 
 // harness drives the real root handler, wired as in main, against a fresh database.
 type harness struct {
-	t       *testing.T
-	h       http.Handler
-	db      *sql.DB // for tests that read what is stored
-	mailer  *fakeMailer
-	clock   *clock.Fake
-	logs    *bytes.Buffer
-	logger  *slog.Logger
-	ruleSet *rulesource.Current // the embedded rule set, as main loads it
-	consent *consent.Service
+	t        *testing.T
+	h        http.Handler
+	db       *sql.DB // for tests that read what is stored
+	mailer   *fakeMailer
+	clock    *clock.Fake
+	logs     *bytes.Buffer
+	logger   *slog.Logger
+	ruleSet  *rulesource.Current // the embedded rule set, as main loads it
+	consent  *consent.Service
+	profiles *profiles.Service
 }
 
 func newHarness(t *testing.T) *harness {
@@ -73,11 +75,17 @@ func newHarness(t *testing.T) *harness {
 func (h *harness) useVersions(versions consent.Versions) {
 	h.t.Helper()
 	client := store.NewClient(h.db)
-	h.consent = consent.New(client, h.clock, versions)
+	h.consent = consent.New(client, h.clock, versions, profiles.DeleteAll)
+	zone, err := profiles.LoadZone()
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.profiles = profiles.New(client, h.clock, h.consent, zone)
 	handler, err := httpapi.NewHandler(httpapi.Options{
 		AppHost:  appHost,
 		Identity: identity.New(client, h.mailer, h.clock, testPepper),
 		Consent:  h.consent,
+		Profiles: h.profiles,
 		Ping:     h.db.PingContext,
 		Logger:   h.logger,
 		RuleSet:  func() *rulesource.Current { return h.ruleSet },

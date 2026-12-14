@@ -24,6 +24,7 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/clock"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/config"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/logging"
+	"github.com/fugo101/vaxbook/apps/api/internal/profiles"
 	"github.com/fugo101/vaxbook/apps/api/internal/rulesource"
 	"github.com/fugo101/vaxbook/apps/api/internal/store"
 )
@@ -46,6 +47,12 @@ func run() error {
 	// Before the database: a snapshot that does not load, or an illustrative
 	// one in prod, stops the binary as a refused mailer does (Q221).
 	rules, err := rulesource.Embedded(cfg.Env)
+	if err != nil {
+		return err
+	}
+	// The engine's today is the calendar date in Asia/Ho_Chi_Minh (SAD
+	// §5.1): a binary without zone data stops here.
+	zone, err := profiles.LoadZone()
 	if err != nil {
 		return err
 	}
@@ -73,10 +80,12 @@ func run() error {
 		return fmt.Errorf("mailer %q is not implemented", cfg.Mailer)
 	}
 
+	consents := consent.New(client, clock.Real{}, consent.Current(), profiles.DeleteAll)
 	handler, err := httpapi.NewHandler(httpapi.Options{
 		AppHost:  cfg.AppHost,
 		Identity: identity.New(client, mailer, clock.Real{}, cfg.OTPPepper),
-		Consent:  consent.New(client, clock.Real{}, consent.Current()),
+		Consent:  consents,
+		Profiles: profiles.New(client, clock.Real{}, consents, zone),
 		Ping:     db.PingContext,
 		Logger:   logger,
 		RuleSet:  func() *rulesource.Current { return rules },

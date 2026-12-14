@@ -19,7 +19,11 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/consentrecord"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecord"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecorddisease"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/otpchallenge"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profile"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profilemembership"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/session"
 
 	stdsql "database/sql"
@@ -36,8 +40,16 @@ type Client struct {
 	ConsentRecord *ConsentRecordClient
 	// DisclaimerAcceptance is the client for interacting with the DisclaimerAcceptance builders.
 	DisclaimerAcceptance *DisclaimerAcceptanceClient
+	// DoseRecord is the client for interacting with the DoseRecord builders.
+	DoseRecord *DoseRecordClient
+	// DoseRecordDisease is the client for interacting with the DoseRecordDisease builders.
+	DoseRecordDisease *DoseRecordDiseaseClient
 	// OtpChallenge is the client for interacting with the OtpChallenge builders.
 	OtpChallenge *OtpChallengeClient
+	// Profile is the client for interacting with the Profile builders.
+	Profile *ProfileClient
+	// ProfileMembership is the client for interacting with the ProfileMembership builders.
+	ProfileMembership *ProfileMembershipClient
 	// Session is the client for interacting with the Session builders.
 	Session *SessionClient
 }
@@ -54,7 +66,11 @@ func (c *Client) init() {
 	c.Account = NewAccountClient(c.config)
 	c.ConsentRecord = NewConsentRecordClient(c.config)
 	c.DisclaimerAcceptance = NewDisclaimerAcceptanceClient(c.config)
+	c.DoseRecord = NewDoseRecordClient(c.config)
+	c.DoseRecordDisease = NewDoseRecordDiseaseClient(c.config)
 	c.OtpChallenge = NewOtpChallengeClient(c.config)
+	c.Profile = NewProfileClient(c.config)
+	c.ProfileMembership = NewProfileMembershipClient(c.config)
 	c.Session = NewSessionClient(c.config)
 }
 
@@ -151,7 +167,11 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Account:              NewAccountClient(cfg),
 		ConsentRecord:        NewConsentRecordClient(cfg),
 		DisclaimerAcceptance: NewDisclaimerAcceptanceClient(cfg),
+		DoseRecord:           NewDoseRecordClient(cfg),
+		DoseRecordDisease:    NewDoseRecordDiseaseClient(cfg),
 		OtpChallenge:         NewOtpChallengeClient(cfg),
+		Profile:              NewProfileClient(cfg),
+		ProfileMembership:    NewProfileMembershipClient(cfg),
 		Session:              NewSessionClient(cfg),
 	}, nil
 }
@@ -175,7 +195,11 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Account:              NewAccountClient(cfg),
 		ConsentRecord:        NewConsentRecordClient(cfg),
 		DisclaimerAcceptance: NewDisclaimerAcceptanceClient(cfg),
+		DoseRecord:           NewDoseRecordClient(cfg),
+		DoseRecordDisease:    NewDoseRecordDiseaseClient(cfg),
 		OtpChallenge:         NewOtpChallengeClient(cfg),
+		Profile:              NewProfileClient(cfg),
+		ProfileMembership:    NewProfileMembershipClient(cfg),
 		Session:              NewSessionClient(cfg),
 	}, nil
 }
@@ -205,21 +229,23 @@ func (c *Client) Close() error {
 // Use adds the mutation hooks to all the entity clients.
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
-	c.Account.Use(hooks...)
-	c.ConsentRecord.Use(hooks...)
-	c.DisclaimerAcceptance.Use(hooks...)
-	c.OtpChallenge.Use(hooks...)
-	c.Session.Use(hooks...)
+	for _, n := range []interface{ Use(...Hook) }{
+		c.Account, c.ConsentRecord, c.DisclaimerAcceptance, c.DoseRecord,
+		c.DoseRecordDisease, c.OtpChallenge, c.Profile, c.ProfileMembership, c.Session,
+	} {
+		n.Use(hooks...)
+	}
 }
 
 // Intercept adds the query interceptors to all the entity clients.
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
-	c.Account.Intercept(interceptors...)
-	c.ConsentRecord.Intercept(interceptors...)
-	c.DisclaimerAcceptance.Intercept(interceptors...)
-	c.OtpChallenge.Intercept(interceptors...)
-	c.Session.Intercept(interceptors...)
+	for _, n := range []interface{ Intercept(...Interceptor) }{
+		c.Account, c.ConsentRecord, c.DisclaimerAcceptance, c.DoseRecord,
+		c.DoseRecordDisease, c.OtpChallenge, c.Profile, c.ProfileMembership, c.Session,
+	} {
+		n.Intercept(interceptors...)
+	}
 }
 
 // Mutate implements the ent.Mutator interface.
@@ -231,8 +257,16 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.ConsentRecord.mutate(ctx, m)
 	case *DisclaimerAcceptanceMutation:
 		return c.DisclaimerAcceptance.mutate(ctx, m)
+	case *DoseRecordMutation:
+		return c.DoseRecord.mutate(ctx, m)
+	case *DoseRecordDiseaseMutation:
+		return c.DoseRecordDisease.mutate(ctx, m)
 	case *OtpChallengeMutation:
 		return c.OtpChallenge.mutate(ctx, m)
+	case *ProfileMutation:
+		return c.Profile.mutate(ctx, m)
+	case *ProfileMembershipMutation:
+		return c.ProfileMembership.mutate(ctx, m)
 	case *SessionMutation:
 		return c.Session.mutate(ctx, m)
 	default:
@@ -373,6 +407,38 @@ func (c *AccountClient) QueryDisclaimerAcceptances(_m *Account) *DisclaimerAccep
 			sqlgraph.From(account.Table, account.FieldID, id),
 			sqlgraph.To(disclaimeracceptance.Table, disclaimeracceptance.FieldID),
 			sqlgraph.Edge(sqlgraph.O2M, false, account.DisclaimerAcceptancesTable, account.DisclaimerAcceptancesColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryProfiles queries the profiles edge of a Account.
+func (c *AccountClient) QueryProfiles(_m *Account) *ProfileQuery {
+	query := (&ProfileClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(account.Table, account.FieldID, id),
+			sqlgraph.To(profile.Table, profile.FieldID),
+			sqlgraph.Edge(sqlgraph.M2M, false, account.ProfilesTable, account.ProfilesPrimaryKey...),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryMemberships queries the memberships edge of a Account.
+func (c *AccountClient) QueryMemberships(_m *Account) *ProfileMembershipQuery {
+	query := (&ProfileMembershipClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(account.Table, account.FieldID, id),
+			sqlgraph.To(profilemembership.Table, profilemembership.AccountColumn),
+			sqlgraph.Edge(sqlgraph.O2M, true, account.MembershipsTable, account.MembershipsColumn),
 		)
 		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
 		return fromV, nil
@@ -703,6 +769,320 @@ func (c *DisclaimerAcceptanceClient) mutate(ctx context.Context, m *DisclaimerAc
 	}
 }
 
+// DoseRecordClient is a client for the DoseRecord schema.
+type DoseRecordClient struct {
+	config
+}
+
+// NewDoseRecordClient returns a client for the DoseRecord from the given config.
+func NewDoseRecordClient(c config) *DoseRecordClient {
+	return &DoseRecordClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `doserecord.Hooks(f(g(h())))`.
+func (c *DoseRecordClient) Use(hooks ...Hook) {
+	c.hooks.DoseRecord = append(c.hooks.DoseRecord, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `doserecord.Intercept(f(g(h())))`.
+func (c *DoseRecordClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DoseRecord = append(c.inters.DoseRecord, interceptors...)
+}
+
+// Create returns a builder for creating a DoseRecord entity.
+func (c *DoseRecordClient) Create() *DoseRecordCreate {
+	mutation := newDoseRecordMutation(c.config, OpCreate)
+	return &DoseRecordCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DoseRecord entities.
+func (c *DoseRecordClient) CreateBulk(builders ...*DoseRecordCreate) *DoseRecordCreateBulk {
+	return &DoseRecordCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DoseRecordClient) MapCreateBulk(slice any, setFunc func(*DoseRecordCreate, int)) *DoseRecordCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DoseRecordCreateBulk{err: fmt.Errorf("calling to DoseRecordClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DoseRecordCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DoseRecordCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DoseRecord.
+func (c *DoseRecordClient) Update() *DoseRecordUpdate {
+	mutation := newDoseRecordMutation(c.config, OpUpdate)
+	return &DoseRecordUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DoseRecordClient) UpdateOne(_m *DoseRecord) *DoseRecordUpdateOne {
+	mutation := newDoseRecordMutation(c.config, OpUpdateOne, withDoseRecord(_m))
+	return &DoseRecordUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DoseRecordClient) UpdateOneID(id uuid.UUID) *DoseRecordUpdateOne {
+	mutation := newDoseRecordMutation(c.config, OpUpdateOne, withDoseRecordID(id))
+	return &DoseRecordUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DoseRecord.
+func (c *DoseRecordClient) Delete() *DoseRecordDelete {
+	mutation := newDoseRecordMutation(c.config, OpDelete)
+	return &DoseRecordDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DoseRecordClient) DeleteOne(_m *DoseRecord) *DoseRecordDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DoseRecordClient) DeleteOneID(id uuid.UUID) *DoseRecordDeleteOne {
+	builder := c.Delete().Where(doserecord.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DoseRecordDeleteOne{builder}
+}
+
+// Query returns a query builder for DoseRecord.
+func (c *DoseRecordClient) Query() *DoseRecordQuery {
+	return &DoseRecordQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDoseRecord},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DoseRecord entity by its id.
+func (c *DoseRecordClient) Get(ctx context.Context, id uuid.UUID) (*DoseRecord, error) {
+	return c.Query().Where(doserecord.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DoseRecordClient) GetX(ctx context.Context, id uuid.UUID) *DoseRecord {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryProfile queries the profile edge of a DoseRecord.
+func (c *DoseRecordClient) QueryProfile(_m *DoseRecord) *ProfileQuery {
+	query := (&ProfileClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(doserecord.Table, doserecord.FieldID, id),
+			sqlgraph.To(profile.Table, profile.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, doserecord.ProfileTable, doserecord.ProfileColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDiseases queries the diseases edge of a DoseRecord.
+func (c *DoseRecordClient) QueryDiseases(_m *DoseRecord) *DoseRecordDiseaseQuery {
+	query := (&DoseRecordDiseaseClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(doserecord.Table, doserecord.FieldID, id),
+			sqlgraph.To(doserecorddisease.Table, doserecorddisease.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, doserecord.DiseasesTable, doserecord.DiseasesColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *DoseRecordClient) Hooks() []Hook {
+	return c.hooks.DoseRecord
+}
+
+// Interceptors returns the client interceptors.
+func (c *DoseRecordClient) Interceptors() []Interceptor {
+	return c.inters.DoseRecord
+}
+
+func (c *DoseRecordClient) mutate(ctx context.Context, m *DoseRecordMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DoseRecordCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DoseRecordUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DoseRecordUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DoseRecordDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DoseRecord mutation op: %q", m.Op())
+	}
+}
+
+// DoseRecordDiseaseClient is a client for the DoseRecordDisease schema.
+type DoseRecordDiseaseClient struct {
+	config
+}
+
+// NewDoseRecordDiseaseClient returns a client for the DoseRecordDisease from the given config.
+func NewDoseRecordDiseaseClient(c config) *DoseRecordDiseaseClient {
+	return &DoseRecordDiseaseClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `doserecorddisease.Hooks(f(g(h())))`.
+func (c *DoseRecordDiseaseClient) Use(hooks ...Hook) {
+	c.hooks.DoseRecordDisease = append(c.hooks.DoseRecordDisease, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `doserecorddisease.Intercept(f(g(h())))`.
+func (c *DoseRecordDiseaseClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DoseRecordDisease = append(c.inters.DoseRecordDisease, interceptors...)
+}
+
+// Create returns a builder for creating a DoseRecordDisease entity.
+func (c *DoseRecordDiseaseClient) Create() *DoseRecordDiseaseCreate {
+	mutation := newDoseRecordDiseaseMutation(c.config, OpCreate)
+	return &DoseRecordDiseaseCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DoseRecordDisease entities.
+func (c *DoseRecordDiseaseClient) CreateBulk(builders ...*DoseRecordDiseaseCreate) *DoseRecordDiseaseCreateBulk {
+	return &DoseRecordDiseaseCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DoseRecordDiseaseClient) MapCreateBulk(slice any, setFunc func(*DoseRecordDiseaseCreate, int)) *DoseRecordDiseaseCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DoseRecordDiseaseCreateBulk{err: fmt.Errorf("calling to DoseRecordDiseaseClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DoseRecordDiseaseCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DoseRecordDiseaseCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DoseRecordDisease.
+func (c *DoseRecordDiseaseClient) Update() *DoseRecordDiseaseUpdate {
+	mutation := newDoseRecordDiseaseMutation(c.config, OpUpdate)
+	return &DoseRecordDiseaseUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DoseRecordDiseaseClient) UpdateOne(_m *DoseRecordDisease) *DoseRecordDiseaseUpdateOne {
+	mutation := newDoseRecordDiseaseMutation(c.config, OpUpdateOne, withDoseRecordDisease(_m))
+	return &DoseRecordDiseaseUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DoseRecordDiseaseClient) UpdateOneID(id uuid.UUID) *DoseRecordDiseaseUpdateOne {
+	mutation := newDoseRecordDiseaseMutation(c.config, OpUpdateOne, withDoseRecordDiseaseID(id))
+	return &DoseRecordDiseaseUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DoseRecordDisease.
+func (c *DoseRecordDiseaseClient) Delete() *DoseRecordDiseaseDelete {
+	mutation := newDoseRecordDiseaseMutation(c.config, OpDelete)
+	return &DoseRecordDiseaseDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DoseRecordDiseaseClient) DeleteOne(_m *DoseRecordDisease) *DoseRecordDiseaseDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DoseRecordDiseaseClient) DeleteOneID(id uuid.UUID) *DoseRecordDiseaseDeleteOne {
+	builder := c.Delete().Where(doserecorddisease.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DoseRecordDiseaseDeleteOne{builder}
+}
+
+// Query returns a query builder for DoseRecordDisease.
+func (c *DoseRecordDiseaseClient) Query() *DoseRecordDiseaseQuery {
+	return &DoseRecordDiseaseQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDoseRecordDisease},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DoseRecordDisease entity by its id.
+func (c *DoseRecordDiseaseClient) Get(ctx context.Context, id uuid.UUID) (*DoseRecordDisease, error) {
+	return c.Query().Where(doserecorddisease.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DoseRecordDiseaseClient) GetX(ctx context.Context, id uuid.UUID) *DoseRecordDisease {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryDoseRecord queries the dose_record edge of a DoseRecordDisease.
+func (c *DoseRecordDiseaseClient) QueryDoseRecord(_m *DoseRecordDisease) *DoseRecordQuery {
+	query := (&DoseRecordClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(doserecorddisease.Table, doserecorddisease.FieldID, id),
+			sqlgraph.To(doserecord.Table, doserecord.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, doserecorddisease.DoseRecordTable, doserecorddisease.DoseRecordColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *DoseRecordDiseaseClient) Hooks() []Hook {
+	return c.hooks.DoseRecordDisease
+}
+
+// Interceptors returns the client interceptors.
+func (c *DoseRecordDiseaseClient) Interceptors() []Interceptor {
+	return c.inters.DoseRecordDisease
+}
+
+func (c *DoseRecordDiseaseClient) mutate(ctx context.Context, m *DoseRecordDiseaseMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DoseRecordDiseaseCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DoseRecordDiseaseUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DoseRecordDiseaseUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DoseRecordDiseaseDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DoseRecordDisease mutation op: %q", m.Op())
+	}
+}
+
 // OtpChallengeClient is a client for the OtpChallenge schema.
 type OtpChallengeClient struct {
 	config
@@ -833,6 +1213,303 @@ func (c *OtpChallengeClient) mutate(ctx context.Context, m *OtpChallengeMutation
 		return (&OtpChallengeDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown OtpChallenge mutation op: %q", m.Op())
+	}
+}
+
+// ProfileClient is a client for the Profile schema.
+type ProfileClient struct {
+	config
+}
+
+// NewProfileClient returns a client for the Profile from the given config.
+func NewProfileClient(c config) *ProfileClient {
+	return &ProfileClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `profile.Hooks(f(g(h())))`.
+func (c *ProfileClient) Use(hooks ...Hook) {
+	c.hooks.Profile = append(c.hooks.Profile, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `profile.Intercept(f(g(h())))`.
+func (c *ProfileClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Profile = append(c.inters.Profile, interceptors...)
+}
+
+// Create returns a builder for creating a Profile entity.
+func (c *ProfileClient) Create() *ProfileCreate {
+	mutation := newProfileMutation(c.config, OpCreate)
+	return &ProfileCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Profile entities.
+func (c *ProfileClient) CreateBulk(builders ...*ProfileCreate) *ProfileCreateBulk {
+	return &ProfileCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ProfileClient) MapCreateBulk(slice any, setFunc func(*ProfileCreate, int)) *ProfileCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ProfileCreateBulk{err: fmt.Errorf("calling to ProfileClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ProfileCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ProfileCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Profile.
+func (c *ProfileClient) Update() *ProfileUpdate {
+	mutation := newProfileMutation(c.config, OpUpdate)
+	return &ProfileUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ProfileClient) UpdateOne(_m *Profile) *ProfileUpdateOne {
+	mutation := newProfileMutation(c.config, OpUpdateOne, withProfile(_m))
+	return &ProfileUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ProfileClient) UpdateOneID(id uuid.UUID) *ProfileUpdateOne {
+	mutation := newProfileMutation(c.config, OpUpdateOne, withProfileID(id))
+	return &ProfileUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Profile.
+func (c *ProfileClient) Delete() *ProfileDelete {
+	mutation := newProfileMutation(c.config, OpDelete)
+	return &ProfileDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ProfileClient) DeleteOne(_m *Profile) *ProfileDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ProfileClient) DeleteOneID(id uuid.UUID) *ProfileDeleteOne {
+	builder := c.Delete().Where(profile.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ProfileDeleteOne{builder}
+}
+
+// Query returns a query builder for Profile.
+func (c *ProfileClient) Query() *ProfileQuery {
+	return &ProfileQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeProfile},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Profile entity by its id.
+func (c *ProfileClient) Get(ctx context.Context, id uuid.UUID) (*Profile, error) {
+	return c.Query().Where(profile.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ProfileClient) GetX(ctx context.Context, id uuid.UUID) *Profile {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryAccounts queries the accounts edge of a Profile.
+func (c *ProfileClient) QueryAccounts(_m *Profile) *AccountQuery {
+	query := (&AccountClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(profile.Table, profile.FieldID, id),
+			sqlgraph.To(account.Table, account.FieldID),
+			sqlgraph.Edge(sqlgraph.M2M, true, profile.AccountsTable, profile.AccountsPrimaryKey...),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryDoses queries the doses edge of a Profile.
+func (c *ProfileClient) QueryDoses(_m *Profile) *DoseRecordQuery {
+	query := (&DoseRecordClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(profile.Table, profile.FieldID, id),
+			sqlgraph.To(doserecord.Table, doserecord.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, profile.DosesTable, profile.DosesColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// QueryMemberships queries the memberships edge of a Profile.
+func (c *ProfileClient) QueryMemberships(_m *Profile) *ProfileMembershipQuery {
+	query := (&ProfileMembershipClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(profile.Table, profile.FieldID, id),
+			sqlgraph.To(profilemembership.Table, profilemembership.ProfileColumn),
+			sqlgraph.Edge(sqlgraph.O2M, true, profile.MembershipsTable, profile.MembershipsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *ProfileClient) Hooks() []Hook {
+	return c.hooks.Profile
+}
+
+// Interceptors returns the client interceptors.
+func (c *ProfileClient) Interceptors() []Interceptor {
+	return c.inters.Profile
+}
+
+func (c *ProfileClient) mutate(ctx context.Context, m *ProfileMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ProfileCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ProfileUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ProfileUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ProfileDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Profile mutation op: %q", m.Op())
+	}
+}
+
+// ProfileMembershipClient is a client for the ProfileMembership schema.
+type ProfileMembershipClient struct {
+	config
+}
+
+// NewProfileMembershipClient returns a client for the ProfileMembership from the given config.
+func NewProfileMembershipClient(c config) *ProfileMembershipClient {
+	return &ProfileMembershipClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `profilemembership.Hooks(f(g(h())))`.
+func (c *ProfileMembershipClient) Use(hooks ...Hook) {
+	c.hooks.ProfileMembership = append(c.hooks.ProfileMembership, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `profilemembership.Intercept(f(g(h())))`.
+func (c *ProfileMembershipClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ProfileMembership = append(c.inters.ProfileMembership, interceptors...)
+}
+
+// Create returns a builder for creating a ProfileMembership entity.
+func (c *ProfileMembershipClient) Create() *ProfileMembershipCreate {
+	mutation := newProfileMembershipMutation(c.config, OpCreate)
+	return &ProfileMembershipCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ProfileMembership entities.
+func (c *ProfileMembershipClient) CreateBulk(builders ...*ProfileMembershipCreate) *ProfileMembershipCreateBulk {
+	return &ProfileMembershipCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ProfileMembershipClient) MapCreateBulk(slice any, setFunc func(*ProfileMembershipCreate, int)) *ProfileMembershipCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ProfileMembershipCreateBulk{err: fmt.Errorf("calling to ProfileMembershipClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ProfileMembershipCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ProfileMembershipCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ProfileMembership.
+func (c *ProfileMembershipClient) Update() *ProfileMembershipUpdate {
+	mutation := newProfileMembershipMutation(c.config, OpUpdate)
+	return &ProfileMembershipUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ProfileMembershipClient) UpdateOne(_m *ProfileMembership) *ProfileMembershipUpdateOne {
+	mutation := newProfileMembershipMutation(c.config, OpUpdateOne)
+	mutation.account = &_m.AccountID
+	mutation.profile = &_m.ProfileID
+	return &ProfileMembershipUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ProfileMembership.
+func (c *ProfileMembershipClient) Delete() *ProfileMembershipDelete {
+	mutation := newProfileMembershipMutation(c.config, OpDelete)
+	return &ProfileMembershipDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Query returns a query builder for ProfileMembership.
+func (c *ProfileMembershipClient) Query() *ProfileMembershipQuery {
+	return &ProfileMembershipQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeProfileMembership},
+		inters: c.Interceptors(),
+	}
+}
+
+// QueryAccount queries the account edge of a ProfileMembership.
+func (c *ProfileMembershipClient) QueryAccount(_m *ProfileMembership) *AccountQuery {
+	return c.Query().
+		Where(profilemembership.AccountID(_m.AccountID), profilemembership.ProfileID(_m.ProfileID)).
+		QueryAccount()
+}
+
+// QueryProfile queries the profile edge of a ProfileMembership.
+func (c *ProfileMembershipClient) QueryProfile(_m *ProfileMembership) *ProfileQuery {
+	return c.Query().
+		Where(profilemembership.AccountID(_m.AccountID), profilemembership.ProfileID(_m.ProfileID)).
+		QueryProfile()
+}
+
+// Hooks returns the client hooks.
+func (c *ProfileMembershipClient) Hooks() []Hook {
+	return c.hooks.ProfileMembership
+}
+
+// Interceptors returns the client interceptors.
+func (c *ProfileMembershipClient) Interceptors() []Interceptor {
+	return c.inters.ProfileMembership
+}
+
+func (c *ProfileMembershipClient) mutate(ctx context.Context, m *ProfileMembershipMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ProfileMembershipCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ProfileMembershipUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ProfileMembershipUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ProfileMembershipDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ProfileMembership mutation op: %q", m.Op())
 	}
 }
 
@@ -988,11 +1665,12 @@ func (c *SessionClient) mutate(ctx context.Context, m *SessionMutation) (Value, 
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		Account, ConsentRecord, DisclaimerAcceptance, OtpChallenge, Session []ent.Hook
+		Account, ConsentRecord, DisclaimerAcceptance, DoseRecord, DoseRecordDisease,
+		OtpChallenge, Profile, ProfileMembership, Session []ent.Hook
 	}
 	inters struct {
-		Account, ConsentRecord, DisclaimerAcceptance, OtpChallenge,
-		Session []ent.Interceptor
+		Account, ConsentRecord, DisclaimerAcceptance, DoseRecord, DoseRecordDisease,
+		OtpChallenge, Profile, ProfileMembership, Session []ent.Interceptor
 	}
 )
 

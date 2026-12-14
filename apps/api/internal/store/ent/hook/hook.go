@@ -45,6 +45,30 @@ func (f DisclaimerAcceptanceFunc) Mutate(ctx context.Context, m ent.Mutation) (e
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DisclaimerAcceptanceMutation", m)
 }
 
+// The DoseRecordFunc type is an adapter to allow the use of ordinary
+// function as DoseRecord mutator.
+type DoseRecordFunc func(context.Context, *ent.DoseRecordMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DoseRecordFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DoseRecordMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DoseRecordMutation", m)
+}
+
+// The DoseRecordDiseaseFunc type is an adapter to allow the use of ordinary
+// function as DoseRecordDisease mutator.
+type DoseRecordDiseaseFunc func(context.Context, *ent.DoseRecordDiseaseMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DoseRecordDiseaseFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DoseRecordDiseaseMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DoseRecordDiseaseMutation", m)
+}
+
 // The OtpChallengeFunc type is an adapter to allow the use of ordinary
 // function as OtpChallenge mutator.
 type OtpChallengeFunc func(context.Context, *ent.OtpChallengeMutation) (ent.Value, error)
@@ -55,6 +79,30 @@ func (f OtpChallengeFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.OtpChallengeMutation", m)
+}
+
+// The ProfileFunc type is an adapter to allow the use of ordinary
+// function as Profile mutator.
+type ProfileFunc func(context.Context, *ent.ProfileMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ProfileFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ProfileMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ProfileMutation", m)
+}
+
+// The ProfileMembershipFunc type is an adapter to allow the use of ordinary
+// function as ProfileMembership mutator.
+type ProfileMembershipFunc func(context.Context, *ent.ProfileMembershipMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ProfileMembershipFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ProfileMembershipMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ProfileMembershipMutation", m)
 }
 
 // The SessionFunc type is an adapter to allow the use of ordinary

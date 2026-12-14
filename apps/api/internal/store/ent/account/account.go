@@ -23,6 +23,10 @@ const (
 	EdgeSessions = "sessions"
 	// EdgeDisclaimerAcceptances holds the string denoting the disclaimer_acceptances edge name in mutations.
 	EdgeDisclaimerAcceptances = "disclaimer_acceptances"
+	// EdgeProfiles holds the string denoting the profiles edge name in mutations.
+	EdgeProfiles = "profiles"
+	// EdgeMemberships holds the string denoting the memberships edge name in mutations.
+	EdgeMemberships = "memberships"
 	// Table holds the table name of the account in the database.
 	Table = "accounts"
 	// SessionsTable is the table that holds the sessions relation/edge.
@@ -39,6 +43,18 @@ const (
 	DisclaimerAcceptancesInverseTable = "disclaimer_acceptances"
 	// DisclaimerAcceptancesColumn is the table column denoting the disclaimer_acceptances relation/edge.
 	DisclaimerAcceptancesColumn = "account_id"
+	// ProfilesTable is the table that holds the profiles relation/edge. The primary key declared below.
+	ProfilesTable = "profile_memberships"
+	// ProfilesInverseTable is the table name for the Profile entity.
+	// It exists in this package in order to avoid circular dependency with the "profile" package.
+	ProfilesInverseTable = "profiles"
+	// MembershipsTable is the table that holds the memberships relation/edge.
+	MembershipsTable = "profile_memberships"
+	// MembershipsInverseTable is the table name for the ProfileMembership entity.
+	// It exists in this package in order to avoid circular dependency with the "profilemembership" package.
+	MembershipsInverseTable = "profile_memberships"
+	// MembershipsColumn is the table column denoting the memberships relation/edge.
+	MembershipsColumn = "account_id"
 )
 
 // Columns holds all SQL columns for account fields.
@@ -47,6 +63,12 @@ var Columns = []string{
 	FieldCreatedAt,
 	FieldEmail,
 }
+
+var (
+	// ProfilesPrimaryKey and ProfilesColumn2 are the table columns denoting the
+	// primary key for the profiles relation (M2M).
+	ProfilesPrimaryKey = []string{"account_id", "profile_id"}
+)
 
 // ValidColumn reports if the column name is valid (part of the table columns).
 func ValidColumn(column string) bool {
@@ -112,6 +134,34 @@ func ByDisclaimerAcceptances(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOp
 		sqlgraph.OrderByNeighborTerms(s, newDisclaimerAcceptancesStep(), append([]sql.OrderTerm{term}, terms...)...)
 	}
 }
+
+// ByProfilesCount orders the results by profiles count.
+func ByProfilesCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newProfilesStep(), opts...)
+	}
+}
+
+// ByProfiles orders the results by profiles terms.
+func ByProfiles(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newProfilesStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
+// ByMembershipsCount orders the results by memberships count.
+func ByMembershipsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newMembershipsStep(), opts...)
+	}
+}
+
+// ByMemberships orders the results by memberships terms.
+func ByMemberships(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newMembershipsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
 func newSessionsStep() *sqlgraph.Step {
 	return sqlgraph.NewStep(
 		sqlgraph.From(Table, FieldID),
@@ -124,5 +174,19 @@ func newDisclaimerAcceptancesStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(DisclaimerAcceptancesInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, DisclaimerAcceptancesTable, DisclaimerAcceptancesColumn),
+	)
+}
+func newProfilesStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(ProfilesInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.M2M, false, ProfilesTable, ProfilesPrimaryKey...),
+	)
+}
+func newMembershipsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(MembershipsInverseTable, MembershipsColumn),
+		sqlgraph.Edge(sqlgraph.O2M, true, MembershipsTable, MembershipsColumn),
 	)
 }

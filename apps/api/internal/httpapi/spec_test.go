@@ -1,9 +1,13 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
+
+	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/fugo101/vaxbook/apps/api/internal/consent"
 )
@@ -53,16 +57,16 @@ func TestEveryStatusARouteCanReturnIsDeclared(t *testing.T) {
 }
 
 // TestConsentKindsAgree: the kinds a client may send and the kinds the API
-// lists are the account-level kinds of package consent, in its order (issue
-// #105). The request body repeats ConsentKind's values inline, so it is
-// checked too.
+// lists are the account-level kinds of package consent, in its order, then
+// adultProfile (issues #105, #106). The request body repeats ConsentKind's
+// values inline, so it is checked too.
 func TestConsentKindsAgree(t *testing.T) {
 	spec, err := GetSwagger()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var want []any
-	for _, k := range consent.Kinds() {
+	for _, k := range append(consent.Kinds(), consent.AdultProfile) {
 		want = append(want, string(k))
 	}
 	schemas := spec.Components.Schemas
@@ -72,6 +76,80 @@ func TestConsentKindsAgree(t *testing.T) {
 	} {
 		if !slices.Equal(got, want) {
 			t.Errorf("%s enum = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// TestRequestBodiesHoldNoRef: no request body schema holds a nested $ref.
+// kin-openapi validates a body whose schema has one with its older
+// validator, whose errors validationDetail would misreport ("missing field
+// /action/action"; an unknown member as "invalid request body"), and the
+// two cannot be told apart (issue #106). So the inline copies of a component
+// must equal it.
+func TestRequestBodiesHoldNoRef(t *testing.T) {
+	spec, err := GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var walk func(where string, s *openapi3.SchemaRef)
+	walk = func(where string, s *openapi3.SchemaRef) {
+		if s == nil {
+			return
+		}
+		if s.Ref != "" {
+			t.Errorf("%s is $ref %s", where, s.Ref)
+			return
+		}
+		v := s.Value
+		for name, p := range v.Properties {
+			walk(where+"/"+name, p)
+		}
+		walk(where+"/items", v.Items)
+		if v.AdditionalProperties.Schema != nil {
+			walk(where+"/additionalProperties", v.AdditionalProperties.Schema)
+		}
+		for i, sub := range slices.Concat(v.AllOf, v.AnyOf, v.OneOf) {
+			walk(fmt.Sprintf("%s/of/%d", where, i), sub)
+		}
+		walk(where+"/not", v.Not)
+	}
+	for path, item := range spec.Paths.Map() {
+		for method, op := range item.Operations() {
+			if op.RequestBody == nil {
+				continue
+			}
+			for ct, mt := range op.RequestBody.Value.Content {
+				// The body's own schema may be a component: only what it holds counts.
+				for name, p := range mt.Schema.Value.Properties {
+					walk(fmt.Sprintf("%s %s %s /%s", method, path, ct, name), p)
+				}
+			}
+		}
+	}
+
+	schemas := spec.Components.Schemas
+	for _, c := range []struct{ body, member, component string }{
+		{"ProfileCreate", "birth", "BirthDate"},
+		{"ProfileCreate", "sex", "Sex"},
+		{"ProfileCreate", "historyStatus", "HistoryStatus"},
+		{"ProfileUpdate", "birth", "BirthDate"},
+		{"ProfileUpdate", "sex", "Sex"},
+		{"ProfileUpdate", "historyStatus", "HistoryStatus"},
+		{"DoseCreate", "date", "DoseDate"},
+		{"DoseCreate", "doseNumbers", "DoseNumbers"},
+		{"DoseUpdate", "date", "DoseDate"},
+		{"DoseUpdate", "doseNumbers", "DoseNumbers"},
+	} {
+		got, err := json.Marshal(schemas[c.body].Value.Properties[c.member].Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := json.Marshal(schemas[c.component].Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(want) {
+			t.Errorf("%s.%s is not a copy of %s:\n got %s\nwant %s", c.body, c.member, c.component, got, want)
 		}
 	}
 }

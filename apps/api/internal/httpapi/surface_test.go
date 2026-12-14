@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/fugo101/vaxbook/apps/api/internal/httpapi"
 )
 
@@ -28,6 +30,11 @@ func TestWrongMethodGets405WithAllow(t *testing.T) {
 		{req{method: http.MethodPut, path: "/api/v1/auth/otp"}, "POST"},
 		{req{method: http.MethodGet, path: "/api/v1/consents"}, "POST"},
 		{req{method: http.MethodGet, path: "/api/v1/disclaimer-acceptances"}, "POST"},
+		{req{method: http.MethodDelete, path: "/api/v1/profiles"}, "GET, HEAD, POST"},
+		{req{method: http.MethodPatch, path: "/api/v1/profiles/" + uuid.Nil.String()}, "DELETE, GET, HEAD, PUT"},
+		{req{method: http.MethodPost, path: "/api/v1/profiles/" + uuid.Nil.String() + "/bundle"}, "GET, HEAD"},
+		{req{method: http.MethodPut, path: "/api/v1/profiles/" + uuid.Nil.String() + "/doses"}, "GET, HEAD, POST"},
+		{req{method: http.MethodGet, path: "/api/v1/profiles/" + uuid.Nil.String() + "/doses/" + uuid.Nil.String()}, "DELETE, PUT"},
 		{req{method: http.MethodPost, path: "/healthz"}, "GET, HEAD"},
 		{req{method: http.MethodPost, path: "/healthz", host: "other.test"}, "GET, HEAD"},
 	}
@@ -105,8 +112,23 @@ func TestValidationDetailNamesTheFieldOnly(t *testing.T) {
 		{"no body", req{method: http.MethodPost, path: "/api/v1/auth/otp"}, "missing request body"},
 		{"required, consent", req{method: http.MethodPost, path: "/api/v1/consents", cookie: token, body: `{"kind":"storeHealthData"}`}, "missing field /action"},
 		{"additionalProperties, consent", req{method: http.MethodPost, path: "/api/v1/consents", cookie: token, body: `{"kind":"storeHealthData","action":"withdraw","admin":true}`}, "unknown field in request body"},
-		{"enum, consent", req{method: http.MethodPost, path: "/api/v1/consents", cookie: token, body: `{"kind":"adultProfile","action":"grant","text_version":"1"}`}, "invalid field /kind"},
+		{"enum, consent", req{method: http.MethodPost, path: "/api/v1/consents", cookie: token, body: `{"kind":"marketing","action":"grant","text_version":"1"}`}, "invalid field /kind"},
 		{"two CSRF headers", req{method: http.MethodPost, path: "/api/v1/auth/logout", cookie: token, header: http.Header{"X-Vaxbook-Csrf": {"1"}}}, "invalid parameter X-VaxBook-CSRF"},
+		// Profiles and dose records (issue #106): the request schemas hold no
+		// $ref, so nested members get the details of top-level ones.
+		{"required, nested", req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"nickname":"A","birth":{},"historyStatus":"finished"}`}, "missing field /birth/precision"},
+		{"enum, nested", req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"nickname":"A","birth":{"precision":"unknown"},"historyStatus":"finished"}`}, "invalid field /birth/precision"},
+		{"additionalProperties, nested", req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"nickname":"A","birth":{"precision":"none","secret":1},"historyStatus":"finished"}`}, "unknown field in /birth"},
+		{"minLength, nickname", req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"nickname":"","birth":{"precision":"none"},"historyStatus":"finished"}`}, "invalid field /nickname"},
+		{"historyStatusAt is the server's", req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"nickname":"A","birth":{"precision":"none"},"historyStatus":"finished","historyStatusAt":"2026-01-01"}`}, "unknown field in request body"},
+		{"type, diseases", req{method: http.MethodPost, path: "/api/v1/profiles/" + uuid.Nil.String() + "/doses", cookie: token, body: `{"diseases":"pertussis","date":{"precision":"unknown"}}`}, "invalid field /diseases"},
+		{"dose number not an integer, key not echoed", req{method: http.MethodPost, path: "/api/v1/profiles/" + uuid.Nil.String() + "/doses", cookie: token, body: `{"diseases":["pertussis"],"date":{"precision":"unknown"},"doseNumbers":{"secret":1.5}}`}, "malformed request body"},
+		{"dose number a string", req{method: http.MethodPost, path: "/api/v1/profiles/" + uuid.Nil.String() + "/doses", cookie: token, body: `{"diseases":["pertussis"],"date":{"precision":"unknown"},"doseNumbers":{"secret":"1"}}`}, "malformed request body"},
+		{"path ID", req{method: http.MethodGet, path: "/api/v1/profiles/123", cookie: token}, "invalid parameter profileId"},
+		{"path ID, dose", req{method: http.MethodDelete, path: "/api/v1/profiles/" + uuid.Nil.String() + "/doses/x", cookie: token}, "invalid parameter doseId"},
+		// kin-openapi does not check format uuid; the decoder refuses it.
+		{"profile_id not a UUID", req{method: http.MethodPost, path: "/api/v1/consents", cookie: token, body: `{"kind":"adultProfile","action":"withdraw","profile_id":"x"}`}, "malformed request body"},
+		{"id not a UUID", req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"id":"x","nickname":"A","birth":{"precision":"none"},"historyStatus":"finished"}`}, "malformed request body"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -219,6 +241,13 @@ func TestEveryAPIResponseIsNoStore(t *testing.T) {
 	do("me", req{method: http.MethodGet, path: "/api/v1/me", cookie: token}, http.StatusOK)
 	do("grant", req{method: http.MethodPost, path: "/api/v1/consents", cookie: token, body: `{"kind":"emailReminders","action":"grant","text_version":"1"}`}, http.StatusOK)
 	do("accept disclaimer", req{method: http.MethodPost, path: "/api/v1/disclaimer-acceptances", cookie: token, body: `{"version":"1"}`}, http.StatusOK)
+	do("profile write without consent", req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"nickname":"A","birth":{"precision":"none"},"historyStatus":"finished","is_self":true}`}, http.StatusForbidden)
+	do("grant storeHealthData", req{method: http.MethodPost, path: "/api/v1/consents", cookie: token, body: `{"kind":"storeHealthData","action":"grant","text_version":"1"}`}, http.StatusOK)
+	profile := decode[profileBody](t, do("create profile", req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"nickname":"A","birth":{"precision":"none"},"historyStatus":"finished","is_self":true}`}, http.StatusCreated))
+	do("bundle", req{method: http.MethodGet, path: "/api/v1/profiles/" + profile.ID + "/bundle", cookie: token}, http.StatusOK)
+	do("profile not found", req{method: http.MethodGet, path: "/api/v1/profiles/" + uuid.Nil.String(), cookie: token}, http.StatusNotFound)
+	do("second self profile", req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"nickname":"A","birth":{"precision":"none"},"historyStatus":"finished","is_self":true}`}, http.StatusConflict)
+	do("delete profile", req{method: http.MethodDelete, path: "/api/v1/profiles/" + profile.ID, cookie: token}, http.StatusNoContent)
 	do("invalid body", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{}`}, http.StatusBadRequest)
 	do("no session", req{method: http.MethodGet, path: "/api/v1/me"}, http.StatusUnauthorized)
 	do("no CSRF header", req{method: http.MethodPost, path: "/api/v1/auth/logout", cookie: token, noCSRF: true}, http.StatusForbidden)

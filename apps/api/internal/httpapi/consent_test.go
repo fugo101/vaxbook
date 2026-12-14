@@ -172,8 +172,9 @@ func TestConsentGrantAndWithdraw(t *testing.T) {
 			regranted := consentState{Kind: k, Granted: true, At: h.at(), TextVersion: "2", CurrentTextVersion: "2"}
 			step("grant of the new version", grant("2"), regranted, k+" grant 1", k+" grant 2")
 
-			// The clock does not move: (at, id) orders the withdrawal after the grant.
-			withdrawn := consentState{Kind: k, Granted: false, At: h.at(), TextVersion: "2", CurrentTextVersion: "2"}
+			// The clock does not move: the withdrawal is stamped a microsecond
+			// after the grant, so (at) alone orders it later.
+			withdrawn := consentState{Kind: k, Granted: false, At: h.clock.Now().UTC().Truncate(time.Microsecond).Add(time.Microsecond).Format(time.RFC3339Nano), TextVersion: "2", CurrentTextVersion: "2"}
 			step("withdraw", withdraw(), withdrawn, k+" grant 1", k+" grant 2", k+" withdraw 2")
 
 			h.clock.Advance(time.Minute)

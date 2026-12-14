@@ -15,8 +15,20 @@ type ConsentRecord func(*sql.Selector)
 // DisclaimerAcceptance is the predicate function for disclaimeracceptance builders.
 type DisclaimerAcceptance func(*sql.Selector)
 
+// DoseRecord is the predicate function for doserecord builders.
+type DoseRecord func(*sql.Selector)
+
+// DoseRecordDisease is the predicate function for doserecorddisease builders.
+type DoseRecordDisease func(*sql.Selector)
+
 // OtpChallenge is the predicate function for otpchallenge builders.
 type OtpChallenge func(*sql.Selector)
+
+// Profile is the predicate function for profile builders.
+type Profile func(*sql.Selector)
+
+// ProfileMembership is the predicate function for profilemembership builders.
+type ProfileMembership func(*sql.Selector)
 
 // Session is the predicate function for session builders.
 type Session func(*sql.Selector)

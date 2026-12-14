@@ -131,7 +131,7 @@ A single process, routed by `Host`. Each module in `internal/` has a small inter
 | `engine` (outside `internal`, shared with WASM) | Computes the assessments for one profile | `New(snapshot) (*Engine, error)`; `Validate(Input) []Problem`; `Evaluate(Input) (Output, error)` |
 | `ruleset` | Immutable snapshot; applies `ChangeOperation`; validation (IDs not reused, citations have a specific location…); structural diff | `Apply(base, ops) (Snapshot, []Problem)`; `Diff(a, b)`; `Validate(s)` |
 | `identity` | Email OTP, session, email change, Turnstile, rate limiting | `RequestOTP`, `VerifyOTP → Session`, `Authenticate(r) → AccountID` |
-| `profiles` | Account, Membership, Profile, DoseRecord, DiseaseDeclaration, PregnancyStatus; permission checks via membership; "at most one Me" constraint | `Bundle(accountID, profileID)` returns exactly the members of `engine.Input` except "today" and `suspensions`, so it carries no nickname and no dose details (place, lot, note); the full dose records come from `GET /api/v1/profiles/{profileId}/doses` (Q284). Each caller adds "today" (`Today()`, the date in Asia/Ho_Chi_Minh) and the suspensions; clients read the suspensions in force from `GET /api/v1/ruleset/current` (Q224) |
+| `profiles` | Account, Membership, Profile, DoseRecord, DiseaseDeclaration, PregnancyStatus; permission checks via membership; "at most one Me" constraint | `Bundle(accountID, profileID)` returns exactly the members of `engine.Input` except "today" and `suspensions`, so it carries no nickname and no dose details (place, lot, note); the full dose records come from `GET /api/v1/profiles/{profileId}/doses` (Q284). Each caller adds "today" (`Today()`, the date in Asia/Ho_Chi_Minh) and the suspensions; clients read the suspensions in force from `GET /api/v1/ruleset/current` (Q224). Each read (`List`, `Get`, `Bundle`, `Doses`) runs in one read-only `REPEATABLE READ` transaction, so it sees one state of the database and takes no row lock (Q328) |
 | `consent` | ConsentRecord (account level and account–profile level), DisclaimerAcceptance, withdrawing consent triggers deletion | `Grant`, `Withdraw`, `Has` |
 | `guestimport` | Imports guest data in one transaction after `engine.Validate`, upserts by client-generated ID, rejects IDs belonging to another account (F01.3) | `Import(accountID, payload) (Summary, error)` |
 | `reminders` | Daily job: recomputes with the native engine, groups emails per account, prevents duplicate sends | `RunDaily(ctx, today)` |
@@ -821,8 +821,8 @@ sequenceDiagram
 
 ## 8. API
 
-- **OpenAPI 3.1** in `contracts/openapi.yaml`, written first, then code is generated. Go uses the oapi-codegen 2.8 strict server (target `std-http-server`) on the standard library `net/http` `ServeMux`, **no web framework**. TS uses openapi-typescript 7 + openapi-fetch.
-- **Per-operation middleware** looks the operation up in the embedded spec by `r.Pattern`: if the operation declares `security`, it requires a live session; if it declares a request body, it reads the body, answers 415 to a `Content-Type` the operation does not declare (kin-openapi would answer 400), and checks that a JSON body is one value (kin-openapi reads only the first); then it validates the request against the spec with kin-openapi. oapi-codegen does not expose `security` itself, so the spec stays the single place that says which operations need a session.
+- **OpenAPI 3.1** in `contracts/openapi.yaml`, written first, then code is generated. Go uses the oapi-codegen strict server (pinned in `tools/go.mod`; target `std-http-server`) on the standard library `net/http` `ServeMux`, **no web framework**. TS uses openapi-typescript 7 + openapi-fetch.
+- **Per-operation middleware** looks the operation up in the embedded spec by `r.Pattern`: if the operation declares `security`, it requires a live session; if it declares a request body, it reads the body, answers 415 to a `Content-Type` the operation does not declare (kin-openapi would answer 400), checks that a JSON body is one value (kin-openapi reads only the first), and answers 400 to U+0000 in a string or an object key of a JSON body, which Postgres `text` cannot store (Q327); then it validates the request against the spec with kin-openapi. oapi-codegen does not expose `security` itself, so the spec stays the single place that says which operations need a session.
 - **Middleware order:** recover (outermost) → request id → access log → canonical path → host routing → no-store and `X-RuleSet-Version` (`/api/v1`) → CSRF (app host) → body limit → per-operation middleware. A path that is not in canonical form (an empty, `.` or `..` segment) gets 404, never a redirect. A path no route has gets 404, and a path whose routes use other methods gets 405 with `Allow`.
 - **Route groups:**
   - `/api/v1`: auth, me, profiles, doses, declarations, pregnancy, consents, disclaimer-acceptances, guest-import, export, notifications, feedback, ruleset.
@@ -894,14 +894,14 @@ sequenceDiagram
 
 | Part | Choice |
 |---|---|
-| Go | **1.27.4**, `net/http` + `ServeMux`, no web framework |
-| API | OpenAPI 3.1, **oapi-codegen 2.8.2**, **kin-openapi 0.153** (request validation) |
-| DB | **PostgreSQL 19** (GA 2026-11-19), **pgx 5.13**, **ent 0.14.6**, Atlas as a Go library at the version ent requires (dev only, `task migrate:diff`), **goose 3.30** |
+| Go | pinned by the `go` line of `go.mod`; `net/http` + `ServeMux`, no web framework |
+| API | OpenAPI 3.1, **oapi-codegen** (pinned in `tools/go.mod`), **kin-openapi** (request validation; pinned in `go.mod`) |
+| DB | **PostgreSQL 19** (GA 2026-11-19), **pgx**, **ent** and **goose** (pinned in `go.mod`), Atlas as a Go library at the version ent requires (dev only, `task migrate:diff`) |
 | MCP | **modelcontextprotocol/go-sdk 1.8.0** |
 | Email | **resend-go v4.12** |
 | Web | **React 19.3.1**, **Vite 8.3**, **React Router 8.5** (Data mode), **TanStack Query 5.107**, **openapi-typescript 7.13 + openapi-fetch 0.17**, **vite-plugin-pwa 2.0**, `idb`, **Tailwind CSS 4 + shadcn/ui** |
-| Testing | Go `testing` + golden files, **testcontainers-go 0.45** (real Postgres: one migrated template database, one database per test); Vitest; Playwright |
-| Build | Node 26 (build only), **Taskfile 3.54** (pinned in `tools/go.mod`), **golangci-lint 2.15**, GitHub Actions, GHCR, release-please |
+| Testing | Go `testing` + golden files, **testcontainers-go** (pinned in `go.mod`; real Postgres: one migrated template database, one database per test); Vitest; Playwright |
+| Build | Node 26 (build only), **Taskfile** (pinned in `tools/go.mod`), **golangci-lint** (pinned in `.golangci-lint-version`), GitHub Actions, GHCR, release-please |
 
 ---
 

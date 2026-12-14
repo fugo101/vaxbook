@@ -4,13 +4,49 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/fugo101/vaxbook/apps/api/internal/consent"
+	"github.com/fugo101/vaxbook/apps/api/internal/platform/problem"
 )
+
+func TestNULDetailStopsAtSchema(t *testing.T) {
+	spec, err := GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rb := spec.Paths.Find("/profiles/{profileId}/doses").Post.RequestBody.Value
+	const depth = 9990
+	const maxDetailBytes = 1024
+	for _, c := range []struct{ name, body, detail string }{
+		{"known item", `{"diseases":["pertussis","x\u0000y"]}`, "invalid field /diseases/1"},
+		{"deeply nested item", `{"diseases":` + strings.Repeat("[", depth) + `"x\u0000y"` + strings.Repeat("]", depth) + `}`, "invalid field /diseases/0"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(c.body))
+			r.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			if ok := checkBody(w, r, rb); ok || w.Code != http.StatusBadRequest {
+				t.Fatalf("checkBody returned %t with status %d, want false with status 400", ok, w.Code)
+			}
+			var got problem.Problem
+			if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Detail) >= maxDetailBytes {
+				t.Fatalf("detail length = %d bytes, want less than %d", len(got.Detail), maxDetailBytes)
+			}
+			if got.Detail != c.detail {
+				t.Errorf("detail %q, want %q", got.Detail, c.detail)
+			}
+		})
+	}
+}
 
 // TestEveryStatusARouteCanReturnIsDeclared: generated clients learn the
 // responses of an operation from contracts/openapi.yaml only, so every status

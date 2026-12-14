@@ -205,6 +205,76 @@ func TestUndeclaredContentTypeGets415(t *testing.T) {
 	}
 }
 
+// TestNULInABodyGets400: U+0000 in a string or an object key of a JSON body
+// gets 400 before kin-openapi and the handler run, since Postgres text cannot
+// store it (issue #112, Q327). The detail names the field by JSON pointer, cut
+// at a key the caller chose, and quotes nothing the caller sent; nothing is
+// stored and nothing reaches the logs. An escaped backslash followed by
+// "u0000" is ordinary text.
+func TestNULInABodyGets400(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	token, _ := h.account("a@example.com")
+	p := h.createProfile(token, child("A"))
+	d := h.createDose(token, p.ID, dose("2021-01-15"))
+	profilePath := "/api/v1/profiles/" + p.ID
+	dosesPath := profilePath + "/doses"
+	dosePath := dosesPath + "/" + d.ID
+	const marker = "nul-marker"
+	nul := marker + "\x00" + marker
+	cases := []struct {
+		name, method, path string
+		body               obj
+		detail             string
+	}{
+		{"nickname, create", http.MethodPost, "/api/v1/profiles", child(nul), "invalid field /nickname"},
+		{"nickname, update", http.MethodPut, profilePath, child(nul), "invalid field /nickname"},
+		{"place, create", http.MethodPost, dosesPath, with(dose("2021-02-15"), "place", nul), "invalid field /place"},
+		{"lot, create", http.MethodPost, dosesPath, with(dose("2021-02-15"), "lot", nul), "invalid field /lot"},
+		{"note, create", http.MethodPost, dosesPath, with(dose("2021-02-15"), "note", nul), "invalid field /note"},
+		{"freeProduct, create", http.MethodPost, dosesPath, with(dose("2021-02-15"), "freeProduct", nul), "invalid field /freeProduct"},
+		{"place, update", http.MethodPut, dosePath, with(dose("2021-02-15"), "place", nul), "invalid field /place"},
+		{"lot, update", http.MethodPut, dosePath, with(dose("2021-02-15"), "lot", nul), "invalid field /lot"},
+		{"note, update", http.MethodPut, dosePath, with(dose("2021-02-15"), "note", nul), "invalid field /note"},
+		{"freeProduct, update", http.MethodPut, dosePath, with(dose("2021-02-15"), "freeProduct", nul), "invalid field /freeProduct"},
+		{"doseNumbers key", http.MethodPost, dosesPath, with(dose("2021-02-15"), "doseNumbers", obj{"pertussis" + nul: 1}), "invalid field /doseNumbers"},
+		{"diseases item", http.MethodPost, dosesPath, with(dose("2021-02-15"), "diseases", []string{nul}), "invalid field /diseases/0"},
+		{"a key the schema does not define", http.MethodPost, "/api/v1/profiles", with(child("B"), nul, 1), "invalid request body"},
+		{"a value under a key the schema does not define", http.MethodPost, "/api/v1/profiles", with(child("B"), marker, nul), "invalid request body"},
+		{"consent text_version, grant", http.MethodPost, "/api/v1/consents", obj{"kind": "emailReminders", "action": "grant", "text_version": nul}, "invalid field /text_version"},
+		// Last: without the check, this withdrawal would succeed and delete
+		// the profile the other cases write to.
+		{"consent text_version, withdraw", http.MethodPost, "/api/v1/consents", obj{"kind": "storeHealthData", "action": "withdraw", "text_version": nul}, "invalid field /text_version"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rows, consents := h.counts(), h.count("consent_records", "true")
+			got := requireProblem(t, h.send(token, c.method, c.path, c.body), http.StatusBadRequest)
+			if got.Detail != c.detail {
+				t.Errorf("detail %q, want %q", got.Detail, c.detail)
+			}
+			if now := h.counts(); now != rows {
+				t.Errorf("rows %v, want %v", now, rows)
+			}
+			if now := h.count("consent_records", "true"); now != consents {
+				t.Errorf("consent records %d, want %d", now, consents)
+			}
+		})
+	}
+	if logs := h.logs.String(); strings.Contains(logs, marker) {
+		t.Errorf("logs contain the text sent:\n%s", logs)
+	}
+
+	// A backslash, escaped, then "u0000": no U+0000 in the text.
+	rec := h.do(req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"nickname":"A\\u0000","birth":{"value":"2020-05-01","precision":"day"},"historyStatus":"notFinished"}`})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("escaped backslash: status %d, want 201; body %s", rec.Code, rec.Body)
+	}
+	if got := decode[profileBody](t, rec).Nickname; got != `A\u0000` {
+		t.Errorf("nickname %q, want %q", got, `A\u0000`)
+	}
+}
+
 // TestEveryAPIResponseIsNoStore: every response under /api/v1, success or
 // problem, is no-store (SAD §9) and names the current rule set in
 // X-RuleSet-Version (issue #104, Q279).

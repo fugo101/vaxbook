@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -67,12 +66,9 @@ func NewHandler(o Options) (http.Handler, error) {
 
 	app := http.NewServeMux()
 	strict := NewStrictHandlerWithOptions(&server{identity: o.Identity, consent: o.Consent, profiles: o.Profiles}, nil, StrictHTTPServerOptions{
+		// The generated decoder reads the body checkBody read and put back,
+		// so a body above MaxBodyBytes never reaches it: checkBody answers 413.
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
-				problem.Write(w, http.StatusRequestEntityTooLarge, "request body is too large")
-				return
-			}
 			problem.Write(w, http.StatusBadRequest, "malformed request body")
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {

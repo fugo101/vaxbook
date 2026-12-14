@@ -6,11 +6,14 @@
 // withdrawal in progress, which holds the row for update and deletes every
 // profile, is waited for (Q282). Every profile or dose write is checked with
 // engine.Validate on the profile as it would be stored, and refused for a
-// problem under the part it writes (Q230).
+// problem under the part it writes (Q230). Every read runs in one read-only
+// REPEATABLE READ transaction, so it sees one snapshot and takes no row lock
+// (Q328).
 package profiles
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -172,36 +175,41 @@ func (s *Service) now() time.Time {
 
 // List returns the account's profiles, in the order of their IDs.
 func (s *Service) List(ctx context.Context, accountID uuid.UUID) ([]Profile, error) {
-	ms, err := s.db.ProfileMembership.Query().
-		Where(profilemembership.AccountID(accountID)).
-		WithProfile().
-		Order(ent.Asc(profilemembership.FieldProfileID)).
-		All(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Profile, 0, len(ms))
-	for _, m := range ms {
-		p, err := s.toProfile(ctx, s.db, accountID, m, m.Edges.Profile)
+	var out []Profile
+	err := s.read(ctx, func(c *ent.Client) error {
+		ms, err := c.ProfileMembership.Query().
+			Where(profilemembership.AccountID(accountID)).
+			WithProfile().
+			Order(ent.Asc(profilemembership.FieldProfileID)).
+			All(ctx)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		out = append(out, p)
-	}
-	return out, nil
+		out = make([]Profile, 0, len(ms))
+		for _, m := range ms {
+			p, err := s.toProfile(ctx, c, accountID, m, m.Edges.Profile)
+			if err != nil {
+				return err
+			}
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out, err
 }
 
 // Get returns one of the account's profiles.
 func (s *Service) Get(ctx context.Context, accountID, profileID uuid.UUID) (Profile, error) {
-	m, err := membership(ctx, s.db, accountID, profileID)
-	if err != nil {
-		return Profile{}, err
-	}
-	p, err := s.db.Profile.Get(ctx, profileID)
-	if err != nil {
-		return Profile{}, err
-	}
-	return s.toProfile(ctx, s.db, accountID, m, p)
+	var out Profile
+	err := s.read(ctx, func(c *ent.Client) error {
+		m, p, err := profileOf(ctx, c, accountID, profileID)
+		if err != nil {
+			return err
+		}
+		out, err = s.toProfile(ctx, c, accountID, m, p)
+		return err
+	})
+	return out, err
 }
 
 // Create creates a profile of the account. id is the client's, or nil for
@@ -397,26 +405,34 @@ func (s *Service) RecordAdultConsent(ctx context.Context, accountID, profileID u
 
 // Bundle returns one of the account's profiles as engine input (Q284).
 func (s *Service) Bundle(ctx context.Context, accountID, profileID uuid.UUID) (Bundle, error) {
-	if _, err := membership(ctx, s.db, accountID, profileID); err != nil {
-		return Bundle{}, err
-	}
-	p, err := s.db.Profile.Get(ctx, profileID)
-	if err != nil {
-		return Bundle{}, err
-	}
-	doses, err := s.doses(ctx, s.db, profileID)
-	if err != nil {
-		return Bundle{}, err
-	}
-	return Bundle{Profile: s.engineProfile(p), Doses: records(doses)}, nil
+	var out Bundle
+	err := s.read(ctx, func(c *ent.Client) error {
+		_, p, err := profileOf(ctx, c, accountID, profileID)
+		if err != nil {
+			return err
+		}
+		doses, err := s.doses(ctx, c, profileID)
+		if err != nil {
+			return err
+		}
+		out = Bundle{Profile: s.engineProfile(p), Doses: records(doses)}
+		return nil
+	})
+	return out, err
 }
 
 // Doses returns a profile's dose records, in the order of their IDs.
 func (s *Service) Doses(ctx context.Context, accountID, profileID uuid.UUID) ([]Dose, error) {
-	if _, err := membership(ctx, s.db, accountID, profileID); err != nil {
-		return nil, err
-	}
-	return s.doses(ctx, s.db, profileID)
+	var out []Dose
+	err := s.read(ctx, func(c *ent.Client) error {
+		if _, err := membership(ctx, c, accountID, profileID); err != nil {
+			return err
+		}
+		ds, err := s.doses(ctx, c, profileID)
+		out = ds
+		return err
+	})
+	return out, err
 }
 
 // CreateDose adds a dose record to one of the account's profiles. id is the
@@ -583,6 +599,27 @@ func (s *Service) inTx(ctx context.Context, fn func(*ent.Tx) error) error {
 	return tx.Commit()
 }
 
+// read runs fn in a read-only REPEATABLE READ transaction (Q328): every
+// statement sees the snapshot of the first, so the membership, the profile,
+// its consent state, its dose records and their diseases are one state of
+// the database, and a delete or a write that commits while fn runs is not
+// seen in part. It takes no row lock, so it never waits for a row a write
+// holds and no write waits for it, and a read-only transaction gets no
+// serialization failure. A row lock (the profile FOR SHARE, as a dose write
+// holds it) would not keep a dose record and its diseases together: a dose
+// delete does not lock the profile.
+func (s *Service) read(ctx context.Context, fn func(*ent.Client) error) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	if err := fn(tx.Client()); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
 // membership is the account's membership of the profile, or ErrNotFound.
 func membership(ctx context.Context, c *ent.Client, accountID, profileID uuid.UUID) (*ent.ProfileMembership, error) {
 	m, err := c.ProfileMembership.Query().
@@ -592,6 +629,20 @@ func membership(ctx context.Context, c *ent.Client, accountID, profileID uuid.UU
 		return nil, ErrNotFound
 	}
 	return m, err
+}
+
+// profileOf is the account's membership of the profile and the profile, or
+// ErrNotFound.
+func profileOf(ctx context.Context, c *ent.Client, accountID, profileID uuid.UUID) (*ent.ProfileMembership, *ent.Profile, error) {
+	m, err := membership(ctx, c, accountID, profileID)
+	if err != nil {
+		return nil, nil, err
+	}
+	p, err := c.Profile.Get(ctx, profileID)
+	if ent.IsNotFound(err) {
+		return nil, nil, ErrNotFound
+	}
+	return m, p, err
 }
 
 // check runs engine.Validate on the input as it would be stored and returns

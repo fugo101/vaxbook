@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -832,6 +833,89 @@ func TestDeleteWaitsForAProfileWriteInProgress(t *testing.T) {
 	}
 	if got := h.adultRows(p.ID); !slices.Equal(got, []string{"grant 1", "withdraw 1"}) {
 		t.Errorf("adultProfile rows %q, want the grant and its withdrawal", got)
+	}
+}
+
+// TestReadsAreConsistent: each profile read (GET /profiles, the profile, its
+// bundle, its dose records) sees one state of the database, so a write that
+// commits while it runs is not seen in part (issue #112, Q328): a profile
+// deleted under it is no 500, and a bundle never pairs a profile with a dose
+// written after a profile update, nor a dose record with diseases it lost.
+// The read is held at a table lock the test takes, the write commits in the
+// test's transaction, and the read must answer as it did before the write. A
+// read after the commit sees the write: a deleted profile gets 404.
+func TestReadsAreConsistent(t *testing.T) {
+	t.Parallel()
+	exec := func(t *testing.T, tx *sql.Tx, query string, args ...any) {
+		t.Helper()
+		if _, err := tx.ExecContext(t.Context(), query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deleteProfile := func(t *testing.T, tx *sql.Tx, p, _ string) {
+		exec(t, tx, `DELETE FROM profiles WHERE id = $1`, p)
+	}
+	deleteDose := func(t *testing.T, tx *sql.Tx, _, d string) {
+		exec(t, tx, `DELETE FROM dose_records WHERE id = $1`, d)
+	}
+	// A birth date moved back, then a dose before the old one: a pair the
+	// stored data never held with the old birth date.
+	updateThenAddDose := func(t *testing.T, tx *sql.Tx, p, _ string) {
+		exec(t, tx, `UPDATE profiles SET birth_value = '2019-01-01' WHERE id = $1`, p)
+		id := newV7(t)
+		exec(t, tx, `INSERT INTO dose_records (id, profile_id, date_value, date_precision, record_source) VALUES ($1, $2, '2019-06-01', 'day', 'self')`, id, p)
+		exec(t, tx, `INSERT INTO dose_record_diseases (id, dose_record_id, disease_id) VALUES ($1, $2, 'pertussis')`, newV7(t), id)
+	}
+	for _, c := range []struct {
+		name  string
+		path  string // {p} is the profile ID
+		held  string // the table the read waits for
+		write func(t *testing.T, tx *sql.Tx, p, d string)
+		after int // the status of a read after the write
+	}{
+		{"profile, deleted", "/api/v1/profiles/{p}", "profiles", deleteProfile, http.StatusNotFound},
+		{"list, profile deleted", "/api/v1/profiles", "profiles", deleteProfile, http.StatusOK},
+		{"bundle, profile deleted", "/api/v1/profiles/{p}/bundle", "profiles", deleteProfile, http.StatusNotFound},
+		{"bundle, profile updated then a dose added", "/api/v1/profiles/{p}/bundle", "dose_records", updateThenAddDose, http.StatusOK},
+		{"bundle, dose deleted", "/api/v1/profiles/{p}/bundle", "dose_record_diseases", deleteDose, http.StatusOK},
+		{"doses, profile deleted", "/api/v1/profiles/{p}/doses", "dose_records", deleteProfile, http.StatusNotFound},
+		{"doses, dose deleted", "/api/v1/profiles/{p}/doses", "dose_record_diseases", deleteDose, http.StatusOK},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			token, _ := h.account("a@example.com")
+			p := h.createProfile(token, child("A"))
+			d := h.createDose(token, p.ID, dose("2021-01-15"))
+			path := strings.ReplaceAll(c.path, "{p}", p.ID)
+			before := h.send(token, http.MethodGet, path, nil)
+			if before.Code != http.StatusOK {
+				t.Fatalf("read before: %d %s", before.Code, before.Body)
+			}
+
+			tx, err := h.db.BeginTx(t.Context(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			exec(t, tx, "LOCK TABLE "+c.held+" IN ACCESS EXCLUSIVE MODE")
+			var during *httptest.ResponseRecorder
+			var wg sync.WaitGroup
+			wg.Go(func() { during = h.send(token, http.MethodGet, path, nil) })
+			storetest.WaitForLockWaiters(t, h.db, c.held, 1)
+			c.write(t, tx, p.ID, d.ID)
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			wg.Wait()
+			if during.Code != http.StatusOK || during.Body.String() != before.Body.String() {
+				t.Errorf("read during the write: %d %s\nwant 200 %s", during.Code, during.Body, before.Body)
+			}
+			after := h.send(token, http.MethodGet, path, nil)
+			if after.Code != c.after || after.Body.String() == before.Body.String() {
+				t.Errorf("read after the write: %d %s, want %d and the write", after.Code, after.Body, c.after)
+			}
+		})
 	}
 }
 

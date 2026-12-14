@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -73,7 +74,7 @@ func authFrom(ctx context.Context) auth {
 //  1. if the spec gives the operation a security requirement, it requires a live
 //     session (401 otherwise) and puts it in the context;
 //  2. if the operation has a request body, it checks what kin-openapi does not
-//     (checkBody: 413, 415, or 400 for trailing data);
+//     (checkBody: 413, 415, or 400 for trailing data or U+0000);
 //  3. it validates the request against the spec (400).
 func operationMiddleware(ops operations, ids *identity.Service, logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -128,8 +129,9 @@ func operationMiddleware(ops operations, ids *identity.Service, logger *slog.Log
 // Content-Type the operation does not declare (415, Q277), or, for a JSON
 // type, is not exactly one JSON value (400 "malformed request body", Q278):
 // kin-openapi and the generated decoder each read the first value only, so
-// `{…}x` and `{…}{…}` would pass. It puts the body back for them. An empty
-// body is left to kin-openapi, which reports a missing required one.
+// `{…}x` and `{…}{…}` would pass. A JSON body with U+0000 in a string or an
+// object key gets 400 too (nulField, Q327). It puts the body back for them.
+// An empty body is left to kin-openapi, which reports a missing required one.
 func checkBody(w http.ResponseWriter, r *http.Request, rb *openapi3.RequestBody) bool {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -154,11 +156,77 @@ func checkBody(w http.ResponseWriter, r *http.Request, rb *openapi3.RequestBody)
 	// case folded. mime.ParseMediaType gives "" for some headers kin accepts
 	// (a repeated parameter), which would skip this check.
 	mt, _, _ := strings.Cut(ct, ";")
-	if mt = strings.ToLower(strings.TrimSpace(mt)); (mt == "application/json" || strings.HasSuffix(mt, "+json")) && !json.Valid(body) {
+	if mt = strings.ToLower(strings.TrimSpace(mt)); mt != "application/json" && !strings.HasSuffix(mt, "+json") {
+		return true
+	}
+	if !json.Valid(body) {
 		problem.Write(w, http.StatusBadRequest, "malformed request body")
 		return false
 	}
+	if at, ok := nulField(body, rb.Content.Get(ct).Schema); ok {
+		problem.Write(w, http.StatusBadRequest, invalidField(at))
+		return false
+	}
 	return true
+}
+
+// nulField reports whether a string or an object key of the JSON body holds
+// U+0000, and where (Q327). encoding/json and kin-openapi both accept
+// "\u0000", but Postgres text cannot store it, so a write would fail with a
+// 500. A body that may hold it is decoded, not judged by its bytes, so that
+// an escaped backslash followed by "u0000" is the text it is. The place is a
+// JSON pointer cut at the first key or array item the schema does not define.
+// As in validationDetail, an unknown key is named by the object that holds it.
+func nulField(body []byte, schema *openapi3.SchemaRef) ([]string, bool) {
+	// In a valid JSON text, U+0000 can only be the escape \u0000 (RFC 8259
+	// §7), so a body without it is not decoded.
+	if !bytes.Contains(body, []byte(`\u0000`)) {
+		return nil, false
+	}
+	d := json.NewDecoder(bytes.NewReader(body))
+	d.UseNumber() // a number is never read, and 1e400 does not fit a float64
+	var v any
+	if err := d.Decode(&v); err != nil {
+		return nil, false // kin-openapi reports it
+	}
+	return nulIn(v, schema)
+}
+
+// nulIn is nulField for a decoded value v of schema s (nil when the schema does
+// not describe v).
+func nulIn(v any, s *openapi3.SchemaRef) ([]string, bool) {
+	switch v := v.(type) {
+	case string:
+		return nil, strings.ContainsRune(v, 0)
+	case []any:
+		var items *openapi3.SchemaRef
+		if s != nil && s.Value != nil {
+			items = s.Value.Items
+		}
+		for i, e := range v {
+			if at, ok := nulIn(e, items); ok {
+				if items == nil {
+					return nil, true
+				}
+				return append([]string{strconv.Itoa(i)}, at...), true
+			}
+		}
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			var prop *openapi3.SchemaRef
+			if s != nil && s.Value != nil {
+				prop = s.Value.Properties[k]
+			}
+			at, ok := nulIn(v[k], prop)
+			if prop == nil && (ok || strings.ContainsRune(k, 0)) {
+				return nil, true
+			}
+			if ok {
+				return append([]string{k}, at...), true
+			}
+		}
+	}
+	return nil, false
 }
 
 // authenticate reads the session cookie and resolves it. On failure it writes the
@@ -226,6 +294,11 @@ func validationDetail(err error) string {
 			return "unknown field in " + pointer(at)
 		}
 	}
+	return invalidField(at)
+}
+
+// invalidField names a failing value by its JSON pointer, or the body itself.
+func invalidField(at []string) string {
 	if len(at) == 0 {
 		return "invalid request body"
 	}

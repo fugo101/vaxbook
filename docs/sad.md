@@ -131,7 +131,7 @@ A single process, routed by `Host`. Each module in `internal/` has a small inter
 | `engine` (outside `internal`, shared with WASM) | Computes the assessments for one profile | `New(snapshot) (*Engine, error)`; `Validate(Input) []Problem`; `Evaluate(Input) (Output, error)` |
 | `ruleset` | Immutable snapshot; applies `ChangeOperation`; validation (IDs not reused, citations have a specific location…); structural diff | `Apply(base, ops) (Snapshot, []Problem)`; `Diff(a, b)`; `Validate(s)` |
 | `identity` | Email OTP, session, email change, Turnstile, rate limiting | `RequestOTP`, `VerifyOTP → Session`, `Authenticate(r) → AccountID` |
-| `profiles` | Account, Membership, Profile, DoseRecord, DiseaseDeclaration, PregnancyStatus; permission checks via membership; "at most one Me" constraint | `Bundle(accountID, profileID)` returns the shape of `engine.Input` except "today" and `suspensions`: clients read the suspensions in force from `GET /api/v1/ruleset/current` (Q224) |
+| `profiles` | Account, Membership, Profile, DoseRecord, DiseaseDeclaration, PregnancyStatus; permission checks via membership; "at most one Me" constraint | `Bundle(accountID, profileID)` returns exactly the members of `engine.Input` except "today" and `suspensions`, so it carries no nickname and no dose details (place, lot, note); the full dose records come from `GET /api/v1/profiles/{profileId}/doses` (Q284). Each caller adds "today" (`Today()`, the date in Asia/Ho_Chi_Minh) and the suspensions; clients read the suspensions in force from `GET /api/v1/ruleset/current` (Q224) |
 | `consent` | ConsentRecord (account level and account–profile level), DisclaimerAcceptance, withdrawing consent triggers deletion | `Grant`, `Withdraw`, `Has` |
 | `guestimport` | Imports guest data in one transaction after `engine.Validate`, upserts by client-generated ID, rejects IDs belonging to another account (F01.3) | `Import(accountID, payload) (Summary, error)` |
 | `reminders` | Daily job: recomputes with the native engine, groups emails per account, prevents duplicate sends | `RunDaily(ctx, today)` |
@@ -740,10 +740,10 @@ erDiagram
 | `Account` | email (unique, citext), created_at, settings (email_reminders_enabled is derived from consent) |
 | `OtpChallenge` | email_hash, code_hash, expires_at (10'), attempts (≤ 5), resend_after (60") |
 | `Session` | id (hashed cookie value), account_id, last_seen_at, expires_at (30 days, extended on use) |
-| `Profile` | nickname, birth_value + birth_precision, sex?, history_status + history_status_at |
-| `ProfileMembership` | (account_id, profile_id) PK, role (MVP: `owner`), is_self (partial unique index: at most one "Me" profile (self profile) per account), notify_enabled |
+| `Profile` | nickname, birth_value + birth_precision, sex?, history_status + history_status_at (an instant the server writes when the status changes, never the client; the bundle gives its date in Asia/Ho_Chi_Minh, Q232) |
+| `ProfileMembership` | (account_id, profile_id) PK, role (MVP: `owner`), is_self (set on create; partial unique index: at most one "Me" profile (self profile) per account), notify_enabled (default true, Q285) |
 | `DoseRecord` | profile_id, product_id? (stable ID within the snapshot), free_product_name?, date_value + date_precision, place?, lot?, note?, record_source (`self` / `ocr` / `sync`, P6) |
-| `DoseRecordDisease` | (dose_record_id, disease_id) PK, dose_number? |
+| `DoseRecordDisease` | (dose_record_id, disease_id) unique (an own UUIDv7 key: ent gives a composite key only to an edge schema, and a disease is not an entity), dose_number? |
 | `DiseaseDeclaration` | (profile_id, disease_id) unique, kind (history: unknown / confirmedNotVaccinated; acknowledged: immune / doctorAdvisedAgainst / postponedUntil / declined, EQ23), created_at (cut-off for level 5), until_date?, reask_at?, origin (level5 / forgotChildhood / quickButton / user) |
 | `PregnancyStatus` | profile_id PK, kind (pregnant / planning), due_date? / set_at? (the day the pregnant flag was turned on; the Input's `setAt`) / reconfirm_at? |
 | `ConsentRecord` | account_id (foreign key `ON DELETE NO ACTION`, Q280), profile_id? (no foreign key, so a withdraw record outlives its profile), kind (storeHealthData / emailReminders / adultProfile), text_version, action (grant / withdraw; a withdraw names the version of the grant it withdraws, Q281), at — **append-only**. The latest row of a kind, by `(at, id)`, is its state; a row is written only when the state or the text version changes (Q228) |
@@ -752,7 +752,7 @@ erDiagram
 | `EmailDispatch` | account_id, send_date, item_keys[] (unique `(profile, disease, dose_number, due_date, milestone)` in a child table), resend_id, status |
 
 - **Hard delete** (F01.4): foreign keys use `ON DELETE CASCADE` from Profile and Account. The two tables that do not cascade are `ConsentRecord` (deleted per account when the account is deleted: its account foreign key is `NO ACTION`, so a deletion that forgets it fails, Q280) and `AuditLog` (contains no PII).
-- **Consent and disclaimer versions** (Q227): the current text version of each consent kind and of the disclaimer is a constant in `consent`; the texts ship in the web app of the same binary. A grant or an acceptance of any other version gets 400. A grant stays in force when its text gets a new version (Q283); `GET /api/v1/me` shows both versions. Every consent or disclaimer write locks the account row (`FOR UPDATE`) in its transaction (Q282).
+- **Consent and disclaimer versions** (Q227): the current text version of each consent kind and of the disclaimer is a constant in `consent`; the texts ship in the web app of the same binary. A grant or an acceptance of any other version gets 400. A grant stays in force when its text gets a new version (Q283); `GET /api/v1/me` shows both versions. Every consent or disclaimer write locks the account row (`FOR UPDATE`) in its transaction (Q282), and stamps its record after the one it follows even when the clock has stepped back. Every profile or dose write locks the account row in share mode (`FOR SHARE`) and then checks the `storeHealthData` consent in the same transaction, so it waits for a withdrawal in progress and then sees it.
 - **Logs and journals** contain only internal UUIDs, never email addresses or nicknames.
 
 ### 6.2 Editorial data
@@ -815,7 +815,7 @@ sequenceDiagram
 
 - The dialog has a "Tải về trước" ("Download first") button (reuses the F01.7 exporter).
 - **Keep a copy on this device:** the client writes the bundle into IndexedDB as guest data **before** calling the delete API.
-- Server: one transaction locks the account row (Q282), hard-deletes the profile(s) entirely, writes `ConsentRecord(withdraw)` and an audit entry (IDs only). The audit entry waits for `AuditLog`, which comes with editorial ((e) in §18). Deleting the account also deletes all sessions.
+- Server: one transaction locks the account row (Q282), hard-deletes the profile(s) entirely, writes `ConsentRecord(withdraw)` and an audit entry (IDs only). Withdrawing `storeHealthData` deletes every profile of the account and withdraws their `adultProfile` grants; withdrawing a profile's `adultProfile` deletes that profile; deleting a profile withdraws its `adultProfile` grant, so a profile created later with the same ID must be granted again. The audit entry waits for `AuditLog`, which comes with editorial ((e) in §18). Deleting the account also deletes all sessions.
 
 ---
 
@@ -826,6 +826,8 @@ sequenceDiagram
 - **Middleware order:** recover (outermost) → request id → access log → canonical path → host routing → no-store and `X-RuleSet-Version` (`/api/v1`) → CSRF (app host) → body limit → per-operation middleware. A path that is not in canonical form (an empty, `.` or `..` segment) gets 404, never a redirect. A path no route has gets 404, and a path whose routes use other methods gets 405 with `Allow`.
 - **Route groups:**
   - `/api/v1`: auth, me, profiles, doses, declarations, pregnancy, consents, disclaimer-acceptances, guest-import, export, notifications, feedback, ruleset.
+    - Profiles: `GET`/`POST /profiles`; `GET`/`PUT`/`DELETE /profiles/{profileId}`; `GET /profiles/{profileId}/bundle`. Dose records: `GET`/`POST /profiles/{profileId}/doses`; `PUT`/`DELETE /profiles/{profileId}/doses/{doseId}`. An update replaces the resource. A create may carry the client's UUIDv7; an ID that exists gets 409, whoever has it (Q231). A profile or dose record that is not the caller's gets 404, as a missing one does. Every write needs the `storeHealthData` consent (403 otherwise) and is checked with the engine's `Validate`: a problem under the part the write sets gets 400 with its code and its pointer into the body, a pointer into `doseNumbers` stopping at `/doseNumbers` (Q230).
+    - Engine members keep their contract names in the API (`birth`, `historyStatus`, `doseNumbers`…); every other member is snake_case (Q287). Path parameters are declared on each operation, never on the path item, and request body schemas hold no nested `$ref` (kin-openapi's older validator would give other details).
   - `/admin/api/v1`: catalog (reads the snapshot), changesets, revisions, findings, versions, publish, rollback, suspensions, feedback-queue, stats.
 - **Errors:** use `application/problem+json`. Every status an operation can return, those of the shared middleware included, is declared in `contracts/openapi.yaml`, and a test checks this. A validation error's `detail` names the failing field by JSON pointer (RFC 6901), or the failing parameter, and never quotes the schema, the value or a key the caller chose: an unknown field is named by the object that holds it. A body whose `Content-Type` the operation does not declare, or that has none, gets 415; a JSON body with data after its one value (`{…}x`, `{…}{…}`) gets 400 `malformed request body`.
 - **CSRF:** every write request must carry the header `X-VaxBook-CSRF: 1`, in addition to `SameSite=Lax`.

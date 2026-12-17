@@ -6,7 +6,7 @@
 |---|---|
 | **Phiên bản** | 1.5 |
 | **Ngày** | 2026-12-17 |
-| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý trong SAD §17 mục 6–18 và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61, SAD §17 mục 19 (Phụ lục E). v1.5: SAD §17 mục 20–26 (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115) |
+| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115) |
 | **Tài liệu liên quan** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 
 > Tài liệu này chỉ mô tả **tính năng** (làm gì, quy tắc nghiệp vụ, phạm vi). Kiến trúc, công nghệ, hạ tầng thuộc SAD.

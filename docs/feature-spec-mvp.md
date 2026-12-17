@@ -4,7 +4,7 @@
 |---|---|
 | **Version** | 1.5 |
 | **Date** | 2026-12-17 |
-| **Status** | Feature stage finalized (2 review rounds, Appendix A). v1.1: adjusted per SAD (see Appendix B). v1.2: engine semantics settled (Appendix C). v1.3: engine clarifications of SAD §17 items 6–18 and the post-S8 issues #53, #56, #62, #63, #64 (Appendix D). v1.4: engine fixes #46 and #61, SAD §17 item 19 (Appendix E). v1.5: SAD §17 items 20–26 (Appendix F), the adult-age reading of F03.5, and decision numbers frozen (#115) |
+| **Status** | Feature stage finalized (2 review rounds, Appendix A). v1.1: adjusted per SAD (see Appendix B). v1.2: engine semantics settled (Appendix C). v1.3: engine clarifications and post-S8 issues #53, #56, #62, #63, #64 (Appendix D). v1.4: engine fixes #46 and #61 (Appendix E). v1.5: engine fixes and profile consent (Appendix F), the adult-age reading of F03.5, and decision numbers frozen (#115) |
 | **Related documents** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 | **Vietnamese version** | [`feature-spec-mvp.vi.md`](feature-spec-mvp.vi.md) (reference copy; this English file prevails) |
 

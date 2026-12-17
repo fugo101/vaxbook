@@ -7,8 +7,8 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// Engine tests of catch-up outside the goldens (issue #29 In scope 5, Q78,
-// Q91, Q92, S4c). cu-1 is minimal-catch-up-age's series: catchUpAfterAge
+// Engine tests of catch-up outside the goldens (issue #29 In scope 5,
+//           S4c). cu-1 is minimal-catch-up-age's series: catchUpAfterAge
 // 2y, dose 1 minAge 12m due birth + 12m, dose 2 minInterval 6m due birth +
 // 18m.
 
@@ -26,8 +26,8 @@ func cuCap(t testing.TB) ruleset.Series {
 	return sr
 }
 
-// TestCatchUpAfterCap (Q92): cu-cap, birth 2023-01-10 (catch-up from
-// 2025-01-10, L = 2026-01-09).
+// TestCatchUpAfterCap (SAD §5.3 step 7 "Otherwise compute next dose"): cu-cap,
+// birth 2023-01-10 (catch-up from 2025-01-10, L = 2026-01-09).
 //   - r1 2025-05-01, today 2025-10-01: dose 2 E = 11-01, Du = 2026-05-01; F
 //     = 11-01 ≤ L_2 = L → due and overdue capped at 01-09 with
 //     DUE_CAPPED_BY_MAX_AGE; F ≥ 2025-01-10 → ⚪, the cap reason kept as a
@@ -67,13 +67,14 @@ func TestCatchUpLeavesBlockingResult(t *testing.T) {
 	})
 }
 
-// TestCatchUpReadsShownEarliestDate (Q91): F is the earliest date the
-// result would show, from A7's plan, not the first day any plan allows.
-// cu-2p, catchUpAfterAge 2y, plans a ("fast": dose 2 minInterval 6m, due
-// previous + 6m) and b ("slow": minInterval 1m, due previous + 12m). Birth
-// 2024-01-10 (threshold 2026-01-10), r1 2025-08-01, today 2025-08-15. A7
-// shows a: E = Du = 2026-02-01 ≥ threshold → ⚪ [ALTERNATIVE_PLANS{cu-2p},
-// CATCH_UP_ASK_DOCTOR], although b validates dose 2 from 2025-09-01.
+// TestCatchUpReadsShownEarliestDate (SAD §5.3 step 7 "Otherwise compute next
+// dose"): F is the earliest date the result would show, from A7's plan, not the
+// first day any plan allows. cu-2p, catchUpAfterAge 2y, plans a ("fast": dose 2
+// minInterval 6m, due previous + 6m) and b ("slow": minInterval 1m, due
+// previous + 12m). Birth 2024-01-10 (threshold 2026-01-10), r1 2025-08-01,
+// today 2025-08-15. A7 shows a: E = Du = 2026-02-01 ≥ threshold → ⚪
+// [ALTERNATIVE_PLANS{cu-2p}, CATCH_UP_ASK_DOCTOR], although b validates dose 2
+// from 2025-09-01.
 func TestCatchUpReadsShownEarliestDate(t *testing.T) {
 	t.Parallel()
 	d1 := rule(t, "P12M", "", "", ruleset.FromBirth, "P12M")
@@ -89,8 +90,9 @@ func TestCatchUpReadsShownEarliestDate(t *testing.T) {
 	})
 }
 
-// TestCatchUpGuardAtOlderBirthEnd (Q108): cu-x, catchUpAfterAge 2y, one
-// dose, minAge P103W (721 days), due birth + 30m.
+// TestCatchUpGuardAtOlderBirthEnd (SAD §5.3 step 7 "Otherwise compute next
+// dose"): cu-x, catchUpAfterAge 2y, one dose, minAge P103W (721 days), due
+// birth + 30m.
 //   - Birth month 2024-01, today 2025-12-01. At 01-01: F = E = 2025-12-22 <
 //     2026-01-01 → a clean notYetScheduled. At 01-31: F = E = 2026-01-21, not
 //     caught up at 01-31 (2026-01-31) but past b_old's catch-up age
@@ -117,9 +119,10 @@ func TestCatchUpGuardAtOlderBirthEnd(t *testing.T) {
 	})
 }
 
-// TestCatchUpGuardSeesRemovedCandidate (Q108): with no dose given, a
-// candidate removed as out of age from b_old's limits, but not out at the
-// evaluated birth date, still guards catch-up there. Disease q:
+// TestCatchUpGuardSeesRemovedCandidate (SAD §5.3 step 7 "Otherwise compute next
+// dose"): with no dose given, a candidate removed as out of age from b_old's
+// limits, but not out at the evaluated birth date, still guards catch-up there.
+// Disease q:
 //   - cu-a, generic, one dose, minAge 48w due 54w, maxAgeComplete 4y,
 //     catchUpAfterAge 3y;
 //   - cu-b, product p, one dose, minAge 109w due 126w, maxAgeComplete 5y.

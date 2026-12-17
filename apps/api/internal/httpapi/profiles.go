@@ -9,9 +9,9 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/profiles"
 )
 
-// The profile and dose record operations (issue #106). Each takes the rule
-// set apiHeaders read for the request, so the engine that checks a write is
-// the one X-RuleSet-Version names (Q288).
+// The profile and dose record operations (issue #106). Each takes the rule set
+// apiHeaders read for the request, so the engine that checks a write is the one
+// X-RuleSet-Version names.
 
 // notFoundDetail is the detail of every 404 of a profile or dose record: one
 // that is not the caller's gets the answer of a missing one (SAD §9).

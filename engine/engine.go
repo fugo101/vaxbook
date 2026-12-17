@@ -25,11 +25,11 @@ type Engine struct {
 	boosters map[string]bool
 }
 
-// applies reports whether the declaration d is read (issue #62, Q133 (a)):
-// its disease is in the snapshot, and it is not immune on a disease with a
-// booster rule. Validate accepts the others, so that stored data that no
-// longer fits the snapshot never blanks a profile; ignoring one only removes
-// a block, so the engine advises.
+// applies reports whether the declaration d is read (issue #62): its disease is
+// in the snapshot, and it is not immune on a disease with a booster rule.
+// Validate accepts the others, so that stored data that no longer fits the
+// snapshot never blanks a profile; ignoring one only removes a block, so the
+// engine advises.
 func (e *Engine) applies(d Declaration) bool {
 	return e.known[d.Disease] && (d.Kind != DeclaredImmune || !e.boosters[d.Disease])
 }
@@ -46,18 +46,17 @@ type diseaseModel struct {
 
 	series []seriesModel // in rule-set order; candidates index it
 	all    []int         // every series
-	// tier maps each non-retired catalog product that lists the disease to
-	// the candidates of a dose with it (SAD §5.3 step 3, A2): its own
-	// series, else the generic series, else every series. A dose with any
-	// other product, or none, has every series (EQ14, Q36).
+	// tier maps each non-retired catalog product that lists the disease to the
+	// candidates of a dose with it (SAD §5.3 step 3, A2): its own series, else
+	// the generic series, else every series. A dose with any other product, or
+	// none, has every series.
 	tier map[string][]int
 	// fallsThrough marks the catalog products whose tier is the every-series
 	// fall-through (no series of their own and no generic series), which a
-	// version of another segment never crosses groups through (issue #29
-	// Q94).
+	// version of another segment never crosses groups through (issue #29).
 	fallsThrough map[string]bool
-	// noDose are the candidates when no dose is given: every series but
-	// those of retired products, or every series when none is left (Q38).
+	// noDose are the candidates when no dose is given: every series but those
+	// of retired products, or every series when none is left.
 	noDose []int
 	// catalog are the non-retired products that list the disease, and
 	// genericProducts those of them with no series of their own, in
@@ -70,10 +69,10 @@ type diseaseModel struct {
 	// group or every series and retirement is per product.
 	groups  []groupModel
 	groupOf []int
-	// listing holds every catalog product that lists the disease, retired
-	// ones included. It decides only whether a dose's product is named or
-	// unknown for CHECK_PRODUCT_NAME and MIXED_PRODUCTS (anyUnknownProduct),
-	// and is separate from the candidate tiers (issue #15, Q53).
+	// listing holds every catalog product that lists the disease, retired ones
+	// included. It decides only whether a dose's product is named or unknown
+	// for CHECK_PRODUCT_NAME and MIXED_PRODUCTS (anyUnknownProduct), and is
+	// separate from the candidate tiers (issue #15).
 	listing map[string]bool
 	// live holds every catalog product with live: true, retired ones
 	// included, whatever diseases it lists; hasLive reports that some
@@ -82,9 +81,9 @@ type diseaseModel struct {
 	// (issue #18 In scope 6 and 7).
 	live    map[string]bool
 	hasLive bool
-	// booster and prePregnancy hold the rules in effect on this segment's
-	// first day. extra and sameProduct hold every rule of the disease in
-	// rule-set order with its window (compileRules, issue #61, Q152).
+	// booster and prePregnancy hold the rules in effect on this segment's first
+	// day. extra and sameProduct hold every rule of the disease in rule-set
+	// order with its window (compileRules, issue #61).
 	booster      *boosterRule
 	extra        []extraRule
 	sameProduct  []datedRule
@@ -104,36 +103,37 @@ type seriesModel struct {
 	id      string
 	product string // "" for a generic series
 	retired bool   // the series' product is retired
-	length  int    // doses per plan; every plan has the same count (EQ5)
+	length  int    // doses per plan; every plan has the same count
 	// childhood: the series is childhood-stage, whose milestones
 	// forgotChildhood masks (historyLayers, issue #16 In scope 7).
 	childhood bool
 	start     bracket
 	plans     []planModel
 	// maxStart and maxComplete are the series' maximum ages, absent for no
-	// limit (exclusive bounds; SAD §5.2, issue #15). groupMax is the max of
-	// the last bracket of the series' product group in bracket order, when
-	// it has one: a maximum age to start for dose 1 of every series of the
-	// group (A5, Q55). All three are series-level, not per plan.
+	// limit (exclusive bounds; SAD §5.2, issue #15). groupMax is the max of the
+	// last bracket of the series' product group in bracket order, when it has
+	// one: a maximum age to start for dose 1 of every series of the group (A5).
+	// All three are series-level, not per plan.
 	maxStart, maxComplete, groupMax optSpan
 	// catchUp is catchUpAfterAge, absent for none: a clean next dose whose
 	// earliest shown date is at or after birth + catchUp is handed to a
 	// doctor (evaluation.catchUp; issue #29 In scope 5).
 	catchUp optSpan
-	// versions are the series of the disease's other validity segments that
-	// may count a dose of this series as the rule in effect on its date
-	// (version, issue #29 In scope 3), and cuts their segment bounds,
-	// ascending. bare are the same versions with no maximum age, for the
-	// walk of the start-age bracket choice (withoutMaxAges): the strict
-	// copies, which a dose with no product or another product meets as in
-	// step 5 (Q116). lenient are bare's lenient copies, which such a dose
-	// meets all of, for that walk's second run (doseOneRanges, Q119); nil
-	// when every bare version applies to such a dose already, so the two
-	// runs agree. All are nil on a windowless snapshot.
+	// versions are the series of the disease's other validity segments that may
+	// count a dose of this series as the rule in effect on its date (version,
+	// issue #29 In scope 3), and cuts their segment bounds, ascending. bare are
+	// the same versions with no maximum age, for the walk of the start-age
+	// bracket choice (withoutMaxAges): the strict copies, which a dose with no
+	// product or another product meets as in step 5. lenient are bare's lenient
+	// copies, which such a dose meets all of, for that walk's second run
+	// (doseOneRanges); nil when every bare version applies to such a dose
+	// already, so the two runs agree. All are nil on a windowless snapshot.
 	versions, bare, lenient []version
 	cuts                    []Date
-	// above holds copies of the following brackets in product-group order, which judge dose 1 past this bracket's max (issue #46, Q146).
-	// Only start, plans, length, maxStart, maxComplete and groupMax are read. A copy's own above is nil.
+	// above holds copies of the following brackets in product-group order,
+	// which judge dose 1 past this bracket's max (issue #46). Only start,
+	// plans, length, maxStart, maxComplete and groupMax are read. A copy's own
+	// above is nil.
 	above []seriesModel
 }
 
@@ -153,14 +153,14 @@ func (s seriesModel) withoutMaxAges() seriesModel {
 	return s
 }
 
-// startLimit returns dose 1's start limit for a person born on b: the
-// earlier of b + maxAgeStart and b + the group's last bracket max, each when
-// present (Q55). Spans of different units are compared as dates at b.
+// startLimit returns dose 1's start limit for a person born on b: the earlier
+// of b + maxAgeStart and b + the group's last bracket max, each when present.
+// Spans of different units are compared as dates at b.
 func (s seriesModel) startLimit(b Date) (Date, bool) { return s.startLimitAt(b, b) }
 
 // startLimitAt is startLimit with maxAgeStart counted from ageBirth and the
-// bracket max from bracketBirth: the next dose's start limit uses b_old and
-// b_s (issue #28, Q65, Q73).
+// bracket max from bracketBirth: the next dose's start limit uses b_old and b_s
+// (issue #28).
 func (s seriesModel) startLimitAt(ageBirth, bracketBirth Date) (Date, bool) {
 	var lim Date
 	ok := false
@@ -192,13 +192,13 @@ func past(x Range, lim Date) verdict {
 	return verdictOK
 }
 
-// maxAges checks a dose on range x at position pos against the maximum ages
-// at birth end b (SAD §5.3 step 5, F05.10, EQ7): the start limit for
-// position 1 (CheckMaxAgeStart) and maxAgeComplete for positions 1…length
+// maxAges checks a dose on range x at position pos against the maximum ages at
+// birth end b (SAD §5.3 step 5, F05.10): the start limit for position 1
+// (CheckMaxAgeStart) and maxAgeComplete for positions 1…length
 // (CheckMaxAgeComplete). It returns the checks failed definitely and those
-// failed possibly, each in catalog order. With no birth date nothing is
-// checked (EQ19, A6). For an undated slot x is the range of its earliest
-// chain dates (issue #15 In scope 4).
+// failed possibly, each in catalog order. With no birth date nothing is checked
+// (A6). For an undated slot x is the range of its earliest chain dates (issue
+// #15 In scope 4).
 func (s seriesModel) maxAges(pos int, b birthEnd, x Range) (def, poss []Check) {
 	if !b.known || pos < 1 || pos > s.length {
 		return nil, nil
@@ -227,22 +227,22 @@ func (s seriesModel) maxAges(pos int, b birthEnd, x Range) (def, poss []Check) {
 // matches every age (C8).
 //
 // For choosing, a bracket covers its reach [floor, max): floor is the max of
-// the bracket before it in its group's order, absent for the first, whose
-// reach starts at birth. Validate puts each max at or below the next min,
-// so the reaches of a group tile every age below the last max, and a gap
-// between two brackets belongs to the one above it (Q33; PR #27).
+// the bracket before it in its group's order, absent for the first, whose reach
+// starts at birth. Validate puts each max at or below the next min, so the
+// reaches of a group tile every age below the last max, and a gap between two
+// brackets belongs to the one above it (PR #27).
 type bracket struct {
 	ok    bool
 	min   ruleset.Span
-	max   optSpan // absent: open-ended (Q25)
+	max   optSpan // absent: open-ended (SAD §5.2 "Rule model")
 	floor optSpan // matching lower bound: the previous bracket's max in the group's order; absent for the first
 }
 
-// mayContain reports whether the bracket's reach possibly contains the age
-// at a dose on range d, for a birth date in birth (today-capped): when floor
-// is set, d.Hi ≥ birth.Lo + floor, and when max is set, d.Lo < birth.Hi +
-// max (SAD §5.3 step 3, issue #23 In scope 4, Q33). Each test is monotone
-// in d, so a wider range only passes more of them.
+// mayContain reports whether the bracket's reach possibly contains the age at a
+// dose on range d, for a birth date in birth (today-capped): when floor is set,
+// d.Hi ≥ birth.Lo + floor, and when max is set, d.Lo < birth.Hi + max (SAD §5.3
+// step 3, issue #23 In scope 4). Each test is monotone in d, so a wider range
+// only passes more of them.
 func (br bracket) mayContain(d, birth Range) bool {
 	if !br.ok {
 		return true
@@ -250,8 +250,8 @@ func (br bracket) mayContain(d, birth Range) bool {
 	return (!br.floor.ok || !d.Hi.Before(birth.Lo.AddSpan(br.floor.span))) && (!br.max.ok || d.Lo.Before(birth.Hi.AddSpan(br.max.span)))
 }
 
-// openAt reports whether a person born on b can still start the series
-// today: no bracket or no max, or b + max after today (EQ10).
+// openAt reports whether a person born on b can still start the series today:
+// no bracket or no max, or b + max after today.
 func (br bracket) openAt(b, today Date) bool {
 	return !br.ok || !br.max.ok || b.AddSpan(br.max.span).After(today)
 }
@@ -283,25 +283,24 @@ type doseRule struct {
 	minAge, minInterval, minFromFirst, buffer optSpan
 	// tol is the rule's tolerance in days (weeks × 7; 0 without one): its
 	// minimum thresholds are (anchor + span) − tol when a given dose is
-	// validated (check, the step-5 chain), never for a next-dose date or
-	// limit (F05.10, EQ27; issue #29 In scope 6). Validate allows only days
-	// and weeks (Q80).
+	// validated (check, the step-5 chain), never for a next-dose date or limit
+	// (F05.10; issue #29 In scope 6). Validate allows only days and weeks.
 	tol int
 	// minAgeImplied: minAge is absent or implied by dose 1's minimum age and
 	// the intervals (ruleset.MinAgeImplied), so it needs no birth date.
 	minAgeImplied bool
 	from          ruleset.Anchor
 	offset        ruleset.Span
-	// birthGap is offset_k − offset_{k−1} when both milestones count from
-	// birth in the same unit family; without a birth date the due date is
-	// dose k−1 + birthGap (EQ19).
+	// birthGap is offset_k − offset_{k−1} when both milestones count from birth
+	// in the same unit family; without a birth date the due date is dose k−1 +
+	// birthGap.
 	birthGap optSpan
 }
 
 // New validates a snapshot and prepares an Engine for it. A snapshot that
-// ruleset.Validate rejects gives a *ruleset.RejectedError. Every valid
-// snapshot is accepted: since S4c a disease with no series in effect is
-// assessed ⚪ NO_SERIES_IN_EFFECT (issue #29, Q81).
+// ruleset.Validate rejects gives a *ruleset.RejectedError. Every valid snapshot
+// is accepted: since S4c a disease with no series in effect is assessed ⚪
+// NO_SERIES_IN_EFFECT (issue #29).
 func New(s *ruleset.Snapshot) (*Engine, error) {
 	if s == nil {
 		return nil, errors.New("engine: nil rule set snapshot")
@@ -405,11 +404,11 @@ func compileDisease(s *ruleset.Snapshot, disease string, inEffect func(int) bool
 		for j := 1; j < len(g.series); j++ {
 			m.series[g.series[j]].start.floor = m.series[g.series[j-1]].start.max
 		}
-		// The group's brackets end at its last bracket's max: a maximum age
-		// to start for dose 1 of each of its series (A5, Q55). A non-last
-		// bracket's max is no limit: a dose 1 past it is in the reach of the
-		// bracket above, so dose 1's limits read the brackets above
-		// (limitsAt, issue #46). Retirement is per product, so the group is whole.
+		// The group's brackets end at its last bracket's max: a maximum age to
+		// start for dose 1 of each of its series (A5). A non-last bracket's max
+		// is no limit: a dose 1 past it is in the reach of the bracket above,
+		// so dose 1's limits read the brackets above (limitsAt, issue #46).
+		// Retirement is per product, so the group is whole.
 		if last := m.series[g.series[len(g.series)-1]].start; last.ok && last.max.ok {
 			for _, i := range g.series {
 				m.series[i].groupMax = last.max
@@ -537,8 +536,8 @@ type givenDose struct {
 	free     bool   // an off-catalog product (freeProduct)
 }
 
-// birthRange is the birth date as the engine uses it (EQ17): its period
-// capped at today, or no birth date.
+// birthRange is the birth date as the engine uses it: its period capped at
+// today, or no birth date.
 type birthRange struct {
 	r         Range
 	known     bool
@@ -554,10 +553,10 @@ type birthRange struct {
 // snapshot does not have.
 //
 // It returns an *InputError holding the ScopeInput problems of Validate when
-// there are any. A ScopeRecord problem (a dose date that is unparseable, out
-// of range, after today or before birth, a level-4 dose with a value, or a
-// product the rule set does not have) makes every disease of that record ⚪
-// with a reason of the same code instead (A9, EQ27, issue #14 Q35).
+// there are any. A ScopeRecord problem (a dose date that is unparseable, out of
+// range, after today or before birth, a level-4 dose with a value, or a product
+// the rule set does not have) makes every disease of that record ⚪ with a
+// reason of the same code instead (A9, issue #14).
 func (e *Engine) Evaluate(in Input) (Output, error) {
 	birth, byDisease, err := e.prepare(in)
 	if err != nil {
@@ -627,58 +626,56 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 }
 
 // assess runs SAD §5.3 for one disease on dz, the model of the segment that
-// contains today, with the profile context pc. It also returns the result
-// of steps 4–9 the assessment is built from (zero when step 1 or 2 stops,
-// or for an information-only disease). later runs the later runs
-// (laterRuns) with the disease's timeline; nil runs none. The pregnancy
-// notes decided before layers 1–4 (pregnancyNotes, issue #18 In scope 6)
-// and layers 1–4 of step 10 run on every path (topLayers, issue #16 In
-// scope 3), layer 3 reading the series that produced the result
-// (influencing, issue #53), including A3's doubt series and the removed
-// reading's set on agreement (issue #81, Q164, Q168) and the later
-// segments' series the shown dates were checked against (issue #82), and
-// the rules assessBase applied, a booster's later-segment rules (issue #82,
-// Q166) and the extraDose rules the agreeing later runs applied at their
-// boundary (issue #97, Q254) included, then the pregnancy
-// block after layer 8 (afterLayerEight, issue #18 In scope 7; its month
-// test reads the step-4 result's liveDue, issue #64 part 2), and last, on
-// every path, the removal while pregnant of the live products that SAFEST_SERIES,
-// AGE_AT_START_UNCERTAIN and ALTERNATIVE_PLANS name, with any repeat then
-// dropped (noLiveCandidates, owner decision 2026-12-06, issue #64 part 1).
+// contains today, with the profile context pc. It also returns the result of
+// steps 4–9 the assessment is built from (zero when step 1 or 2 stops, or for
+// an information-only disease). later runs the later runs (laterRuns) with the
+// disease's timeline; nil runs none. The pregnancy notes decided before layers
+// 1–4 (pregnancyNotes, issue #18 In scope 6) and layers 1–4 of step 10 run on
+// every path (topLayers, issue #16 In scope 3), layer 3 reading the series that
+// produced the result (influencing, issue #53), including A3's doubt series and
+// the removed reading's set on agreement (issue #81) and the later segments'
+// series the shown dates were checked against (issue #82), and the rules
+// assessBase applied, a booster's later-segment rules (issue #82) and the
+// extraDose rules the agreeing later runs applied at their boundary (issue #97)
+// included, then the pregnancy block after layer 8 (afterLayerEight, issue #18
+// In scope 7; its month test reads the step-4 result's liveDue, issue #64 part
+// 2), and last, on every path, the removal while pregnant of the live products
+// that SAFEST_SERIES, AGE_AT_START_UNCERTAIN and ALTERNATIVE_PLANS name, with
+// any repeat then dropped (noLiveCandidates, owner decision 2026-12-06, issue
+// #64 part 1).
 func (dz diseaseModel) assess(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult) {
 	a, res, applied := dz.assessBase(birth, today, doses, pc, later)
 	a, applied = dz.pregnancyNotes(a, doses, pc, today, applied)
 	return dz.noLiveCandidates(dz.afterLayerEight(dz.topLayers(a, pc, today, applied, dz.influencing(a, res)), doses, pc, res.liveDue), pc), res
 }
 
-// assessBase is assess before the pregnancy notes and layers 1–4: steps
-// 1–9, step 4's comparison, and layers 5–7 of step 10. It also returns the
-// IDs of the rules it applied, which layer 3 reads (issue #17 In scope 9):
-// the extraDose rules that make a record certainly or possibly extra
-// (extraDoses, issue #56), the sameProduct rules when SWITCHED_PRODUCT is
-// emitted, and the booster rule of the final result (endResult.booster)
-// with the booster rules of the later segments its dates were checked
-// against and agreed with, and the extraDose rules step 2 applied at the B
-// of every later run that agreed (endResult.laterRules, issue #82, Q166,
-// Q184; issue #97, Q254). Step 4's ⚪ for disagreeing ends is step 4's
-// result, not step 8's, so it carries no booster rule. pregnancyNotes adds
-// the prePregnancy rules (issue #18 In scope 6).
+// assessBase is assess before the pregnancy notes and layers 1–4: steps 1–9,
+// step 4's comparison, and layers 5–7 of step 10. It also returns the IDs of
+// the rules it applied, which layer 3 reads (issue #17 In scope 9): the
+// extraDose rules that make a record certainly or possibly extra (extraDoses,
+// issue #56), the sameProduct rules when SWITCHED_PRODUCT is emitted, and the
+// booster rule of the final result (endResult.booster) with the booster rules
+// of the later segments its dates were checked against and agreed with, and the
+// extraDose rules step 2 applied at the B of every later run that agreed
+// (endResult.laterRules, issue #82; issue #97). Step 4's ⚪ for disagreeing ends
+// is step 4's result, not step 8's, so it carries no booster rule.
+// pregnancyNotes adds the prePregnancy rules (issue #18 In scope 6).
 func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDose, pc profileContext, later *laterCfg) (Assessment, endResult, []string) {
 	a := Assessment{Disease: dz.id}
 
-	// Step 1 (EQ20d): estimated when the birth date or a dose date of the
-	// disease is not day-precise; step 2 adds implied doses and step 6
-	// PRODUCT_NOT_IN_CATALOG.
+	// Step 1 (spec F04.1–F04.2, F05.10): estimated when the birth date or a
+	// dose date of the disease is not day-precise; step 2 adds implied doses
+	// and step 6 PRODUCT_NOT_IN_CATALOG.
 	a.Estimated = birth.precision != Day || slices.ContainsFunc(doses, func(g givenDose) bool { return g.imprecise })
 
 	// Step 1: a dose record whose date is unparseable, out of range, after
 	// today or before birth, a level-4 dose with a value, or a record with a
-	// product the rule set does not have, makes the disease ⚪ (A9, EQ27,
-	// Q35). Steps 2–9 are skipped. The ⚪ is a data ⚪ (step 10 layer 7)
-	// with the record reasons, sorted by record ID and then in path order.
-	// Layers 1–4 win over it in assess, and layer 5 here (stepOneTwo), each
-	// keeping these reasons as masked reasons (SAD §5.3 steps 1 and 10,
-	// issue #16 In scope 3 and 8, issue #18 In scope 5).
+	// product the rule set does not have, makes the disease ⚪ (A9). Steps 2–9
+	// are skipped. The ⚪ is a data ⚪ (step 10 layer 7) with the record reasons,
+	// sorted by record ID and then in path order. Layers 1–4 win over it in
+	// assess, and layer 5 here (stepOneTwo), each keeping these reasons as
+	// masked reasons (SAD §5.3 steps 1 and 10, issue #16 In scope 3 and 8,
+	// issue #18 In scope 5).
 	var bad []givenDose
 	for _, g := range doses {
 		if len(g.problems) > 0 {
@@ -709,37 +706,35 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 	return dz.twoReadings(a, birth, today, all, doses, possible, pc, later, applied)
 }
 
-// twoReadings evaluates doses, which hold the possibly extra records
-// possible (extraDoses), in two readings (SAD §5.3 step 2; issue #56, owner
-// decision Q132 (a)): C counts every possibly extra record and R removes
-// every one, as step 2 removes a certainly extra record. That is two runs
-// whatever the number of such records, not one per subset. Each reading
-// runs steps 2–9, step 4 and layers 5–7 on its own (walk); in R a removed
-// record stays a dose record for layers 6 and 7 and step 8 (all). In
-// neither reading does a possibly extra record count for SWITCHED_PRODUCT.
+// twoReadings evaluates doses, which hold the possibly extra records possible
+// (extraDoses), in two readings (SAD §5.3 step 2 "Two readings"; issue #56): C
+// counts every possibly extra record and R removes every one, as step 2 removes
+// a certainly extra record. That is two runs whatever the number of such
+// records, not one per subset. Each reading runs steps 2–9, step 4 and layers
+// 5–7 on its own (walk); in R a removed record stays a dose record for layers 6
+// and 7 and step 8 (all). In neither reading does a possibly extra record count
+// for SWITCHED_PRODUCT.
 //
-// When the readings agree (agree) the result is C's, with its seriesUsed
-// and ordinary checks (SAD §5.3 step 2 "Readings agree", spec F05.12 for
-// boosters). Layer 3 also reads the series it would read for R's own result,
-// when C has a seriesUsed (issue #81, Q164, Q181).
-// The rules need no union (Q180): one booster rule is in effect per
-// segment and equal keys mean both readings carried it or neither did.
-// Both judge SWITCHED_PRODUCT on the same records and share step 2's
-// extraDose rules, today's and those at each later B, since a later run
-// judges every record (all) there; readings that show the same next dose
-// ran every boundary up to the same overdue date (issue #97, Q257). Layers
-// 6 and 7 already ran with each reading's own earliestDue, so equal
-// buckets mean neither masked a definite result.
-// A C that stops at step 2 agrees only with an R that also has no next dose.
+// When the readings agree (agree) the result is C's, with its seriesUsed and
+// ordinary checks (SAD §5.3 step 2 "Readings agree", spec F05.12 for boosters).
+// Layer 3 also reads the series it would read for R's own result, when C has a
+// seriesUsed (issue #81). The rules need no union: one booster rule is in
+// effect per segment and equal keys mean both readings carried it or neither
+// did. Both judge SWITCHED_PRODUCT on the same records and share step 2's
+// extraDose rules, today's and those at each later B, since a later run judges
+// every record (all) there; readings that show the same next dose ran every
+// boundary up to the same overdue date (issue #97). Layers 6 and 7 already ran
+// with each reading's own earliestDue, so equal buckets mean neither masked a
+// definite result. A C that stops at step 2 agrees only with an R that also has
+// no next dose.
 //
-// When the keys, buckets, blocks or next doses differ, C's assessment
-// becomes a data ⚪ (layer 7) with no block, next dose or products, and
-// layer 3 reads C's set only (Q181). In either branch, R's NOT_ENTERED
-// joins C's reasons if absent, so step 11 keeps the disease pending when
-// either reading lists it (issue #81, Q179). On disagreement the reasons
-// are masked, with one DOSE_POSSIBLY_EXTRA{dose} per possibly extra record,
-// by record ID, after them. Each reading makes its own later runs, so both
-// report to later's test hook (onClean, issue #83).
+// When the keys, buckets, blocks or next doses differ, C's assessment becomes a
+// data ⚪ (layer 7) with no block, next dose or products, and layer 3 reads C's
+// set only. In either branch, R's NOT_ENTERED joins C's reasons if absent, so
+// step 11 keeps the disease pending when either reading lists it (issue #81).
+// On disagreement the reasons are masked, with one DOSE_POSSIBLY_EXTRA{dose}
+// per possibly extra record, by record ID, after them. Each reading makes its
+// own later runs, so both report to later's test hook (onClean, issue #83).
 func (dz diseaseModel) twoReadings(a Assessment, birth birthRange, today Date, all, doses, possible []givenDose, pc profileContext, later *laterCfg, applied []string) (Assessment, endResult, []string) {
 	removed := slices.DeleteFunc(slices.Clone(doses), func(g givenDose) bool {
 		return slices.ContainsFunc(possible, func(p givenDose) bool { return p.id == g.id })
@@ -748,9 +743,9 @@ func (dz diseaseModel) twoReadings(a Assessment, birth birthRange, today Date, a
 	applied = slices.Clip(applied)
 	aC, resC, apC := dz.walk(a, birth, today, all, doses, removed, pc, later, applied)
 	aR, resR, _ := dz.walk(a, birth, today, all, removed, removed, pc, later, applied)
-	// Step 11 reads both readings (issue #81, Q164, Q179): R's NOT_ENTERED
-	// joins C's reasons when C lacks it, in either branch, after C's reasons
-	// and before any DOSE_POSSIBLY_EXTRA, where C's own layer-6 code would be.
+	// Step 11 reads both readings (issue #81): R's NOT_ENTERED joins C's
+	// reasons when C lacks it, in either branch, after C's reasons and before
+	// any DOSE_POSSIBLY_EXTRA, where C's own layer-6 code would be.
 	if i := slices.IndexFunc(aR.Reasons, func(r Reason) bool { return r.Code == ReasonNotEntered }); i >= 0 && !hasReason(aC.Reasons, ReasonNotEntered) {
 		aC.Reasons = append(slices.Clip(aC.Reasons), aR.Reasons[i])
 	}
@@ -794,8 +789,8 @@ func sameNextDose(x, y *NextDose) bool {
 	return *x == *y
 }
 
-// readingKey is what twoReadings compares between its two readings (issue
-// #56, Q132 (a)): outOfAge, or completeness and the next dose number.
+// readingKey is what twoReadings compares between its two readings (issue #56):
+// outOfAge, or completeness and the next dose number.
 type readingKey struct {
 	out, complete bool
 	number        int
@@ -821,14 +816,14 @@ func readingKeyOf(a Assessment, res endResult) readingKey {
 	return k
 }
 
-// walk is assessBase from step 2's positions on, for one reading: doses
-// are the records it counts, switchable those that may name a known
-// product for SWITCHED_PRODUCT, and all every dose record that passed step
-// 1, for layers 6 and 7 and step 8's dated test. a holds step 1's
-// estimated; applied the extraDose rules of step 2, to which walk appends
-// the sameProduct and booster rules it applies and the rules of the later
-// runs that agreed (endResult.laterRules: their booster and extraDose
-// rules; issue #82, Q166, Q184; issue #97, Q254).
+// walk is assessBase from step 2's positions on, for one reading: doses are the
+// records it counts, switchable those that may name a known product for
+// SWITCHED_PRODUCT, and all every dose record that passed step 1, for layers 6
+// and 7 and step 8's dated test. a holds step 1's estimated; applied the
+// extraDose rules of step 2, to which walk appends the sameProduct and booster
+// rules it applies and the rules of the later runs that agreed
+// (endResult.laterRules: their booster and extraDose rules; issue #82; issue
+// #97).
 func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, doses, switchable []givenDose, pc profileContext, later *laterCfg, applied []string) (Assessment, endResult, []string) {
 	// Step 2: positions. The blocking outcomes do not depend on the series,
 	// so they are reported once; a step-2 ⚪ skips steps 3–9, like a step-1
@@ -848,28 +843,28 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 	if dz.recordOnly() {
 		return a, endResult{}, applied
 	}
-	// Step 3, effective dating: with no series in effect today the disease
-	// has no rule to judge the history against, even a history complete
-	// under a series that has ended (EQ26, issue #29 Q82). It is never
-	// dropped: ⚪ NO_SERIES_IN_EFFECT is the only reason of the walk,
-	// decided before the no-birth-date stop below, with no candidates, so
-	// no seriesUsed, products, next dose or IMPLIED_EARLIER_DOSES. Layers
-	// 1–4 still win over it (topLayers).
+	// Step 3, effective dating: with no series in effect today the disease has
+	// no rule to judge the history against, even a history complete under a
+	// series that has ended (issue #29). It is never dropped: ⚪
+	// NO_SERIES_IN_EFFECT is the only reason of the walk, decided before the
+	// no-birth-date stop below, with no candidates, so no seriesUsed, products,
+	// next dose or IMPLIED_EARLIER_DOSES. Layers 1–4 still win over it
+	// (topLayers).
 	if len(dz.series) == 0 {
 		a.Bucket, a.Reasons = BucketUnknown, []Reason{{Code: ReasonNoSeriesInEffect}}
 		return a, endResult{}, applied
 	}
-	// With no dose and no birth date, step 7 stops with NO_BIRTH_DATE
-	// whatever the series (EQ19), so no candidates are chosen.
+	// With no dose and no birth date, step 7 stops with NO_BIRTH_DATE whatever
+	// the series, so no candidates are chosen.
 	if len(doses) == 0 && !birth.known {
 		a.Bucket, a.Reasons = BucketUnknown, []Reason{{Code: ReasonNoBirthDate}}
 		return a, endResult{}, applied
 	}
 
-	// Step 3: the candidate series. Implied doses are unknown-product doses
-	// (Q30); whether there are any is decided from the records alone, with
-	// no series length. S3a's tiers give a union of product groups; start-age
-	// brackets then choose within each group (Q39).
+	// Step 3: the candidate series. Implied doses are unknown-product doses;
+	// whether there are any is decided from the records alone, with no series
+	// length. S3a's tiers give a union of product groups; start-age brackets
+	// then choose within each group.
 	var at func(birthEnd) endResult
 	implied := len(doses) > 0 && len(arr.forLength(math.MaxInt).implied) > 0
 	var free []string
@@ -883,9 +878,8 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 		// Doses given: the brackets are chosen once, from the age at dose 1,
 		// so both birth ends share the candidates.
 		cands, uncertain := dz.byAgeAtDoseOne(arr, dz.candidates(doses, implied), birth, today)
-		// IMPLIED_EARLIER_DOSES once, capped at the longest candidate after
-		// the bracket choice (issue #23, Q48 (a)): for one series, the S2
-		// output.
+		// IMPLIED_EARLIER_DOSES once, capped at the longest candidate after the
+		// bracket choice (issue #23): for one series, the S2 output.
 		longest := 0
 		for _, c := range cands {
 			longest = max(longest, dz.series[c].length)
@@ -903,7 +897,7 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 		}
 		// SWITCHED_PRODUCT once, right after SAFEST_SERIES, so a pre-step-4
 		// reason that step 4 never sorts or merges and that never changes the
-		// bucket. The rule can apply on a dose date or today (issue #61, Q152).
+		// bucket. The rule can apply on a dose date or today (issue #61).
 		if ids := dz.sameProductRules(birth, today, switchable); len(ids) > 0 && dz.switched(switchable) {
 			a.Reasons = append(a.Reasons, Reason{Code: ReasonSwitchedProduct})
 			applied = append(applied, ids...)
@@ -911,7 +905,7 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 		ev := dz.evaluate(arr, cands, today, free, false)
 		ev.pregnant = pc.preg.state == statePregnant
 		// Every implied dose counts as an unknown product (issue #15 In scope
-		// 6, Q30), as in the candidate rule above: one numbered above every
+		// 6), as in the candidate rule above: one numbered above every
 		// candidate's length widens the candidates although
 		// IMPLIED_EARLIER_DOSES does not list it.
 		ev.unknownProduct = dz.anyUnknownProduct(doses, implied)
@@ -920,18 +914,17 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 		// and the implied doses, and the last dose is read at position n.
 		at = dz.boosterAt(today, doses, arr.forLength(math.MaxInt), ev.at)
 	} else {
-		// No dose given: each birth date chooses its brackets from its own
-		// age today (EQ10); a date with none left is outOfAge (Q24). Since
-		// S4b the candidates already out of age are removed (A3).
-		// While pregnant, A3 runs on the non-live candidates first (issue
-		// #64 part 2, Q134 (a)).
+		// No dose given: each birth date chooses its brackets from its own age
+		// today; a date with none left is outOfAge. Since S4b the candidates
+		// already out of age are removed (A3). While pregnant, A3 runs on the
+		// non-live candidates first (issue #64 part 2).
 		pregnant := pc.preg.state == statePregnant
 		at = func(b birthEnd) endResult { return dz.noDoseResult(arr, b, today, today, pregnant) }
 	}
-	// Steps 7 and 8: each evaluated date's clean series next dose or
-	// booster next dose is checked through its overdue date (laterRuns,
-	// issues #36 and #61, Q155). runAt is also the history booster's
-	// check of the later segments' runs (issue #82, Q187).
+	// Steps 7 and 8: each evaluated date's clean series next dose or booster
+	// next dose is checked through its overdue date (laterRuns, issues #36 and
+	// #61). runAt is also the history booster's check of the later segments'
+	// runs (issue #82).
 	var runAt func(Date) func(birthEnd) endResult
 	if later != nil {
 		c := *later
@@ -949,14 +942,14 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 	dated := slices.ContainsFunc(all, func(g givenDose) bool { return g.dated })
 	at = dz.boosterOverHistory(pc, today, dated, later, runAt, dz.historyLayers(pc, len(all) > 0, at))
 
-	// Step 4: steps 5–9 at each end of the birth-date range, or once. With
-	// no dose given the range is also split where the start-age choice
-	// changes, and both ends of every sub-range are evaluated (PR #27).
-	// Every evaluated date also carries the whole range's ends, from which
-	// the maximum ages of the next dose are computed, and the older end of
-	// its sub-range (issue #28, Q65, Q73). With no dose given the range is
-	// also split where segment B's choice changes, for each boundary B that
-	// some evaluated date ran (splitAtB, issue #36).
+	// Step 4: steps 5–9 at each end of the birth-date range, or once. With no
+	// dose given the range is also split where the start-age choice changes,
+	// and both ends of every sub-range are evaluated (PR #27). Every evaluated
+	// date also carries the whole range's ends, from which the maximum ages of
+	// the next dose are computed, and the older end of its sub-range (issue
+	// #28). With no dose given the range is also split where segment B's choice
+	// changes, for each boundary B that some evaluated date ran (splitAtB,
+	// issue #36).
 	var res endResult
 	switch {
 	case !birth.known:
@@ -1002,11 +995,10 @@ func (dz diseaseModel) walk(a Assessment, birth birthRange, today Date, all, dos
 	a.Reasons = append(a.Reasons, res.reasons...)
 	a.Bucket, a.Block = res.bucket, res.block
 	a.Estimated = a.Estimated || res.estimated
-	// seriesUsed is the final result's candidates: the latest birth date's
-	// when the results differ (Q40), none for an outOfAge with no dose given
-	// (with doses given the doses fixed the candidates, Q74). While pregnant
-	// the live candidates the next dose skipped are left out (used, issue
-	// #64 part 2).
+	// seriesUsed is the final result's candidates: the latest birth date's when
+	// the results differ, none for an outOfAge with no dose given (with doses
+	// given the doses fixed the candidates). While pregnant the live candidates
+	// the next dose skipped are left out (used, issue #64 part 2).
 	if res.block != BlockOutOfAge || len(doses) > 0 {
 		for _, c := range res.used() {
 			a.SeriesUsed = append(a.SeriesUsed, dz.series[c].id)

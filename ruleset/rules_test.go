@@ -76,7 +76,7 @@ func TestValidateRules(t *testing.T) {
 			[]Problem{required("/rules/0/minInterval")}},
 		{"invalid minInterval", func(r []Rule) []Rule { r[0].MinInterval = &Span{N: -1, Unit: Weeks}; return r },
 			[]Problem{invalid("/rules/0/minInterval", Span{N: -1, Unit: Weeks}.String())}},
-		// A zero buffer is INVALID_VALUE, as DoseRule.buffer (Q89).
+		// A zero buffer is INVALID_VALUE, as DoseRule.buffer.
 		{"zero buffer", func(r []Rule) []Rule { r[0].Buffer = &Span{}; return r },
 			[]Problem{invalid("/rules/0/buffer", Span{}.String())}},
 		{"invalid buffer", func(r []Rule) []Rule { r[0].Buffer = &Span{N: 14, Unit: 'x'}; return r },
@@ -165,11 +165,11 @@ func ruleDate(t *testing.T, s string) *Date {
 	return &d
 }
 
-// TestValidateAfterSeriesInEffect: AFTER_SERIES_NOT_IN_EFFECT (issue #63,
-// Q137). rulesCase's booster b follows series s; its window [rF, rT) must
-// lie inside s's window [sF, sT), an absent bound being unbounded. The
-// check is skipped when afterSeries has another problem or either window
-// is empty. A finite validTo also gets the RULE_VALIDITY_BOUNDED Warn.
+// TestValidateAfterSeriesInEffect: AFTER_SERIES_NOT_IN_EFFECT (issue #63).
+// rulesCase's booster b follows series s; its window [rF, rT) must lie inside
+// s's window [sF, sT), an absent bound being unbounded. The check is skipped
+// when afterSeries has another problem or either window is empty. A finite
+// validTo also gets the RULE_VALIDITY_BOUNDED Warn.
 func TestValidateAfterSeriesInEffect(t *testing.T) {
 	t.Parallel()
 	notInEffect := Problem{Code: AfterSeriesNotInEffect, Severity: Reject, Path: "/rules/0/afterSeries", Params: ProblemParams{ID: "s"}}
@@ -213,11 +213,11 @@ func TestValidateAfterSeriesInEffect(t *testing.T) {
 	}
 }
 
-// TestValidateRuleValidityBounded: the RULE_VALIDITY_BOUNDED Warn (issue
-// #63, Q135 (a)) on a booster, extraDose or sameProduct rule with a valid,
-// finite validTo and a window that is not empty; never on a prePregnancy
-// rule. rulesCase's product is made live, so a prePregnancy rule gets no
-// PRE_PREGNANCY_NO_LIVE_PRODUCT Warn.
+// TestValidateRuleValidityBounded: the RULE_VALIDITY_BOUNDED Warn (issue #63)
+// on a booster, extraDose or sameProduct rule with a valid, finite validTo and
+// a window that is not empty; never on a prePregnancy rule. rulesCase's product
+// is made live, so a prePregnancy rule gets no PRE_PREGNANCY_NO_LIVE_PRODUCT
+// Warn.
 func TestValidateRuleValidityBounded(t *testing.T) {
 	t.Parallel()
 	bounded := func(i int) Problem {
@@ -285,11 +285,10 @@ const infoOnlyCase = `{
 
 // TestValidateInfoOnly: a rule of any kind and a series on an infoOnly or
 // pregnancyInfoOnly disease are rejected with INVALID_VALUE and no params
-// (issue #63, Q139 (a)); pregnancyConsider is rejected only on a
-// pregnancyInfoOnly disease and is valid on an infoOnly one, where it adds
-// IN_PREGNANCY to the infoOnly block (Q141). A scheduling outside
-// the enum counts as scheduled here (it has its own Reject), and for a
-// repeated disease ID the first disease wins.
+// (issue #63); pregnancyConsider is rejected only on a pregnancyInfoOnly
+// disease and is valid on an infoOnly one, where it adds IN_PREGNANCY to the
+// infoOnly block. A scheduling outside the enum counts as scheduled here (it
+// has its own Reject), and for a repeated disease ID the first disease wins.
 func TestValidateInfoOnly(t *testing.T) {
 	t.Parallel()
 	invalid := func(path string) Problem { return Problem{Code: InvalidValue, Severity: Reject, Path: path} }

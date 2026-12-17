@@ -15,7 +15,7 @@ xargs -0 sh -c '
     failed=0
     for file do
         case "$file" in
-            *.go|go.sum|*/go.sum|.github/*|docs/research/*|docs/decision-index.md)
+            *.gen.go|apps/api/internal/store/ent/*|go.sum|*/go.sum|docs/research/*|docs/decision-index.md)
                 continue
                 ;;
         esac

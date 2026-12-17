@@ -7,15 +7,15 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// Engine tests of dose 1's limits from brackets above (issue #46, Q146).
+// Engine tests of dose 1's limits from brackets above (issue #46).
 
-// TestNoDoseCappedByBracketAbove (SAD §5.3 steps 3 and 7, Q146): a is
-// chosen on 2003-01-23. E = birth + 9y = 2009-05-27 and Du = birth + 16y =
-// 2016-05-27. b2's entry is birth + 15y = 2015-05-27 and its last day is
-// birth + 186m − 1 = 2015-11-26. X takes the later of entry − 1 and that
-// last day, so Du and O are capped at 2015-11-26. On entry, b2 is chosen
-// and gives the same dates, now upcoming. The day after the cap is out of
-// age because F = today is past b2's limit.
+// TestNoDoseCappedByBracketAbove (SAD §5.3 steps 3 and 7): a is chosen on
+// 2003-01-23. E = birth + 9y = 2009-05-27 and Du = birth + 16y = 2016-05-27.
+// b2's entry is birth + 15y = 2015-05-27 and its last day is birth + 186m − 1 =
+// 2015-11-26. X takes the later of entry − 1 and that last day, so Du and O are
+// capped at 2015-11-26. On entry, b2 is chosen and gives the same dates, now
+// upcoming. The day after the cap is out of age because F = today is past b2's
+// limit.
 func TestNoDoseCappedByBracketAbove(t *testing.T) {
 	t.Parallel()
 	doses := []ruleset.DoseRule{rule(t, "P9Y", "", "", ruleset.FromBirth, "P16Y")}
@@ -40,8 +40,8 @@ func TestNoDoseCappedByBracketAbove(t *testing.T) {
 	})
 }
 
-// TestNoDoseLaterRunCappedByBracketAbove (SAD §5.3 step 7, Q104 (a), Q146):
-// today's segment has only b, with E = birth + 9y = 2009-05-27, Du = birth
+// TestNoDoseLaterRunCappedByBracketAbove (SAD §5.3 step 7): today's segment has
+// only b, with E = birth + 9y = 2009-05-27, Du = birth
 // + 16y = 2016-05-27 and O = Du + 7d = 2016-06-03. The run at B =
 // 2003-02-01 chooses a at age 2y8m. Its X is b2's last day, birth + 186m
 // − 1 = 2015-11-26, later than entry − 1 = 2015-05-26. The earliest L_k*
@@ -67,8 +67,8 @@ func TestNoDoseLaterRunCappedByBracketAbove(t *testing.T) {
 	})
 }
 
-// TestBracketAboveCannotCompleteOnEntry (SAD §5.3 steps 3, 5 and 7, Q146):
-// E = birth + 9y = 2009-05-27. b2's one-dose completion limit is birth +
+// TestBracketAboveCannotCompleteOnEntry (SAD §5.3 steps 3, 5 and 7): E = birth
+// + 9y = 2009-05-27. b2's one-dose completion limit is birth +
 // 179m − 1 = 2015-04-26, before entry at birth + 15y = 2015-05-27, so X
 // caps a's Du and O at entry − 1 = 2015-05-26. A dose then completes a.
 // A dose one day later falls under b2 and fails maxAgeComplete.
@@ -96,11 +96,11 @@ func TestBracketAboveCannotCompleteOnEntry(t *testing.T) {
 	})
 }
 
-// TestBracketAbovePassedByF (SAD §5.3 steps 3 and 7, Q146): c is chosen in
-// March 2024 but its minAge makes F_c = E = birth + 20m = 2025-09-01.
-// The reach of c1 ends at birth + 18m = 2025-07-01, so X skips it and
-// reads c2, which has no limit. Du = E and O = Du + 7d = 2025-09-08.
-// A dose on Du meets c2's minimum of birth + 12m and completes c2.
+// TestBracketAbovePassedByF (SAD §5.3 steps 3 and 7): c is chosen in March 2024
+// but its minAge makes F_c = E = birth + 20m = 2025-09-01. The reach of c1 ends
+// at birth + 18m = 2025-07-01, so X skips it and reads c2, which has no limit.
+// Du = E and O = Du + 7d = 2025-09-08. A dose on Du meets c2's minimum of birth
+// + 12m and completes c2.
 func TestBracketAbovePassedByF(t *testing.T) {
 	t.Parallel()
 	first := []ruleset.DoseRule{rule(t, "P20M", "", "", ruleset.FromBirth, "P20M")}
@@ -123,9 +123,9 @@ func TestBracketAbovePassedByF(t *testing.T) {
 	})
 }
 
-// TestBracketAboveWithoutLimit (SAD §5.3 step 7, Q146): a is chosen and
-// b2 has no maximum age, so X is absent. E = birth + 9y = 2009-05-27,
-// Du = birth + 16y = 2016-05-27 and O = Du + 7d = 2016-06-03.
+// TestBracketAboveWithoutLimit (SAD §5.3 step 7): a is chosen and b2 has no
+// maximum age, so X is absent. E = birth + 9y = 2009-05-27, Du = birth + 16y =
+// 2016-05-27 and O = Du + 7d = 2016-06-03.
 func TestBracketAboveWithoutLimit(t *testing.T) {
 	t.Parallel()
 	doses := []ruleset.DoseRule{rule(t, "P9Y", "", "", ruleset.FromBirth, "P16Y")}
@@ -140,12 +140,12 @@ func TestBracketAboveWithoutLimit(t *testing.T) {
 	})
 }
 
-// TestBracketAboveImpreciseBirth (SAD §5.3 steps 4 and 7, Q65, Q73,
-// Q146): a is chosen throughout May 2000, so b_old = b_s = 2000-05-01
-// and b_late = 2000-05-31. The later end gives E = b_late + 9y =
-// 2009-05-31 and Du = b_late + 16y = 2016-05-31. X takes the later of
-// entry − 1 = b_s + 15y − 1 = 2015-04-30 and b_old + 186m − 1 =
-// 2015-10-31. Both ends cap Du and O at 2015-10-31 and agree.
+// TestBracketAboveImpreciseBirth (SAD §5.3 steps 4 and 7): a is chosen
+// throughout May 2000, so b_old = b_s = 2000-05-01 and b_late = 2000-05-31. The
+// later end gives E = b_late + 9y = 2009-05-31 and Du = b_late + 16y =
+// 2016-05-31. X takes the later of entry − 1 = b_s + 15y − 1 = 2015-04-30 and
+// b_old + 186m − 1 = 2015-10-31. Both ends cap Du and O at 2015-10-31 and
+// agree.
 func TestBracketAboveImpreciseBirth(t *testing.T) {
 	t.Parallel()
 	doses := []ruleset.DoseRule{rule(t, "P9Y", "", "", ruleset.FromBirth, "P16Y")}
@@ -161,11 +161,11 @@ func TestBracketAboveImpreciseBirth(t *testing.T) {
 	})
 }
 
-// TestTwoBracketsAbove (SAD §5.3 step 7, Q146): z enters at birth + 18y
-// = 2018-05-27 and its last day is birth + 222m − 1 = 2018-11-26, so
-// X(z) = 2018-11-26. m has no limit and its entry − 1 is 2015-05-26, so
-// X(m) carries X(z) to a. E = birth + 9y = 2009-05-27, and Du = birth +
-// 19y = 2019-05-27 and O are both capped at 2018-11-26.
+// TestTwoBracketsAbove (SAD §5.3 step 7): z enters at birth + 18y = 2018-05-27
+// and its last day is birth + 222m − 1 = 2018-11-26, so X(z) = 2018-11-26. m
+// has no limit and its entry − 1 is 2015-05-26, so X(m) carries X(z) to a. E =
+// birth + 9y = 2009-05-27, and Du = birth + 19y = 2019-05-27 and O are both
+// capped at 2018-11-26.
 func TestTwoBracketsAbove(t *testing.T) {
 	t.Parallel()
 	doses := []ruleset.DoseRule{rule(t, "P9Y", "", "", ruleset.FromBirth, "P19Y")}

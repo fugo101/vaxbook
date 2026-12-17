@@ -1,9 +1,9 @@
 package engine
 
-// "The rule in effect on its dose date or today" (SAD §5.3 step 5, F05.10
-// "Rule versions", EQ26; issue #29 In scope 3, Q77, Q93–Q96): a dated dose
-// in the series of today's candidate c counts when it meets c, or a version
-// of c (version) in effect on its date.
+// "The rule in effect on its dose date or today" (SAD §5.3 step 5, F05.10 "Rule
+// versions"; issue #29 In scope 3): a dated dose in the series of today's
+// candidate c counts when it meets c, or a version of c (version) in effect on
+// its date.
 
 // sev is a dose verdict's severity: the worse of its minimum verdict and
 // its maximum-age verdict.
@@ -17,9 +17,9 @@ func (d doseVerdict) sev() verdict {
 	return d.minV
 }
 
-// verdictAt is the S4a verdict of a dose on x at position pos under s at
-// birth end b (Q62): the minimum checks by best plan, with s's tolerance,
-// against pd and first, and s's own maximum ages.
+// verdictAt is the S4a verdict of a dose on x at position pos under s at birth
+// end b: the minimum checks by best plan, with s's tolerance, against pd and
+// first, and s's own maximum ages.
 func (s seriesModel) verdictAt(pos int, b birthEnd, x Range, pd predecessor, first *Range) doseVerdict {
 	return s.splitVerdictAt(pos, b, b, x, pd, first)
 }
@@ -29,7 +29,7 @@ func (s seriesModel) verdictAt(pos int, b birthEnd, x Range, pd predecessor, fir
 // lenient reading of a birth range: a minimum age is reached first from the
 // oldest birth date and a maximum age passed last from the latest, and the
 // intervals do not read the birth date. A dose that some birth date of the
-// range passes therefore passes it (Q107).
+// range passes therefore passes it.
 func (s seriesModel) splitVerdictAt(pos int, minB, maxB birthEnd, x Range, pd predecessor, first *Range) doseVerdict {
 	v, checks := s.checkWith(pos, minB, x, pd, first, gapBound{})
 	dv := doseVerdict{minV: v, minChecks: checks}
@@ -37,7 +37,7 @@ func (s seriesModel) splitVerdictAt(pos int, minB, maxB birthEnd, x Range, pd pr
 	return dv
 }
 
-// match is how a version's bracket matches the age at dose 1 (Q93).
+// match is how a version's bracket matches the age at dose 1.
 type match uint8
 
 const (
@@ -46,14 +46,13 @@ const (
 	matchCertain               // certainly contains it: its verdict counts
 )
 
-// bracketMatch matches version v's bracket against the age at dose 1, over
-// the birth range [b_old, b_late] (Q93, Q95). The bracket covers its reach
-// in its own segment, [floor, max) as compiled there, and a series alone in
-// its group there covers every age (C8). It certainly contains the age when
-// every birth date of the range and every day of dose 1's range firstBr
-// lie in the reach, and possibly when some do (bracket.mayContain). With no
-// birth date a bracketed version is possible. datedVerdict always passes a
-// dose-1 range (Q106).
+// bracketMatch matches version v's bracket against the age at dose 1, over the
+// birth range [b_old, b_late]. The bracket covers its reach in its own segment,
+// [floor, max) as compiled there, and a series alone in its group there covers
+// every age (C8). It certainly contains the age when every birth date of the
+// range and every day of dose 1's range firstBr lie in the reach, and possibly
+// when some do (bracket.mayContain). With no birth date a bracketed version is
+// possible. datedVerdict always passes a dose-1 range.
 func bracketMatch(v version, b birthEnd, firstBr Range) match {
 	br := v.s.start
 	switch {
@@ -80,26 +79,25 @@ func bracketMatch(v version, b birthEnd, firstBr Range) match {
 //
 //   - c's own S4a verdict on all of x is vc. Without versions, or when vc is
 //     OK, it is the verdict.
-//   - x is split at the versions' segment bounds. On each part, c is judged
-//     on the part at b, and each version d whose segment holds the part,
-//     that applies to the dose's product (Q94, Q116) and to position pos
-//     (Q96), and whose bracket matches (Q93, Q95) is judged on the part at
-//     b_old and b_late (at b with no birth date), with d's rule, tolerance
-//     and maximum ages from its own segment. Dose 1's range for the match is
-//     the part itself for pos 1, else firstBr, else [b_old, x.Hi]: with no
-//     dose 1 counted, dose 1 lies between birth and the dose being judged
-//     (Q106).
+//   - x is split at the versions' segment bounds. On each part, c is judged on
+//     the part at b, and each version d whose segment holds the part, that
+//     applies to the dose's product and to position pos, and whose bracket
+//     matches is judged on the part at b_old and b_late (at b with no birth
+//     date), with d's rule, tolerance and maximum ages from its own segment.
+//     Dose 1's range for the match is the part itself for pos 1, else firstBr,
+//     else [b_old, x.Hi]: with no dose 1 counted, dose 1 lies between birth and
+//     the dose being judged.
 //   - A certain version that passes at both ends is a certain verdict: the
 //     worse of its two. The part's verdict is the best certain one (the
-//     smallest severity; a tie goes to c, then rule-set order). A version
-//     that passes for some birth date of the range but not at both ends, or
-//     a possible version that passes for some, counts as possible (Q93,
-//     Q107): when the part's verdict is definite it is demoted, every
-//     definite check turning possible, and a possible version never makes a
-//     part OK. "Passes for some birth date" is read leniently: at either end,
-//     or with its minimums at b_old and its maximum ages at b_late
-//     (splitVerdictAt), so a version that fails its minimum age at b_late and
-//     its maximum age at b_old, and passes between, softens too.
+//     smallest severity; a tie goes to c, then rule-set order). A version that
+//     passes for some birth date of the range but not at both ends, or a
+//     possible version that passes for some, counts as possible: when the
+//     part's verdict is definite it is demoted, every definite check turning
+//     possible, and a possible version never makes a part OK. "Passes for some
+//     birth date" is read leniently: at either end, or with its minimums at
+//     b_old and its maximum ages at b_late (splitVerdictAt), so a version that
+//     fails its minimum age at b_late and its maximum age at b_old, and passes
+//     between, softens too.
 //   - The parts combine to OK when all are OK, definite when all are
 //     definite (their checks unioned per kind), else possible (every check
 //     failed in some part). The verdict is the better of that and vc (a tie
@@ -191,10 +189,10 @@ func (s seriesModel) datedVerdict(pos int, b birthEnd, x Range, pd predecessor, 
 	return vc
 }
 
-// combineParts combines the verdicts of the parts of a dose range: OK when
-// all are OK, definite when all are definite (the definite minimum checks
-// and the definite maximum-age checks each unioned), else possible, with
-// every check failed in some part (Q77).
+// combineParts combines the verdicts of the parts of a dose range: OK when all
+// are OK, definite when all are definite (the definite minimum checks and the
+// definite maximum-age checks each unioned), else possible, with every check
+// failed in some part.
 func combineParts(parts []doseVerdict) doseVerdict {
 	if len(parts) == 1 {
 		return parts[0]

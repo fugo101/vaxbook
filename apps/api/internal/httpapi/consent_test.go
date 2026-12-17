@@ -114,9 +114,8 @@ func (h *harness) at() string {
 
 // TestConsentGrantAndWithdraw walks each kind through a grant, a repeated
 // grant, a new text version, a withdrawal, a repeated withdrawal and the
-// withdrawal of a grant whose text is no longer current (Q228, Q281, Q283).
-// After each step the answer, the kind's entry in /me, the stored rows and
-// Has agree.
+// withdrawal of a grant whose text is no longer current. After each step the
+// answer, the kind's entry in /me, the stored rows and Has agree.
 func TestConsentGrantAndWithdraw(t *testing.T) {
 	t.Parallel()
 	for _, kind := range consent.Kinds() {
@@ -146,7 +145,7 @@ func TestConsentGrantAndWithdraw(t *testing.T) {
 			grant := func(version string) *httptest.ResponseRecorder {
 				return h.postConsent(token, map[string]string{"kind": string(kind), "action": "grant", "text_version": version})
 			}
-			// A withdrawal ignores the version it is sent (Q281).
+			// A withdrawal ignores the version it is sent.
 			withdraw := func() *httptest.ResponseRecorder {
 				return h.postConsent(token, map[string]string{"kind": string(kind), "action": "withdraw", "text_version": "ignored"})
 			}
@@ -158,7 +157,7 @@ func TestConsentGrantAndWithdraw(t *testing.T) {
 			h.clock.Advance(time.Minute)
 			step("same grant again", grant("1"), granted, k+" grant 1")
 
-			// A new text: the old grant stays in force (Q283).
+			// A new text: the old grant stays in force.
 			v2 := consent.Current()
 			v2.StoreHealthData, v2.EmailReminders = "2", "2"
 			h.useVersions(v2)
@@ -388,8 +387,8 @@ func TestConsentIsPerAccount(t *testing.T) {
 	}
 }
 
-// TestHasReadsTheCallersTransaction: Has reads in the transaction it is
-// given, so it sees what that transaction wrote (Q282).
+// TestHasReadsTheCallersTransaction: Has reads in the transaction it is given,
+// so it sees what that transaction wrote.
 func TestHasReadsTheCallersTransaction(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -504,9 +503,9 @@ func TestVerifyReturnsConsentState(t *testing.T) {
 // accounts in EXCLUSIVE mode, which blocks FOR UPDATE, FOR SHARE and the
 // foreign key check of an insert (all ROW SHARE) but not plain reads, so the
 // session lookups pass. Both grants wait on the account lock; once both wait,
-// the test lets them go. The account row lock serialises them (Q282), so the
-// second sees the first's row and writes nothing. Without it, both read "not
-// granted" before they wait at the foreign key check, and both write.
+// the test lets them go. The account row lock serialises them, so the second
+// sees the first's row and writes nothing. Without it, both read "not granted"
+// before they wait at the foreign key check, and both write.
 func TestConcurrentGrantsWriteOneRow(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -547,9 +546,9 @@ func TestConcurrentGrantsWriteOneRow(t *testing.T) {
 }
 
 // TestAccountDeletionNeedsConsentRecordsGone: consent records do not cascade
-// (SAD §6.1, Q280), so deleting an account that has them fails on the foreign
-// key; once they are deleted, the account's disclaimer acceptances and
-// sessions go with it.
+// (SAD §6.1), so deleting an account that has them fails on the foreign key;
+// once they are deleted, the account's disclaimer acceptances and sessions go
+// with it.
 func TestAccountDeletionNeedsConsentRecordsGone(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

@@ -1,8 +1,8 @@
 package ruleset
 
 // MinAgeImplied reports whether dose k (1-based) of p has no minimum age, or
-// one implied by dose 1's minimum age plus the minimum intervals of doses
-// 2…k (SAD §5.2, EQ19):
+// one implied by dose 1's minimum age plus the minimum intervals of doses 2…k
+// (SAD §5.2):
 //
 //	minAge_k ≤ minAge_1 + Σ minInterval_j, j = 2…k (a missing interval counts 0)
 //

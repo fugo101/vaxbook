@@ -66,17 +66,17 @@ func mayNotComplete(day string) engine.Reason {
 
 var fullBirthDate = engine.Reason{Code: engine.ReasonBirthDateImprecise, Params: engine.ReasonParams{Hint: engine.HintFullBirthDate}}
 
-// TestLastAllowedDayFromFirstAnchor (issue #28 Q70) end to end: a 4-dose
-// generic series (dose 1 minAge 9y; doses 2–4 minInterval 4w; dose 4 also
+// TestLastAllowedDayFromFirstAnchor (issue #28) end to end: a 4-dose generic
+// series (dose 1 minAge 9y; doses 2–4 minInterval 4w; dose 4 also
 // minIntervalFromFirst 6m; maxAgeComplete 15y), birth 2010-01-01, so L =
-// 2024-12-31. r1 numbered 1 with an unknown date, r2 numbered 2 on
-// 2024-08-01, today 2024-09-01. k = 3, and the first-dose anchor is r2,
-// the EQ20c stand-in: dose 4 is at least 2024-08-01 + 6m = 2025-02-01 > L,
-// so no day for dose 3 leaves room (C_3 impossible), while dose 3 itself
-// is in age: E = r2 + 4w = 08-29, Du = r2 + 1m = 09-01, O = 09-08, F =
-// 09-01 ≤ Lim = L → SERIES_MAY_NOT_COMPLETE{2024-12-31}, nothing lowered,
-// 🟠. Without the stand-in C_3 would be L − 4w; the stand-in can only move
-// it earlier. r2 is behind an undated slot: INTERVAL_UNVERIFIABLE.
+// 2024-12-31. r1 numbered 1 with an unknown date, r2 numbered 2 on 2024-08-01,
+// today 2024-09-01. k = 3, and the first-dose anchor is r2, the first-dose
+// stand-in: dose 4 is at least 2024-08-01 + 6m = 2025-02-01 > L, so no day for
+// dose 3 leaves room (C_3 impossible), while dose 3 itself is in age: E = r2 +
+// 4w = 08-29, Du = r2 + 1m = 09-01, O = 09-08, F = 09-01 ≤ Lim = L →
+// SERIES_MAY_NOT_COMPLETE{2024-12-31}, nothing lowered, 🟠. Without the stand-in
+// C_3 would be L − 4w; the stand-in can only move it earlier. r2 is behind an
+// undated slot: INTERVAL_UNVERIFIABLE.
 func TestLastAllowedDayFromFirstAnchor(t *testing.T) {
 	t.Parallel()
 	prev := func(fromFirst string) ruleset.DoseRule {
@@ -94,12 +94,12 @@ func TestLastAllowedDayFromFirstAnchor(t *testing.T) {
 	})
 }
 
-// TestFromFirstOvershootsLastDay (Q70): an HPV-like generic series (dose 1
-// minAge 9y; dose 2 minInterval 4w; dose 3 minInterval 12w and
-// minIntervalFromFirst 5m; maxAgeComplete 15y), birth 2010-01-01, L =
-// 2024-12-31. r1 on 2024-09-01, today 2024-10-01: dose 3 is at least r1 +
-// 5m = 2025-02-01 > L, so C_2 is impossible. Dose 2: E = r1 + 4w = 09-29,
-// Du = r1 + 1m = 10-01, O = 10-08, F = 10-01 ≤ Lim = L → case 2, 🟠.
+// TestFromFirstOvershootsLastDay (SAD §5.3 step 7 "Otherwise compute next
+// dose"): an HPV-like generic series (dose 1 minAge 9y; dose 2 minInterval 4w;
+// dose 3 minInterval 12w and minIntervalFromFirst 5m; maxAgeComplete 15y),
+// birth 2010-01-01, L = 2024-12-31. r1 on 2024-09-01, today 2024-10-01: dose 3
+// is at least r1 + 5m = 2025-02-01 > L, so C_2 is impossible. Dose 2: E = r1 +
+// 4w = 09-29, Du = r1 + 1m = 10-01, O = 10-08, F = 10-01 ≤ Lim = L → case 2, 🟠.
 func TestFromFirstOvershootsLastDay(t *testing.T) {
 	t.Parallel()
 	s := oneDiseaseSnapshot(nil, qSeries(t, "q-1", "", "", "P15Y", []ruleset.DoseRule{
@@ -115,8 +115,8 @@ func TestFromFirstOvershootsLastDay(t *testing.T) {
 	})
 }
 
-// TestLastAllowedDayImpreciseInputs (issue #28 Definitions, Q70): C_c,k
-// takes the imprecise inputs at the end that can only move it earlier.
+// TestLastAllowedDayImpreciseInputs (issue #28 Definitions): C_c,k takes the
+// imprecise inputs at the end that can only move it earlier.
 //   - Dose 1 is step 7's first-dose anchor at its R.Hi. A generic 3-dose
 //     series (dose 1 minAge 9y; dose 2 minInterval 4w, due previous + 1m;
 //     dose 3 minInterval 12w and minIntervalFromFirst 29w; maxAgeComplete
@@ -166,15 +166,15 @@ func TestLastAllowedDayImpreciseInputs(t *testing.T) {
 	})
 }
 
-// TestCappedAtForwardChainDay (Q70): the cap day of case 1 is L_k from the
-// forward chain, not Lim, when a later dose still needs room. A generic
-// 3-dose series (dose 1 minAge 6w; doses 2 and 3 minInterval 4w; dose 2 due
-// previous + 10m; maxAgeComplete 1y), birth 2026-01-01, so L = 2026-12-31.
-// r1 on 03-01, today 07-01. Dose 2: E = 03-29, Du = 2027-01-01, O =
-// 2027-01-08. C_2 = L − 4w = 12-03, the last day from which dose 3 still
-// fits by L, so L_2 = 12-03 < Lim = L. F = 07-01 ≤ L_2 → Du = O = 12-03,
-// lowered, with DUE_CAPPED_BY_MAX_AGE{12-03}; due within 6 months → 🟡.
-// Capping at Lim would show 12-31, from which dose 3 cannot be completed.
+// TestCappedAtForwardChainDay (SAD §5.3 step 7 "Otherwise compute next dose"):
+// the cap day of case 1 is L_k from the forward chain, not Lim, when a later
+// dose still needs room. A generic 3-dose series (dose 1 minAge 6w; doses 2 and
+// 3 minInterval 4w; dose 2 due previous + 10m; maxAgeComplete 1y), birth
+// 2026-01-01, so L = 2026-12-31. r1 on 03-01, today 07-01. Dose 2: E = 03-29,
+// Du = 2027-01-01, O = 2027-01-08. C_2 = L − 4w = 12-03, the last day from
+// which dose 3 still fits by L, so L_2 = 12-03 < Lim = L. F = 07-01 ≤ L_2 → Du
+// = O = 12-03, lowered, with DUE_CAPPED_BY_MAX_AGE{12-03}; due within 6 months
+// → 🟡. Capping at Lim would show 12-31, from which dose 3 cannot be completed.
 func TestCappedAtForwardChainDay(t *testing.T) {
 	t.Parallel()
 	s := oneDiseaseSnapshot(nil, qSeries(t, "q-1", "", "", "P1Y", []ruleset.DoseRule{
@@ -190,14 +190,14 @@ func TestCappedAtForwardChainDay(t *testing.T) {
 	})
 }
 
-// TestCappedEndsDisagree (Q68): a generic 2-dose series whose dose 2 counts
-// from birth (offset 179m, minInterval 4w; maxAgeComplete 15y), birth
-// 2010-01 (month), so L = 2024-12-31 from b_old at both ends. r1 on
-// 2024-06-01, today 2024-07-01. Older end: Du = 2024-12-01, O = 12-08,
-// both ≤ L → 🟡, uncapped. Later end (01-31): Du = 12-31, O = 2025-01-07 →
-// O lowered to 12-31 → 🟡 with DUE_CAPPED_BY_MAX_AGE. A capped and an
-// uncapped result disagree → ⚪ BIRTH_DATE_IMPRECISE{fullBirthDate} with the
-// later end's cap reason.
+// TestCappedEndsDisagree (SAD §5.3 step 4 "Evaluate at both ends of the
+// birth-date range and compare"): a generic 2-dose series whose dose 2 counts
+// from birth (offset 179m, minInterval 4w; maxAgeComplete 15y), birth 2010-01
+// (month), so L = 2024-12-31 from b_old at both ends. r1 on 2024-06-01, today
+// 2024-07-01. Older end: Du = 2024-12-01, O = 12-08, both ≤ L → 🟡, uncapped.
+// Later end (01-31): Du = 12-31, O = 2025-01-07 → O lowered to 12-31 → 🟡 with
+// DUE_CAPPED_BY_MAX_AGE. A capped and an uncapped result disagree → ⚪
+// BIRTH_DATE_IMPRECISE{fullBirthDate} with the later end's cap reason.
 func TestCappedEndsDisagree(t *testing.T) {
 	t.Parallel()
 	s := oneDiseaseSnapshot(nil, qSeries(t, "q-1", "", "", "P15Y", []ruleset.DoseRule{
@@ -212,15 +212,15 @@ func TestCappedEndsDisagree(t *testing.T) {
 	})
 }
 
-// TestCappedSubRangesDifferentLastDays (SAD §5.3 steps 4 and 7, issue #46,
-// Q146): birth 2023 (year), today 2024-12-10, and b_old = 2023-01-01. The
-// range splits at 2023-12-11, with q-b before it and q-a from it. For q-a,
-// E = b_late + 6w = 2024-02-11, so F_c = today, before q-b's reach ends at
-// b_late + 24m = 2025-12-31. q-b's entry − 1 = b_s + 12m − 1 = 2024-12-10.
-// Its L_1 is min(b_old + 24m − 1, b_s + 24m − 1) = min(2024-12-31,
-// 2025-12-10), so X takes 2024-12-31. This tightens q-a's own limit of
-// b_old + 105w − 1 = 2025-01-04. Before #46 the sub-ranges capped on
-// different days. Now both cap Du and O at 2024-12-31 and agree (due).
+// TestCappedSubRangesDifferentLastDays (SAD §5.3 steps 4 and 7, issue #46):
+// birth 2023 (year), today 2024-12-10, and b_old = 2023-01-01. The range splits
+// at 2023-12-11, with q-b before it and q-a from it. For q-a, E = b_late + 6w =
+// 2024-02-11, so F_c = today, before q-b's reach ends at b_late + 24m =
+// 2025-12-31. q-b's entry − 1 = b_s + 12m − 1 = 2024-12-10. Its L_1 is
+// min(b_old + 24m − 1, b_s + 24m − 1) = min(2024-12-31, 2025-12-10), so X takes
+// 2024-12-31. This tightens q-a's own limit of b_old + 105w − 1 = 2025-01-04.
+// Before #46 the sub-ranges capped on different days. Now both cap Du and O at
+// 2024-12-31 and agree (due).
 func TestCappedSubRangesDifferentLastDays(t *testing.T) {
 	t.Parallel()
 	qa := qSeries(t, "q-a", "", "", "P105W", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, "P13M")})
@@ -237,14 +237,14 @@ func TestCappedSubRangesDifferentLastDays(t *testing.T) {
 	})
 }
 
-// TestCappedSubRangesDifferentLastDaysGroupMax (SAD §5.3 steps 4 and 7,
-// issue #28 In scope 3, Q150): the same split at 2023-12-11, with only the
-// group's last bracket max P24M on q-b. On the older sub-range, q-b caps
-// at b_s + 24m − 1 = 2024-12-31, before its due at b_late + 24m. On the
-// later sub-range, X is max(q-b's entry − 1, b_s + 24m − 1) =
-// max(2024-12-10, 2025-12-10), so q-a still caps at its own limit,
-// b_old + 105w − 1 = 2025-01-04. Different last days give
-// BIRTH_DATE_IMPRECISE{fullBirthDate}, with both cap reasons, latest first.
+// TestCappedSubRangesDifferentLastDaysGroupMax (SAD §5.3 steps 4 and 7, issue
+// #28 In scope 3): the same split at 2023-12-11, with only the group's last
+// bracket max P24M on q-b. On the older sub-range, q-b caps at b_s + 24m − 1 =
+// 2024-12-31, before its due at b_late + 24m. On the later sub-range, X is
+// max(q-b's entry − 1, b_s + 24m − 1) = max(2024-12-10, 2025-12-10), so q-a
+// still caps at its own limit, b_old + 105w − 1 = 2025-01-04. Different last
+// days give BIRTH_DATE_IMPRECISE{fullBirthDate}, with both cap reasons, latest
+// first.
 func TestCappedSubRangesDifferentLastDaysGroupMax(t *testing.T) {
 	t.Parallel()
 	qa := qSeries(t, "q-a", "", "", "P105W", []ruleset.DoseRule{rule(t, "P6W", "", "", ruleset.FromBirth, "P13M")})
@@ -277,9 +277,9 @@ func TestCappedOnTrack(t *testing.T) {
 }
 
 // TestTwoOutOfAgeEndsWithDoses: minimal-max-age-complete, birth 2006-06
-// (month), r1 za on 2026-01-01, today 2026-07-15: past L at both ends
-// (05-31 from b_old; the later end's own L^b is 06-29), certain at both →
-// outOfAge once, with seriesUsed (Q74).
+// (month), r1 za on 2026-01-01, today 2026-07-15: past L at both ends (05-31
+// from b_old; the later end's own L^b is 06-29), certain at both → outOfAge
+// once, with seriesUsed.
 func TestTwoOutOfAgeEndsWithDoses(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "minimal-max-age-complete")
@@ -290,11 +290,11 @@ func TestTwoOutOfAgeEndsWithDoses(t *testing.T) {
 	})
 }
 
-// TestPartialRetirementWithMaxAges (Q72): illustrative-max-age with rotarix
-// and rotateq retired, today 2026-04-10, no dose. The only non-retired
-// series, rota-rotavin, is past its start limit (03-25), so the choice is
-// redone over every group, where rotavin is removed again: 🔴 over
-// rota-rotarix and rota-rotateq as in golden
+// TestPartialRetirementWithMaxAges (SAD §5.3 step 3 "Select the candidate
+// series"): illustrative-max-age with rotarix and rotateq retired, today
+// 2026-04-10, no dose. The only non-retired series, rota-rotavin, is past its
+// start limit (03-25), so the choice is redone over every group, where rotavin
+// is removed again: 🔴 over rota-rotarix and rota-rotateq as in golden
 // a3-no-dose-one-product-past-start-limit, with products omitted (both
 // retired).
 func TestPartialRetirementWithMaxAges(t *testing.T) {
@@ -331,12 +331,12 @@ func TestMergedFRemovesCandidate(t *testing.T) {
 	})
 }
 
-// TestLevel4DoseCandidateWithoutMaxAgeComplete (EQ11, Q75):
+// TestLevel4DoseCandidateWithoutMaxAgeComplete (spec F04.2, F05.11):
 // illustrative-max-age, birth 2023-05-01, r1 with no product and an unknown
-// date, today 2026-06-01. Every series is a candidate; r1 floats and fits
-// in each, and step 7 stops on it. rota-rotarix and rota-rotateq are past
-// their maxAgeComplete, but rota-rotavin has none, so not every candidate
-// is certainly out: the data ⚪ stays.
+// date, today 2026-06-01. Every series is a candidate; r1 floats and fits in
+// each, and step 7 stops on it. rota-rotarix and rota-rotateq are past their
+// maxAgeComplete, but rota-rotavin has none, so not every candidate is
+// certainly out: the data ⚪ stays.
 func TestLevel4DoseCandidateWithoutMaxAgeComplete(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-max-age")
@@ -347,12 +347,12 @@ func TestLevel4DoseCandidateWithoutMaxAgeComplete(t *testing.T) {
 	})
 }
 
-// TestOwnFNotMergedF (Q86): p (dose-2 minInterval 4w, maxAgeComplete 17w:
-// L = 04-29) and q (8w, 18w: L = 05-06), both dose-1 minAge 6w; birth
-// 2026-01-01, r1 with no product on 03-12 (10w), today 04-16 (15w). p's own
-// F is today (E = 04-09), in; q's own F is E = 05-07, out. The merged F
-// would put both out, but p can still be given today → ⚪
-// CHECK_PRODUCT_NAME, not outOfAge.
+// TestOwnFNotMergedF (SAD §5.3 step 7 "Otherwise compute next dose"): p (dose-2
+// minInterval 4w, maxAgeComplete 17w: L = 04-29) and q (8w, 18w: L = 05-06),
+// both dose-1 minAge 6w; birth 2026-01-01, r1 with no product on 03-12 (10w),
+// today 04-16 (15w). p's own F is today (E = 04-09), in; q's own F is E =
+// 05-07, out. The merged F would put both out, but p can still be given today →
+// ⚪ CHECK_PRODUCT_NAME, not outOfAge.
 func TestOwnFNotMergedF(t *testing.T) {
 	t.Parallel()
 	two := func(interval string) []ruleset.DoseRule {
@@ -367,15 +367,14 @@ func TestOwnFNotMergedF(t *testing.T) {
 	})
 }
 
-// TestMergedOutCandidate (issue #28 In scope 2c, Q86): a candidate that is
-// in on its own F but past its limit at the merged F gives ⚪, not a capped
-// date. p (dose-2 minInterval 4w, maxAgeComplete 18w: L = 05-06) and q (8w,
-// 30w: L = 07-29), both dose-1 minAge 6w; birth 2026-01-01, r1 with no
-// product on 03-12, today 04-16. p's own F is today (E = 04-09) and q's is
-// E = 05-07, each by its own limit, so neither is out. The merged F 05-07 is
-// past p's L: p could be given only before the date q needs → ⚪
-// CHECK_PRODUCT_NAME. Merging anyway would show dose 2 from 05-07, past p's
-// last day (P1).
+// TestMergedOutCandidate (issue #28 In scope 2c): a candidate that is in on its
+// own F but past its limit at the merged F gives ⚪, not a capped date. p
+// (dose-2 minInterval 4w, maxAgeComplete 18w: L = 05-06) and q (8w, 30w: L =
+// 07-29), both dose-1 minAge 6w; birth 2026-01-01, r1 with no product on 03-12,
+// today 04-16. p's own F is today (E = 04-09) and q's is E = 05-07, each by its
+// own limit, so neither is out. The merged F 05-07 is past p's L: p could be
+// given only before the date q needs → ⚪ CHECK_PRODUCT_NAME. Merging anyway
+// would show dose 2 from 05-07, past p's last day (P1).
 func TestMergedOutCandidate(t *testing.T) {
 	t.Parallel()
 	two := func(interval string) []ruleset.DoseRule {
@@ -390,14 +389,14 @@ func TestMergedOutCandidate(t *testing.T) {
 	})
 }
 
-// TestMostLenientPlanForOut (Q88): a generic 2-dose series with two plans
-// (dose 1 minAge 2m), maxAgeComplete 4m, birth 2026-01-21 (L = 05-20). Dose 2: plan a minInterval
-// 4w and due previous + 4w; plan b minInterval 2w and due previous + 8w. r1
-// on 05-01, today 05-10. Plan a: E = Du = 05-29, past L → dropped; plan b:
-// E = 05-15, Du = 06-26, O = 07-03, kept. So the series is not out; A7's
-// choice over plan b, capped at L_2 = L: {E 05-15, Du 05-20, O 05-20} →
-// 🟡 with DUE_CAPPED_BY_MAX_AGE. With one plan kept there is no
-// ALTERNATIVE_PLANS.
+// TestMostLenientPlanForOut (SAD §5.3 step 7 "Otherwise compute next dose"): a
+// generic 2-dose series with two plans (dose 1 minAge 2m), maxAgeComplete 4m,
+// birth 2026-01-21 (L = 05-20). Dose 2: plan a minInterval 4w and due previous
+// + 4w; plan b minInterval 2w and due previous + 8w. r1 on 05-01, today 05-10.
+// Plan a: E = Du = 05-29, past L → dropped; plan b: E = 05-15, Du = 06-26, O =
+// 07-03, kept. So the series is not out; A7's choice over plan b, capped at L_2
+// = L: {E 05-15, Du 05-20, O 05-20} → 🟡 with DUE_CAPPED_BY_MAX_AGE. With one
+// plan kept there is no ALTERNATIVE_PLANS.
 func TestMostLenientPlanForOut(t *testing.T) {
 	t.Parallel()
 	first := rule(t, "P2M", "", "", ruleset.FromBirth, "P3M")
@@ -412,12 +411,12 @@ func TestMostLenientPlanForOut(t *testing.T) {
 	})
 }
 
-// TestCountedViewCountsEveryRecord (Q85): rotarix doses on 02-05 (before
-// 6w@b = 02-12 → DOSE_INVALID{minAge}) and 03-01, today 07-01. As walked,
-// r2 is dose 1 and dose 2 is past L = 06-17. In the counted view r1 counts
-// at 1 and r2 at 2 (although only 24 days later), so the series is
-// complete: the data ⚪ stays (its masked dose 2 is 🔴, with no reason), not
-// outOfAge.
+// TestCountedViewCountsEveryRecord (SAD §5.3 step 5 "Two views of the walks"):
+// rotarix doses on 02-05 (before 6w@b = 02-12 → DOSE_INVALID{minAge}) and
+// 03-01, today 07-01. As walked, r2 is dose 1 and dose 2 is past L = 06-17. In
+// the counted view r1 counts at 1 and r2 at 2 (although only 24 days later), so
+// the series is complete: the data ⚪ stays (its masked dose 2 is 🔴, with no
+// reason), not outOfAge.
 func TestCountedViewCountsEveryRecord(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-max-age")

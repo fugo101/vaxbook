@@ -39,11 +39,11 @@ type pregnancyContext struct {
 	dueDate, setAt Date
 }
 
-// pregnancyOf decides the pregnancy state of the flag p at today (issue #18
-// In scope 4). Validate requires dueDate and setAt with status pregnant. A
-// setAt after today is read as today (issue #62, Q133 (a)): the true day is
-// at most today. With today ≤ dueDate in the pregnant state, setAt ≤
-// dueDate then always holds, so a dueDate before setAt needs no handling.
+// pregnancyOf decides the pregnancy state of the flag p at today (issue #18 In
+// scope 4). Validate requires dueDate and setAt with status pregnant. A setAt
+// after today is read as today (issue #62): the true day is at most today. With
+// today ≤ dueDate in the pregnant state, setAt ≤ dueDate then always holds, so
+// a dueDate before setAt needs no handling.
 func pregnancyOf(p *Pregnancy, today Date) pregnancyContext {
 	if p == nil {
 		return pregnancyContext{}
@@ -74,11 +74,10 @@ func (dz diseaseModel) recordOnly() bool {
 	return dz.infoOnly || dz.pregnancyInfoOnly
 }
 
-// liveLookBackMonths is how long before setAt a live dose is in the window
-// of LIVE_VACCINE_BEFORE_PREGNANCY: [setAt − 3 months, today] (spec F05.7,
-// SAD §5.1 display constants; issue #64 part 2, Q138 (a)). It is an engine
-// constant next to postpartumMonths, not a rule field (issue #18 In scope
-// 6).
+// liveLookBackMonths is how long before setAt a live dose is in the window of
+// LIVE_VACCINE_BEFORE_PREGNANCY: [setAt − 3 months, today] (spec F05.7, SAD
+// §5.1 display constants; issue #64 part 2). It is an engine constant next to
+// postpartumMonths, not a rule field (issue #18 In scope 6).
 const liveLookBackMonths = 3
 
 // pregnancyNotes appends the notes decided before layers 1–4 to the
@@ -90,17 +89,16 @@ const liveLookBackMonths = 3
 // that a rule suspension of one gives ⚪ (layer 3). Neither note changes the
 // bucket, the block or the dates.
 //
-//   - LIVE_VACCINE_BEFORE_PREGNANCY, once: the profile is pregnant at today
-//     and some record with no step-1 problem is possibly live and possibly
-//     in the window [setAt − liveLookBackMonths, today]: in the months
-//     before the flag was set, or since (issue #64 part 2, Q138 (a)); a
-//     record after today is a step-1 problem, so it never counts. Possibly
-//     live: its product is a live catalog product (any disease, retired
-//     included), or it has no catalog product (none, or a freeProduct)
-//     while some catalog product that lists the disease is live. Possibly
-//     in the window: its date range overlaps it, or it is a level-4 record.
-//     An unknown product or date is never read as safer than a known one
-//     (P1).
+//   - LIVE_VACCINE_BEFORE_PREGNANCY, once: the profile is pregnant at today and
+//     some record with no step-1 problem is possibly live and possibly in the
+//     window [setAt − liveLookBackMonths, today]: in the months before the flag
+//     was set, or since (issue #64 part 2); a record after today is a step-1
+//     problem, so it never counts. Possibly live: its product is a live catalog
+//     product (any disease, retired included), or it has no catalog product
+//     (none, or a freeProduct) while some catalog product that lists the
+//     disease is live. Possibly in the window: its date range overlaps it, or
+//     it is a level-4 record. An unknown product or date is never read as safer
+//     than a known one (P1).
 //   - PRE_PREGNANCY, once: the profile is planning, a prePregnancy rule of
 //     the disease is in effect today, and a has a next dose.
 func (dz diseaseModel) pregnancyNotes(a Assessment, doses []givenDose, pc profileContext, today Date, applied []string) (Assessment, []string) {
@@ -122,13 +120,12 @@ func (dz diseaseModel) pregnancyNotes(a Assessment, doses []givenDose, pc profil
 	return a, applied
 }
 
-// afterLayerEight applies the pregnancy block after layer 8 to the
-// assessment a of dz (SAD §5.3 step 10, EQ18, EQ25; issue #18 In scope 7).
-// It runs only when layer 8 decided, that is when a still has a next dose:
-// layers 1–5 and every ⚪ have none. doses are every record of the disease.
-// A live item is one whose products, as layer 8 listed them before any
-// removal, are non-empty and all live; an item with no products is never
-// one.
+// afterLayerEight applies the pregnancy block after layer 8 to the assessment a
+// of dz (SAD §5.3 step 10; issue #18 In scope 7). It runs only when layer 8
+// decided, that is when a still has a next dose: layers 1–5 and every ⚪ have
+// none. doses are every record of the disease. A live item is one whose
+// products, as layer 8 listed them before any removal, are non-empty and all
+// live; an item with no products is never one.
 //
 //   - Pregnant: the live products are removed, and products is omitted
 //     when none is left; the dates, the cap and the bucket stay. A live

@@ -1,7 +1,7 @@
 package engine_test
 
-// Issue #81: layer 3 and step 11 read both readings and the birth range's
-// doubt series (Q164, Q168, Q179–Q182).
+// Issue #81: layer 3 and step 11 read both readings and the birth range's doubt
+// series.
 
 import (
 	"slices"
@@ -20,18 +20,17 @@ func hepbMonoThree(s *ruleset.Snapshot) {
 	s.Series = append(s.Series, mono)
 }
 
-// TestSuspensionReadsRemovedReading (SAD §5.3 step 2 and step 10 layer 3,
-// Q164, Q181): b + 1m = 2025-11-14, so undated m1 is possibly extra and m2
-// on 2026-02-06 is certainly not extra. C floats m1 to position 1 and fixes
-// m2 at 2. Both name hepb-mono, so C reads hepb-mono-3 alone and lists
-// INTERVAL_UNVERIFIABLE for m2 after undated m1. R implies dose 1, whose
-// unknown product adds hepb-hexa. In both readings dose 3 has E = m2 + 4w
-// = 2026-03-06, Du = max(E, b + 4m = 02-14) = 03-06 and O = 03-13,
-// before today. Equal keys, buckets and dates give C's 🔴, but hepb-hexa
-// suspends it via R with C's seriesUsed. Without m1, hepb-hexa suspends
-// the single reading directly. With notFinished at 06-01, both readings
-// have Du < 06-01 and contribute one NOT_ENTERED (Q179). Rota has no dose
-// or age limit and Du = max(b + 2m, b + 10w) = 2025-12-23 < 06-01 too.
+// TestSuspensionReadsRemovedReading (SAD §5.3 step 2 and step 10 layer 3): b +
+// 1m = 2025-11-14, so undated m1 is possibly extra and m2 on 2026-02-06 is
+// certainly not extra. C floats m1 to position 1 and fixes m2 at 2. Both name
+// hepb-mono, so C reads hepb-mono-3 alone and lists INTERVAL_UNVERIFIABLE for
+// m2 after undated m1. R implies dose 1, whose unknown product adds hepb-hexa.
+// In both readings dose 3 has E = m2 + 4w = 2026-03-06, Du = max(E, b + 4m =
+// 02-14) = 03-06 and O = 03-13, before today. Equal keys, buckets and dates
+// give C's 🔴, but hepb-hexa suspends it via R with C's seriesUsed. Without m1,
+// hepb-hexa suspends the single reading directly. With notFinished at 06-01,
+// both readings have Du < 06-01 and contribute one NOT_ENTERED. Rota has no
+// dose or age limit and Du = max(b + 2m, b + 10w) = 2025-12-23 < 06-01 too.
 func TestSuspensionReadsRemovedReading(t *testing.T) {
 	t.Parallel()
 	e := ruleVariant(t, "illustrative-switch", hepbMonoThree)
@@ -75,19 +74,18 @@ func TestSuspensionReadsRemovedReading(t *testing.T) {
 	}
 }
 
-// TestSuspensionReadsDoubtSeries (SAD §5.3 steps 3 and 4 and step 10 layer
-// 3, Q108, Q168): z-a's last day is b + 20y − 1d. For birth year 2019,
-// A3 removes it at both ends from b_old = 01-01 (last day 2038-12-31 <
-// today), yet at b = 12-31 its own last day is 2039-12-30 ≥ today, so it
-// joins doubt there. Both ends are 🔴 under z-b, so the range takes the
-// latest dates E = Du = 12-31 + 18y = 2037-12-31, O = 2038-01-07. For
-// birth month 2019-05, z-a's last day from b_old is 2039-04-30 < today
-// and its own last day from 05-31 is 2039-05-30 ≥ today. The ends again
-// agree, with E = Du = 2037-05-31 and O = 2037-06-07. In both cases the
-// agreeing results' doubt series reach layer 3, with z-b as seriesUsed.
-// Exact 2019-01-01 removes z-a certainly, so its suspension leaves z-b's
-// E = Du = 2037-01-01, O = 2037-01-08. Exact 2019-05-24 keeps both
-// series because z-a's last day equals today, giving SAFEST_SERIES and
+// TestSuspensionReadsDoubtSeries (SAD §5.3 steps 3 and 4 and step 10 layer 3):
+// z-a's last day is b + 20y − 1d. For birth year 2019, A3 removes it at both
+// ends from b_old = 01-01 (last day 2038-12-31 < today), yet at b = 12-31 its
+// own last day is 2039-12-30 ≥ today, so it joins doubt there. Both ends are 🔴
+// under z-b, so the range takes the latest dates E = Du = 12-31 + 18y =
+// 2037-12-31, O = 2038-01-07. For birth month 2019-05, z-a's last day from
+// b_old is 2039-04-30 < today and its own last day from 05-31 is 2039-05-30 ≥
+// today. The ends again agree, with E = Du = 2037-05-31 and O = 2037-06-07. In
+// both cases the agreeing results' doubt series reach layer 3, with z-b as
+// seriesUsed. Exact 2019-01-01 removes z-a certainly, so its suspension leaves
+// z-b's E = Du = 2037-01-01, O = 2037-01-08. Exact 2019-05-24 keeps both series
+// because z-a's last day equals today, giving SAFEST_SERIES and
 // SERIES_MAY_NOT_COMPLETE{lastDay 2039-05-23} before SUSPENDED.
 func TestSuspensionReadsDoubtSeries(t *testing.T) {
 	t.Parallel()
@@ -129,18 +127,17 @@ func TestSuspensionReadsDoubtSeries(t *testing.T) {
 	}
 }
 
-// TestPendingReadsRemovedReading (SAD §5.3 steps 2 and 11, Q164, Q179):
-// m1 is undated and possibly extra, while x1's product is outside the
-// extraDose rule. Earliest dose 1 is 2024-10-01 + 6w = 11-12, so dose 2
-// needs at least 11-12 + 4w = 12-10 and x1 on 11-17 is invalid at every
-// birth date. C has k = 2 with undated m1 at 1, so it has no due date for
-// layer 6. R implies dose 1 and has k = 2 with masked dates at the latest
-// birth date: E = x1 + 4w = 2024-12-15, Du = 2024-10-31 + 3m =
-// 2025-01-31 and O = 2025-02-07. The older end's Du is 2025-01-01. Both
-// readings are ⚪ with key (not complete, 2) and no next dose, so they
-// agree. Possibly extra m1 cannot trigger SWITCHED_PRODUCT. With
-// notFinished at 2026-04-09, R's Du is before the cutoff and R alone
-// lists NOT_ENTERED for hepb, so step 11 keeps it pending with rota.
+// TestPendingReadsRemovedReading (SAD §5.3 steps 2 and 11): m1 is undated and
+// possibly extra, while x1's product is outside the extraDose rule. Earliest
+// dose 1 is 2024-10-01 + 6w = 11-12, so dose 2 needs at least 11-12 + 4w =
+// 12-10 and x1 on 11-17 is invalid at every birth date. C has k = 2 with
+// undated m1 at 1, so it has no due date for layer 6. R implies dose 1 and has
+// k = 2 with masked dates at the latest birth date: E = x1 + 4w = 2024-12-15,
+// Du = 2024-10-31 + 3m = 2025-01-31 and O = 2025-02-07. The older end's Du is
+// 2025-01-01. Both readings are ⚪ with key (not complete, 2) and no next dose,
+// so they agree. Possibly extra m1 cannot trigger SWITCHED_PRODUCT. With
+// notFinished at 2026-04-09, R's Du is before the cutoff and R alone lists
+// NOT_ENTERED for hepb, so step 11 keeps it pending with rota.
 func TestPendingReadsRemovedReading(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-switch")

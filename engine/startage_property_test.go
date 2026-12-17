@@ -15,11 +15,11 @@ import (
 // Property tests of start-age brackets (issue #23).
 
 // TestPropertyStartAgeCertainWithExactDates: AGE_AT_START_UNCERTAIN never
-// appears when the birth date and every dose date are day-precise, no dose
-// is level 4 or implied (randomDayInput has no dose numbers), and
-// ruleset.Validate gives the snapshot no problem, Warn included
-// (history-and-model-8, Q43). Every bracket of a group then counts the same
-// record as dose 1, and Validate makes the brackets disjoint.
+// appears when the birth date and every dose date are day-precise, no dose is
+// level 4 or implied (randomDayInput has no dose numbers), and ruleset.Validate
+// gives the snapshot no problem, Warn included (history-and-model-8). Every
+// bracket of a group then counts the same record as dose 1, and Validate makes
+// the brackets disjoint.
 func TestPropertyStartAgeCertainWithExactDates(t *testing.T) {
 	t.Parallel()
 	for _, fx := range fixtures(t) {
@@ -40,17 +40,16 @@ func TestPropertyStartAgeCertainWithExactDates(t *testing.T) {
 }
 
 // TestPropertyNoDoseBrackets checks the brackets chosen with no dose given
-// against an oracle computed from the snapshot with Date.AddSpan alone
-// (EQ10, A5, Q24, Q33, Q50 (b)). With a birth date and no dose of the
-// disease:
-//   - every series in seriesUsed (the later end's list, Q40) can still be
-//     started at the later end of the birth-date range (no max, or birth +
-//     max after today), and every bracket of its product group before it
-//     (by min) cannot: it is the first open bracket of its group;
-//   - outOfAge means that at the later end no series of the disease,
-//     retired ones included, can be started or is left after A3's removal,
-//     certainly (so retiring a product never causes it, Q50 (b), Q72;
-//     issue #28 In scope 1, noDoseOracle);
+// against an oracle computed from the snapshot with Date.AddSpan alone (A5).
+// With a birth date and no dose of the disease:
+//   - every series in seriesUsed (the later end's list) can still be started at
+//     the later end of the birth-date range (no max, or birth + max after
+//     today), and every bracket of its product group before it (by min) cannot:
+//     it is the first open bracket of its group;
+//   - outOfAge means that at the later end no series of the disease, retired
+//     ones included, can be started or is left after A3's removal, certainly
+//     (so retiring a product never causes it; issue #28 In scope 1,
+//     noDoseOracle);
 //   - OUT_OF_AGE inside a ⚪ comes from the oldest sub-range of the birth
 //     range (SAD §5.3 step 4), which contains the older end, where the same
 //     holds, while the later end has some series left or is not certainly
@@ -169,13 +168,13 @@ func TestPropertyNoDoseBrackets(t *testing.T) {
 }
 
 // TestPropertyValidatedBracketsDisjoint: for a snapshot that ruleset.Validate
-// accepts, at most one bracket of a product group contains any exact age
-// (EQ26), with containment computed by calendar arithmetic (birth + min ≤
-// dose < birth + max, Date.AddSpan). This checks Validate's month rule
-// (SAD §5.2) against month-end clamping; it lives in engine because ruleset
-// has no calendar arithmetic. Brackets of two or three series are drawn in
-// mixed units around shared boundaries, so that boundaries collide, and
-// kept only when Validate gives no Reject; engine.New must accept them.
+// accepts, at most one bracket of a product group contains any exact age, with
+// containment computed by calendar arithmetic (birth + min ≤ dose < birth +
+// max, Date.AddSpan). This checks Validate's month rule (SAD §5.2) against
+// month-end clamping; it lives in engine because ruleset has no calendar
+// arithmetic. Brackets of two or three series are drawn in mixed units around
+// shared boundaries, so that boundaries collide, and kept only when Validate
+// gives no Reject; engine.New must accept them.
 func TestPropertyValidatedBracketsDisjoint(t *testing.T) {
 	t.Parallel()
 	rng := rand.New(rand.NewPCG(59, 1))
@@ -298,38 +297,36 @@ func distanceOnlyClass(c string) bool {
 // range evaluated as an exact birth date, month-end clamping included.
 // With no dose given and a month- or year-precision birth date:
 //   - the result is ⚪ BIRTH_DATE_IMPRECISE iff some day disagrees with the
-//     latest day: another next dose number, or another class unless both
-//     are distance-only (notYetScheduled, 🟡, ✅ ON_TRACK), or, when the
-//     latest day shows a next dose, a day that is not outOfAge has no
-//     series of a product group of the latest day's seriesUsed whose
-//     product the latest day shows, any of its groups when it shows none
-//     (lostGroup; issue #96, Q234, Q246);
+//     latest day: another next dose number, or another class unless both are
+//     distance-only (notYetScheduled, 🟡, ✅ ON_TRACK), or, when the latest day
+//     shows a next dose, a day that is not outOfAge has no series of a product
+//     group of the latest day's seriesUsed whose product the latest day shows,
+//     any of its groups when it shows none (lostGroup; issue #96);
 //   - otherwise it is the latest day's result: the same class, nextDose,
 //     seriesUsed, products and reasons;
-//   - a ⚪ has the latest day's seriesUsed, and its hint is fullBirthDate
-//     iff the birth date is month-precise, some day is outOfAge while
-//     another is not (an end hits an age limit) or some day lacks such a
-//     group (Q248), else birthMonth.
+//   - a ⚪ has the latest day's seriesUsed, and its hint is fullBirthDate iff
+//     the birth date is month-precise, some day is outOfAge while another is
+//     not (an end hits an age limit) or some day lacks such a group, else
+//     birthMonth.
 //
-// With a maximum age (maxAgeStart, maxAgeComplete, or the group's last
-// bracket max when the older sub-range end can pull it before a shown
-// date), the range can cap dates more strictly than an exact day (issue
-// #28, Q55, Q65, Q73). The weak clauses require a range outOfAge to hold
-// on every day, range due and overdue to be on or before the latest
-// day's when both have the same number, and range seriesUsed to be a
-// subset of the latest day's. In both branches, a range showing a next
-// dose must keep due and overdue within every exact day's cap and the
-// limits of every day's own seriesUsed, whatever its series (issue #84),
-// with no outOfAge day (P1).
+// With a maximum age (maxAgeStart, maxAgeComplete, or the group's last bracket
+// max when the older sub-range end can pull it before a shown date), the range
+// can cap dates more strictly than an exact day (issue #28). The weak clauses
+// require a range outOfAge to hold on every day, range due and overdue to be on
+// or before the latest day's when both have the same number, and range
+// seriesUsed to be a subset of the latest day's. In both branches, a range
+// showing a next dose must keep due and overdue within every exact day's cap
+// and the limits of every day's own seriesUsed, whatever its series (issue
+// #84), with no outOfAge day (P1).
 //
-// Half the inputs move today to 0–199 days after a bracket's max is reached
-// at the older birth end (noDoseImprecise), where the start-age choice
-// changes inside the range. Every fixture with a bracketed disease must
-// reach an input whose days choose different seriesUsed. The bracket-term
-// guard must never fire on a windowless fixture (issue #40). On a windowed
-// fixture this oracle reads only today's snapshot and compares results
-// with later runs switched off because Q123 (a)'s agreement key also
-// compares the boundaries run and the candidates used by those runs.
+// Half the inputs move today to 0–199 days after a bracket's max is reached at
+// the older birth end (noDoseImprecise), where the start-age choice changes
+// inside the range. Every fixture with a bracketed disease must reach an input
+// whose days choose different seriesUsed. The bracket-term guard must never
+// fire on a windowless fixture (issue #40). On a windowed fixture this oracle
+// reads only today's snapshot and compares results with later runs switched off
+// because the birth-date agreement key also compares the boundaries run and the
+// candidates used by those runs.
 func TestPropertyNoDoseBirthRangeOracle(t *testing.T) {
 	t.Parallel()
 	for _, fx := range fixtures(t) {
@@ -488,9 +485,9 @@ func checkNoDoseBirthRange(t *testing.T, fx fixture, in engine.Input) noDoseRang
 	return counts
 }
 
-// bracketTermReaches reports whether the group max of an exact day's
-// series, measured from the start of its run of equal no-dose choices,
-// can cap a shown date or put today past the limit (Q55, Q65, Q73).
+// bracketTermReaches reports whether the group max of an exact day's series,
+// measured from the start of its run of equal no-dose choices, can cap a shown
+// date or put today past the limit.
 func bracketTermReaches(snap *ruleset.Snapshot, disease string, lo, today engine.Date, days []engine.Assessment) bool {
 	var previous []string
 	runStart := lo
@@ -514,10 +511,10 @@ func bracketTermReaches(snap *ruleset.Snapshot, disease string, lo, today engine
 	return false
 }
 
-// noDoseRangeP1 checks that a range next dose stays within every exact
-// day's cap and every day's start and completion limits under that day's
-// own series, with no exact day out of age (SAD §5.3 steps 4 and 7, P1,
-// Q65; issue #84 includes days in other sub-ranges).
+// noDoseRangeP1 checks that a range next dose stays within every exact day's
+// cap and every day's start and completion limits under that day's own series,
+// with no exact day out of age (SAD §5.3 steps 4 and 7, P1; issue #84 includes
+// days in other sub-ranges).
 func noDoseRangeP1(snap *ruleset.Snapshot, lo engine.Date, a engine.Assessment, days []engine.Assessment) string {
 	nd := a.NextDose
 	if nd == nil {
@@ -587,14 +584,14 @@ func TestCheckNoDoseRangeP1(t *testing.T) {
 	}
 }
 
-// TestPropertyStartAgeGroupsWindowsSeeds runs the two start-age oracles
-// against named window variants that exercise the reached-bracket skip
-// and the birth-range guard (issue #40), in addition to seed 29 in fixtures.
-// Across the seeds it requires a reached-bracket skip, a shown day where the
-// new dose's A2 tier kept a check that the skip with no product drops
-// (earliestCounts.tierKept; issue #86, PR75:4, Q211), a birth-range
-// guard, and a birth range where an earlier day lacks a product group that
-// the latest day uses and shows (noDoseRangeCounts.lost, issue #96).
+// TestPropertyStartAgeGroupsWindowsSeeds runs the two start-age oracles against
+// named window variants that exercise the reached-bracket skip and the
+// birth-range guard (issue #40), in addition to seed 29 in fixtures. Across the
+// seeds it requires a reached-bracket skip, a shown day where the new dose's A2
+// tier kept a check that the skip with no product drops
+// (earliestCounts.tierKept; issue #86, PR75:4), a birth-range guard, and a
+// birth range where an earlier day lacks a product group that the latest day
+// uses and shows (noDoseRangeCounts.lost, issue #96).
 func TestPropertyStartAgeGroupsWindowsSeeds(t *testing.T) {
 	t.Parallel()
 	var earliest earliestCounts
@@ -624,12 +621,12 @@ func TestPropertyStartAgeGroupsWindowsSeeds(t *testing.T) {
 	}
 }
 
-// TestPropertyDoseOneWideningAddsBrackets (P1; SAD §5.3 step 3, Q33, Q49):
-// with doses given, narrowing a month- or year-precision dose date to a day
-// inside its range never matches a start-age bracket that the wide date did
-// not. A bracket's reach runs from the previous bracket's max in its group
-// (from birth for the first) to its own max, so a dose-1 range that may fall
-// in a bracket or in the gap above it matches both (PR #27).
+// TestPropertyDoseOneWideningAddsBrackets (P1; SAD §5.3 step 3): with doses
+// given, narrowing a month- or year-precision dose date to a day inside its
+// range never matches a start-age bracket that the wide date did not. A
+// bracket's reach runs from the previous bracket's max in its group (from birth
+// for the first) to its own max, so a dose-1 range that may fall in a bracket
+// or in the gap above it matches both (PR #27).
 //
 // matched(x) is the union of an assessment's AGE_AT_START_UNCERTAIN
 // candidates and its seriesUsed: each group's matches, or its kept last
@@ -738,19 +735,17 @@ func matchedBrackets(a engine.Assessment) map[string]bool {
 	return m
 }
 
-// TestPropertyBracketMinAgeOnShownDates (issue #95, P1, Q235, Q239–Q242):
-// for a snapshot that ruleset.Validate accepts, with no dose of a disease
-// whose product group has several start-age brackets, a dose 1 of a shown
-// product (of no product when none is shown) on the shown due or overdue
-// date is never DOSE_INVALID or DOSE_POSSIBLY_INVALID for its minimum age.
-// The bracket whose reach holds that date judges the dose; its reach can
-// start below its min (a gap is the upper bracket's, Q33), and on a day
-// when the bracket just below has ended, at an older bracket's max, so
-// FIRST_DOSE_MIN_AGE_ABOVE_REACH bounds dose 1's minAge by each of them.
-// The birth date is day-precise. A day before today that lands in the
-// reach of a series outside today's choice and fails its minimum age is
-// skipped, as in TestPropertyDoseOnEarliestDateCounts (reachedBracketSkip,
-// Q113 (a)).
+// TestPropertyBracketMinAgeOnShownDates (issue #95, P1): for a snapshot that
+// ruleset.Validate accepts, with no dose of a disease whose product group has
+// several start-age brackets, a dose 1 of a shown product (of no product when
+// none is shown) on the shown due or overdue date is never DOSE_INVALID or
+// DOSE_POSSIBLY_INVALID for its minimum age. The bracket whose reach holds that
+// date judges the dose; its reach can start below its min (a gap is the upper
+// bracket's), and on a day when the bracket just below has ended, at an older
+// bracket's max, so FIRST_DOSE_MIN_AGE_ABOVE_REACH bounds dose 1's minAge by
+// each of them. The birth date is day-precise. A day before today that lands in
+// the reach of a series outside today's choice and fails its minimum age is
+// skipped, as in TestPropertyDoseOnEarliestDateCounts (reachedBracketSkip).
 //
 // The inputs are randomDayInput's with the doses removed, on every
 // fixture with a bracketed disease (minimal-start-age-groups~windows

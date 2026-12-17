@@ -24,10 +24,10 @@ func boundaryIn(s *ruleset.Snapshot, disease string, after, upTo engine.Date) bo
 }
 
 // laterRunsChecked counts what checkLaterRuns saw: results the later runs
-// changed, of those the ⚪ RULE_CHANGE_PENDING ones, today's own catch-up ⚪
-// that the later runs lifted to a shown next dose (PR #45 Q125), and the
-// switched-off ⚪ with DOSE_POSSIBLY_EXTRA whose readings the later runs made
-// agree, which drops that reason (rejoined, issue #83).
+// changed, of those the ⚪ RULE_CHANGE_PENDING ones, today's own catch-up ⚪ that
+// the later runs lifted to a shown next dose (PR #45), and the switched-off ⚪
+// with DOSE_POSSIBLY_EXTRA whose readings the later runs made agree, which
+// drops that reason (rejoined, issue #83).
 type laterRunsChecked struct{ changed, pending, lifted, rejoined int }
 
 // checkLaterRuns evaluates in on e with and without the later runs and
@@ -42,26 +42,24 @@ type laterRunsChecked struct{ changed, pending, lifted, rejoined int }
 //     end whose dates the switched-off result shows, and a step-4 ⚪ masks
 //     the dates it compares. This holds for every birth precision.
 //   - "Later runs only narrow the result", with an exact birth date (one
-//     evaluated date; with an imprecise one two ends can legitimately
-//     differ and give ⚪ BIRTH_DATE_IMPRECISE): no result lists both
-//     CATCH_UP_ASK_DOCTOR and RULE_CHANGE_PENDING (Q128 (c)); a switched-off
-//     ⚪ whose only blocking reason is CATCH_UP_ASK_DOCTOR (today's own
-//     catch-up, decided at the merged F\* since Q125 (a)) keeps its
-//     seriesUsed and becomes ⚪ RULE_CHANGE_PENDING or CATCH_UP_ASK_DOCTOR
-//     (its masked reasons may differ, the merged cap reason included), or a
-//     shown next dose with a boundary in (today, max(today, earliest)], so
-//     that F\* lies in a later segment; any other switched-off result with
-//     no next dose is not touched, or, a ⚪ with DOSE_POSSIBLY_EXTRA, loses
-//     only those reasons, since a later run can make the two readings of
-//     SAD §5.3 step 2 agree (issue #83); otherwise the result is ⚪
-//     RULE_CHANGE_PENDING or CATCH_UP_ASK_DOCTOR, or, for a booster from
-//     the history, S5's history ⚪ with the same seriesUsed (issue #61,
-//     Q156). A shown next dose keeps its number and seriesUsed, products
-//     within the switched-off ones,
-//     an earliest date no earlier unless a boundary lies in (today,
-//     earliest] (it then comes from a later segment, Q112 (a)), and due and
-//     overdue dates no earlier unless a cap reason bounds them, its lastDay
-//     no later than the switched-off result's when that has one.
+//     evaluated date; with an imprecise one two ends can legitimately differ
+//     and give ⚪ BIRTH_DATE_IMPRECISE): no result lists both
+//     CATCH_UP_ASK_DOCTOR and RULE_CHANGE_PENDING; a switched-off ⚪ whose only
+//     blocking reason is CATCH_UP_ASK_DOCTOR (today's own catch-up, decided at
+//     the merged F\*) keeps its seriesUsed and becomes ⚪ RULE_CHANGE_PENDING or
+//     CATCH_UP_ASK_DOCTOR (its masked reasons may differ, the merged cap reason
+//     included), or a shown next dose with a boundary in (today, max(today,
+//     earliest)], so that F\* lies in a later segment; any other switched-off
+//     result with no next dose is not touched, or, a ⚪ with
+//     DOSE_POSSIBLY_EXTRA, loses only those reasons, since a later run can make
+//     the two readings of SAD §5.3 step 2 agree (issue #83); otherwise the
+//     result is ⚪ RULE_CHANGE_PENDING or CATCH_UP_ASK_DOCTOR, or, for a booster
+//     from the history, S5's history ⚪ with the same seriesUsed (issue #61). A
+//     shown next dose keeps its number and seriesUsed, products within the
+//     switched-off ones, an earliest date no earlier unless a boundary lies in
+//     (today, earliest] (it then comes from a later segment), and due and
+//     overdue dates no earlier unless a cap reason bounds them, its lastDay no
+//     later than the switched-off result's when that has one.
 func checkLaterRuns(t testing.TB, name string, s *ruleset.Snapshot, e *engine.Engine, in engine.Input) (seen laterRunsChecked) {
 	t.Helper()
 	out, _ := evaluate(t, e, s, in)
@@ -132,7 +130,7 @@ func checkLaterRuns(t testing.TB, name string, s *ruleset.Snapshot, e *engine.En
 		if a.Bucket == engine.BucketUnknown && (hasCode(a, engine.ReasonRuleChangePending) || hasCode(a, engine.ReasonCatchUpAskDoctor)) {
 			continue
 		}
-		// Step 8 can leave the original S5 history result in place (Q156).
+		// Step 8 can leave the original S5 history result in place.
 		if len(o.Reasons) == 1 && o.Reasons[0].Code == engine.ReasonBoosterDue &&
 			a.Bucket == engine.BucketUnknown && slices.Equal(a.SeriesUsed, o.SeriesUsed) && len(a.Reasons) > 0 {
 			switch a.Reasons[len(a.Reasons)-1].Code {
@@ -331,10 +329,10 @@ func TestPropertyLaterRunsNearToday(t *testing.T) {
 	}
 }
 
-// TestPropertyCapFromOfferedProducts (PR #45 Q124 (a), Q126 (a)): checkCapP1
-// on an in-test family where a later run drops a product whose series has
-// the earliest limit, so that the oracle's Q124 filter decides. Products
-// prod-p and prod-q, one dose each, minAge P6W, no dose given:
+// TestPropertyCapFromOfferedProducts (PR #45): checkCapP1 on an in-test family
+// where a later run drops a product whose series has the earliest limit, so
+// that the oracle's no-dose cap filter decides. Products prod-p and prod-q, one
+// dose each, minAge P6W, no dose given:
 //   - p-old (prod-p, until B): due birth + P2M, maxAgeComplete P7W, P8W or
 //     P2M, so that its limit is before the due date;
 //   - q (prod-q, no window): due birth + P2M, maxAgeComplete P9W, P10W or
@@ -390,9 +388,9 @@ func TestPropertyCapFromOfferedProducts(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d results decided by the Q124 filter", decided)
+	t.Logf("%d results decided by the no-dose cap filter", decided)
 	if decided == 0 {
-		t.Fatal("the Q124 filter never decides: the property is vacuous")
+		t.Fatal("the no-dose cap filter never decides: the property is vacuous")
 	}
 }
 
@@ -407,18 +405,16 @@ var historyCodes = []engine.ReasonCode{engine.ReasonNotEntered, engine.ReasonFor
 // can be before it.
 type historyChecked struct{ off, onOnly, joinedOnly int }
 
-// checkLaterRunsHistory evaluates in, an input with profile context (a
-// history status and history declarations, no suspension and no
-// acknowledged declaration: randomProfileInput's base), on e with and
-// without the later runs, and checks that the later runs only narrow it
-// over layers 6 and 7 (issue #55, owner decision Q131 (a); SAD §5.7 "Later
-// runs only narrow the result"): for every disease whose switched-off
-// result carries NOT_ENTERED, FORGOT_CHILDHOOD or DECLARED_UNKNOWN, the
-// result with later runs carries that code and is ⚪; and
-// historyIncompletePending with later runs holds every disease it holds
-// without them. Every birth precision. checkLaterRuns' clauses assume no
-// profile context (a masked ⚪ has no next dose), so this is a separate
-// clause.
+// checkLaterRunsHistory evaluates in, an input with profile context (a history
+// status and history declarations, no suspension and no acknowledged
+// declaration: randomProfileInput's base), on e with and without the later
+// runs, and checks that the later runs only narrow it over layers 6 and 7
+// (issue #55; SAD §5.7 "Later runs only narrow the result"): for every disease
+// whose switched-off result carries NOT_ENTERED, FORGOT_CHILDHOOD or
+// DECLARED_UNKNOWN, the result with later runs carries that code and is ⚪; and
+// historyIncompletePending with later runs holds every disease it holds without
+// them. Every birth precision. checkLaterRuns' clauses assume no profile
+// context (a masked ⚪ has no next dose), so this is a separate clause.
 func checkLaterRunsHistory(t testing.TB, name string, e *engine.Engine, s *ruleset.Snapshot, in engine.Input) (seen historyChecked) {
 	t.Helper()
 	out, _ := evaluate(t, e, s, in)

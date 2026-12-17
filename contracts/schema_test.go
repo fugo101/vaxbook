@@ -229,10 +229,9 @@ func TestRecalledDateAcceptsAnyString(t *testing.T) {
 }
 
 // TestDoseProductAcceptsAnyString: engine.Validate reports a product ID the
-// rule set does not have as UNKNOWN_PRODUCT, record-scoped, and Evaluate
-// still assesses the profile (⚪, issue #14 Q35). So the schema gives the
-// member no Id pattern, or a client validating against it would reject the
-// record instead.
+// rule set does not have as UNKNOWN_PRODUCT, record-scoped, and Evaluate still
+// assesses the profile (⚪, issue #14). So the schema gives the member no Id
+// pattern, or a client validating against it would reject the record instead.
 func TestDoseProductAcceptsAnyString(t *testing.T) {
 	t.Parallel()
 	record := compile(t, "DoseRecord")
@@ -486,9 +485,9 @@ func TestSchemaEnumsMatchConstants(t *testing.T) {
 }
 
 // TestSuspensionKindsAgree: GET /api/v1/ruleset/current sends suspensions in
-// the engine.Input shape (issue #104, Q224), so the Suspension.kind enum of
-// openapi.yaml lists exactly the engine's SuspensionKind constants, as the
-// rule set schema's does (TestSchemaEnumsMatchConstants).
+// the engine.Input shape (issue #104), so the Suspension.kind enum of
+// openapi.yaml lists exactly the engine's SuspensionKind constants, as the rule
+// set schema's does (TestSchemaEnumsMatchConstants).
 func TestSuspensionKindsAgree(t *testing.T) {
 	t.Parallel()
 	doc, err := openapi3.NewLoader().LoadFromFile("openapi.yaml")

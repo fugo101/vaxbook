@@ -13,9 +13,9 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// maxAgeTestEngine is illustrative-max-age plus a disease other and a
-// product othervax that lists only other (the Q36 sub-case), with rotateq
-// retired when retired is set.
+// maxAgeTestEngine is illustrative-max-age plus a disease other and a product
+// othervax that lists only other (the product–disease mismatch case), with
+// rotateq retired when retired is set.
 func maxAgeTestEngine(t *testing.T, retired bool) *Engine {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "rulesets", "illustrative-max-age.json"))
@@ -39,11 +39,10 @@ func maxAgeTestEngine(t *testing.T, retired bool) *Engine {
 	return e
 }
 
-// TestAnyUnknownProduct (issue #15 In scope 6, Q53, Q54): the classifier for
+// TestAnyUnknownProduct (issue #15 In scope 6): the classifier for
 // CHECK_PRODUCT_NAME and MIXED_PRODUCTS. Named: a catalog product that lists
-// the disease, retired or not, or an off-catalog product. Unknown: no
-// product, a catalog product that does not list the disease, or an implied
-// dose.
+// the disease, retired or not, or an off-catalog product. Unknown: no product,
+// a catalog product that does not list the disease, or an implied dose.
 func TestAnyUnknownProduct(t *testing.T) {
 	t.Parallel()
 	dz := onlySegment(t, maxAgeTestEngine(t, true), 0)
@@ -68,21 +67,20 @@ func TestAnyUnknownProduct(t *testing.T) {
 	}
 }
 
-// TestPropertyMaxAgeDisagreement (issue #15 In scope 5, Q52), against the
-// per-candidate walks kept whole in endResult.cands: for every record that
-// some candidate gives DOSE_AFTER_MAX_AGE, the reason is in the result iff
-// no other candidate accepts the record, where a candidate accepts it when
-// it has no DOSE_INVALID or DOSE_AFTER_MAX_AGE on it and counts it (it is
-// walked at a position up to the series length, or floats and fits), or is
-// complete and leaves it beyond its length. CHECK_PRODUCT_NAME or
-// MIXED_PRODUCTS is there iff some record disagrees, never both, and
-// CHECK_PRODUCT_NAME iff some dose of the disease has no product, a product
-// that does not list rota, or is implied. The generator covers every rota
-// product (rotateq retired in half the runs), othervax, an off-catalog
-// product and none, exact and month dates and level-4 records near the
-// limits of illustrative-max-age. Since S4b step 7 can also give
-// CHECK_PRODUCT_NAME or MIXED_PRODUCTS (issue #28 In scope 2), so only the
-// step-5 reasons (asWalked, before step7At) are compared.
+// TestPropertyMaxAgeDisagreement (issue #15 In scope 5), against the
+// per-candidate walks kept whole in endResult.cands: for every record that some
+// candidate gives DOSE_AFTER_MAX_AGE, the reason is in the result iff no other
+// candidate accepts the record, where a candidate accepts it when it has no
+// DOSE_INVALID or DOSE_AFTER_MAX_AGE on it and counts it (it is walked at a
+// position up to the series length, or floats and fits), or is complete and
+// leaves it beyond its length. CHECK_PRODUCT_NAME or MIXED_PRODUCTS is there
+// iff some record disagrees, never both, and CHECK_PRODUCT_NAME iff some dose
+// of the disease has no product, a product that does not list rota, or is
+// implied. The generator covers every rota product (rotateq retired in half the
+// runs), othervax, an off-catalog product and none, exact and month dates and
+// level-4 records near the limits of illustrative-max-age. Since S4b step 7 can
+// also give CHECK_PRODUCT_NAME or MIXED_PRODUCTS (issue #28 In scope 2), so
+// only the step-5 reasons (asWalked, before step7At) are compared.
 func TestPropertyMaxAgeDisagreement(t *testing.T) {
 	t.Parallel()
 	listing := map[string]bool{"rotarix": true, "rotateq": true, "rotavin": true}
@@ -191,18 +189,17 @@ func TestPropertyMaxAgeDisagreement(t *testing.T) {
 	}
 }
 
-// TestBirthHintForAgeLimitReasons (issue #15 Q58, SAD §5.3 step 4): when the
+// TestBirthHintForAgeLimitReasons (issue #15, SAD §5.3 step 4): when the
 // compared results differ, the hint is fullBirthDate whatever the birth
 // precision as soon as any of them has an age-limit reason: OUT_OF_AGE,
 // DOSE_AFTER_MAX_AGE, CHECK_PRODUCT_NAME, MIXED_PRODUCTS, a
 // DOSE_POSSIBLY_INVALID listing a maximum age, and since S4b (issue #28 In
-// scope 6) DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE,
-// OUT_OF_AGE_UNCERTAIN (owner 2026-11-24), and a compared result that is
-// itself ⚪ BIRTH_DATE_IMPRECISE{fullBirthDate}, whose reason is then listed
-// once. A minimum-only reason keeps
-// the precision's hint (birthMonth here). The reason is on the older end's
-// ⚪ result, and the later end is 🟠 with none; the same holds with the two
-// swapped.
+// scope 6) DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE, OUT_OF_AGE_UNCERTAIN
+// (owner 2026-11-24), and a compared result that is itself ⚪
+// BIRTH_DATE_IMPRECISE{fullBirthDate}, whose reason is then listed once. A
+// minimum-only reason keeps the precision's hint (birthMonth here). The reason
+// is on the older end's ⚪ result, and the later end is 🟠 with none; the same
+// holds with the two swapped.
 func TestBirthHintForAgeLimitReasons(t *testing.T) {
 	t.Parallel()
 	checked := func(code ReasonCode, checks ...Check) Reason {
@@ -259,17 +256,17 @@ func TestReasonKeyHasLastDay(t *testing.T) {
 	}
 }
 
-// TestPropertyUndatedDefiniteMaxAge (issue #28 In scope 0, Q84, Q87): a
-// definite maximum-age verdict on an undated record holds for every exact
-// day the record could have. On both maximum-age fixtures, with an exact
-// birth, one to three exact dated doses (a quarter numbered) and one undated
-// record u (a third numbered), each with a random product or none: when u
-// gets DOSE_AFTER_MAX_AGE, no day d in [birth, today] for u gives u neither
-// DOSE_INVALID nor DOSE_AFTER_MAX_AGE while giving no other record a
-// definite reason it lacked. Days are skipped that give a step-2 reason,
+// TestPropertyUndatedDefiniteMaxAge (issue #28 In scope 0): a definite
+// maximum-age verdict on an undated record holds for every exact day the record
+// could have. On both maximum-age fixtures, with an exact birth, one to three
+// exact dated doses (a quarter numbered) and one undated record u (a third
+// numbered), each with a random product or none: when u gets
+// DOSE_AFTER_MAX_AGE, no day d in [birth, today] for u gives u neither
+// DOSE_INVALID nor DOSE_AFTER_MAX_AGE while giving no other record a definite
+// reason it lacked. Days are skipped that give a step-2 reason,
 // CHECK_PRODUCT_NAME or MIXED_PRODUCTS, or that move a dated record some
-// candidate counts to another position: the verdict is about u's place in
-// time, not about a different arrangement of the other records.
+// candidate counts to another position: the verdict is about u's place in time,
+// not about a different arrangement of the other records.
 func TestPropertyUndatedDefiniteMaxAge(t *testing.T) {
 	t.Parallel()
 	type fixture struct {
@@ -377,11 +374,10 @@ func TestPropertyUndatedDefiniteMaxAge(t *testing.T) {
 	t.Logf("%d undated records with DOSE_AFTER_MAX_AGE checked", checked)
 }
 
-// TestLastAllowedByForwardChain (issue #28 Q70): C_c,k is the latest day for
-// dose k from which the later doses, each on its earliest date under the
-// most lenient plan for that dose, end by L_c, found by bisection. Generic
-// in-test series, birth 2010-01-01 and maxAgeComplete 15y (L = 2024-12-31)
-// unless stated.
+// TestLastAllowedByForwardChain (issue #28): C_c,k is the latest day for dose k
+// from which the later doses, each on its earliest date under the most lenient
+// plan for that dose, end by L_c, found by bisection. Generic in-test series,
+// birth 2010-01-01 and maxAgeComplete 15y (L = 2024-12-31) unless stated.
 func TestLastAllowedByForwardChain(t *testing.T) {
 	t.Parallel()
 	series := func(maxComplete string, plans ...string) seriesModel {
@@ -453,9 +449,10 @@ func TestLastAllowedByForwardChain(t *testing.T) {
 	}
 }
 
-// TestNoDoseExactBirthDoubtList (Q108, Q197): c is past its limit at b,
-// while u can still take dose 1. The age conclusion is uncertain, and the
-// exact birth date leaves the doubt list empty.
+// TestNoDoseExactBirthDoubtList (SAD §5.3 step 7 "Otherwise compute next
+// dose"): c is past its limit at b, while u can still take dose 1. The age
+// conclusion is uncertain, and the exact birth date leaves the doubt list
+// empty.
 func TestNoDoseExactBirthDoubtList(t *testing.T) {
 	t.Parallel()
 	s, err := ruleset.Decode([]byte(`{
@@ -485,12 +482,11 @@ func TestNoDoseExactBirthDoubtList(t *testing.T) {
 	}
 }
 
-// TestDoseOneLimitAboveEntryFromSubRange (SAD §5.3 steps 4 and 7, Q65,
-// Q73, Q146): b2's entry − 1 at b_s is 2000-03-02 + 15y − 1 =
-// 2015-03-01, later than its completion limit at b_old (2000-01-01 +
-// 179m − 1 = 2014-11-30). Both lk and lim take the entry term. At b,
-// entry − 1 = 2015-12-30 is later than the completion limit 2015-11-29,
-// so limOwn takes 2015-12-30.
+// TestDoseOneLimitAboveEntryFromSubRange (SAD §5.3 steps 4 and 7): b2's entry −
+// 1 at b_s is 2000-03-02 + 15y − 1 = 2015-03-01, later than its completion
+// limit at b_old (2000-01-01 + 179m − 1 = 2014-11-30). Both lk and lim take the
+// entry term. At b, entry − 1 = 2015-12-30 is later than the completion limit
+// 2015-11-29, so limOwn takes 2015-12-30.
 func TestDoseOneLimitAboveEntryFromSubRange(t *testing.T) {
 	t.Parallel()
 	s, err := ruleset.Decode([]byte(`{

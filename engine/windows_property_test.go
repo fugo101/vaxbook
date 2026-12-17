@@ -12,14 +12,14 @@ import (
 )
 
 // Window helpers of the property tests (issue #29 In scope 2–3, S4c). The
-// oracles written before S4c read every series of the snapshot. With
-// validity windows the engine uses the series in effect today, and a dose
-// can meet the rule in effect on its date (versions) or, for a trailing
-// undated slot, the series of the segments from its predecessor on (the
-// Q105 envelope). The oracles do not re-implement either: they read the
-// snapshot as of today, and an input is checked for a disease only when
-// every date from birth (or from the earliest dose with no birth date) to
-// today lies in today's segment, where versions cannot arise.
+// oracles written before S4c read every series of the snapshot. With validity
+// windows the engine uses the series in effect today, and a dose can meet the
+// rule in effect on its date (versions) or, for a trailing undated slot, the
+// series of the segments from its predecessor on (the trailing slot envelope).
+// The oracles do not re-implement either: they read the snapshot as of today,
+// and an input is checked for a disease only when every date from birth (or
+// from the earliest dose with no birth date) to today lies in today's segment,
+// where versions cannot arise.
 
 // windowOf converts a series' validity bounds; ok is false for an absent
 // bound.
@@ -203,17 +203,16 @@ func TestPropertySeriesInEffect(t *testing.T) {
 	}
 }
 
-// windowedVariant gives a third of s's series a random validity window
-// (from only, to only, or both) and splits another third into two
-// successive versions at a random date: the series ends there and a copy
-// with the same ID and "-v2" starts there, its minimum intervals doubled or
-// halved, so that a dose can meet the rule in effect on its date. Half the
-// time the copy's dose-1 minimum age is also doubled or halved (in every
-// plan alike), and so, each half the time, are its maxAgeComplete and
-// maxAgeStart, so that a version's verdict can depend on the birth date
-// (Q107). A span of 1 is doubled. Bounds are drawn in [lo, hi]. ok is
-// false when Validate rejects the variant. A variant may leave a disease
-// with no series in effect on some days.
+// windowedVariant gives a third of s's series a random validity window (from
+// only, to only, or both) and splits another third into two successive versions
+// at a random date: the series ends there and a copy with the same ID and "-v2"
+// starts there, its minimum intervals doubled or halved, so that a dose can
+// meet the rule in effect on its date. Half the time the copy's dose-1 minimum
+// age is also doubled or halved (in every plan alike), and so, each half the
+// time, are its maxAgeComplete and maxAgeStart, so that a version's verdict can
+// depend on the birth date. A span of 1 is doubled. Bounds are drawn in [lo,
+// hi]. ok is false when Validate rejects the variant. A variant may leave a
+// disease with no series in effect on some days.
 func windowedVariant(rng *rand.Rand, s *ruleset.Snapshot, lo, hi engine.Date) (*ruleset.Snapshot, bool) {
 	out := cloneSnapshot(s)
 	span := daysBetween(lo, hi)
@@ -295,13 +294,12 @@ func rdate(d engine.Date) *ruleset.Date {
 	return &ruleset.Date{Year: y, Month: m, Day: dd}
 }
 
-// historySpan returns the earliest date of in's history for disease that
-// #29's covering windows must contain: the earliest day of its earliest
-// dated dose (today with none), or, when the disease has an undated
-// record, the earliest day of the birth date, since the trailing slot's
-// envelope reads the segments from b_old on (Q105). unbounded is set for an
-// undated record with no birth date: the envelope then reads every segment
-// up to today.
+// historySpan returns the earliest date of in's history for disease that #29's
+// covering windows must contain: the earliest day of its earliest dated dose
+// (today with none), or, when the disease has an undated record, the earliest
+// day of the birth date, since the trailing slot's envelope reads the segments
+// from b_old on. unbounded is set for an undated record with no birth date: the
+// envelope then reads every segment up to today.
 func historySpan(in engine.Input, disease string) (lower engine.Date, unbounded bool) {
 	lower = in.Today
 	undated := false
@@ -477,18 +475,17 @@ func readCopyAsOriginal(a *engine.Assessment, copyID, origID string) {
 	}
 }
 
-// TestPropertyIdenticalCopiesChangeNothing (issue #29 In scope 3, Q106,
-// Q109): a series re-issued with identical rules changes nothing. Each
-// random input of each windowless fixture is evaluated again on a variant
-// where one random series ends on a date inside the input's history and an
-// identical copy ("<id>-copy") starts that day (identicalCopy). The output
-// must equal the windowless one once the copy's ID is read as the
-// original's (readCopyAsOriginal). This is what the better-of dose verdict
-// buys: without c's own verdict on the whole range, the parts could turn a
-// possible verdict into a definite one. And it is what the twin rule buys
-// (Q109): the series of the older segment that have a twin in effect today,
-// the copied one and the others of its group alike, are not versions, so
-// none can count a dose that today's candidate choice does not.
+// TestPropertyIdenticalCopiesChangeNothing (issue #29 In scope 3): a series
+// re-issued with identical rules changes nothing. Each random input of each
+// windowless fixture is evaluated again on a variant where one random series
+// ends on a date inside the input's history and an identical copy ("<id>-copy")
+// starts that day (identicalCopy). The output must equal the windowless one
+// once the copy's ID is read as the original's (readCopyAsOriginal). This is
+// what the better-of dose verdict buys: without c's own verdict on the whole
+// range, the parts could turn a possible verdict into a definite one. And it is
+// what the twin rule buys: the series of the older segment that have a twin in
+// effect today, the copied one and the others of its group alike, are not
+// versions, so none can count a dose that today's candidate choice does not.
 //
 // That needs a cut inside an imprecise dose range that crosses a maximum
 // age, which random inputs seldom give. So a fixture with maximum ages
@@ -501,18 +498,18 @@ func readCopyAsOriginal(a *engine.Assessment, copyID, origID string) {
 //
 // Since S4d (issue #36) a re-issue that takes effect after today changes
 // nothing either: half the cuts outside a dose range lie in (today, today +
-// 400d], and within (today, O] when the copied disease has a clean next
-// dose whose overdue date O is after today (engine.CleanOverdues), the
-// range where a series boundary would get a later run without the
-// identical-segment skip. CleanOverdues also gives booster overdue dates
-// (issue #61, Q155): step 8 checks a cut by O without an identical-segment
-// skip and must agree. The result must have no series later run
-// (engine.ResultViews' Later), and a counter requires a cut in (today, O]. A fixture with start-age brackets also gets propertyRuns
+// 400d], and within (today, O] when the copied disease has a clean next dose
+// whose overdue date O is after today (engine.CleanOverdues), the range where a
+// series boundary would get a later run without the identical-segment skip.
+// CleanOverdues also gives booster overdue dates (issue #61): step 8 checks a
+// cut by O without an identical-segment skip and must agree. The result must
+// have no series later run (engine.ResultViews' Later), and a counter requires
+// a cut in (today, O]. A fixture with start-age brackets also gets propertyRuns
 // / 2 no-dose inputs whose child is 1 to 40 days below a bracket max today,
-// with a series of that bracket's disease copied. The fixtures' brackets
-// give such a child no clean overdue date after today, so these draws
-// reach no later run (their count is logged, not required); the bracket
-// choice by the age at B is pinned by TestLaterRunIdenticalSegments.
+// with a series of that bracket's disease copied. The fixtures' brackets give
+// such a child no clean overdue date after today, so these draws reach no later
+// run (their count is logged, not required); the bracket choice by the age at B
+// is pinned by TestLaterRunIdenticalSegments.
 func TestPropertyIdenticalCopiesChangeNothing(t *testing.T) {
 	t.Parallel()
 	compared, inside, bracketed, skipped, belowSkipped := 0, 0, 0, 0, 0
@@ -638,23 +635,21 @@ func TestPropertyIdenticalCopiesChangeNothing(t *testing.T) {
 	}
 }
 
-// TestPropertySuspensionOverReissuedSeries (issue #82, Q165, Q166, Q183,
-// Q184; SAD §5.3 step 10 layer 3, F11.8): a series suspension covers a
-// shown next dose whose dates a re-issued copy of one of its series
-// produces from the copy's first day, and only such a one. For each random
-// input (randomInput) of each windowless fixture, one disease whose
-// assessment shows a next dose with an overdue date O after today and a
-// seriesUsed is drawn, and one series: from its seriesUsed three times in
-// four, else any series of the disease. That series is re-issued as an
-// identical copy (identicalCopy: "<id>-copy" from cut, with any booster
-// rule that follows it) at a cut in (today, O] half the time, else in
-// (O, O + 400]. The input is evaluated on the variant with a {series,
-// <id>-copy} suspension added:
+// TestPropertySuspensionOverReissuedSeries (issue #82; SAD §5.3 step 10 layer
+// 3, F11.8): a series suspension covers a shown next dose whose dates a
+// re-issued copy of one of its series produces from the copy's first day, and
+// only such a one. For each random input (randomInput) of each windowless
+// fixture, one disease whose assessment shows a next dose with an overdue date
+// O after today and a seriesUsed is drawn, and one series: from its seriesUsed
+// three times in four, else any series of the disease. That series is re-issued
+// as an identical copy (identicalCopy: "<id>-copy" from cut, with any booster
+// rule that follows it) at a cut in (today, O] half the time, else in (O, O +
+// 400]. The input is evaluated on the variant with a {series, <id>-copy}
+// suspension added:
 //   - cut in (today, O] and the series in seriesUsed: the disease is ⚪ with
 //     SUSPENDED and no next dose. The series later runs skip the cut as an
-//     identical segment (Q109) and read the copy as the twin that takes
-//     over (Q165, Q183); the booster checks run at the cut and read its
-//     series (Q166, Q184);
+//     identical segment and read the copy as the twin that takes over; the
+//     booster checks run at the cut and read its series;
 //   - cut in (today, O] with a day-precise birth date: SUSPENDED is added iff
 //     suspending the original series on the windowless fixture adds it: the
 //     copy produces the dates past the cut that the original would;

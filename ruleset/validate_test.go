@@ -188,8 +188,8 @@ func TestValidateProducts(t *testing.T) {
 	}{
 		{"valid", "", "", nil},
 		// A catalog product needs no series of its own (rotasiil, A2). A
-		// product group may hold several series, each with a start-age
-		// bracket (S3b, EQ26; TestValidateStartAge).
+		// product group may hold several series, each with a start-age bracket
+		// (S3b; TestValidateStartAge).
 		{"product without series", `"id": "q", "name": "Q", "diseases": ["d", "e"]`, `"id": "q", "name": "Q", "diseases": ["e"]`, nil},
 		{"product group with two series", `{"id": "t", "disease": "e", "stage"`, `{"id": "t", "disease": "d", "product": "p", "stage"`,
 			[]Problem{
@@ -403,8 +403,8 @@ func TestValidateSpansOfGoBuiltSnapshot(t *testing.T) {
 				{Code: Required, Severity: Reject, Path: dose + "0/recommended/from"},
 				{Code: Required, Severity: Reject, Path: dose + "0/recommended/offset"},
 			}},
-		// A zero tolerance is INVALID_VALUE, as a zero buffer next to it
-		// (issue #29, Q89); JSON "P0D" is a valid zero tolerance.
+		// A zero tolerance is INVALID_VALUE, as a zero buffer next to it (issue
+		// #29); JSON "P0D" is a valid zero tolerance.
 		{"zero tolerance", func(_, d1 *DoseRule) { d1.Tolerance = &Span{} },
 			[]Problem{invalid(dose+"1/tolerance", Span{})}},
 		{"negative tolerance", func(_, d1 *DoseRule) { d1.Tolerance = &Span{N: -1, Unit: Days} },
@@ -496,9 +496,9 @@ func TestValidateSpansOfGoBuiltSnapshot(t *testing.T) {
 			{Code: Required, Severity: Reject, Path: maxComplete},
 		}, &Span{N: 1, Unit: Months}, &Span{}},
 	}
-	// catchUpAfterAge follows maxAgeComplete (Q89): a zero Span is
-	// REQUIRED. A zero validity bound is REQUIRED, and a Date that is not a
-	// calendar day INVALID_VALUE (issue #29).
+	// catchUpAfterAge follows maxAgeComplete (SAD §5.2 "Rule model"): a zero
+	// Span is REQUIRED. A zero validity bound is REQUIRED, and a Date that is
+	// not a calendar day INVALID_VALUE (issue #29).
 	const catchUp, validFrom, validTo = "/series/0/catchUpAfterAge", "/series/0/validFrom", "/series/0/validTo"
 	seriesCases := []struct {
 		name   string

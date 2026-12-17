@@ -11,14 +11,14 @@ import (
 // of the encoded output.
 
 // OverdueGraceDays is the minimum time between the due date and the overdue
-// date: overdue = due + max(buffer, OverdueGraceDays days) (EQ1), before
-// the maximum-age cap; a capped overdue date may equal the due date (F05.4b,
-// DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE). It is a display constant
-// of the contract, not a rule field.
+// date: overdue = due + max(buffer, OverdueGraceDays days), before the
+// maximum-age cap; a capped overdue date may equal the due date (F05.4b,
+// DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE). It is a display constant of
+// the contract, not a rule field.
 const OverdueGraceDays = 7
 
-// Display thresholds of the bucket assignment (SAD §5.3 step 9; EQ27). They
-// are always added to today, never subtracted from a due date.
+// Display thresholds of the bucket assignment (SAD §5.3 step 9). They are
+// always added to today, never subtracted from a due date.
 const (
 	dueSoonDays    = 30 // 🟠 when the due date is within today + 30 days
 	upcomingMonths = 6  // 🟡 up to today + 6 months; beyond: ✅ ON_TRACK or notYetScheduled
@@ -117,9 +117,9 @@ const (
 )
 
 // Declaration is a disease declaration of the profile (SAD §5.2
-// DiseaseDeclaration, F04.6, EQ23). Added in S5 (issue #16). One whose
-// disease the snapshot does not have, or an immune one on a disease with a
-// booster rule, is ignored (issue #62).
+// DiseaseDeclaration, F04.6). Added in S5 (issue #16). One whose disease the
+// snapshot does not have, or an immune one on a disease with a booster rule, is
+// ignored (issue #62).
 type Declaration struct {
 	Disease string          `json:"disease"`
 	Kind    DeclarationKind `json:"kind"`
@@ -182,9 +182,9 @@ type DoseRecord struct {
 	Diseases []string `json:"diseases"`
 	// Product is the catalog product given, a product ID of the rule set
 	// (retired ones included). An ID the rule set does not have is
-	// UNKNOWN_PRODUCT, record-scoped: the record's diseases become ⚪
-	// (issue #14, Q35). For a disease the product does not list, the dose
-	// has an unknown product (Q36). Added in S3a.
+	// UNKNOWN_PRODUCT, record-scoped: the record's diseases become ⚪ (issue
+	// #14). For a disease the product does not list, the dose has an unknown
+	// product. Added in S3a.
 	Product *string `json:"product,omitzero"`
 	// FreeProduct is the free-text name of an off-catalog product (F04.1).
 	// The engine reads only whether it is present; it never matches the
@@ -317,19 +317,18 @@ type Assessment struct {
 	Bucket   Bucket    `json:"bucket,omitempty"`
 	Block    Block     `json:"block,omitempty"`
 	NextDose *NextDose `json:"nextDose,omitzero"`
-	// SeriesUsed holds the candidate series after SAD §5.3 step 3, in
-	// rule-set order, complete candidates included (issue #14, Q26). It is
-	// omitted after a step-1 or step-2 ⚪ and for ⚪ NO_BIRTH_DATE with no
-	// dose given, where step 3 does not run, and for a BlockOutOfAge with no
-	// dose record other than those set aside as certainly extra (SAD §5.3
-	// step 2; issue #28, Q74; issue #86, Q171). With no dose given and
-	// different candidates across the birth-date range, it is the later
-	// end's list, in a ⚪ too (issue #23, Q40), and omitted when the later
-	// end has no candidate left (issue #28 In scope 6). It is also omitted
-	// for ⚪ NO_SERIES_IN_EFFECT, where no series is in effect today (issue
-	// #29), for BlockInfoOnly, and for a BlockOutOfAge over a step-1 or
-	// step-2 ⚪ (issue #16 In scope 8). Layers 1–3 keep it as computed (issue
-	// #16), and since S7 layer 4 too (issue #18). Added in S3a.
+	// SeriesUsed holds the candidate series after SAD §5.3 step 3, in rule-set
+	// order, complete candidates included (issue #14). It is omitted after a
+	// step-1 or step-2 ⚪ and for ⚪ NO_BIRTH_DATE with no dose given, where step
+	// 3 does not run, and for a BlockOutOfAge with no dose record other than
+	// those set aside as certainly extra (SAD §5.3 step 2; issue #28; issue
+	// #86). With no dose given and different candidates across the birth-date
+	// range, it is the later end's list, in a ⚪ too (issue #23), and omitted
+	// when the later end has no candidate left (issue #28 In scope 6). It is
+	// also omitted for ⚪ NO_SERIES_IN_EFFECT, where no series is in effect
+	// today (issue #29), for BlockInfoOnly, and for a BlockOutOfAge over a
+	// step-1 or step-2 ⚪ (issue #16 In scope 8). Layers 1–3 keep it as computed
+	// (issue #16), and since S7 layer 4 too (issue #18). Added in S3a.
 	SeriesUsed []string `json:"seriesUsed,omitzero"`
 	// Products are the non-retired catalog products for the next dose, in
 	// snapshot order: the product of each candidate product series at the
@@ -344,10 +343,10 @@ type Assessment struct {
 	// P1). Present only with NextDose and when not empty. Added in S3a.
 	Products []string `json:"products,omitzero"`
 	// Estimated is true when the assessment rests on a birth date or a dose
-	// date that is not day-precise (or no birth date), on a level-4 dose or
-	// on an implied dose (SAD §5.3 step 1, EQ20d), or when PRODUCT_NOT_IN_CATALOG
-	// is given (EQ14). It is set on ⚪
-	// assessments too, and omitted when false. Added in S2.
+	// date that is not day-precise (or no birth date), on a level-4 dose or on
+	// an implied dose (SAD §5.3 step 1), or when PRODUCT_NOT_IN_CATALOG is
+	// given. It is set on ⚪ assessments too, and omitted when false. Added in
+	// S2.
 	Estimated bool     `json:"estimated,omitzero"`
 	Reasons   []Reason `json:"reasons,omitempty"`
 }
@@ -378,25 +377,25 @@ type Block string
 
 // Blocks (S7 subset).
 const (
-	// BlockNotYetScheduled is "Chưa tới lịch tiêm" ("Not yet scheduled"): no dose
-	// given and dose 1 due more than 6 months after today (EQ2, EQ18).
+	// BlockNotYetScheduled is "Chưa tới lịch tiêm" ("Not yet scheduled"): no
+	// dose given and dose 1 due more than 6 months after today.
 	BlockNotYetScheduled Block = "notYetScheduled"
 	// BlockOutOfAge is "Không còn trong độ tuổi tiêm" ("No longer within the
 	// vaccination age", F05.4a): no dose given and the person is past every
-	// start-age bracket of the disease at the evaluated birth end (issue #23,
-	// Q24), or certainly past a maximum age: with no dose record other than
-	// those set aside as certainly extra (SAD §5.3 step 2; issue #86, Q171)
-	// every candidate is past its start limit (A3), and with such a record
-	// every candidate is incomplete and certainly past its last allowed day
-	// for the next dose (issue #28, step 10 layer 5). It has the reason
-	// OUT_OF_AGE and no NextDose or Products. With no such record it has no
-	// SeriesUsed; with one it keeps SeriesUsed and the reasons emitted
-	// before step 4 (IMPLIED_EARLIER_DOSES, AGE_AT_START_UNCERTAIN,
-	// SAFEST_SERIES and, since S6, SWITCHED_PRODUCT), and may carry masked
-	// reasons, blocking ones included (Q74). Since S5 it also wins over a
-	// step-1 or step-2 ⚪ when every series in effect is certainly incomplete
-	// past its maxAgeComplete: it then keeps those reasons before OUT_OF_AGE
-	// and has no SeriesUsed (issue #16 In scope 8).
+	// start-age bracket of the disease at the evaluated birth end (issue #23),
+	// or certainly past a maximum age: with no dose record other than those set
+	// aside as certainly extra (SAD §5.3 step 2; issue #86) every candidate is
+	// past its start limit (A3), and with such a record every candidate is
+	// incomplete and certainly past its last allowed day for the next dose
+	// (issue #28, step 10 layer 5). It has the reason OUT_OF_AGE and no
+	// NextDose or Products. With no such record it has no SeriesUsed; with one
+	// it keeps SeriesUsed and the reasons emitted before step 4
+	// (IMPLIED_EARLIER_DOSES, AGE_AT_START_UNCERTAIN, SAFEST_SERIES and, since
+	// S6, SWITCHED_PRODUCT), and may carry masked reasons, blocking ones
+	// included. Since S5 it also wins over a step-1 or step-2 ⚪ when every
+	// series in effect is certainly incomplete past its maxAgeComplete: it then
+	// keeps those reasons before OUT_OF_AGE and has no SeriesUsed (issue #16 In
+	// scope 8).
 	BlockOutOfAge Block = "outOfAge"
 	// BlockInfoOnly is "Chỉ lưu trữ" ("Record only"): an information-only
 	// disease (layer 1). It has the reason INFO_ONLY and no SeriesUsed,
@@ -496,8 +495,8 @@ const (
 	CheckMinInterval          Check = "minInterval"
 	CheckMinIntervalFromFirst Check = "minIntervalFromFirst"
 	// CheckMaxAgeStart is dose 1's start limit: the earlier of the series'
-	// maxAgeStart and its product group's last start-age bracket max, each
-	// when present (issue #15, Q55). Added in S4a.
+	// maxAgeStart and its product group's last start-age bracket max, each when
+	// present (issue #15). Added in S4a.
 	CheckMaxAgeStart Check = "maxAgeStart"
 	// CheckMaxAgeComplete is the series' maxAgeComplete, for every dose of
 	// the series. Added in S4a.
@@ -552,9 +551,9 @@ const (
 	// ReasonUnexpectedValue: a dose record of the disease has precision
 	// unknown and a value (record-scoped, like INVALID_DATE). Params: dose.
 	ReasonUnexpectedValue ReasonCode = "UNEXPECTED_VALUE"
-	// ReasonUnknownProduct: a dose record of the disease names a product
-	// the rule set does not have (record-scoped, like INVALID_DATE; issue
-	// #14, Q35). Params: dose.
+	// ReasonUnknownProduct: a dose record of the disease names a product the
+	// rule set does not have (record-scoped, like INVALID_DATE; issue #14).
+	// Params: dose.
 	ReasonUnknownProduct ReasonCode = "UNKNOWN_PRODUCT"
 	// ReasonOverlappingEstimatedDates: the date ranges of two or more dose
 	// records overlap and not all of them have a user-entered number, so
@@ -588,32 +587,31 @@ const (
 	ReasonDosePossiblyInvalid ReasonCode = "DOSE_POSSIBLY_INVALID"
 	// ReasonIntervalUnverifiable: informational. The dose before this one in
 	// time is undated (level 4 or implied), so the minimum interval to it is
-	// waived and the dose is counted (EQ8, EQ20b). Params: dose, number.
+	// waived and the dose is counted. Params: dose, number.
 	ReasonIntervalUnverifiable ReasonCode = "INTERVAL_UNVERIFIABLE"
 	// ReasonComplete: informational. Every dose of every candidate series is
 	// counted.
 	ReasonComplete ReasonCode = "COMPLETE"
 	// ReasonProductNotInCatalog: informational. The disease is complete and
 	// some of its dose records have an off-catalog product (freeProduct), so
-	// completion rests on every candidate series (EQ14). The assessment is
-	// estimated. Params: doses (those records, by ID).
+	// completion rests on every candidate series. The assessment is estimated.
+	// Params: doses (those records, by ID).
 	ReasonProductNotInCatalog ReasonCode = "PRODUCT_NOT_IN_CATALOG"
 	// ReasonPreviousDoseDateUnknown: the next dose cannot be dated because
 	// dose k−1 is undated, or an unnumbered level-4 dose may be the latest
 	// dose (SAD §5.3 step 7). Params: dose (that undated record).
 	ReasonPreviousDoseDateUnknown ReasonCode = "PREVIOUS_DOSE_DATE_UNKNOWN"
-	// ReasonNoBirthDate: no birth date, and the next dose needs one: no dose
-	// is counted yet, its minimum age is not implied by the intervals
-	// (EQ19), or the series has a maximum age to complete (A6, issue #15
-	// Q59; S4a).
+	// ReasonNoBirthDate: no birth date, and the next dose needs one: no dose is
+	// counted yet, its minimum age is not implied by the intervals, or the
+	// series has a maximum age to complete (A6, issue #15; S4a).
 	ReasonNoBirthDate ReasonCode = "NO_BIRTH_DATE"
 	// ReasonFirstDoseDateAssumed: informational. Dose 1 is undated, so the
 	// earliest dated dose stands in for it in a first-dose anchor or
-	// minIntervalFromFirst (EQ20c). Params: dose (the stand-in record).
+	// minIntervalFromFirst. Params: dose (the stand-in record).
 	ReasonFirstDoseDateAssumed ReasonCode = "FIRST_DOSE_DATE_ASSUMED"
-	// ReasonAlternativePlans: informational. The next dose merges
-	// alternative plans (A7) of a candidate series at the next dose
-	// number, one reason per such series (issue #14, Q28). Params: series.
+	// ReasonAlternativePlans: informational. The next dose merges alternative
+	// plans (A7) of a candidate series at the next dose number, one reason per
+	// such series (issue #14). Params: series.
 	ReasonAlternativePlans ReasonCode = "ALTERNATIVE_PLANS"
 	// ReasonOnTrack: informational. At least one dose counted and the next
 	// dose is more than 6 months away.
@@ -626,94 +624,89 @@ const (
 	// Added in S3b.
 	ReasonAgeAtStartUncertain ReasonCode = "AGE_AT_START_UNCERTAIN"
 	// ReasonOutOfAge: informational. The reason of BlockOutOfAge: no dose
-	// given, and the person is past every start-age bracket at the
-	// evaluated birth end (issue #23, Q24), or certainly past a maximum age
-	// (issue #28). A ⚪ BIRTH_DATE_IMPRECISE can list it from one end of the
-	// birth-date range. Added in S3b.
+	// given, and the person is past every start-age bracket at the evaluated
+	// birth end (issue #23), or certainly past a maximum age (issue #28). A ⚪
+	// BIRTH_DATE_IMPRECISE can list it from one end of the birth-date range.
+	// Added in S3b.
 	ReasonOutOfAge ReasonCode = "OUT_OF_AGE"
 	// ReasonDoseAfterMaxAge: a dose is certainly on or after a maximum age
-	// under every candidate series that checks it, so it is not counted
-	// (SAD §5.3 step 5, F05.10, EQ7, EQ16): dose 1 on or after its start
-	// limit (maxAgeStart), or a dose at a position up to the series length
-	// on or after maxAgeComplete. Maximum ages are exclusive bounds. An
-	// implied slot's failure is carried, like a chain failure, by the
-	// record after its run: a dated dose (in the series, or beyond its
-	// length and not checked itself), the last trailing level-4 slot, or
-	// the lowest level-4 record beyond the series. The reason then has the
-	// carrier's dose and number, so number can exceed the series length and
-	// a maxAgeStart check can come with a number above 1. Params: checks
-	// (the failed maximum ages only), dose, number (the position it was
-	// checked for; for a carried failure, the carrier's position, or the
-	// number of the level-4 record beyond the series that carries it).
-	// Added in S4a.
+	// under every candidate series that checks it, so it is not counted (SAD
+	// §5.3 step 5, F05.10): dose 1 on or after its start limit (maxAgeStart),
+	// or a dose at a position up to the series length on or after
+	// maxAgeComplete. Maximum ages are exclusive bounds. An implied slot's
+	// failure is carried, like a chain failure, by the record after its run: a
+	// dated dose (in the series, or beyond its length and not checked itself),
+	// the last trailing level-4 slot, or the lowest level-4 record beyond the
+	// series. The reason then has the carrier's dose and number, so number can
+	// exceed the series length and a maxAgeStart check can come with a number
+	// above 1. Params: checks (the failed maximum ages only), dose, number (the
+	// position it was checked for; for a carried failure, the carrier's
+	// position, or the number of the level-4 record beyond the series that
+	// carries it). Added in S4a.
 	ReasonDoseAfterMaxAge ReasonCode = "DOSE_AFTER_MAX_AGE"
 	// ReasonCheckProductName: the candidate series disagree on a maximum age
 	// (one gives a dose DOSE_AFTER_MAX_AGE, another counts it or is complete
-	// without checking it; or, since S4b, at the next dose: one is out of
-	// age while another is complete or can still be given, A1), and some
-	// dose of the disease has an unknown product: none, an implied dose, or
-	// a catalog product that does not list the disease (F05.3, EQ16; issue
-	// #15 Q52, Q53; issue #28 Q69). No params. Added in S4a.
+	// without checking it; or, since S4b, at the next dose: one is out of age
+	// while another is complete or can still be given, A1), and some dose of
+	// the disease has an unknown product: none, an implied dose, or a catalog
+	// product that does not list the disease (F05.3; issue #15; issue #28). No
+	// params. Added in S4a.
 	ReasonCheckProductName ReasonCode = "CHECK_PRODUCT_NAME"
-	// ReasonMixedProducts: the candidate series disagree on a maximum age,
-	// at a given dose or (since S4b) at the next dose, and every dose of the
-	// disease has a named product: a catalog product that lists the disease
-	// (retired allowed) or an off-catalog product (F05.3, EQ16; issue #15
-	// Q54). No params. Added in S4a.
+	// ReasonMixedProducts: the candidate series disagree on a maximum age, at a
+	// given dose or (since S4b) at the next dose, and every dose of the disease
+	// has a named product: a catalog product that lists the disease (retired
+	// allowed) or an off-catalog product (F05.3; issue #15). No params. Added
+	// in S4a.
 	ReasonMixedProducts ReasonCode = "MIXED_PRODUCTS"
 	// ReasonDueCappedByMaxAge: informational, a bucket reason. The due or
-	// overdue date of the next dose was lowered to L_k, the last day from
-	// which the series can still be completed before maxAgeComplete (and,
-	// for dose 1, before the start limit): "hạn chót" ("last day"). A capped
-	// next dose is never 🔴 (F05.4b, EQ15; issue #28). Params: lastDay.
-	// Added in S4b.
+	// overdue date of the next dose was lowered to L_k, the last day from which
+	// the series can still be completed before maxAgeComplete (and, for dose 1,
+	// before the start limit): "hạn chót" ("last day"). A capped next dose is
+	// never 🔴 (F05.4b; issue #28). Params: lastDay. Added in S4b.
 	ReasonDueCappedByMaxAge ReasonCode = "DUE_CAPPED_BY_MAX_AGE"
-	// ReasonSeriesMayNotComplete: informational, a bucket reason. The next
-	// dose can still be given until lastDay (Lim), but no longer leaves room
-	// to complete the series before maxAgeComplete: due and overdue are
-	// capped at Lim and the next dose is never 🔴 (F05.4b case 2; issue #28
-	// Q66). Params: lastDay. Added in S4b.
+	// ReasonSeriesMayNotComplete: informational, a bucket reason. The next dose
+	// can still be given until lastDay (Lim), but no longer leaves room to
+	// complete the series before maxAgeComplete: due and overdue are capped at
+	// Lim and the next dose is never 🔴 (F05.4b case 2; issue #28). Params:
+	// lastDay. Added in S4b.
 	ReasonSeriesMayNotComplete ReasonCode = "SERIES_MAY_NOT_COMPLETE"
-	// ReasonOutOfAgeUncertain: the next dose is past a maximum age when
-	// counted from the latest possible date of an earlier dose (the later
-	// end of an imprecise date, or the EQ20c stand-in for an undated or
-	// implied dose 1), but not from the earliest possible dates, so the
-	// person may still be in age: "có thể đã quá tuổi tiêm mũi tiếp theo —
-	// nhập ngày tiêm chính xác của mũi N để biết" ("the next dose may
-	// already be past the age limit — enter the exact date of dose N to
-	// find out"). No next dose is shown, since one counted from the
-	// earliest dates could be past the limit (P1; SAD §5.3 step 7, owner
-	// 2026-11-24). Params: numbers (the positions whose exact date would
-	// decide). Added in S4b.
+	// ReasonOutOfAgeUncertain: the next dose is past a maximum age when counted
+	// from the latest possible date of an earlier dose (the later end of an
+	// imprecise date, or the first-dose stand-in for an undated or implied dose
+	// 1), but not from the earliest possible dates, so the person may still be
+	// in age: "có thể đã quá tuổi tiêm mũi tiếp theo — nhập ngày tiêm chính xác
+	// của mũi N để biết" ("the next dose may already be past the age limit —
+	// enter the exact date of dose N to find out"). No next dose is shown,
+	// since one counted from the earliest dates could be past the limit (P1;
+	// SAD §5.3 step 7, owner 2026-11-24). Params: numbers (the positions whose
+	// exact date would decide). Added in S4b.
 	ReasonOutOfAgeUncertain ReasonCode = "OUT_OF_AGE_UNCERTAIN"
-	// ReasonNoSeriesInEffect: blocking. No series of the disease is in
-	// effect today (validity windows, or a disease with no series at all),
-	// so there is no rule to judge the history against; the disease is
-	// never dropped from the output (SAD §5.3 step 3, F05.1, EQ26, issue
-	// #29 Q82). It is the only reason of the walk, and a step-1 or step-2 ⚪
-	// wins over it; LIVE_VACCINE_BEFORE_PREGNANCY and layers 2–4 append
-	// theirs after it, and an information-only disease never lists it (issue
-	// #16, issue #18). No params. Added in S4c.
+	// ReasonNoSeriesInEffect: blocking. No series of the disease is in effect
+	// today (validity windows, or a disease with no series at all), so there is
+	// no rule to judge the history against; the disease is never dropped from
+	// the output (SAD §5.3 step 3, F05.1, issue #29). It is the only reason of
+	// the walk, and a step-1 or step-2 ⚪ wins over it;
+	// LIVE_VACCINE_BEFORE_PREGNANCY and layers 2–4 append theirs after it, and
+	// an information-only disease never lists it (issue #16, issue #18). No
+	// params. Added in S4c.
 	ReasonNoSeriesInEffect ReasonCode = "NO_SERIES_IN_EFFECT"
-	// ReasonCatchUpAskDoctor: blocking. The next dose's earliest date that
-	// the result would show is at or after birth + catchUpAfterAge of some
-	// candidate at k, so a doctor decides instead of a schedule (SAD §5.3
-	// step 7 "Catch-up", F05.2, EQ26, issue #29 Q78, Q91, Q92). The
-	// catch-up ages read are those of the segment that holds that date
-	// (issue #36 Q110 (a), PR #45 Q125 (a)). It replaces any clean next
-	// dose; out of age wins over it, and the step-7 reasons stay as masked
+	// ReasonCatchUpAskDoctor: blocking. The next dose's earliest date that the
+	// result would show is at or after birth + catchUpAfterAge of some
+	// candidate at k, so a doctor decides instead of a schedule (SAD §5.3 step
+	// 7 "Catch-up", F05.2, issue #29). The catch-up ages read are those of the
+	// segment that holds that date (issue #36, PR #45). It replaces any clean
+	// next dose; out of age wins over it, and the step-7 reasons stay as masked
 	// reasons. No params. Added in S4c.
 	ReasonCatchUpAskDoctor ReasonCode = "CATCH_UP_ASK_DOCTOR"
 	// ReasonRuleChangePending: blocking. A later validity segment of the
-	// disease starts on or before the next dose's overdue date, and its
-	// rules disagree with today's on that dose, so no date can be shown
-	// on which every day's rules accept the dose; this also decides
-	// today's own catch-up ⚪ when today's earliest date is on or after the
-	// first later boundary checked (SAD §5.3 step 7, EQ26, issue #36 Q97
-	// (b), PR #45 Q128 (c)). Layer-7 data ⚪: layers 1–4 and 6 win over it
-	// (issue #16; layer 4 since S7, issue #18). Today's step-7 reasons stay
-	// as masked reasons; one evaluated date never lists it with
-	// CATCH_UP_ASK_DOCTOR. No params. Added in S4d.
+	// disease starts on or before the next dose's overdue date, and its rules
+	// disagree with today's on that dose, so no date can be shown on which
+	// every day's rules accept the dose; this also decides today's own catch-up
+	// ⚪ when today's earliest date is on or after the first later boundary
+	// checked (SAD §5.3 step 7, issue #36, PR #45). Layer-7 data ⚪: layers 1–4
+	// and 6 win over it (issue #16; layer 4 since S7, issue #18). Today's
+	// step-7 reasons stay as masked reasons; one evaluated date never lists it
+	// with CATCH_UP_ASK_DOCTOR. No params. Added in S4d.
 	ReasonRuleChangePending ReasonCode = "RULE_CHANGE_PENDING"
 	// ReasonInfoOnly: informational. The reason of BlockInfoOnly, an
 	// information-only disease (layer 1). No params. Added in S5 (issue #16).
@@ -752,20 +745,20 @@ const (
 	// record was due before HistoryStatusAt (layer 6). Params: variant,
 	// optional (the adult quick button). Added in S5 (issue #16).
 	ReasonForgotChildhood ReasonCode = "FORGOT_CHILDHOOD"
-	// ReasonDeclaredUnknown: blocking, a layer-7 data ⚪. An "unknown"
-	// history declaration and no dose record: the next dose was due before
-	// the declaration's CreatedAt (EQ23). No params. Added in S5 (issue #16).
+	// ReasonDeclaredUnknown: blocking, a layer-7 data ⚪. An "unknown" history
+	// declaration and no dose record: the next dose was due before the
+	// declaration's CreatedAt. No params. Added in S5 (issue #16).
 	ReasonDeclaredUnknown ReasonCode = "DECLARED_UNKNOWN"
 	// ReasonBoosterDue: informational, a bucket reason. The next dose is a
 	// periodic booster after a complete series (SAD §5.3 step 8). No
 	// params. Added in S6 (issue #17).
 	ReasonBoosterDue ReasonCode = "BOOSTER_DUE"
-	// ReasonSwitchedProduct: informational. The disease has a sameProduct
-	// rule in effect today or on a possible date of a record that names a
-	// known product (issue #61, Q152), and its dose records that are not
-	// extra doses name two or more distinct known products (SAD §5.3 step
-	// 5). Emitted once before step 4; it never changes the bucket. No
-	// params. Added in S6 (issue #17).
+	// ReasonSwitchedProduct: informational. The disease has a sameProduct rule
+	// in effect today or on a possible date of a record that names a known
+	// product (issue #61), and its dose records that are not extra doses name
+	// two or more distinct known products (SAD §5.3 step 5). Emitted once
+	// before step 4; it never changes the bucket. No params. Added in S6 (issue
+	// #17).
 	ReasonSwitchedProduct ReasonCode = "SWITCHED_PRODUCT"
 	// ReasonInPregnancy: informational. The reason of BlockInPregnancy: the
 	// profile is pregnant and the disease has pregnancyConsider or is
@@ -794,19 +787,18 @@ const (
 	// part 2), or is shown within 3 months after the delivery date (after
 	// layer 8). No params. Added in S7 (issue #18).
 	ReasonPostpartumAskDoctor ReasonCode = "POSTPARTUM_ASK_DOCTOR"
-	// ReasonDosePossiblyExtra: blocking, a layer-7 data ⚪. A dose record
-	// that an extraDose rule may or may not make an allowed additional dose
-	// (undated, no birth date, a date range across birth + maxAgeAtDose, or
-	// an unknown product) gives readings that disagree depending on whether
-	// it counts: a different outOfAge, completeness or next dose number, a
-	// different bucket or block (a ⚪ reading next to a definite one, either
-	// way round), or a different next dose (present in one only, or other
-	// dates). So no definite verdict is shown: "Bổ sung ngày tiêm, tên
-	// vaccine của mũi này hoặc ngày sinh để tính lịch" ("Add this dose's
-	// date or vaccine name, or the date of birth, to work out the
-	// schedule"), one string for every case (Q144; SAD §5.4, spec F05.2), as
-	// SAD §5.3 step 2 decides (owner decision Q132 (a) and 2026-12-07). One
-	// reason per such record, by record ID, after the reasons of steps 2–9,
+	// ReasonDosePossiblyExtra: blocking, a layer-7 data ⚪. A dose record that
+	// an extraDose rule may or may not make an allowed additional dose
+	// (undated, no birth date, a date range across birth + maxAgeAtDose, or an
+	// unknown product) gives readings that disagree depending on whether it
+	// counts: a different outOfAge, completeness or next dose number, a
+	// different bucket or block (a ⚪ reading next to a definite one, either way
+	// round), or a different next dose (present in one only, or other dates).
+	// So no definite verdict is shown: "Bổ sung ngày tiêm, tên vaccine của mũi
+	// này hoặc ngày sinh để tính lịch" ("Add this dose's date or vaccine name,
+	// or the date of birth, to work out the schedule"), one string for every
+	// case (SAD §5.4, spec F05.2), as SAD §5.3 step 2 decides ("Two readings").
+	// One reason per such record, by record ID, after the reasons of steps 2–9,
 	// step 4 and layers 5–7. Params: dose. Added for issue #56.
 	ReasonDosePossiblyExtra ReasonCode = "DOSE_POSSIBLY_EXTRA"
 )

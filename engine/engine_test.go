@@ -101,11 +101,10 @@ const productSnapshot = `{
   ]
 }`
 
-// TestValidateProducts: the product members of a dose record (issue #14).
-// An empty member is REQUIRED, both members are MUTUALLY_EXCLUSIVE, and an
-// ID the rule set does not have is UNKNOWN_PRODUCT, record-scoped. A retired
-// product and a product that does not list the record's disease are valid
-// (Q36).
+// TestValidateProducts: the product members of a dose record (issue #14). An
+// empty member is REQUIRED, both members are MUTUALLY_EXCLUSIVE, and an ID the
+// rule set does not have is UNKNOWN_PRODUCT, record-scoped. A retired product
+// and a product that does not list the record's disease are valid.
 func TestValidateProducts(t *testing.T) {
 	t.Parallel()
 	s, err := ruleset.Decode([]byte(productSnapshot))
@@ -361,7 +360,7 @@ func TestValidateScopeMatchesEvaluate(t *testing.T) {
 
 // malformedDates are recalled date values that do not parse. Each is
 // INVALID_DATE: on a dose record its diseases become ⚪, on the birth date
-// Evaluate returns an input error (A9, EQ27).
+// Evaluate returns an input error (A9).
 var malformedDates = []string{
 	"abc", "", "2026-02-30", "10/02/2026", "2026-1-5", " 2026-01-01", "2026-01-01 ",
 	"2026-01-01T00:00:00Z", "２０２６-０１-０１", "2026-01", "2026", strings.Repeat("9", 200),
@@ -557,10 +556,10 @@ func TestNewRejectsGoBuiltSnapshotWithBadSpan(t *testing.T) {
 	}
 }
 
-// TestNewProductAndGenericSeriesAreTwoGroups: a product series and a
-// generic series of one disease are two product groups, so neither needs a
-// startAge. Since S4c (issue #29, Q81) no valid shape is unsupported: a
-// disease with no series is TestNoSeriesInEffect's.
+// TestNewProductAndGenericSeriesAreTwoGroups: a product series and a generic
+// series of one disease are two product groups, so neither needs a startAge.
+// Since S4c (issue #29) no valid shape is unsupported: a disease with no series
+// is TestNoSeriesInEffect's.
 func TestNewProductAndGenericSeriesAreTwoGroups(t *testing.T) {
 	t.Parallel()
 	const products = `"products": [{"id": "generic", "name": "G", "diseases": ["a"], "live": false}],`
@@ -667,8 +666,8 @@ func TestMergeMaskedByDoseInvalid(t *testing.T) {
 }
 
 // TestCandidateResultsKeptWhole: S3a keeps each candidate's result without
-// collapsing it, for the EQ15 cap of S4 (issue #14 In scope 6): complete or
-// not, k, per-plan dates and per-dose validity. The doses of
+// collapsing it, for the maximum-age cap of S4 (issue #14 In scope 6): complete
+// or not, k, per-plan dates and per-dose validity. The doses of
 // TestMergeMaskedByDoseInvalid, birth 2026-01-01, buffer 0 so O = Du + 7d:
 //   - pertussis-primary counts r1 and r2, k = 3, E = r2 + 4w = 04-29 in
 //     both plans; p-2-3-4 Du = max(E, b + 4m = 05-01) = 05-01, O = 05-08;

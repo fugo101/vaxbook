@@ -14,8 +14,8 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/consent"
 )
 
-// TestCurrentVersionsAreWellFormed: a version is an identifier the client
-// sends back, with the pattern of a rule set version (Q225).
+// TestCurrentVersionsAreWellFormed: a version is an identifier the client sends
+// back, with the pattern of a rule set version.
 func TestCurrentVersionsAreWellFormed(t *testing.T) {
 	pattern := regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 	v := consent.Current()

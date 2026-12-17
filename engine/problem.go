@@ -65,8 +65,8 @@ const (
 	// DuplicateValue: a dose record lists a disease twice, or since S5 two
 	// declarations name one disease (issue #16). Params: disease.
 	DuplicateValue ProblemCode = "DUPLICATE_VALUE"
-	// UnknownProduct: a dose record names a product the rule set does not
-	// have. Record-scoped (issue #14, Q35). Params: product. Added in S3a.
+	// UnknownProduct: a dose record names a product the rule set does not have.
+	// Record-scoped (issue #14). Params: product. Added in S3a.
 	UnknownProduct ProblemCode = "UNKNOWN_PRODUCT"
 	// MutuallyExclusive: a dose record has both product and freeProduct.
 	// Path: freeProduct. Added in S3a.
@@ -81,10 +81,9 @@ const (
 	// ScopeInput: Evaluate returns an *InputError instead of an Output.
 	ScopeInput Scope = "input"
 	// ScopeRecord: a problem with a dose record's date value (INVALID_DATE,
-	// UNEXPECTED_VALUE, OUT_OF_RANGE, DATE_IN_FUTURE, DATE_BEFORE_BIRTH) or
-	// its product (UNKNOWN_PRODUCT). Evaluate still assesses the profile:
-	// every disease of that record becomes ⚪ with a reason of the same code
-	// (A9, EQ27).
+	// UNEXPECTED_VALUE, OUT_OF_RANGE, DATE_IN_FUTURE, DATE_BEFORE_BIRTH) or its
+	// product (UNKNOWN_PRODUCT). Evaluate still assesses the profile: every
+	// disease of that record becomes ⚪ with a reason of the same code (A9).
 	ScopeRecord Scope = "record"
 )
 

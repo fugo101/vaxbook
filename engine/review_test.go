@@ -267,11 +267,11 @@ var s2ReviewCases = []reviewCase{
 		disease: "measles", bucket: engine.BucketComplete, est: true,
 		reasons: `[{"code":"COMPLETE"}]`,
 	},
-	// A floating dose must fit among the dated doses (F05.10, EQ20: no
-	// feasible placement → DOSE_INVALID): before one of them that has no
-	// number, which shifts its position, or after the last one, by today.
-	// When no placement fits, the last floating dose by ID is DOSE_INVALID
-	// with the position and checks it fails after the last dated dose.
+	// A floating dose must fit among the dated doses (F05.10: no feasible
+	// placement → DOSE_INVALID): before one of them that has no number, which
+	// shifts its position, or after the last one, by today. When no placement
+	// fits, the last floating dose by ID is DOSE_INVALID with the position and
+	// checks it fails after the last dated dose.
 	{
 		// hpv b 2010-01-01: a 08-01 is dose 1, c 09-01 ≥ a + 28d = 08-29 is
 		// dose 2. b before a: c is dose 3 and needs a + 84d = 10-24 ✗. b

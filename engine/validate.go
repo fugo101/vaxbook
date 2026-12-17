@@ -47,8 +47,8 @@ func (e *Engine) validate(in Input) validation {
 	default:
 		todayOK = true
 	}
-	// The birth date is a range for month and year precision (EQ17); the
-	// dose checks below compare against its older end.
+	// The birth date is a range for month and year precision; the dose checks
+	// below compare against its older end.
 	birth, birthDated, birthOK := v.recalled(-1, "/profile/birth", in.Profile.Birth)
 	birthOK = birthOK && birthDated
 	if birthOK && todayOK && birth.Lo.After(in.Today) {
@@ -84,10 +84,10 @@ func (e *Engine) validate(in Input) validation {
 			}
 			seen[dz] = true
 		}
-		// The product: a catalog ID (retired ones included) or free text,
-		// not both. An ID the rule set does not have is record-scoped: it
-		// comes from version skew between a cached client and the rule set
-		// (issue #14, Q35).
+		// The product: a catalog ID (retired ones included) or free text, not
+		// both. An ID the rule set does not have is record-scoped: it comes
+		// from version skew between a cached client and the rule set (issue
+		// #14).
 		switch {
 		case r.Product == nil:
 		case *r.Product == "":
@@ -156,12 +156,11 @@ func (v *validation) history(p Profile) {
 	}
 }
 
-// pregnancy checks the pregnancy flag (issue #18 In scope 3): a status in
-// the enum, and, with pregnant, its days checked like today, both
-// required. Nothing else: the entry window of the due date is a write-side
-// check, a pregnant flag with sex male is honoured, and the days of a
-// planning flag are not checked, so a stale one never blanks the profile
-// (issue #85, Q172, Q133 (a)).
+// pregnancy checks the pregnancy flag (issue #18 In scope 3): a status in the
+// enum, and, with pregnant, its days checked like today, both required. Nothing
+// else: the entry window of the due date is a write-side check, a pregnant flag
+// with sex male is honoured, and the days of a planning flag are not checked,
+// so a stale one never blanks the profile (issue #85).
 func (v *validation) pregnancy(p *Pregnancy) {
 	if p == nil {
 		return
@@ -178,18 +177,18 @@ func (v *validation) pregnancy(p *Pregnancy) {
 	v.day("/profile/pregnancy/setAt", p.SetAt, true)
 }
 
-// declarations checks the disease declarations (issue #16 In scope 2): at
-// most one per disease (SAD §5.2 DiseaseDeclaration), a kind in the enum,
-// and the days checked like today, until being required with
-// postponedUntil. Stored data that no longer fits the snapshot is ignored,
-// never an input error, so that a rollback never blanks a profile (issue
-// #62, Q133 (a), F11.5), as an unknown suspension ID is: a declaration of a
-// well-formed disease ID the snapshot does not have, and an immune
-// declaration on a disease with a booster rule ("Đã có miễn dịch" ("Already
-// immune") is not selectable there, spec F04.6, F13.2, a write-side rule).
-// Engine.applies decides which declarations are read. A disease that is not
-// an ID at all is UNKNOWN_DISEASE (the schema pattern): no rule set ever had
-// it. An ignored declaration still has its other members checked.
+// declarations checks the disease declarations (issue #16 In scope 2): at most
+// one per disease (SAD §5.2 DiseaseDeclaration), a kind in the enum, and the
+// days checked like today, until being required with postponedUntil. Stored
+// data that no longer fits the snapshot is ignored, never an input error, so
+// that a rollback never blanks a profile (issue #62, F11.5), as an unknown
+// suspension ID is: a declaration of a well-formed disease ID the snapshot does
+// not have, and an immune declaration on a disease with a booster rule ("Đã có
+// miễn dịch" ("Already immune") is not selectable there, spec F04.6, F13.2, a
+// write-side rule). Engine.applies decides which declarations are read. A
+// disease that is not an ID at all is UNKNOWN_DISEASE (the schema pattern): no
+// rule set ever had it. An ignored declaration still has its other members
+// checked.
 func (e *Engine) declarations(v *validation, ds []Declaration) {
 	seen := make(map[string]bool, len(ds))
 	for i, d := range ds {

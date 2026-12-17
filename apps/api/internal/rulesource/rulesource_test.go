@@ -23,8 +23,8 @@ func snapshot(version, extra string) []byte {
 }
 
 // TestLoadRefuses: the binary refuses to start on a snapshot that does not
-// decode, that Validate rejects, whose version is not URL-safe (Q225), or that
-// is illustrative in prod (Q221).
+// decode, that Validate rejects, whose version is not URL-safe, or that is
+// illustrative in prod.
 func TestLoadRefuses(t *testing.T) {
 	t.Parallel()
 	// A disease ID used twice is a DUPLICATE_ID Reject.
@@ -81,9 +81,9 @@ func TestLoadRefuses(t *testing.T) {
 	}
 }
 
-// TestEmbeddedSnapshotLoads: the embedded copy of illustrative-vn.json loads
-// in dev, so a contract change that breaks the copy fails here; prod refuses
-// it, since it is illustrative (Q221).
+// TestEmbeddedSnapshotLoads: the embedded copy of illustrative-vn.json loads in
+// dev, so a contract change that breaks the copy fails here; prod refuses it,
+// since it is illustrative.
 func TestEmbeddedSnapshotLoads(t *testing.T) {
 	t.Parallel()
 	cur, err := rulesource.Embedded(config.EnvDev)

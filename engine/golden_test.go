@@ -422,8 +422,8 @@ func checkReasonParams(t testing.TB, a engine.Assessment) {
 			t.Errorf("%s: %s params %v, want exactly %v", a.Disease, r.Code, got, want)
 		}
 		// Checks are in catalog order, without repeats. DOSE_INVALID lists
-		// minimums only and DOSE_AFTER_MAX_AGE maximum ages only (issue #15,
-		// Q62); DOSE_POSSIBLY_INVALID lists either.
+		// minimums only and DOSE_AFTER_MAX_AGE maximum ages only (issue #15);
+		// DOSE_POSSIBLY_INVALID lists either.
 		minimums := []engine.Check{engine.CheckMinAge, engine.CheckMinInterval, engine.CheckMinIntervalFromFirst}
 		maximums := []engine.Check{engine.CheckMaxAgeStart, engine.CheckMaxAgeComplete}
 		allowed := slices.Concat(minimums, maximums)

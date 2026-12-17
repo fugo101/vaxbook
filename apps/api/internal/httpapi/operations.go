@@ -125,13 +125,13 @@ func operationMiddleware(ops operations, ids *identity.Service, logger *slog.Log
 }
 
 // checkBody reads the body of an operation that declares one, writes the
-// response and returns false if the body is too large (413), has a
-// Content-Type the operation does not declare (415, Q277), or, for a JSON
-// type, is not exactly one JSON value (400 "malformed request body", Q278):
-// kin-openapi and the generated decoder each read the first value only, so
-// `{…}x` and `{…}{…}` would pass. A JSON body with U+0000 in a string or an
-// object key gets 400 too (nulField, Q327). It puts the body back for them.
-// An empty body is left to kin-openapi, which reports a missing required one.
+// response and returns false if the body is too large (413), has a Content-Type
+// the operation does not declare (415), or, for a JSON type, is not exactly one
+// JSON value (400 "malformed request body"): kin-openapi and the generated
+// decoder each read the first value only, so `{…}x` and `{…}{…}` would pass. A
+// JSON body with U+0000 in a string or an object key gets 400 too (nulField).
+// It puts the body back for them. An empty body is left to kin-openapi, which
+// reports a missing required one.
 func checkBody(w http.ResponseWriter, r *http.Request, rb *openapi3.RequestBody) bool {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -171,8 +171,8 @@ func checkBody(w http.ResponseWriter, r *http.Request, rb *openapi3.RequestBody)
 }
 
 // nulField reports whether a string or an object key of the JSON body holds
-// U+0000, and where (Q327). encoding/json and kin-openapi both accept
-// "\u0000", but Postgres text cannot store it, so a write would fail with a
+// U+0000, and where. encoding/json and kin-openapi both accept "\u0000", but
+// Postgres text cannot store it, so a write would fail with a
 // 500. A body that may hold it is decoded, not judged by its bytes, so that
 // an escaped backslash followed by "u0000" is the text it is. The place is a
 // JSON pointer cut at the first key or array item the schema does not define.

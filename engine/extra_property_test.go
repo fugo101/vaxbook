@@ -13,10 +13,9 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// TestPropertyPossiblyExtra (issue #56, owner decision Q132 (a); SAD §5.3
-// step 2, §5.7): whenever counting and removing the possibly extra records
-// disagree on completeness or the next dose number, the result is not a
-// definite verdict.
+// TestPropertyPossiblyExtra (issue #56; SAD §5.3 step 2, §5.7): whenever
+// counting and removing the possibly extra records disagree on completeness or
+// the next dose number, the result is not a definite verdict.
 //
 // Random inputs on illustrative-switch and on a variant with hepb-hexa
 // maxAgeComplete 5m (possiblyExtraInput), with a pinned seed and today
@@ -373,12 +372,12 @@ func extraClasses(s *ruleset.Snapshot, in engine.Input, disease string) (certain
 	return certain, possible
 }
 
-// TestEvaluateCertainlyExtraAlone (issue #86, PR67:2, Q171): on the P5M
-// variant of illustrative-switch, birth 2024-11-24 and one hepb-mono dose
-// on 2024-11-26, today 2026-07-01, the record is certainly extra (before
-// birth + 1 month), step 2 sets it aside, and hepb is outOfAge with no
-// seriesUsed, as with no record. evaluate's shape rule accepts it, since
-// the disease has no dose record other than a certainly extra one.
+// TestEvaluateCertainlyExtraAlone (issue #86, PR67:2): on the P5M variant of
+// illustrative-switch, birth 2024-11-24 and one hepb-mono dose on 2024-11-26,
+// today 2026-07-01, the record is certainly extra (before birth + 1 month),
+// step 2 sets it aside, and hepb is outOfAge with no seriesUsed, as with no
+// record. evaluate's shape rule accepts it, since the disease has no dose
+// record other than a certainly extra one.
 func TestEvaluateCertainlyExtraAlone(t *testing.T) {
 	t.Parallel()
 	p5m := func(s *ruleset.Snapshot) {
@@ -477,13 +476,13 @@ func countedKnownProducts(s *ruleset.Snapshot, in engine.Input, disease string, 
 	return out
 }
 
-// TestPropertySuspensionOverReadings (issue #81, Q164, Q179; SAD §5.7,
-// F11.8, P1): a suspension of any series that either reading used leaves
-// no next dose, and a NOT_ENTERED milestone in either keeps hepb pending.
-// The generator uses illustrative-switch with hepb-mono-3, then the same
-// variant with maxAgeComplete P5M on that series. It draws day, month or
-// unknown birth precision, m1 near birth or undated, one or two later
-// records often numbered from 2, and a notFinished cutoff half the time.
+// TestPropertySuspensionOverReadings (issue #81; SAD §5.7, F11.8, P1): a
+// suspension of any series that either reading used leaves no next dose, and a
+// NOT_ENTERED milestone in either keeps hepb pending. The generator uses
+// illustrative-switch with hepb-mono-3, then the same variant with
+// maxAgeComplete P5M on that series. It draws day, month or unknown birth
+// precision, m1 near birth or undated, one or two later records often numbered
+// from 2, and a notFinished cutoff half the time.
 //
 // On draws with a possibly extra record (extraClasses), the oracle runs
 // the variant without extraDose rules, first without certainly extra

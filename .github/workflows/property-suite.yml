@@ -1,10 +1,10 @@
 name: Property suite
 # ci.yml runs the engine's property tests at the default count (400 random
-# inputs per fixture rule set). This runs every TestProperty* in ./engine
-# with -property-scale=10, 10x that count, the claim of SAD §5.7 (issue #83,
-# Q169); the package-internal properties do not read the count and run as in
-# CI. A failure names the test and the failing input; the generators are
-# seeded, so the same command reproduces it locally.
+# inputs per fixture rule set). This runs every TestProperty* in ./engine with
+# -property-scale=10, ten times that count (SAD §5.7 "Engine testing"). The
+# package-internal properties do not read the count and run as in CI. A failure
+# names the test and the failing input; the generators are seeded, so the same
+# command reproduces it locally.
 on:
   schedule:
     - cron: '0 0 * * 1' # Monday 07:00 Asia/Ho_Chi_Minh, an hour after Freshness

@@ -26,11 +26,11 @@ func switchHepb(t *testing.T, e *engine.Engine, s *ruleset.Snapshot, in engine.I
 	return a
 }
 
-// TestNarrowingSetsAsidePossiblyExtra (issue #83 (B), Q193):
-// illustrative-switch, birth 2011-01-27, today 2011-03-11, r2 hepb-mono
-// dated 2011-02, r3 hexa on 2011-03-06. hepb-birth-dose sets a hepb-mono
-// dose aside before birth + P1M = 2011-02-27; hepb-hexa dose 1 has minAge
-// P6W, birth + 6w = 2011-03-10.
+// TestNarrowingSetsAsidePossiblyExtra (SAD §5.7 "Engine testing", issue #83
+// (B)): illustrative-switch, birth 2011-01-27, today 2011-03-11, r2 hepb-mono
+// dated 2011-02, r3 hexa on 2011-03-06. hepb-birth-dose sets a hepb-mono dose
+// aside before birth + P1M = 2011-02-27; hepb-hexa dose 1 has minAge P6W, birth
+// + 6w = 2011-03-10.
 //   - Wide: r2's range [02-01, 02-28] straddles 02-27, so r2 is possibly
 //     extra. C counts r2: r2 (≤ 02-28) and r3 (03-06) are each dose 1
 //     before 03-10, DOSE_INVALID{minAge} #1 each, ⚪, k = 1. R removes r2:
@@ -65,10 +65,10 @@ func TestNarrowingSetsAsidePossiblyExtra(t *testing.T) {
 	}
 }
 
-// TestPossiblyExtraUnderSeriesWindow (issue #83 (C), Q192): illustrative-switch,
-// birth 1992-11-04, today 1992-11-10, r1 hepb with no product on
-// 1992-11-08. A record of unknown product is never certainly extra, and
-// 11-08 is before birth + P1M = 12-04, so r1 is possibly extra.
+// TestPossiblyExtraUnderSeriesWindow (SAD §5.3 step 2 "Readings agree", issue
+// #83 (C)): illustrative-switch, birth 1992-11-04, today 1992-11-10, r1 hepb
+// with no product on 1992-11-08. A record of unknown product is never certainly
+// extra, and 11-08 is before birth + P1M = 12-04, so r1 is possibly extra.
 //   - C counts r1 as hepb-hexa dose 1 before birth + 6w = 12-16:
 //     DOSE_INVALID{minAge} #1, ⚪, no next dose, k = 1.
 //   - R has no hepb dose: dose 1, earliest 12-16, due birth + 2m =

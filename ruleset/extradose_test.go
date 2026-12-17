@@ -7,17 +7,16 @@ import (
 )
 
 // TestValidateExtraDoseProductOffered: the
-// EXTRA_DOSE_PRODUCT_OFFERED_BEFORE_MAX_AGE Reject (issue #85, Q177,
-// Q203–Q208). Disease d has products x and y; rule e (extraDose of d,
-// products [x], maxAgeAtDose P2M unless a row says otherwise) is rule 0.
-// A series offers x when it is x's own series, or a generic series on a
-// day x has no series of its own, and its window overlaps e's. It offers x
-// too early when, for some plan and dose k, the earliest age at which it
-// can show dose k is not certainly at or after maxAgeAtDose: dose k's own
-// minAge compared exactly, or a chain from the doses its walk can count
-// (every plan of its rule versions, less tolerance) plus minInterval_k or
-// minIntervalFromFirst_k, a month counting 28 days in the chain and 31 in
-// maxAgeAtDose. startAge.min is no bound (Q204).
+// EXTRA_DOSE_PRODUCT_OFFERED_BEFORE_MAX_AGE Reject (issue #85). Disease d has
+// products x and y; rule e (extraDose of d, products [x], maxAgeAtDose P2M
+// unless a row says otherwise) is rule 0. A series offers x when it is x's own
+// series, or a generic series on a day x has no series of its own, and its
+// window overlaps e's. It offers x too early when, for some plan and dose k,
+// the earliest age at which it can show dose k is not certainly at or after
+// maxAgeAtDose: dose k's own minAge compared exactly, or a chain from the doses
+// its walk can count (every plan of its rule versions, less tolerance) plus
+// minInterval_k or minIntervalFromFirst_k, a month counting 28 days in the
+// chain and 31 in maxAgeAtDose. startAge.min is no bound.
 func TestValidateExtraDoseProductOffered(t *testing.T) {
 	t.Parallel()
 	span := func(s string) *Span {
@@ -75,7 +74,7 @@ func TestValidateExtraDoseProductOffered(t *testing.T) {
 		{"own series dose 1 minAge P0D", s{series("sx", "x", dose("P0D", "", "")), series("sy", "y", dose("P0D", "", ""))}, nil,
 			[]Problem{offered(0, "sx", "x")}},
 		{"own series dose 1 minAge P2M", s{series("sx", "x", dose("P2M", "", "")), series("sy", "y", dose("P0D", "", ""))}, nil, nil},
-		// The lowest bracket shows dose 1 below its min (C8; Q204).
+		// The lowest bracket shows dose 1 below its min (C8).
 		{"startAge.min P2M is no bound", s{func() Series {
 			sr := series("sx", "x", dose("P0D", "", ""))
 			sr.StartAge = &StartAge{Min: *span("P2M")}

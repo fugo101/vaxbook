@@ -38,13 +38,12 @@ func Validate(s *Snapshot) []Problem {
 			v.reject(InvalidValue, p+"/scheduling", ProblemParams{Value: string(*sc)})
 		}
 		// An information-only disease stops before the walk (§5.3 step 10
-		// layers 1 and 4), so a series or a rule of it can never apply
-		// (issue #63, Q139 (a)). pregnancyConsider is rejected only on a
-		// pregnancyInfoOnly disease, where layer 4 already gives
-		// inPregnancy; on an infoOnly disease it still adds IN_PREGNANCY to
-		// the infoOnly block (layer 1), so it is valid there (Q141). A
-		// scheduling outside the enum counts as scheduled here: it has its
-		// own Reject.
+		// layers 1 and 4), so a series or a rule of it can never apply (issue
+		// #63). pregnancyConsider is rejected only on a pregnancyInfoOnly
+		// disease, where layer 4 already gives inPregnancy; on an infoOnly
+		// disease it still adds IN_PREGNANCY to the infoOnly block (layer 1),
+		// so it is valid there. A scheduling outside the enum counts as
+		// scheduled here: it has its own Reject.
 		info := informationOnly(d.Scheduling)
 		if d.PregnancyConsider && d.Scheduling != nil && *d.Scheduling == PregnancyInfoOnly {
 			v.reject(InvalidValue, p+"/pregnancyConsider", ProblemParams{})
@@ -177,9 +176,9 @@ func (v *validator) rules(rules []Rule, diseases, infoOnly, live map[string]bool
 		}
 		v.date(p+"/validFrom", r.ValidFrom)
 		v.date(p+"/validTo", r.ValidTo)
-		// Kept after #61 as an authoring hint (Q154): a successor that
-		// changes booster dates can make an assessment unknown before
-		// the bound. An empty window has its own Reject.
+		// Kept after #61 as an authoring hint: a successor that changes booster
+		// dates can make an assessment unknown before the bound. An empty
+		// window has its own Reject.
 		switch r.Kind {
 		case RuleBooster, RuleExtraDose, RuleSameProduct:
 			if usableDate(r.ValidTo) != nil && !emptyWindow(r.ValidFrom, r.ValidTo) {
@@ -199,12 +198,12 @@ func (v *validator) rules(rules []Rule, diseases, infoOnly, live map[string]bool
 
 // booster checks the members of a booster rule (issue #17 In scope 2).
 //
-// Since issue #63 the rule's validity window must lie within the window of
-// the series its afterSeries names (AFTER_SERIES_NOT_IN_EFFECT, Q137): on
-// a day that series is not in effect, step 8 never applies the rule (SAD
-// §5.3), so a series re-issued under a new ID would silently turn an
-// overdue booster into ✅. The check is skipped when afterSeries has
-// another problem or either window is empty (each has its own Reject).
+// Since issue #63 the rule's validity window must lie within the window of the
+// series its afterSeries names (AFTER_SERIES_NOT_IN_EFFECT): on a day that
+// series is not in effect, step 8 never applies the rule (SAD §5.3), so a
+// series re-issued under a new ID would silently turn an overdue booster into
+// ✅. The check is skipped when afterSeries has another problem or either window
+// is empty (each has its own Reject).
 func (v *validator) booster(p string, r Rule, firstSeries map[string]*Series) {
 	sr, ok := firstSeries[r.AfterSeries]
 	switch {
@@ -244,11 +243,11 @@ func (v *validator) booster(p string, r Rule, firstSeries map[string]*Series) {
 }
 
 // extraDose checks the members of an extraDose rule (issue #17 In scope 2).
-// Since issue #63 each known product must list the rule's disease, when
-// that disease is known, as for a series' product. Since issue #85 (Q177)
-// a product with no other problem, of a scheduled disease, gets the
-// EXTRA_DOSE_PRODUCT_OFFERED_BEFORE_MAX_AGE Reject once per series that
-// can offer it for a dose the rule could set aside (offeredEarly).
+// Since issue #63 each known product must list the rule's disease, when that
+// disease is known, as for a series' product. Since issue #85 a product with no
+// other problem, of a scheduled disease, gets the
+// EXTRA_DOSE_PRODUCT_OFFERED_BEFORE_MAX_AGE Reject once per series that can
+// offer it for a dose the rule could set aside (offeredEarly).
 func (v *validator) extraDose(p string, r Rule, diseases map[string]bool, products map[string]map[string]bool, o offerings, scheduled bool) {
 	// An unusable maxAgeAtDose (its own Reject below) reads as the zero
 	// span, at or after which every dose is.
@@ -313,14 +312,14 @@ func validBracket(sa *StartAge) bool {
 	return sa != nil && sa.Min != Span{} && sa.Min.valid() && (sa.Max == nil || sa.Max.valid())
 }
 
-// startAgeFinding holds the cross-series start-age checks of a snapshot
-// (EQ26, issue #23), by series index; Validate reports them in document
-// order of their paths. Since S4c every check is between series of one
-// product group whose validity windows overlap (windowsOverlap): series that
-// are never in effect on the same day never compete for a dose. Intervals
-// that overlap pairwise share a day, so the pairwise checks validate the
-// group in effect on every day. aboveReach is the exception: it reads the
-// lower brackets of a group in every window (issue #95, aboveReachOf).
+// startAgeFinding holds the cross-series start-age checks of a snapshot (issue
+// #23), by series index; Validate reports them in document order of their
+// paths. Since S4c every check is between series of one product group whose
+// validity windows overlap (windowsOverlap): series that are never in effect on
+// the same day never compete for a dose. Intervals that overlap pairwise share
+// a day, so the pairwise checks validate the group in effect on every day.
+// aboveReach is the exception: it reads the lower brackets of a group in every
+// window (issue #95, aboveReachOf).
 type startAgeFinding struct {
 	// required: the series has no startAge and another series of its
 	// product group overlaps its window.
@@ -417,19 +416,18 @@ func startAgeFindings(series []Series) startAgeFinding {
 }
 
 // duePastMax returns the ID for the DUE_PAST_BRACKET_MAX Warn of series sr
-// (issue #63; kept after #46 as an authoring hint, Q147), or "". sr's
-// bracket has a max and is not empty (an empty one has the START_AGE_EMPTY
-// Reject, issue #85), a series among others (its group, windows overlapping)
-// has a valid bracket certainly above that max and a usable maxAgeStart or
-// maxAgeComplete, and for some plan dose 1's due or overdue date can lie at
-// or past birth + max. The engine caps such a date at the bracket above's
-// limit when that limit would reject it (SAD §5.3 step 7 "Brackets above",
-// issue #46), so the lower bracket's rejected recommended date is never
-// shown. Dose 1's due date is the later of birth + minAge and birth +
-// offset (SAD §5.3 step 4), so both terms are tested (issue #85). Testing
-// the overdue date, due + max(buffer, 7 days), covers the due date. Dose 1
-// anchored elsewhere than birth, or with an invalid or zero offset, is
-// skipped: it has its own Reject.
+// (issue #63; kept after #46 as an authoring hint), or "". sr's bracket has a
+// max and is not empty (an empty one has the START_AGE_EMPTY Reject, issue
+// #85), a series among others (its group, windows overlapping) has a valid
+// bracket certainly above that max and a usable maxAgeStart or maxAgeComplete,
+// and for some plan dose 1's due or overdue date can lie at or past birth +
+// max. The engine caps such a date at the bracket above's limit when that limit
+// would reject it (SAD §5.3 step 7 "Brackets above", issue #46), so the lower
+// bracket's rejected recommended date is never shown. Dose 1's due date is the
+// later of birth + minAge and birth + offset (SAD §5.3 step 4), so both terms
+// are tested (issue #85). Testing the overdue date, due + max(buffer, 7 days),
+// covers the due date. Dose 1 anchored elsewhere than birth, or with an invalid
+// or zero offset, is skipped: it has its own Reject.
 func duePastMax(series []Series, sr Series, others []int) string {
 	if !validBracket(sr.StartAge) || sr.StartAge.Max == nil || !spanLess(sr.StartAge.Min, *sr.StartAge.Max) {
 		return ""
@@ -474,20 +472,20 @@ func duePastMax(series []Series, sr Series, others []int) string {
 	return ""
 }
 
-// aboveReachOf returns the ID for the FIRST_DOSE_MIN_AGE_ABOVE_REACH Reject
-// of series i (issue #95, Q239–Q242), or "". group holds the indexes of
-// i's product group, every window. Each series counted has a valid bracket
-// and a window that holds a day.
+// aboveReachOf returns the ID for the FIRST_DOSE_MIN_AGE_ABOVE_REACH Reject of
+// series i (issue #95), or "". group holds the indexes of i's product group,
+// every window. Each series counted has a valid bracket and a window that holds
+// a day.
 //
-// A series e of the group is a lower bracket of u = series[i] when e's
-// min may be below u's (not SpanAtMost(u.min, e.min)), in any window, as
-// #85's check reads every window. It is a bracket below u when its max is
-// certainly at or below u's min (the engine's bracket order). On a day on
-// which brackets below u are in effect, u's reach starts at the max of
-// the nearest one (SAD §5.3 step 3, Q33): a gap below u is u's. A dose 1
-// at an age in u's reach is judged by u, so dose 1's minAge of every plan
-// of u must be certainly at or before that day's reach start, or u could
-// reject a dose 1 on a date shown under a bracket below it (P1).
+// A series e of the group is a lower bracket of u = series[i] when e's min may
+// be below u's (not SpanAtMost(u.min, e.min)), in any window, as #85's check
+// reads every window. It is a bracket below u when its max is certainly at or
+// below u's min (the engine's bracket order). On a day on which brackets below
+// u are in effect, u's reach starts at the max of the nearest one (SAD §5.3
+// step 3): a gap below u is u's. A dose 1 at an age in u's reach is judged by
+// u, so dose 1's minAge of every plan of u must be certainly at or before that
+// day's reach start, or u could reject a dose 1 on a date shown under a bracket
+// below it (P1).
 //
 // For each lower bracket e in rule-set order and each plan's valid dose-1
 // minAge m, e is named when
@@ -737,7 +735,7 @@ func (v *validator) plans(seriesPath string, plans []Plan, w firstDoseWarnings) 
 	ids := make(map[string]bool, len(plans))
 	for j, pl := range plans {
 		p := seriesPath + "/plans/" + strconv.Itoa(j)
-		// EQ5: plan 0 sets the dose count of the series.
+		// Plan 0 sets the dose count of the series.
 		if j > 0 && len(pl.Doses) != len(plans[0].Doses) {
 			v.reject(PlanDoseCountMismatch, p, ProblemParams{})
 		}
@@ -795,13 +793,13 @@ func (v *validator) dose(p string, first bool, d DoseRule) {
 	v.tolerance(p+"/tolerance", d)
 }
 
-// tolerance checks a dose rule's tolerance (issue #29, Q80, Q89): a zero
-// Span (Go-built only; JSON "P0D" is a valid zero tolerance) or an invalid
-// one is INVALID_VALUE, as for buffer, and a valid one in months or years
-// is TOLERANCE_UNIT. A usable tolerance that is not certainly below a
-// present, valid minAge, minInterval or minIntervalFromFirst of the same
-// rule gets one TOLERANCE_NOT_BELOW_MINIMUM Warn: the check it lowers would
-// accept two doses on one day.
+// tolerance checks a dose rule's tolerance (issue #29): a zero Span (Go-built
+// only; JSON "P0D" is a valid zero tolerance) or an invalid one is
+// INVALID_VALUE, as for buffer, and a valid one in months or years is
+// TOLERANCE_UNIT. A usable tolerance that is not certainly below a present,
+// valid minAge, minInterval or minIntervalFromFirst of the same rule gets one
+// TOLERANCE_NOT_BELOW_MINIMUM Warn: the check it lowers would accept two doses
+// on one day.
 func (v *validator) tolerance(path string, d DoseRule) {
 	t := d.Tolerance
 	switch {
@@ -822,11 +820,11 @@ func (v *validator) tolerance(path string, d DoseRule) {
 	}
 }
 
-// catchUp checks a series' catchUpAfterAge (issue #29, Q89): a zero Span
-// (Go-built only) is REQUIRED and an invalid one INVALID_VALUE, as for
-// maxAgeComplete. A usable one that is not certainly before a usable
-// maxAgeComplete gets the CATCH_UP_AFTER_MAX_AGE Warn: the series would be
-// out of age before the catch-up age is reached.
+// catchUp checks a series' catchUpAfterAge (issue #29): a zero Span (Go-built
+// only) is REQUIRED and an invalid one INVALID_VALUE, as for maxAgeComplete. A
+// usable one that is not certainly before a usable maxAgeComplete gets the
+// CATCH_UP_AFTER_MAX_AGE Warn: the series would be out of age before the
+// catch-up age is reached.
 func (v *validator) catchUp(p string, sr Series) {
 	cu, ok := v.maxAgeSpan(p+"/catchUpAfterAge", sr.CatchUpAfterAge)
 	if !ok {

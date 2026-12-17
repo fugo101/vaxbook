@@ -10,9 +10,8 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// Property tests of the precedence over the profile context (SAD §5.3 steps
-// 10 and 11, EQ21, EQ23; issues #16 and #17), added in S8 (issue #19 In
-// scope 4.1–4.4).
+// Property tests of the precedence over the profile context (SAD §5.3 steps 10
+// and 11; issues #16 and #17), added in S8 (issue #19 In scope 4.1–4.4).
 
 // unknownSuspensionID is an ID that no fixture has: a suspension that names
 // it matches nothing (F11.5, issue #16 In scope 2).
@@ -160,8 +159,9 @@ func randomProfileInput(t testing.TB, rng *rand.Rand, fx fixture) (full, base en
 
 // activeAcknowledged returns the DECLARED_* code of disease's active
 // acknowledged declaration in in, written from SAD §5.3 step 10 layer 2 and
-// EQ23 apart from the engine: immune, doctorAdvisedAgainst and declined are
-// always active, and postponedUntil is active iff today < until.
+// "Acknowledged declarations over time", independently of the engine: immune,
+// doctorAdvisedAgainst and declined are always active, and postponedUntil is
+// active iff today < until.
 func activeAcknowledged(in engine.Input, disease string) (engine.ReasonCode, bool) {
 	for _, d := range in.Declarations {
 		if d.Disease != disease {
@@ -183,13 +183,13 @@ func activeAcknowledged(in engine.Input, disease string) (engine.ReasonCode, boo
 	return "", false
 }
 
-// appliedSuspensions returns the kinds of in's suspensions that apply to
-// a, the base assessment of its disease: a disease suspension iff its ID is
-// the disease, a series suspension iff its ID is in influencing, the series
-// that produced a (engine.InfluencingSeries: seriesUsed, and the series of
-// every joined later run and of every agreeing evaluated birth date; issue
-// #53, Q131 (a)). outside reports that an applied series suspension names a
-// series outside a's seriesUsed. An unknown ID never applies.
+// appliedSuspensions returns the kinds of in's suspensions that apply to a, the
+// base assessment of its disease: a disease suspension iff its ID is the
+// disease, a series suspension iff its ID is in influencing, the series that
+// produced a (engine.InfluencingSeries: seriesUsed, and the series of every
+// joined later run and of every agreeing evaluated birth date; issue #53).
+// outside reports that an applied series suspension names a series outside a's
+// seriesUsed. An unknown ID never applies.
 func appliedSuspensions(in engine.Input, a engine.Assessment, influencing []string) (applied map[engine.SuspensionKind]bool, outside bool) {
 	applied = map[engine.SuspensionKind]bool{}
 	for _, s := range in.Suspensions {
@@ -303,27 +303,26 @@ func checkAppended(t testing.TB, name string, in engine.Input, a, b engine.Asses
 // TestPropertyLayersOnlyAppend (issue #16, issue #19 In scope 4.2; SAD §5.7
 // "Layers only append"; SAD §5.3 step 10 "Layer order and masked reasons"):
 // layers 2 and 3 only append. On every fixture, for each pair of
-// randomProfileInput, with A base's assessment of a disease and B full's, B
-// is A with X appended (checkAppended), X being in order SUSPENDED iff a
-// disease suspension or a series suspension of a series that produced A
-// applies (appliedSuspensions over engine.InfluencingSeries: seriesUsed and
-// the series of every joined later run, of every Q109 twin the series later
-// runs read at a boundary they skip, of every later segment's run a booster
-// agreed with and of every agreeing evaluated birth date, including A3's
-// doubt series, and the set of an agreeing removed reading; issue #53, Q131
-// (a), issues #81 and #82), then the DECLARED_* code of the disease's active
-// acknowledged declaration (activeAcknowledged). Every assessment passes
-// checkAssessmentShape, and the influencing sets pass checkInfluencing. So
-// that the series clause bites beyond seriesUsed, one draw in four, from its
-// own generator (so randomProfileInput's draws are those of
-// TestPropertyPending), adds to full one series suspension drawn from base's
-// influencing sets minus their seriesUsed, when any is left.
-// checkSubRangeSuspensions adds draws over an imprecise birth date, from the
-// series that an agreeing evaluated date, its later runs, A3's doubt list or
-// the agreeing removed reading contributes beyond the latest end's series
-// and its later runs (since issue #82 also the skipped twins, the booster
-// checks' series and the runs' doubt series, which LatestEndSeries does not
-// hold).
+// randomProfileInput, with A base's assessment of a disease and B full's, B is
+// A with X appended (checkAppended), X being in order SUSPENDED iff a disease
+// suspension or a series suspension of a series that produced A applies
+// (appliedSuspensions over engine.InfluencingSeries: seriesUsed and the series
+// of every joined later run, of every unchanged twin the series later runs read
+// at a boundary they skip, of every later segment's run a booster agreed with
+// and of every agreeing evaluated birth date, including A3's doubt series, and
+// the set of an agreeing removed reading; issues #53, #81 and #82), then the
+// DECLARED_* code of the disease's active acknowledged declaration
+// (activeAcknowledged). Every assessment passes checkAssessmentShape, and the
+// influencing sets pass checkInfluencing. So that the series clause bites
+// beyond seriesUsed, one draw in four, from its own generator (so
+// randomProfileInput's draws are those of TestPropertyPending), adds to full
+// one series suspension drawn from base's influencing sets minus their
+// seriesUsed, when any is left. checkSubRangeSuspensions adds draws over an
+// imprecise birth date, from the series that an agreeing evaluated date, its
+// later runs, A3's doubt list or the agreeing removed reading contributes
+// beyond the latest end's series and its later runs (since issue #82 also the
+// skipped twins, the booster checks' series and the runs' doubt series, which
+// LatestEndSeries does not hold).
 //
 // Counters (each must be reached): an infoOnly A with a non-empty X; an
 // acknowledged B per acknowledged kind; an expired postponedUntil; SUSPENDED
@@ -550,14 +549,13 @@ func TestPropertyPending(t *testing.T) {
 //   - for a sameProduct rule, SUSPENDED iff A carries SWITCHED_PRODUCT;
 //   - for a prePregnancy rule, SUSPENDED iff A carries PRE_PREGNANCY;
 //   - for a booster rule, SUSPENDED whenever A carries BOOSTER_DUE and not
-//     BIRTH_DATE_IMPRECISE, and the rule is in effect today or is a
-//     successor whose validFrom lies in (today, O] of A's shown booster
-//     (step 8 checked the dates against it; issue #82, Q166, Q184): step 4's
-//     ⚪ for disagreeing birth-date ends keeps an end's BOOSTER_DUE but is
-//     not step 8's result, so it carries no booster rule
-//     (assessBase's doc comment, compareResults in engine/ends.go, SAD §5.3
-//     step 10 layer 3). On the fixtures every rule is unbounded, so the
-//     successor case is the split variants';
+//     BIRTH_DATE_IMPRECISE, and the rule is in effect today or is a successor
+//     whose validFrom lies in (today, O] of A's shown booster (step 8 checked
+//     the dates against it; issue #82): step 4's ⚪ for disagreeing birth-date
+//     ends keeps an end's BOOSTER_DUE but is not step 8's result, so it carries
+//     no booster rule (assessBase's doc comment, compareResults in
+//     engine/ends.go, SAD §5.3 step 10 layer 3). On the fixtures every rule is
+//     unbounded, so the successor case is the split variants';
 //   - for an extraDose rule, only the disease clause, except on the issue
 //     #97 draws below.
 //
@@ -565,13 +563,12 @@ func TestPropertyPending(t *testing.T) {
 // from the output, so those kinds are checked in one direction only.
 //
 // Since issue #97 it also draws extraVariant's split illustrative-switch
-// timelines of hepb-birth-dose with extraInput's hepb histories near the
-// cut (own seed; a rejected variant is drawn again), each hepb extraDose
-// rule of the variant suspended in turn, and checks them with
-// checkExtraRuleReach too: a rule the shown next dose rests on, read
-// through the variant without it, gives SUSPENDED, and a rule that starts
-// after today and after the shown overdue date changes nothing (Q254,
-// Q256).
+// timelines of hepb-birth-dose with extraInput's hepb histories near the cut
+// (own seed; a rejected variant is drawn again), each hepb extraDose rule of
+// the variant suspended in turn, and checks them with checkExtraRuleReach too:
+// a rule the shown next dose rests on, read through the variant without it,
+// gives SUSPENDED, and a rule that starts after today and after the shown
+// overdue date changes nothing.
 //
 // Counters: SUSPENDED from each of the four rule kinds and from a successor
 // booster rule not yet in effect, and a sameProduct suspension that did not
@@ -599,10 +596,10 @@ func TestPropertyRuleSuspensionScope(t *testing.T) {
 			checkRuleSuspension(t, fx.name, fx.engine, fx.snap, base, r, counts)
 		}
 	}
-	// Successor booster rules (issue #82, Q166, Q184): boosterVariant's
-	// split tetanus and flu booster timelines with boosterInput's dated,
-	// level-4 and history cases around the cut, one rule of the variant
-	// suspended. A rejected variant is drawn again.
+	// Successor booster rules (issue #82): boosterVariant's split tetanus and
+	// flu booster timelines with boosterInput's dated, level-4 and history
+	// cases around the cut, one rule of the variant suspended. A rejected
+	// variant is drawn again.
 	base := loadSnapshot(t, "illustrative-boosters")
 	rng := rand.New(rand.NewPCG(82, 166))
 	for cases := 0; cases < propertyRuns; {
@@ -618,11 +615,11 @@ func TestPropertyRuleSuspensionScope(t *testing.T) {
 		in := boosterInput(rng, cut)
 		checkRuleSuspension(t, "illustrative-boosters~82", e, s, in, s.Rules[rng.IntN(len(s.Rules))], counts)
 	}
-	// Successor extraDose rules (issue #97, Q254): extraVariant's split
-	// hepb-birth-dose timelines with extraInput's hepb histories near the
-	// cut, each hepb extraDose rule of the variant suspended in turn. A
-	// rejected variant is drawn again. They keep their own counters, so
-	// they feed none of the counters above.
+	// Successor extraDose rules (issue #97): extraVariant's split
+	// hepb-birth-dose timelines with extraInput's hepb histories near the cut,
+	// each hepb extraDose rule of the variant suspended in turn. A rejected
+	// variant is drawn again. They keep their own counters, so they feed none
+	// of the counters above.
 	sw := loadSnapshot(t, "illustrative-switch")
 	rng = rand.New(rand.NewPCG(97, 254))
 	extra := map[string]int{}
@@ -659,8 +656,8 @@ func TestPropertyRuleSuspensionScope(t *testing.T) {
 }
 
 // checkExtraRuleReach is TestPropertyRuleSuspensionScope's check of an
-// extraDose rule r of an extraVariant s (issue #97, Q254; F11.8, P1), when
-// A, base's hepb assessment, shows a next dose:
+// extraDose rule r of an extraVariant s (issue #97; F11.8, P1), when A, base's
+// hepb assessment, shows a next dose:
 //   - when the variant without r gives another hepb assessment, A rests on
 //     r, so suspending r gives SUSPENDED;
 //   - when r starts after today and after A's overdue date, no run applies
@@ -827,23 +824,22 @@ func randomBirthRangeInput(t testing.TB, rng *rand.Rand, s *ruleset.Snapshot) (i
 	return engine.Input{Today: day.Today, Profile: engine.Profile{Birth: birth}, Doses: []engine.DoseRecord{}}, year
 }
 
-// TestPropertySuspensionOverBirthRange (issue #54, owner decision Q131 (a);
-// SAD §5.7, F11.8, P1): a suspended item never stays actionable over an
-// imprecise birth date. On every fixture, each draw is randomDayInput's
-// today and birth date with no dose, the birth date cut to its month or,
-// half the time, its year, and one {series} suspension of a series of the
-// snapshot, drawn uniformly. Where the range's result for the series'
-// disease without the suspension has a next dose, each day of
-// suspensionDays is evaluated as an exact birth date with the suspension;
-// when some day's result for that disease carries SUSPENDED, the range's
-// result with the suspension has no next dose. A range whose result has no
-// next dose without the suspension has none with it (layers only append),
-// so the other draws are skipped.
+// TestPropertySuspensionOverBirthRange (issue #54; SAD §5.7, F11.8, P1): a
+// suspended item never stays actionable over an imprecise birth date. On every
+// fixture, each draw is randomDayInput's today and birth date with no dose, the
+// birth date cut to its month or, half the time, its year, and one {series}
+// suspension of a series of the snapshot, drawn uniformly. Where the range's
+// result for the series' disease without the suspension has a next dose, each
+// day of suspensionDays is evaluated as an exact birth date with the
+// suspension; when some day's result for that disease carries SUSPENDED, the
+// range's result with the suspension has no next dose. A range whose result has
+// no next dose without the suspension has none with it (layers only append), so
+// the other draws are skipped.
 //
-// Counters (each must be reached): an exact day SUSPENDED; and the fix
-// decides: an exact day SUSPENDED whose series is not in the range's
-// seriesUsed, so that a series of another evaluated birth date, of a later
-// run or from A3's doubt list decides it (issue #81, Q168).
+// Counters (each must be reached): an exact day SUSPENDED; and the fix decides:
+// an exact day SUSPENDED whose series is not in the range's seriesUsed, so that
+// a series of another evaluated birth date, of a later run or from A3's doubt
+// list decides it (issue #81).
 func TestPropertySuspensionOverBirthRange(t *testing.T) {
 	t.Parallel()
 	counts := map[string]int{}

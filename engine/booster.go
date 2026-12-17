@@ -7,13 +7,13 @@ import (
 )
 
 // boosterAt wraps the per-birth-date result at of a segment's run with step 8's
-// periodic booster (SAD §5.3 step 8, spec F05.2, EQ24; issue #17 In scope 7
-// and 8). doses are the disease's records without the extra doses, and
-// full their placement with every gap filled (forLength(math.MaxInt)). The
-// dose positions after step 2 are n = those records plus the implied
-// doses, and the records that make the last dose unknown are full's
-// (undatedLast). The formulas use the facts date today in each segment
-// so laterBooster can compare the same dates (issue #61, Q155).
+// periodic booster (SAD §5.3 step 8, spec F05.2; issue #17 In scope 7 and 8).
+// doses are the disease's records without the extra doses, and full their
+// placement with every gap filled (forLength(math.MaxInt)). The dose positions
+// after step 2 are n = those records plus the implied doses, and the records
+// that make the last dose unknown are full's (undatedLast). The formulas use
+// the facts date today in each segment so laterBooster can compare the same
+// dates (issue #61).
 func (dz diseaseModel) boosterAt(today Date, doses []givenDose, full placement, at func(birthEnd) endResult) func(birthEnd) endResult {
 	if dz.booster == nil {
 		return at
@@ -77,13 +77,13 @@ func (pl placement) undatedLast() []string {
 //     max(buffer, 7 days), never 🔴; unknown (or absent) gives ⚪ with
 //     PREVIOUS_DOSE_DATE_UNKNOWN for each such record and no next dose.
 //
-// The bucket is step 9's classify with a dose counted, without its
-// ON_TRACK: the series is complete, not in progress. BOOSTER_DUE follows the
-// step-6 reasons (COMPLETE, PRODUCT_NOT_IN_CATALOG), and the result has no
-// products, since a booster rule names none. complete stays set, so the
-// series later runs, maximum-age conclusions and catchUpAfterAge do not
-// apply. laterRuns checks a booster next dose separately (issue #61,
-// Q155). The result records the rule for layer 3 (endResult.booster).
+// The bucket is step 9's classify with a dose counted, without its ON_TRACK:
+// the series is complete, not in progress. BOOSTER_DUE follows the step-6
+// reasons (COMPLETE, PRODUCT_NOT_IN_CATALOG), and the result has no products,
+// since a booster rule names none. complete stays set, so the series later
+// runs, maximum-age conclusions and catchUpAfterAge do not apply. laterRuns
+// checks a booster next dose separately (issue #61). The result records the
+// rule for layer 3 (endResult.booster).
 func (dz diseaseModel) withBooster(today Date, doses []givenDose, n int, unknown []string, r endResult) endResult {
 	rule := dz.booster
 	if !r.complete || blocking(r.reasons) || !slices.ContainsFunc(r.series, func(c int) bool { return dz.series[c].id == rule.afterSeries }) {
@@ -157,33 +157,31 @@ func seasonTarget(sw ruleset.SeasonWindow, last, after Date) (start, end Date) {
 	}
 }
 
-// boosterOverHistory wraps the per-birth-date result at, after layers 6
-// and 7 (historyLayers), with step 8's unknown last dose for a series ⚪
-// from the history. It implements SAD §5.3 step 8 and F05.12 (adult
-// condition; issue #17 In scope 8). It applies to an end that layer 6 or 7
-// just masked (its last reason is NOT_ENTERED, FORGOT_CHILDHOOD or
-// DECLARED_UNKNOWN) when the disease has no dated dose record (dated; an
-// extra dose counts), its booster rule in effect today has treatAsDue with
-// afterSeries among the end's series, and the person is certainly an adult
-// (pc.adult): the booster follows a complete primary series, and an infant's
-// diseases stay in historyIncompletePending (EQ22).
+// boosterOverHistory wraps the per-birth-date result at, after layers 6 and 7
+// (historyLayers), with step 8's unknown last dose for a series ⚪ from the
+// history. It implements SAD §5.3 step 8 and F05.12 (adult condition; issue #17
+// In scope 8). It applies to an end that layer 6 or 7 just masked (its last
+// reason is NOT_ENTERED, FORGOT_CHILDHOOD or DECLARED_UNKNOWN) when the disease
+// has no dated dose record (dated; an extra dose counts), its booster rule in
+// effect today has treatAsDue with afterSeries among the end's series, and the
+// person is certainly an adult (pc.adult): the booster follows a complete
+// primary series, and an infant's diseases stay in historyIncompletePending.
 //
-// The end then becomes the booster due today: number = afterSeries' dose
-// count + 1, E = Du = today, O = today + max(buffer, 7 days), never 🔴, so
-// 🟠, estimated, with reasons exactly [BOOSTER_DUE]. The masked reasons and
-// the history code are dropped: the history ⚪ is what triggers step 8
-// here, and a blocking code on a 🟠 would break "a blocking reason makes
-// the result ⚪". The disease then leaves historyIncompletePending. It
-// keeps the end's series and later runs. The S5 ⚪ stays when today's
-// rule lacks treatAsDue or a segment starting in (today, O] lacks a
-// treatAsDue booster with the same number and overdue date (issue #61,
-// Q156), read on that segment's run for the birth date (runAt,
-// historyBoosterHolds; issue #82, Q187). When the check holds, the rules
-// and series of those runs reach layer 3 as laterBooster's do
-// (endResult.laterRules, endResult.laterSeries; issue #82, Q184), each
-// run's extraDose rules with its booster rule (issue #97, Q254). The
-// per-call later switch also controls this check, and its onClean hook
-// sees the booster's overdue date (issue #82, PR79:5).
+// The end then becomes the booster due today: number = afterSeries' dose count
+// + 1, E = Du = today, O = today + max(buffer, 7 days), never 🔴, so 🟠,
+// estimated, with reasons exactly [BOOSTER_DUE]. The masked reasons and the
+// history code are dropped: the history ⚪ is what triggers step 8 here, and a
+// blocking code on a 🟠 would break "a blocking reason makes the result ⚪". The
+// disease then leaves historyIncompletePending. It keeps the end's series and
+// later runs. The S5 ⚪ stays when today's rule lacks treatAsDue or a segment
+// starting in (today, O] lacks a treatAsDue booster with the same number and
+// overdue date (issue #61), read on that segment's run for the birth date
+// (runAt, historyBoosterHolds; issue #82). When the check holds, the rules and
+// series of those runs reach layer 3 as laterBooster's do
+// (endResult.laterRules, endResult.laterSeries; issue #82), each run's
+// extraDose rules with its booster rule (issue #97). The per-call later switch
+// also controls this check, and its onClean hook sees the booster's overdue
+// date (issue #82, PR79:5).
 func (dz diseaseModel) boosterOverHistory(pc profileContext, today Date, dated bool, later *laterCfg, runAt func(Date) func(birthEnd) endResult, at func(birthEnd) endResult) func(birthEnd) endResult {
 	rule := dz.booster
 	if rule == nil || !rule.treatAsDue || dated || !pc.adult {
@@ -221,20 +219,18 @@ func historyCode(c ReasonCode) bool {
 	return c == ReasonNotEntered || c == ReasonForgotChildhood || c == ReasonDeclaredUnknown
 }
 
-// historyBoosterHolds checks that the inferred booster is due today with
-// the same number and overdue date in every segment starting in (today,
-// o], so an incompatible rule leaves the S5 history result in place
-// (issue #61, Q156). In each such segment B, the treatAsDue booster rule
-// must have overdue date o, and its afterSeries must be among the series
-// of segment B's run for birth date b (runAt(B)(b): with no record its
-// no-dose choice at B, with only undated records its candidates), with
-// afterSeries' dose count + 1 = number; segment B's whole series list is
-// not enough, since the run may choose another series there (issue #82,
-// PR79:5, Q187). When every segment holds, it returns their booster rule
-// IDs with the extraDose rules step 2 applied at each B (endResult.extraRules,
-// issue #97, Q254) and each run's series (laterRun.seriesIDs, A3 doubt
-// series included), sorted without repeats, for layer 3 (issue #82, Q184,
-// Q190).
+// historyBoosterHolds checks that the inferred booster is due today with the
+// same number and overdue date in every segment starting in (today, o], so an
+// incompatible rule leaves the S5 history result in place (issue #61). In each
+// such segment B, the treatAsDue booster rule must have overdue date o, and its
+// afterSeries must be among the series of segment B's run for birth date b
+// (runAt(B)(b): with no record its no-dose choice at B, with only undated
+// records its candidates), with afterSeries' dose count + 1 = number; segment
+// B's whole series list is not enough, since the run may choose another series
+// there (issue #82, PR79:5). When every segment holds, it returns their booster
+// rule IDs with the extraDose rules step 2 applied at each B
+// (endResult.extraRules, issue #97) and each run's series (laterRun.seriesIDs,
+// A3 doubt series included), sorted without repeats, for layer 3 (issue #82).
 func (tl *diseaseTimeline) historyBoosterHolds(today Date, number int, o Date, b birthEnd, runAt func(Date) func(birthEnd) endResult) (rules, series []string, ok bool) {
 	for i := 1; i < len(tl.starts); i++ {
 		B := tl.starts[i]

@@ -13,15 +13,15 @@ import (
 // only, never on the birth date.
 //
 // With doses given, each record contributes the tier of its product: a
-// non-retired catalog product that lists the disease gives its own series,
-// else the generic series, else every series; any other record (a retired
-// product, an off-catalog product, no product, or a product that does not
-// list the disease) gives every series (A2, EQ14, F11.3, Q36). Implied
-// doses are unknown-product doses (Q30). The candidates are the union, so
-// one record's specific series never hides another record's fallback.
+// non-retired catalog product that lists the disease gives its own series, else
+// the generic series, else every series; any other record (a retired product,
+// an off-catalog product, no product, or a product that does not list the
+// disease) gives every series (A2, F11.3). Implied doses are unknown-product
+// doses. The candidates are the union, so one record's specific series never
+// hides another record's fallback.
 //
 // With no dose given: every series but those of retired products, or every
-// series when none is left (Q38).
+// series when none is left.
 func (dz diseaseModel) candidates(doses []givenDose, implied bool) []int {
 	if len(doses) == 0 {
 		return dz.noDose
@@ -78,35 +78,34 @@ func (dz diseaseModel) productsFor(series []int) []string {
 // evaluation; with no dose given each birth date step 4 evaluates has its
 // own, since the brackets can differ.
 //
-// today is the evaluation date: step 7's F, kept, outOf and catch-up, and
-// step 9's classify read it. facts is the date the input facts are taken
-// at: the walk (run, countedView) reads it. In today's run the two are the
-// real today; in a later run at boundary B (laterRuns) today is B and facts
-// stays the real today (SAD §5.3 step 7, issue #36 Q104 (a)).
+// today is the evaluation date: step 7's F, kept, outOf and catch-up, and step
+// 9's classify read it. facts is the date the input facts are taken at: the
+// walk (run, countedView) reads it. In today's run the two are the real today;
+// in a later run at boundary B (laterRuns) today is B and facts stays the real
+// today (SAD §5.3 step 7, issue #36).
 type evaluation struct {
 	dz    diseaseModel
 	cands []int       // the candidate series, in rule-set order
 	pls   []placement // the placement in each candidate
 	today Date
 	facts Date
-	// free are the IDs of the disease's records with an off-catalog
-	// product, by ID: PRODUCT_NOT_IN_CATALOG when complete (EQ14).
+	// free are the IDs of the disease's records with an off-catalog product, by
+	// ID: PRODUCT_NOT_IN_CATALOG when complete.
 	free []string
 	// safest is SAFEST_SERIES as a bucket reason of each birth date, set
 	// when no dose is given and two or more candidates remain.
 	safest *Reason
-	// doubt are the no-dose candidates removed as out of age only from
-	// b_old's limits (filterOutOfAge): catchUp reads their catch-up ages at
-	// b_old (Q108), and layer 3 reads the series through step 4's agreement
-	// (issue #81, Q168).
+	// doubt are the no-dose candidates removed as out of age only from b_old's
+	// limits (filterOutOfAge): catchUp reads their catch-up ages at b_old, and
+	// layer 3 reads the series through step 4's agreement (issue #81).
 	doubt []removed
 	// unknownProduct: some dose of the disease, implied doses included, has
 	// an unknown product (anyUnknownProduct). It chooses CHECK_PRODUCT_NAME
 	// over MIXED_PRODUCTS when the candidates disagree on a maximum age.
 	unknownProduct bool
-	// pregnant: the profile is pregnant at today, so with doses given the
-	// next dose skips the live candidates while a non-live one is left
-	// (liveDrop; issue #64 part 2, Q134 (a)).
+	// pregnant: the profile is pregnant at today, so with doses given the next
+	// dose skips the live candidates while a non-live one is left (liveDrop;
+	// issue #64 part 2).
 	pregnant bool
 }
 
@@ -119,7 +118,7 @@ func (dz diseaseModel) evaluate(arr placement, cands []int, today Date, free []s
 }
 
 // evaluateAt is evaluate with the facts date and the evaluation date apart
-// (evaluation.facts and evaluation.today; issue #36 Q104 (a)).
+// (evaluation.facts and evaluation.today; issue #36).
 func (dz diseaseModel) evaluateAt(arr placement, cands []int, facts, today Date, free []string, perEndSafest bool) evaluation {
 	ev := evaluation{dz: dz, cands: cands, today: today, facts: facts, free: free}
 	for _, c := range cands {
@@ -132,10 +131,10 @@ func (dz diseaseModel) evaluateAt(arr placement, cands []int, facts, today Date,
 }
 
 // candidateResult is steps 5–7 of one candidate series at one birth end:
-// complete or not, k and per-dose validity (walk), and the per-plan dates
-// of dose k (next.plans). The merge reads it, and it stays whole in
-// endResult for the slices that merge more (S4: the EQ15 cap over the
-// candidates at k, issue #14 In scope 6).
+// complete or not, k and per-dose validity (walk), and the per-plan dates of
+// dose k (next.plans). The merge reads it, and it stays whole in endResult for
+// the slices that merge more (S4: the maximum-age cap over the candidates at k,
+// issue #14 In scope 6).
 type candidateResult struct {
 	walk     walkResult
 	complete bool       // every dose of the series counted (step 6)
@@ -157,38 +156,36 @@ func (s seriesModel) run(b birthEnd, today Date, pl placement) candidateResult {
 }
 
 // at runs steps 5–9 at one birth end, per candidate series, and merges the
-// candidates (SAD §5.3 steps 5–7, EQ6 item 2, F05.3, A1), then draws the
-// maximum-age conclusions of the next dose (issue #28, conclude).
+// candidates (SAD §5.3 steps 5–7, F05.3, A1), then draws the maximum-age
+// conclusions of the next dose (issue #28, conclude).
 //
 //   - Dose validity is per candidate, and every candidate's DOSE_INVALID,
-//     DOSE_POSSIBLY_INVALID and INTERVAL_UNVERIFIABLE are kept (Q31), and
-//     its DOSE_AFTER_MAX_AGE unless the candidates disagree on that record
-//     (disagreements): then CHECK_PRODUCT_NAME or MIXED_PRODUCTS replaces
-//     them (issue #15 In scope 5). Counting, k and the masked dates stay
-//     per candidate.
+//     DOSE_POSSIBLY_INVALID and INTERVAL_UNVERIFIABLE are kept, and its
+//     DOSE_AFTER_MAX_AGE unless the candidates disagree on that record
+//     (disagreements): then CHECK_PRODUCT_NAME or MIXED_PRODUCTS replaces them
+//     (issue #15 In scope 5). Counting, k and the masked dates stay per
+//     candidate.
 //   - Every candidate complete → ✅ COMPLETE, with PRODUCT_NOT_IN_CATALOG
 //     when a record has an off-catalog product. A complete candidate never
 //     makes the result complete on its own.
-//   - Otherwise k is the smallest next dose number among the candidates
-//     still needing a dose, and only the candidates at k are merged: when
-//     any of them cannot date dose k, step 7 stops with their reasons; else
-//     earliest, due and overdue each take their latest value over them,
-//     each with alternative plans adds ALTERNATIVE_PLANS (Q28), and the
-//     bucket is classified once from the merged dates.
+//   - Otherwise k is the smallest next dose number among the candidates still
+//     needing a dose, and only the candidates at k are merged: when any of them
+//     cannot date dose k, step 7 stops with their reasons; else earliest, due
+//     and overdue each take their latest value over them, each with alternative
+//     plans adds ALTERNATIVE_PLANS, and the bucket is classified once from the
+//     merged dates.
 //
-// With no candidate (no dose given, and past every start-age bracket at b)
-// the result is the outOfAge block with OUT_OF_AGE, k 0 and no series
-// (issue #23, Q24).
+// With no candidate (no dose given, and past every start-age bracket at b) the
+// result is the outOfAge block with OUT_OF_AGE, k 0 and no series (issue #23).
 //
 // Last, a clean next dose past a candidate's catch-up age becomes ⚪
 // CATCH_UP_ASK_DOCTOR (catchUp, issue #29 In scope 5).
 //
-// While pregnant the live candidates can be dropped from step 7 on
-// (liveDrop; SAD §5.3 step 10 "Pregnancy", issue #64 part 2, Q134 (a)):
-// the walks, their reasons, completeness and k still read every candidate,
-// and the merge, S4b's conclusions and cap, catch-up, the later runs'
-// merge, seriesUsed and layer 3 read only the candidates left
-// (endResult.dropped).
+// While pregnant the live candidates can be dropped from step 7 on (liveDrop;
+// SAD §5.3 step 10 "Pregnancy", issue #64 part 2): the walks, their reasons,
+// completeness and k still read every candidate, and the merge, S4b's
+// conclusions and cap, catch-up, the later runs' merge, seriesUsed and layer 3
+// read only the candidates left (endResult.dropped).
 //
 // Reasons of one end, in order: SAFEST_SERIES (no dose given); the walk
 // reasons by dose in walk order, then by candidate; CHECK_PRODUCT_NAME or
@@ -223,14 +220,13 @@ func (ev evaluation) at(b birthEnd) endResult {
 	return ev.catchUp(b, atK, ev.conclude(rs, res, step7At, atK))
 }
 
-// liveDrop returns, while pregnant, which candidates step 7 on skips (SAD
-// §5.3 step 10 "Pregnancy", issue #64 part 2, Q134 (a)): every live
-// candidate (liveCand), at k or not and complete or not, when there is one
-// and some non-live candidate at k offers a non-live product
-// (offersNonLive) and is not out of age in the counted view (counted, or
-// rs when no record is questioned). The mask is parallel to
-// ev.cands. It is nil when not pregnant, with no live candidate, or with
-// no non-live candidate left at k: that date then keeps main's result, and
+// liveDrop returns, while pregnant, which candidates step 7 on skips (SAD §5.3
+// step 10 "Pregnancy", issue #64 part 2): every live candidate (liveCand), at k
+// or not and complete or not, when there is one and some non-live candidate at
+// k offers a non-live product (offersNonLive) and is not out of age in the
+// counted view (counted, or rs when no record is questioned). The mask is
+// parallel to ev.cands. It is nil when not pregnant, with no live candidate, or
+// with no non-live candidate left at k: that date then keeps main's result, and
 // the live products are removed after layer 8.
 func (ev evaluation) liveDrop(rs, counted []candidateResult, atK []int) []bool {
 	if !ev.pregnant {
@@ -256,35 +252,33 @@ func (ev evaluation) liveDrop(rs, counted []candidateResult, atK []int) []bool {
 	return drop
 }
 
-// catchUp hands a clean next dose to a doctor when it is past a catch-up
-// age (SAD §5.3 step 7 "Catch-up", F05.2, EQ26; issue #29 In scope 5, Q78,
-// Q91, Q92). It is a post-step of conclude, so it sees each of conclude's
-// results (the !limited shortcut, which a series with catchUpAfterAge and
-// no maximum age always takes, and the capped merge) and the no-dose path,
-// but never the as-walked merge, whose step-7 reasons layer 5 appends to an
-// outOfAge.
+// catchUp hands a clean next dose to a doctor when it is past a catch-up age
+// (SAD §5.3 step 7 "Catch-up", F05.2; issue #29 In scope 5). It is a post-step
+// of conclude, so it sees each of conclude's results (the !limited shortcut,
+// which a series with catchUpAfterAge and no maximum age always takes, and the
+// capped merge) and the no-dose path, but never the as-walked merge, whose
+// step-7 reasons layer 5 appends to an outOfAge.
 //
-// It applies at a known birth date to a clean scheduled next dose: hasNext,
-// no outOfAge block (layer 5 wins) and no blocking reason, so S4b's ⚪
-// conclusions (which carry no next dose) and an as-walked blocking result
-// stay as they are; any bucket, ✅ ON_TRACK or notYetScheduled (Q78). With
-// F = max(today, the merged earliest date), merge's F, the earliest date
-// the result would show (Q91), the result is caught up at a birth date
-// when some candidate at k has a catch-up age and F ≥ that date +
-// catchUpAfterAge. Caught up at b, the evaluated birth date, it becomes ⚪
-// with its dates kept as masked dates and its step-7 reasons as masked
-// reasons, the cap reason included (Q92), and CATCH_UP_ASK_DOCTOR goes
+// It applies at a known birth date to a clean scheduled next dose: hasNext, no
+// outOfAge block (layer 5 wins) and no blocking reason, so S4b's ⚪ conclusions
+// (which carry no next dose) and an as-walked blocking result stay as they are;
+// any bucket, ✅ ON_TRACK or notYetScheduled. With F = max(today, the merged
+// earliest date), merge's F, the earliest date the result would show, the
+// result is caught up at a birth date when some candidate at k has a catch-up
+// age and F ≥ that date + catchUpAfterAge. Caught up at b, the evaluated birth
+// date, it becomes ⚪ with its dates kept as masked dates and its step-7 reasons
+// as masked reasons, the cap reason included, and CATCH_UP_ASK_DOCTOR goes
 // before a trailing ON_TRACK, else last.
 //
-// Otherwise, caught up at b_old (Q108), it becomes the same ⚪ with
-// BIRTH_DATE_IMPRECISE{fullBirthDate} in place of CATCH_UP_ASK_DOCTOR: the
-// dates driven by a minimum age or interval come from the latest birth
-// date, so F can lie past the catch-up age of an older birth date of the
-// range while this end is clean. Since b_old's own evaluation is never
-// guarded, step 4 then finds the ends disagree and gives ⚪
-// BIRTH_DATE_IMPRECISE{fullBirthDate} (the reason is an age limit); this
-// end's reason has the same key and is listed once. With an exact birth
-// date b_old is b, so nothing changes.
+// Otherwise, caught up at b_old (SAD §5.3 step 7 "Otherwise compute next
+// dose"), it becomes the same ⚪ with BIRTH_DATE_IMPRECISE{fullBirthDate} in
+// place of CATCH_UP_ASK_DOCTOR: the dates driven by a minimum age or interval
+// come from the latest birth date, so F can lie past the catch-up age of an
+// older birth date of the range while this end is clean. Since b_old's own
+// evaluation is never guarded, step 4 then finds the ends disagree and gives ⚪
+// BIRTH_DATE_IMPRECISE{fullBirthDate} (the reason is an age limit); this end's
+// reason has the same key and is listed once. With an exact birth date b_old is
+// b, so nothing changes.
 //
 // The same holds when a no-dose candidate removed only from b_old's limits
 // (ev.doubt) has a catch-up age and F, raised to that candidate's latest
@@ -292,10 +286,10 @@ func (ev evaluation) liveDrop(rs, counted []candidateResult, atK []int) []bool {
 // dates of the range where it is still a candidate, the result there could
 // be caught up. With an exact birth date nothing is removed that way.
 //
-// The ⚪ it makes is marked (endResult.caught): a later run whose only
-// blocking reason is its own catch-up joins the later runs' merge (issue
-// #36 Q110 (a)), and it keeps the result before it (endResult.uncaught), on
-// which today's later runs run (PR #45 Q125 (a)).
+// The ⚪ it makes is marked (endResult.caught): a later run whose only blocking
+// reason is its own catch-up joins the later runs' merge (issue #36), and it
+// keeps the result before it (endResult.uncaught), on which today's later runs
+// run (PR #45).
 func (ev evaluation) catchUp(b birthEnd, atK []int, res endResult) endResult {
 	if !b.known || !res.hasNext || res.block == BlockOutOfAge || blocking(res.reasons) {
 		return res
@@ -431,21 +425,21 @@ func (ev evaluation) asWalked(rs []candidateResult, dropped []bool) (res endResu
 	return res, step7At, atK
 }
 
-// merge merges next dose k over the candidates at k into res (SAD §5.3 step
-// 7, EQ6 merge 2): earliest, due and overdue each take their latest value,
-// with FIRST_DOSE_DATE_ASSUMED and ALTERNATIVE_PLANS for each candidate
-// with two or more plans; then step 9 classifies the merged dates and step
-// 10's blocking mask applies.
+// merge merges next dose k over the candidates at k into res (SAD §5.3 step 7):
+// earliest, due and overdue each take their latest value, with
+// FIRST_DOSE_DATE_ASSUMED and ALTERNATIVE_PLANS for each candidate with two or
+// more plans; then step 9 classifies the merged dates and step 10's blocking
+// mask applies.
 //
-// With capped set (issue #28 In scope 3, the EQ15 cap) each candidate's
-// dates come from its plans not past Limit_c,k (Q88), ALTERNATIVE_PLANS is
-// given only for two or more such plans, and the merged dates are capped:
-// with F = max(today, merged earliest), L_k the smallest L_c,k and Lim the
-// smallest Limit_c,k over the candidates at k,
+// With capped set (issue #28 In scope 3, the maximum-age cap) each candidate's
+// dates come from its plans not past Limit_c,k, ALTERNATIVE_PLANS is given only
+// for two or more such plans, and the merged dates are capped: with F =
+// max(today, merged earliest), L_k the smallest L_c,k and Lim the smallest
+// Limit_c,k over the candidates at k,
 //   - F ≤ L_k: due and overdue are lowered to L_k where later, with
 //     DUE_CAPPED_BY_MAX_AGE{lastDay: L_k} when either is lowered;
 //   - L_k < F ≤ Lim: due and overdue are lowered to Lim where later, with
-//     SERIES_MAY_NOT_COMPLETE{lastDay: Lim} (Q66).
+//     SERIES_MAY_NOT_COMPLETE{lastDay: Lim}.
 //
 // A capped dose is never 🔴 (step 9, neverRed); the earliest date is never
 // changed, and since F is on or before the cap day due stays on or after
@@ -506,14 +500,14 @@ func (ev evaluation) merge(res *endResult, rs []candidateResult, atK []int, capp
 	res.bucket, res.block = bucket, block
 }
 
-// capSwitch is merge's EQ15 switch on next-dose dates nd with F = f, L_k =
+// capSwitch is merge's maximum-age cap on next-dose dates nd with F = f, L_k =
 // lk and Lim = lim: F ≤ L_k lowers due and overdue to L_k where later, with
 // DUE_CAPPED_BY_MAX_AGE{lastDay: L_k} when either is lowered; L_k < F ≤ Lim
-// lowers them to Lim, with SERIES_MAY_NOT_COMPLETE{lastDay: Lim}. It
-// returns the dates and the cap reason (Code "" for none, when L_k is
-// absent or nothing is lowered), and past when F is past Lim, where it
-// changes nothing: merge never meets that case (conclude's mergedOut), the
-// later runs' merge gives RULE_CHANGE_PENDING (laterRuns).
+// lowers them to Lim, with SERIES_MAY_NOT_COMPLETE{lastDay: Lim}. It returns
+// the dates and the cap reason (Code "" for none, when L_k is absent or nothing
+// is lowered), and past when F is past Lim, where it changes nothing: merge
+// never meets that case (conclude's mergedOut), the later runs' merge gives
+// RULE_CHANGE_PENDING (laterRuns).
 func capSwitch(f Date, nd NextDose, lk, lim bound) (capped NextDose, limit Reason, past bool) {
 	var code ReasonCode
 	day := lk
@@ -547,14 +541,12 @@ func (ev evaluation) productCode() ReasonCode {
 
 // conclude draws the maximum-age conclusions of the next dose from res, the
 // as-walked result, which is not complete (SAD §5.3 step 7 "Maximum age, no
-// next dose possible", step 10 layer 5, F05.10 "Precedence", F05.11, A1,
-// EQ11, EQ16, P1; issue #28 In scope 2, Q63, Q64, Q69, Q75, Q85, Q86).
-//
-// The conclusions come from the counted view: each candidate walked again
-// with every record counted (res.counted, countedView), the same walks as
-// rs when no record is questioned. Each incomplete candidate is out or
-// certainly out (candidateResult.outOf), at its own k. The candidates that
-// liveDrop dropped (res.dropped) are skipped, except that a complete one
+// next dose possible", step 10 layer 5, F05.10 "Precedence", F05.11, A1, P1;
+// issue #28 In scope 2). The conclusions come from the counted view: each
+// candidate walked again with every record counted (res.counted, countedView),
+// the same walks as rs when no record is questioned. Each incomplete candidate
+// is out or certainly out (candidateResult.outOf), at its own k. The candidates
+// that liveDrop dropped (res.dropped) are skipped, except that a complete one
 // still counts as complete (issue #64 part 2); atK holds none of them.
 //
 //   - Layer 5: no candidate complete and every incomplete one certainly out
@@ -564,15 +556,15 @@ func (ev evaluation) productCode() ReasonCode {
 //   - Data ⚪: otherwise a blocking as-walked result stays unchanged, with
 //     its masked dates uncapped (a complete candidate in the counted view
 //     keeps it too, F05.10).
-//   - Clean result (the two views are the same): every incomplete
-//     candidate out, none complete, not all certain → ⚪ with
-//     BIRTH_DATE_IMPRECISE{fullBirthDate} and OUT_OF_AGE_UNCERTAIN{numbers}
-//     as the birth date or the dose dates would decide (uncertain); some
-//     out, or merged-out (its step 7 runs and the merged F is past
-//     Limit_c,k) → ⚪ CHECK_PRODUCT_NAME or MIXED_PRODUCTS; otherwise the
-//     EQ15 cap (merge). These conclusions emit no step-7 reason. Out,
-//     merged-out and the cap use F from the latest possible dose dates, so
-//     a next dose is never drawn from the earliest ones (P1).
+//   - Clean result (the two views are the same): every incomplete candidate
+//     out, none complete, not all certain → ⚪ with
+//     BIRTH_DATE_IMPRECISE{fullBirthDate} and OUT_OF_AGE_UNCERTAIN{numbers} as
+//     the birth date or the dose dates would decide (uncertain); some out, or
+//     merged-out (its step 7 runs and the merged F is past Limit_c,k) → ⚪
+//     CHECK_PRODUCT_NAME or MIXED_PRODUCTS; otherwise the maximum-age cap
+//     (merge). These conclusions emit no step-7 reason. Out, merged-out and the
+//     cap use F from the latest possible dose dates, so a next dose is never
+//     drawn from the earliest ones (P1).
 //
 // evaluation.at then runs the catch-up post-step on the result (catchUp,
 // issue #29 In scope 5). S5's layers 6 and 7 run on this result per
@@ -672,9 +664,9 @@ func (ev evaluation) uncertain(cv []candidateResult) []Reason {
 }
 
 // mergedOut reports whether a candidate at k is past its Limit_c,k at the
-// merged F = max(today, the latest earliest date of the candidates at k,
-// each from its plans not past its limit): it could be given only before
-// the date the other candidates need (issue #28 In scope 2, Q86).
+// merged F = max(today, the latest earliest date of the candidates at k, each
+// from its plans not past its limit): it could be given only before the date
+// the other candidates need (issue #28 In scope 2).
 func (ev evaluation) mergedOut(rs []candidateResult, atK []int) bool {
 	f := ev.today
 	for _, i := range atK {
@@ -684,8 +676,8 @@ func (ev evaluation) mergedOut(rs []candidateResult, atK []int) bool {
 	return slices.ContainsFunc(atK, func(i int) bool { return rs[i].limits.lim.exceededBy(f) })
 }
 
-// questioned reports whether some candidate does not count a record: it
-// gives it DOSE_INVALID or DOSE_AFTER_MAX_AGE (issue #28, Q64).
+// questioned reports whether some candidate does not count a record: it gives
+// it DOSE_INVALID or DOSE_AFTER_MAX_AGE (issue #28).
 func (ev evaluation) questioned(rs []candidateResult) bool {
 	return slices.ContainsFunc(rs, func(r candidateResult) bool {
 		return slices.ContainsFunc(r.walk.reasons, func(x Reason) bool {
@@ -694,11 +686,10 @@ func (ev evaluation) questioned(rs []candidateResult) bool {
 	})
 }
 
-// countedView runs steps 5–7 of each candidate with every record counted,
-// at the position it reaches when all records count, and every floating
-// dose counted, with no placement search (issue #28, Q85; walk with
-// forceAll). It never derives n = 0 or out of age from a dose being not
-// counted (SAD §5.3 step 5).
+// countedView runs steps 5–7 of each candidate with every record counted, at
+// the position it reaches when all records count, and every floating dose
+// counted, with no placement search (issue #28; walk with forceAll). It never
+// derives n = 0 or out of age from a dose being not counted (SAD §5.3 step 5).
 func (ev evaluation) countedView(b birthEnd) []candidateResult {
 	cv := make([]candidateResult, len(ev.cands))
 	for i, c := range ev.cands {
@@ -778,11 +769,10 @@ func doseCodeRank(c ReasonCode) int {
 }
 
 // disagreements returns the records on which the candidates disagree on a
-// maximum age (SAD §5.3 step 5, F05.3, F05.10, EQ16; issue #15 In scope 5,
-// Q52): some candidate gives the record DOSE_AFTER_MAX_AGE and another
-// accepts it. A single candidate never disagrees. Each candidate's
-// acceptances are indexed once (acceptance), so the pass is linear in the
-// reasons and records.
+// maximum age (SAD §5.3 step 5, F05.3, F05.10; issue #15 In scope 5): some
+// candidate gives the record DOSE_AFTER_MAX_AGE and another accepts it. A
+// single candidate never disagrees. Each candidate's acceptances are indexed
+// once (acceptance), so the pass is linear in the reasons and records.
 func (ev evaluation) disagreements(rs []candidateResult) map[string]bool {
 	if len(rs) < 2 {
 		return nil
@@ -812,14 +802,13 @@ func (ev evaluation) disagreements(rs []candidateResult) map[string]bool {
 	return drop
 }
 
-// acceptance returns the records candidate j accepts: it counts them (a
-// counted item at a position up to the series length, or a floating dose
-// that fits; with no reason, INTERVAL_UNVERIFIABLE or DOSE_POSSIBLY_INVALID),
-// or it is complete and leaves them unchecked beyond its length (a dated
-// dose past the length or a numbered level-4 dose beyond the series). A
-// candidate that gives a record DOSE_INVALID or DOSE_AFTER_MAX_AGE, or leaves
-// it unchecked while incomplete, does not accept it (Q52). Only accepted
-// records are in the map.
+// acceptance returns the records candidate j accepts: it counts them (a counted
+// item at a position up to the series length, or a floating dose that fits;
+// with no reason, INTERVAL_UNVERIFIABLE or DOSE_POSSIBLY_INVALID), or it is
+// complete and leaves them unchecked beyond its length (a dated dose past the
+// length or a numbered level-4 dose beyond the series). A candidate that gives
+// a record DOSE_INVALID or DOSE_AFTER_MAX_AGE, or leaves it unchecked while
+// incomplete, does not accept it. Only accepted records are in the map.
 func (ev evaluation) acceptance(rs []candidateResult, j int) map[string]bool {
 	r, length := rs[j], ev.dz.series[ev.cands[j]].length
 	rejected := map[string]bool{}
@@ -858,12 +847,12 @@ func (ev evaluation) acceptance(rs []candidateResult, j int) map[string]bool {
 }
 
 // anyUnknownProduct reports whether some dose of the disease has an unknown
-// product, for the choice between CHECK_PRODUCT_NAME and MIXED_PRODUCTS
-// (F05.3; issue #15 In scope 6, Q53, Q54). A dose is named when it has a
-// catalog product that lists the disease, retired or not, or an off-catalog
-// product (freeProduct); it is unknown with neither, with a catalog product
-// that does not list the disease, or when it is implied (Q30). This is not
-// S3a's candidate rule: a retired or off-catalog product is named here.
+// product, for the choice between CHECK_PRODUCT_NAME and MIXED_PRODUCTS (F05.3;
+// issue #15 In scope 6). A dose is named when it has a catalog product that
+// lists the disease, retired or not, or an off-catalog product (freeProduct);
+// it is unknown with neither, with a catalog product that does not list the
+// disease, or when it is implied. This is not S3a's candidate rule: a retired
+// or off-catalog product is named here.
 func (dz diseaseModel) anyUnknownProduct(doses []givenDose, implied bool) bool {
 	return implied || slices.ContainsFunc(doses, func(g givenDose) bool {
 		return !g.free && (g.product == "" || !dz.listing[g.product])

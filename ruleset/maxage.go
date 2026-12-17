@@ -1,8 +1,8 @@
 package ruleset
 
 // maxAges checks a series' maxAgeStart and maxAgeComplete (SAD §5.2, issue
-// #15, Q60), at path p (the series), in document order: the maxAgeStart
-// problems, then the maxAgeComplete problems.
+// #15), at path p (the series), in document order: the maxAgeStart problems,
+// then the maxAgeComplete problems.
 //
 //   - A zero Span (Go-built only; JSON "P0D" decodes to a valid zero span)
 //     is REQUIRED, and an invalid one INVALID_VALUE. Either makes the member

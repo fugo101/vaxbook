@@ -21,10 +21,10 @@ import (
 const defaultPropertyRuns = 400
 
 // propertyRuns is the number of random inputs per fixture rule set:
-// defaultPropertyRuns times the -property-scale flag, 1 by default (issue
-// #83, Q169, Q191). The scheduled Property suite workflow runs the
-// TestProperty* tests at -property-scale=10. The generator is seeded, so
-// every run (native and WASM) with the same scale sees the same inputs.
+// defaultPropertyRuns times the -property-scale flag, 1 by default (issue #83).
+// The scheduled Property suite workflow runs the TestProperty* tests at
+// -property-scale=10. The generator is seeded, so every run (native and WASM)
+// with the same scale sees the same inputs.
 var propertyRuns = defaultPropertyRuns
 
 func init() {
@@ -279,18 +279,18 @@ func cloneInput(in engine.Input) engine.Input {
 	return out
 }
 
-// evaluate runs e on in and returns the output and its encoding. It also
-// checks the one shape rule that needs the input: an outOfAge
-// assessment has seriesUsed iff the disease has a dose record other than
-// those set aside as certainly extra (step 2; issue #28, Q74; issue #86,
-// Q171), except that layer 5 over a step-1 or step-2 ⚪ gives an outOfAge
-// with such records and no seriesUsed, since step 3 did not run (issue #16
-// In scope 8). s is the snapshot e was built from: the records are classed
-// on it as TestPropertyPossiblyExtra classes them (extraClasses). nil
-// counts every record, which is exact for a snapshot with no extraDose
-// rule. On a snapshot with one, nil is the check as it was before Q171: a
-// certainly extra record alone fails it, and seriesUsed over certainly
-// extra records alone passes it (Q210).
+// evaluate runs e on in and returns the output and its encoding. It also checks
+// the one shape rule that needs the input: an outOfAge assessment has
+// seriesUsed iff the disease has a dose record other than those set aside as
+// certainly extra (step 2; issue #28; issue #86), except that layer 5 over a
+// step-1 or step-2 ⚪ gives an outOfAge with such records and no seriesUsed,
+// since step 3 did not run (issue #16 In scope 8). s is the snapshot e was
+// built from: the records are classed on it as TestPropertyPossiblyExtra
+// classes them (extraClasses). nil counts every record, which is exact for a
+// snapshot with no extraDose rule. On a snapshot with one, nil is the check
+// before excluding certainly extra records from the dose-given check: a
+// certainly extra record alone fails it, and seriesUsed over certainly extra
+// records alone passes it.
 func evaluate(t testing.TB, e *engine.Engine, s *ruleset.Snapshot, in engine.Input) (engine.Output, []byte) {
 	t.Helper()
 	out, err := e.Evaluate(in)
@@ -334,8 +334,8 @@ func seriesUsed(t testing.TB, s *ruleset.Snapshot, a engine.Assessment) []rulese
 	return out
 }
 
-// testPeriod returns the dates a recalled date may fall on, capped at today
-// (EQ7, EQ17). It is written independently of engine.RecalledDate.Period.
+// testPeriod returns the dates a recalled date may fall on, capped at today. It
+// is written independently of engine.RecalledDate.Period.
 func testPeriod(r engine.RecalledDate, today engine.Date) (lo, hi engine.Date, ok bool) {
 	var err1, err2 error
 	switch r.Precision {
@@ -438,23 +438,22 @@ func reasonsWith(a engine.Assessment, code engine.ReasonCode) []engine.Reason {
 //     IN_PREGNANCY and pregnancyDeferred with PREGNANCY_DEFERRED, both with
 //     no next dose or products (issue #18);
 //   - outOfAge has OUT_OF_AGE, no products, and with no seriesUsed (no dose
-//     given, Q74; evaluate checks that against the input) only OUT_OF_AGE,
-//     or step-1 or step-2 reasons followed by OUT_OF_AGE (layer 5 over a
-//     step-1 or step-2 ⚪, issue #16 In scope 8), either followed by one
+//     given; evaluate checks that against the input) only OUT_OF_AGE, or step-1
+//     or step-2 reasons followed by OUT_OF_AGE (layer 5 over a step-1 or step-2
+//     ⚪, issue #16 In scope 8), either followed by one
 //     LIVE_VACCINE_BEFORE_PREGNANCY (issue #18 Acceptance criterion 8);
 //   - due ≥ earliest, and overdue ≥ due + 7 days, unless a cap reason
 //     (DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE) lowered them: then
 //     due ≤ overdue ≤ its lastDay; with BOOSTER_DUE, overdue > due instead
 //     (a seasonal booster has no 7-day grace, issue #17);
-//   - a cap reason comes with a next dose that is never 🔴 (P3), or in a ⚪
-//     from step 4's comparison (with BIRTH_DATE_IMPRECISE), or in the ⚪ of
-//     CATCH_UP_ASK_DOCTOR or RULE_CHANGE_PENDING, the two ⚪ of one
-//     evaluated date that keep the capped result's reasons as masked
-//     reasons (issue #29 Q92, issue #36), or with no next dose when a
-//     layer-2, 3, 6 or 7 S5 code masks it (issue #16) or under inPregnancy
-//     or pregnancyDeferred (a capped 🟠 or 🟡 whose products are all live
-//     is deferred, issue #18); never under outOfAge and never in another ⚪
-//     from steps 5–7 alone;
+//   - a cap reason comes with a next dose that is never 🔴 (P3), or in a ⚪ from
+//     step 4's comparison (with BIRTH_DATE_IMPRECISE), or in the ⚪ of
+//     CATCH_UP_ASK_DOCTOR or RULE_CHANGE_PENDING, the two ⚪ of one evaluated
+//     date that keep the capped result's reasons as masked reasons (issue #29,
+//     issue #36), or with no next dose when a layer-2, 3, 6 or 7 S5 code masks
+//     it (issue #16) or under inPregnancy or pregnancyDeferred (a capped 🟠 or 🟡
+//     whose products are all live is deferred, issue #18); never under outOfAge
+//     and never in another ⚪ from steps 5–7 alone;
 //   - OUT_OF_AGE_UNCERTAIN comes only in a ⚪ or under acknowledged or
 //     inPregnancy (so with no next dose), never under outOfAge, only in an
 //     estimated assessment (it rests on an imprecise or missing dose date),
@@ -530,15 +529,15 @@ func checkAssessmentShape(t testing.TB, name string, a engine.Assessment) {
 // inputs (checkAssessmentShape) and P1 for every next dose: for every
 // candidate series in seriesUsed with at least k doses, and for some plan of
 // it, the earliest allowed date is never before
-//   - the minimum age at the later end of the birth-date range, capped at
-//     today (SAD §5.7, EQ17), when there is a birth date;
+//   - the minimum age at the later end of the birth-date range, capped at today
+//     (SAD §5.7), when there is a birth date;
 //   - the later (today-capped) end of the latest dose range + the minimum
 //     interval, when no record of the disease has a dose number (so the
 //     latest dose in walk order is the one with the latest end).
 //
 // A disease with a validity boundary in (today, earliest] is skipped: its
-// earliest date then comes from a later segment, whose minimums can be
-// lower than today's (issue #36, Q112 (a)).
+// earliest date then comes from a later segment, whose minimums can be lower
+// than today's (issue #36).
 func TestPropertyNextDoseBounds(t *testing.T) {
 	t.Parallel()
 	for _, fx := range fixtures(t) {
@@ -600,10 +599,10 @@ func TestPropertyNextDoseBounds(t *testing.T) {
 
 // TestPropertyNoBirthDateNoAgeCheck (P2): with no birth date, no age-based
 // check makes a dose invalid, possibly invalid or after a maximum age (SAD
-// §5.7, EQ19, A6; issue #15): no DOSE_AFTER_MAX_AGE, and no reason lists
-// minAge, maxAgeStart or maxAgeComplete. Every random input is also
-// evaluated with its birth date removed, and so are the near-limit inputs
-// of the fixtures with maximum ages.
+// §5.7, A6; issue #15): no DOSE_AFTER_MAX_AGE, and no reason lists minAge,
+// maxAgeStart or maxAgeComplete. Every random input is also evaluated with its
+// birth date removed, and so are the near-limit inputs of the fixtures with
+// maximum ages.
 func TestPropertyNoBirthDateNoAgeCheck(t *testing.T) {
 	t.Parallel()
 	check := func(fx fixture, in engine.Input) {
@@ -635,13 +634,12 @@ func TestPropertyNoBirthDateNoAgeCheck(t *testing.T) {
 	}
 }
 
-// TestPropertyEstimated: an assessment is estimated iff its result rests on
-// an imprecise date, an undated dose or an off-catalog product. Every
-// assessment of a day-precise input with no level-4 dose and no dose
-// numbers is not estimated unless it has PRODUCT_NOT_IN_CATALOG (EQ14); an
-// assessment is estimated when the birth date or a dose record of its
-// disease is not day-precise, or when it has implied doses or
-// PRODUCT_NOT_IN_CATALOG.
+// TestPropertyEstimated: an assessment is estimated iff its result rests on an
+// imprecise date, an undated dose or an off-catalog product. Every assessment
+// of a day-precise input with no level-4 dose and no dose numbers is not
+// estimated unless it has PRODUCT_NOT_IN_CATALOG; an assessment is estimated
+// when the birth date or a dose record of its disease is not day-precise, or
+// when it has implied doses or PRODUCT_NOT_IN_CATALOG.
 func TestPropertyEstimated(t *testing.T) {
 	t.Parallel()
 	for _, fx := range fixtures(t) {
@@ -672,10 +670,10 @@ func TestPropertyEstimated(t *testing.T) {
 
 // invalidDoses lists the dose and position of each DOSE_INVALID and
 // DOSE_AFTER_MAX_AGE reason, once each: the doses the result does not count
-// (issue #15, "dose and position"). The code and checks are left out: a
-// dose that is not counted drops its possible checks (Q62), so narrowing its
-// date can turn a hidden possible check into a definite one, adding a check
-// or a DOSE_INVALID next to its DOSE_AFTER_MAX_AGE.
+// (issue #15, "dose and position"). The code and checks are left out: a dose
+// that is not counted drops its possible checks, so narrowing its date can turn
+// a hidden possible check into a definite one, adding a check or a DOSE_INVALID
+// next to its DOSE_AFTER_MAX_AGE.
 func invalidDoses(a engine.Assessment) []string {
 	var out []string
 	for _, r := range a.Reasons {
@@ -729,14 +727,14 @@ func recordOf(k string) string {
 	return id
 }
 
-// uncountedKeys is invalidDoses for the narrowing property: dose and
-// position, except that an unnumbered level-4 record is keyed by its ID
-// alone. Such a record that fills no gap floats and has no position (SAD
-// §5.3 step 5): when no placement fits, the last one by ID is named with the
-// number of the position that fails when every floating dose goes after the
-// last dated dose (issue #15 In scope 4), and narrowing a dated range can
-// change which position that is (a possible failure hidden on the named
-// dose, Q62) without changing which records are counted.
+// uncountedKeys is invalidDoses for the narrowing property: dose and position,
+// except that an unnumbered level-4 record is keyed by its ID alone. Such a
+// record that fills no gap floats and has no position (SAD §5.3 step 5): when
+// no placement fits, the last one by ID is named with the number of the
+// position that fails when every floating dose goes after the last dated dose
+// (issue #15 In scope 4), and narrowing a dated range can change which position
+// that is (a possible failure hidden on the named dose) without changing which
+// records are counted.
 func uncountedKeys(a engine.Assessment, in engine.Input) []string {
 	floating := map[string]bool{}
 	for _, r := range in.Doses {
@@ -796,12 +794,12 @@ func productDisagreement(a engine.Assessment) bool {
 	return hasCode(a, engine.ReasonCheckProductName) || hasCode(a, engine.ReasonMixedProducts)
 }
 
-// bracketed reports whether some series of the disease has a start-age
-// bracket. Only then can a narrower date choose another series by bracket
-// (Q44): without brackets the S3b bracket choice keeps every candidate, so a
-// seriesUsed change under narrowing would be a candidate-selection bug.
-// The narrowing properties pass today's segment (snapshotOn), the one
-// today's candidates come from (issue #36 In scope 4).
+// bracketed reports whether some series of the disease has a start-age bracket.
+// Only then can a narrower date choose another series by bracket: without
+// brackets the S3b bracket choice keeps every candidate, so a seriesUsed change
+// under narrowing would be a candidate-selection bug. The narrowing properties
+// pass today's segment (snapshotOn), the one today's candidates come from
+// (issue #36 In scope 4).
 func bracketed(s *ruleset.Snapshot, disease string) bool {
 	return slices.ContainsFunc(s.Series, func(sr ruleset.Series) bool { return sr.Disease == disease && sr.StartAge != nil })
 }
@@ -811,9 +809,9 @@ func visible(a engine.Assessment) string { return string(a.Bucket) + string(a.Bl
 
 // TestPropertyNarrowingBirthDate: narrowing a month- or year-precision birth
 // date to a day inside its (today-capped) range never turns a ✅, 🟡 or
-// notYetScheduled result into 🔴 or 🟠 (issue #13), when the narrowed result
-// has the same seriesUsed as the wide one or the disease has no dose (issue
-// #23, Q44 and its extension, SAD §5.7).
+// notYetScheduled result into 🔴 or 🟠 (issue #13), when the narrowed result has
+// the same seriesUsed as the wide one or the disease has no dose (issue #23,
+// SAD §5.7 "Engine testing").
 //   - With doses given, the wide result is computed at both ends of the
 //     range under one set of candidates, and for fixed series steps 5–9 are
 //     monotone in the birth date between them; a narrower birth date can
@@ -833,16 +831,15 @@ func visible(a engine.Assessment) string { return string(a.Bucket) + string(a.Bl
 // the wide result is ⚪ BIRTH_DATE_IMPRECISE and the narrowed day is 🟠 or
 // 🔴) guards against the generator no longer reaching it.
 //
-// Since S4c (issue #29 Q107) a second clause covers the validity of the
-// doses given: narrowing the birth date never counts a record that the
-// wide result does not count. Every uncountedKeys entry of the wide result
-// is in the narrowed one, when the narrowed result has the same seriesUsed
-// and the wide result is not outOfAge (two outOfAge ends agree on the
-// block alone, whatever their masked reasons), has no
-// BIRTH_DATE_IMPRECISE (the ends disagree, so a birth date between may
-// count what one end does not) and no DOSE_POSSIBLY_INVALID (a possible
-// failure may narrow either way). On a windowed fixture this is what keeps
-// a version from making a dose definitely invalid when some birth date of
+// Since S4c (issue #29) a second clause covers the validity of the doses given:
+// narrowing the birth date never counts a record that the wide result does not
+// count. Every uncountedKeys entry of the wide result is in the narrowed one,
+// when the narrowed result has the same seriesUsed and the wide result is not
+// outOfAge (two outOfAge ends agree on the block alone, whatever their masked
+// reasons), has no BIRTH_DATE_IMPRECISE (the ends disagree, so a birth date
+// between may count what one end does not) and no DOSE_POSSIBLY_INVALID (a
+// possible failure may narrow either way). On a windowed fixture this is what
+// keeps a version from making a dose definitely invalid when some birth date of
 // the range counts it, and a counter fails the test when no windowed input
 // reaches the clause.
 //
@@ -875,7 +872,7 @@ func TestPropertyNarrowingBirthDate(t *testing.T) {
 				b := got.Assessments[j]
 				hasDose := slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool { return slices.Contains(r.Diseases, a.Disease) })
 				if hasDose && bracketed(snapshotOn(fx.snap, in.Today), a.Disease) && !slices.Equal(a.SeriesUsed, b.SeriesUsed) {
-					continue // Q44: another bracket, other dates
+					continue // Another bracket, other dates
 				}
 				alarming := b.Bucket == engine.BucketOverdue || b.Bucket == engine.BucketDue
 				if fx.name == "minimal-start-age-gap-late" && !hasDose && alarming && hasCode(a, engine.ReasonBirthDateImprecise) &&
@@ -965,14 +962,14 @@ func noDoseImprecise(rng *rand.Rand, in engine.Input, maxes []ruleset.Span, wind
 //     earliest-due plan, A7, and that plan can change.)
 //
 // Both clauses are checked only when the narrowed result has the same
-// seriesUsed as the wide one (issue #23, Q44 and its extension, SAD §5.7): a
-// narrower dose range can match fewer start-age brackets, and the
-// most-doses rule then selects another series (TestNarrowingChangesBracket
-// pins both kinds of change). The skip applies only to diseases with
-// start-age brackets (see bracketed). For the others the test keeps S3a's
-// stronger check: the candidates do not depend on the birth date, and on
-// dose dates only through the placement (issue #14), so the date clause
-// fails when seriesUsed differs and the validity clause has no guard.
+// seriesUsed as the wide one (issue #23, SAD §5.7 "Engine testing"): a narrower
+// dose range can match fewer start-age brackets, and the most-doses rule then
+// selects another series (TestNarrowingChangesBracket pins both kinds of
+// change). The skip applies only to diseases with start-age brackets (see
+// bracketed). For the others the test keeps S3a's stronger check: the
+// candidates do not depend on the birth date, and on dose dates only through
+// the placement (issue #14), so the date clause fails when seriesUsed differs
+// and the validity clause has no guard.
 //
 // Since S4a (issue #15) the validity clause also covers maximum ages: the
 // doses not counted (DOSE_INVALID and DOSE_AFTER_MAX_AGE, by dose and
@@ -983,11 +980,10 @@ func noDoseImprecise(rng *rand.Rand, in engine.Input, maxes []ruleset.Span, wind
 // by a test:
 //   - an unnumbered level-4 record has no position of its own, so it is
 //     keyed by its ID (TestNarrowingNamedFloatingDoseShape);
-//   - a record whose DOSE_AFTER_MAX_AGE a disagreement drops (Q52) can show
-//     a new DOSE_INVALID when a possible check hidden on it (Q62) narrows to
-//     a definite one, with the same disagreement. Only such a record's
-//     entries may change (engine.DisagreeingRecords,
-//     TestNarrowingDisagreeingRecordShape).
+//   - a record whose DOSE_AFTER_MAX_AGE a disagreement drops can show a new
+//     DOSE_INVALID when a possible check hidden on it narrows to a definite
+//     one, with the same disagreement. Only such a record's entries may change
+//     (engine.DisagreeingRecords, TestNarrowingDisagreeingRecordShape).
 //
 // The near-limit inputs of the fixtures with maximum ages run the same
 // check.
@@ -1014,17 +1010,16 @@ func noDoseImprecise(rng *rand.Rand, in engine.Input, maxes []ruleset.Span, wind
 // called outOfAge, so the clause would fail on it: at least one must be
 // reached, or the clause does not guard the rule.
 //
-// Since issue #83 (Q193) the validity clause reads a possibly extra record
-// as the engine does (SAD §5.3 step 2, issue #56): when the wide run reads a
-// record as possibly extra and the narrowed date sets it aside as certainly
-// extra (setAside), the wide readings can agree and show C's reasons, that
-// record's included, while the narrowed result is R's. The clause then
-// compares the narrowed result with the wide input without that record,
-// which keeps every check and pins set-aside handling exactly. The fixtures
-// seldom reach that case, so seeded illustrative-switch inputs with a
-// hepb-mono dose dated by the month that holds birth + P1M
-// (settlingInput) feed it, and a counter fails the test when no validity
-// check had a record set aside.
+// Since issue #83 the validity clause reads a possibly extra record as the
+// engine does (SAD §5.3 step 2, issue #56): when the wide run reads a record as
+// possibly extra and the narrowed date sets it aside as certainly extra
+// (setAside), the wide readings can agree and show C's reasons, that record's
+// included, while the narrowed result is R's. The clause then compares the
+// narrowed result with the wide input without that record, which keeps every
+// check and pins set-aside handling exactly. The fixtures seldom reach that
+// case, so seeded illustrative-switch inputs with a hepb-mono dose dated by the
+// month that holds birth + P1M (settlingInput) feed it, and a counter fails the
+// test when no validity check had a record set aside.
 func TestPropertyNarrowingDoseDate(t *testing.T) {
 	t.Parallel()
 	guarded, aside := 0, 0
@@ -1142,7 +1137,7 @@ func checkNarrowedDose(t *testing.T, fx fixture, in engine.Input, i int, day eng
 		b := got.Assessments[j]
 		sameSeries := slices.Equal(a.SeriesUsed, b.SeriesUsed)
 		if bracketed(snapshotOn(fx.snap, in.Today), a.Disease) && !sameSeries {
-			continue // Q44: another bracket
+			continue // Another bracket
 		}
 		placed := len(reasonsWith(a, engine.ReasonOverlappingEstimatedDates)) == 0 && len(reasonsWith(a, engine.ReasonNumberingConflict)) == 0 &&
 			len(reasonsWith(b, engine.ReasonNumberingConflict)) == 0
@@ -1161,12 +1156,12 @@ func checkNarrowedDose(t *testing.T, fx fixture, in engine.Input, i int, day eng
 			da, db := len(disagreeingIn(t, fx.engine, a.Disease, wideIn)) > 0, len(disagreeingIn(t, fx.engine, a.Disease, narrow)) > 0
 			same := slices.Equal(ia, ib) && da == db
 			if !same && da == db {
-				// Known exception (Q52 with Q62, reported to the owner;
+				// Known exception (reported to the owner;
 				// TestNarrowingDisagreeingRecordShape): a record whose
-				// DOSE_AFTER_MAX_AGE a disagreement drops shows no reason
-				// from the candidate that does not count it, so a possible
-				// check hidden there can narrow to a definite one. Only
-				// that record's entries may change.
+				// DOSE_AFTER_MAX_AGE a disagreement drops shows no reason from
+				// the candidate that does not count it, so a possible check
+				// hidden there can narrow to a definite one. Only that record's
+				// entries may change.
 				q := disagreeingIn(t, fx.engine, a.Disease, wideIn, narrow)
 				same = !slices.ContainsFunc(symmetricDifference(ia, ib), func(k string) bool { return !q[recordOf(k)] })
 			}
@@ -1347,59 +1342,54 @@ func minDateOf(a, b engine.Date) engine.Date {
 	return a
 }
 
-// TestPropertyDoseOnEarliestDateCounts: a dose given on a date the result
-// shows never fails a minimum check (no new DOSE_INVALID, and no
-// DOSE_POSSIBLY_INVALID listing minAge, minInterval or minIntervalFromFirst
-// on it), and unless a maximum age questions it (maxAgeQuestioned) it is
-// counted (the next dose number rises or the series completes). With no
-// dose of the disease, a day before today skips every clause when the dose
-// reaches a bracket outside today's no-dose choice and fails its dose-1
-// minAge in every plan (reachedBracketSkip, issue #40, Q113 (a)). Since S4b
-// the next dose is emitted only when it can still be given (issue #28), so
-// a maximum age no longer questions the new dose; the "counted" clause
-// skips a next dose with SERIES_MAY_NOT_COMPLETE, after which dose k+1 can
-// be past every limit (outOfAge). It uses day-precise inputs: with a
-// month-precision dose, a new exact dose can overlap its range and make the
-// order unknown.
-// Since S4d (issue #36) the shown dates are checked across later validity
-// segments: the new dose is given on the earliest, due and overdue dates
-// and on each validity boundary of the disease in (earliest, overdue], the
-// after-input's today advancing to that day if later, with each product
-// the assessment offers in turn (no product when it offers none). This
-// limits the candidates because a dose with no product adds every series of the
-// disease, and its earliest date can be before the minimums of a series
-// that was not a candidate (issue #14). A DOSE_AFTER_MAX_AGE, or a
-// DOSE_POSSIBLY_INVALID listing a maximum age, on the new dose fails too: a
-// result with a next dose has no blocking reason, so no maximum-age reason
-// (maxAgeQuestioned), and a capped result's shown days end at its lastDay,
-// by which the dose meets its maximum ages (issue #36 Guarantee). Since
-// issue #46 (Q146, Q151), the maximum-age clause has no exemption and
-// also runs on generated groups with lower brackets' due dates near or
-// past their max and upper brackets' own maximum ages near their floor,
-// with and without a later segment. A counter requires shown days in
-// brackets above with their own maximum ages.
-// When the disease had no dose, the new dose can select another start-age
-// bracket of the same product group (its age at dose 1 is that of the
-// day, which can be years before today), so only product groups are
-// compared then (issue #23). When a boundary lies in (today, day], the
-// "no new candidate" clause is skipped: the after-result's candidates come
-// from the later segment, whose tiers can differ by design. It is also
-// skipped for a no-dose input that offers no product when today's segment
-// holds a non-retired product group with no series in the no-dose choice
-// (noDoseChoice): a group with no bracket open at the age today, which a
-// dose with no product on an earlier day brings back through A5 (issue #36
-// In scope 4). Neither this skip nor the reached-bracket skip may fire on
-// a windowless fixture.
-// The random inputs rarely reach a maximum age, so the property also runs
-// on day-precise near-limit inputs (nearLimitDayInput), and some of their
-// next doses must be capped (DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE)
-// or take the maximum-age skip, or the clauses are never tried at a
-// maximum age. Since S4c (issue #29) a result with the new dose that is
-// caught up (CATCH_UP_ASK_DOCTOR its only blocking reason) counts it, and
-// since S4d so does one whose only blocking reason is RULE_CHANGE_PENDING
-// (a later segment the new dose's own history crosses).
-// Since issue #61 a booster's dates are checked against later segments
-// (step 8, Q155), so the counted clause holds for a booster day past a
+// TestPropertyDoseOnEarliestDateCounts: a dose given on a date the result shows
+// never fails a minimum check (no new DOSE_INVALID, and no
+// DOSE_POSSIBLY_INVALID listing minAge, minInterval or minIntervalFromFirst on
+// it), and unless a maximum age questions it (maxAgeQuestioned) it is counted
+// (the next dose number rises or the series completes). With no dose of the
+// disease, a day before today skips every clause when the dose reaches a
+// bracket outside today's no-dose choice and fails its dose-1 minAge in every
+// plan (reachedBracketSkip, issue #40). Since S4b the next dose is emitted only
+// when it can still be given (issue #28), so a maximum age no longer questions
+// the new dose; the "counted" clause skips a next dose with
+// SERIES_MAY_NOT_COMPLETE, after which dose k+1 can be past every limit
+// (outOfAge). It uses day-precise inputs: with a month-precision dose, a new
+// exact dose can overlap its range and make the order unknown. Since S4d (issue
+// #36) the shown dates are checked across later validity segments: the new dose
+// is given on the earliest, due and overdue dates and on each validity boundary
+// of the disease in (earliest, overdue], the after-input's today advancing to
+// that day if later, with each product the assessment offers in turn (no
+// product when it offers none). This limits the candidates because a dose with
+// no product adds every series of the disease, and its earliest date can be
+// before the minimums of a series that was not a candidate (issue #14). A
+// DOSE_AFTER_MAX_AGE, or a DOSE_POSSIBLY_INVALID listing a maximum age, on the
+// new dose fails too: a result with a next dose has no blocking reason, so no
+// maximum-age reason (maxAgeQuestioned), and a capped result's shown days end
+// at its lastDay, by which the dose meets its maximum ages (issue #36
+// Guarantee). Since issue #46, the maximum-age clause has no exemption and also
+// runs on generated groups with lower brackets' due dates near or past their
+// max and upper brackets' own maximum ages near their floor, with and without a
+// later segment. A counter requires shown days in brackets above with their own
+// maximum ages. When the disease had no dose, the new dose can select another
+// start-age bracket of the same product group (its age at dose 1 is that of the
+// day, which can be years before today), so only product groups are compared
+// then (issue #23). When a boundary lies in (today, day], the "no new
+// candidate" clause is skipped: the after-result's candidates come from the
+// later segment, whose tiers can differ by design. It is also skipped for a
+// no-dose input that offers no product when today's segment holds a non-retired
+// product group with no series in the no-dose choice (noDoseChoice): a group
+// with no bracket open at the age today, which a dose with no product on an
+// earlier day brings back through A5 (issue #36 In scope 4). Neither this skip
+// nor the reached-bracket skip may fire on a windowless fixture. The random
+// inputs rarely reach a maximum age, so the property also runs on day-precise
+// near-limit inputs (nearLimitDayInput), and some of their next doses must be
+// capped (DUE_CAPPED_BY_MAX_AGE, SERIES_MAY_NOT_COMPLETE) or take the
+// maximum-age skip, or the clauses are never tried at a maximum age. Since S4c
+// (issue #29) a result with the new dose that is caught up (CATCH_UP_ASK_DOCTOR
+// its only blocking reason) counts it, and since S4d so does one whose only
+// blocking reason is RULE_CHANGE_PENDING (a later segment the new dose's own
+// history crosses). Since issue #61 a booster's dates are checked against later
+// segments (step 8), so the counted clause holds for a booster day past a
 // boundary too.
 func TestPropertyDoseOnEarliestDateCounts(t *testing.T) {
 	t.Parallel()
@@ -1455,9 +1445,9 @@ func TestPropertyDoseOnEarliestDateCounts(t *testing.T) {
 	}
 }
 
-// bracketAboveCase draws a no-dose input and a group whose lower brackets
-// can recommend dates in the reach of an upper bracket with its own limit
-// (issue #46, Q151). A rejected snapshot is drawn again by the caller.
+// bracketAboveCase draws a no-dose input and a group whose lower brackets can
+// recommend dates in the reach of an upper bracket with its own limit (issue
+// #46). A rejected snapshot is drawn again by the caller.
 func bracketAboveCase(t *testing.T, rng *rand.Rand) (fixture, engine.Input, bool) {
 	t.Helper()
 	months := func(n int) string { return fmt.Sprintf("P%dM", n) }
@@ -1528,8 +1518,8 @@ func bracketAboveCase(t *testing.T, rng *rand.Rand) (fixture, engine.Input, bool
 	return fixture{name: "bracket-above", snap: s, engine: e}, in, true
 }
 
-// limitAboveReached reports whether a shown date reaches a bracket with
-// its own maximum age outside the assessment's series (issue #46, Q151).
+// limitAboveReached reports whether a shown date reaches a bracket with its own
+// maximum age outside the assessment's series (issue #46).
 func limitAboveReached(fx fixture, in engine.Input, a engine.Assessment) bool {
 	if a.NextDose == nil {
 		return false
@@ -1556,9 +1546,9 @@ func limitAboveReached(fx fixture, in engine.Input, a engine.Assessment) bool {
 
 // earliestCounts counts, over checkDoseOnEarliestDate's shown days and
 // products: capped or maximum-age-questioned results (atMaxAge),
-// reached-bracket skips (reached), group skips (groupSkips), and checked
-// days with a product where the skip with no product would have fired, so
-// that the product's A2 tier kept the check (tierKept, issue #86, Q211).
+// reached-bracket skips (reached), group skips (groupSkips), and checked days
+// with a product where the skip with no product would have fired, so that the
+// product's A2 tier kept the check (tierKept, issue #86).
 type earliestCounts struct{ atMaxAge, reached, groupSkips, tierKept int }
 
 func (c *earliestCounts) add(other earliestCounts) {
@@ -1731,11 +1721,11 @@ func checkDoseOnShownDay(t *testing.T, fx fixture, in engine.Input, i int, a eng
 	return counts
 }
 
-// reachedBracketSkip reports whether a first dose before today lands in
-// the reach of a series outside today's no-dose choice and fails its
-// minimum age in every plan (issue #40, Q113 (a)). A2 chooses the tier
-// from the new dose's product, and step 3 chooses the bracket from the
-// age on the dose day. The input and today's snapshot decide the skip.
+// reachedBracketSkip reports whether a first dose before today lands in the
+// reach of a series outside today's no-dose choice and fails its minimum age in
+// every plan (issue #40). A2 chooses the tier from the new dose's product, and
+// step 3 chooses the bracket from the age on the dose day. The input and
+// today's snapshot decide the skip.
 func reachedBracketSkip(fx fixture, in engine.Input, disease string, day engine.Date, p *string) bool {
 	if !day.Before(in.Today) || in.Profile.Birth.Precision != engine.Day || slices.ContainsFunc(in.Doses, func(r engine.DoseRecord) bool {
 		return slices.Contains(r.Diseases, disease)
@@ -1779,10 +1769,10 @@ func reachedBracketSkip(fx fixture, in engine.Input, disease string, day engine.
 	return false
 }
 
-// reachAt reads the group's bracket order by min (SAD §5.3 step 3, Q33).
-// Each reach starts at the previous max, or at birth for the first
-// bracket, so a gap belongs to the bracket above it. A lone unbracketed
-// series holds every age, and past all reaches the last bracket is kept.
+// reachAt reads the group's bracket order by min (SAD §5.3 step 3). Each reach
+// starts at the previous max, or at birth for the first bracket, so a gap
+// belongs to the bracket above it. A lone unbracketed series holds every age,
+// and past all reaches the last bracket is kept.
 func reachAt(group []ruleset.Series, b, day engine.Date) ruleset.Series {
 	ordered := slices.Clone(group)
 	slices.SortStableFunc(ordered, func(a, c ruleset.Series) int {
@@ -1955,27 +1945,27 @@ func hasFromFirst(sr ruleset.Series) bool {
 //     disease without repeats, in rule-set order;
 //   - SAFEST_SERIES appears iff seriesUsed has two or more series, at most
 //     once, and its candidates are seriesUsed with each series' product
-//     (omitted for a generic series); with no seriesUsed there is neither.
-//     With no dose given and a birth date, seriesUsed is the later end's
-//     choice after A3's removal (noDoseOracle, Q40; issue #28 In scope 1),
-//     and the birth range can cross start-age changes, which split it into
-//     sub-ranges with one choice each (issue #23, PR #27). Only in a ⚪
-//     BIRTH_DATE_IMPRECISE whose ends chose different lists does each
-//     evaluated date keep its own SAFEST_SERIES (A8): one per run of
-//     evaluated dates (the sub-range ends) with the same choice of two or
-//     more series, from the latest to the oldest, without repeats, so
-//     seriesUsed may have one series, or none when the later end has no
-//     candidate left, while a SAFEST_SERIES is present. Ends that chose the
-//     same list, or agree on a result that is not ⚪, keep the rule above;
+//     (omitted for a generic series); with no seriesUsed there is neither. With
+//     no dose given and a birth date, seriesUsed is the later end's choice
+//     after A3's removal (noDoseOracle; issue #28 In scope 1), and the birth
+//     range can cross start-age changes, which split it into sub-ranges with
+//     one choice each (issue #23, PR #27). Only in a ⚪ BIRTH_DATE_IMPRECISE
+//     whose ends chose different lists does each evaluated date keep its own
+//     SAFEST_SERIES (A8): one per run of evaluated dates (the sub-range ends)
+//     with the same choice of two or more series, from the latest to the
+//     oldest, without repeats, so seriesUsed may have one series, or none when
+//     the later end has no candidate left, while a SAFEST_SERIES is present.
+//     Ends that chose the same list, or agree on a result that is not ⚪, keep
+//     the rule above;
 //   - with no dose given, outOfAge has neither seriesUsed nor SAFEST_SERIES
-//     (with doses given it keeps both, Q74);
+//     (with doses given it keeps both);
 //   - products present ⇒ nextDose present, and products are non-retired
 //     catalog products that list the disease, in snapshot order without
 //     repeats;
 //   - with no dose of the disease, seriesUsed holds no series of a retired
-//     product unless no series of a non-retired product (or generic) can
-//     be started at the later end of the birth-date range, or every one
-//     that can is removed by A3 (Q38, Q50 (b), Q72).
+//     product unless no series of a non-retired product (or generic) can be
+//     started at the later end of the birth-date range, or every one that can
+//     is removed by A3.
 func checkCandidates(t testing.TB, fx fixture, in engine.Input, a engine.Assessment) {
 	t.Helper()
 	s := fx.snap
@@ -2094,21 +2084,20 @@ func checkCandidates(t testing.TB, fx fixture, in engine.Input, a engine.Assessm
 	}
 }
 
-// bracketOpen reports whether a person born on b can still start series sr
-// on today: no startAge, no max, or b + max after today (EQ10).
+// bracketOpen reports whether a person born on b can still start series sr on
+// today: no startAge, no max, or b + max after today.
 func bracketOpen(sr ruleset.Series, b, today engine.Date) bool {
 	return sr.StartAge == nil || sr.StartAge.Max == nil || b.AddSpan(*sr.StartAge.Max).After(today)
 }
 
 // noDoseChoice returns the IDs of the series chosen at birth end b on today
 // when no dose of the disease is given (issue #23 In scope 5), computed from
-// the snapshot with Date.AddSpan alone: from the series of non-retired
-// products (every series of the disease when none is left, Q38), each
-// product group keeps its first bracket by min that is still open at b
-// (bracketOpen: the bracket the age falls in, the next one above a gap, or
-// the earliest one, EQ10, A5, Q33). When no group keeps one, the choice is
-// redone over every series of the disease (Q50 (b)). In rule-set order; empty
-// means outOfAge (Q24).
+// the snapshot with Date.AddSpan alone: from the series of non-retired products
+// (every series of the disease when none is left), each product group keeps its
+// first bracket by min that is still open at b (bracketOpen: the bracket the
+// age falls in, the next one above a gap, or the earliest one, A5). When no
+// group keeps one, the choice is redone over every series of the disease. In
+// rule-set order; empty means outOfAge.
 func noDoseChoice(s *ruleset.Snapshot, disease string, b, today engine.Date) []string {
 	retired := func(sr ruleset.Series) bool {
 		return sr.Product != nil && slices.ContainsFunc(s.Products, func(p ruleset.Product) bool { return p.ID == *sr.Product && p.Retired })
@@ -2226,37 +2215,34 @@ func checkUnknownNeverLessSafe(t *testing.T, name string, e *engine.Engine, s *r
 }
 
 // TestPropertyUnknownProductVersions is TestPropertyUnknownProductNeverLessSafe
-// on exhaustive grids of windowed in-test snapshots, so that it does not
-// depend on a seed (issue #39, Q94, Q116, Q119). Disease q, products px and
-// q, today 2026-03-07, every named dose of every input losing its product
-// in turn.
+// on exhaustive grids of windowed in-test snapshots, so that it does not depend
+// on a seed (issue #39). Disease q, products px and q, today 2026-03-07, every
+// named dose of every input losing its product in turn.
 //   - Versions: birth 2016-06-26. A lenient generic gold (dose-1 minAge 6w,
-//     interval 4w) ends on 2020-01-01 and a generic gnew starts then; q's
-//     qold ends then and px's xa has no window, each absent or present.
-//     Every series has n doses (1 or 2), and gnew, qold and xa each have
-//     minAge 6w or 12m and, for n = 2, interval 4w or 6m. Dose 1 is at 2, 8
-//     or 14 months, dose 2 five weeks or eight months later, each with
-//     product px, q or none. A counter fails when no dose with no product
-//     is counted through gold (✅ with gnew at 12m and dose 1 under 12
-//     months, dose 1 having no product once the product is removed), so
-//     the grid still reaches Q94's versions for such a dose.
-//   - Bracketed pair: until 2020-01-01 a generic g-old or q's q-old
-//     (three doses, 6w then 4w), and px's xa (two doses, 6w then 4w, no
-//     window) absent or present; from 2020-01-01 a generic bracketed pair
-//     whose dose-1 minAge 13m lies above the younger bracket's floor:
-//     s1 [6w, 1y) (three doses) and s2 [1y, —) (two doses, tolerance 8w),
-//     or s-young [6w, 1y) (two doses, 6w) and s-old [1y, —) (three doses).
-//     Birth 2016-06-26 or 2016-06; two, three or four doses on 2017-02-26,
-//     06-10, 07-10 and 08-10 (about 8, 11.5, 12.5 and 13.5 months), each
-//     with product px, q or none. A counter fails when the two named
-//     readings of a removed dose (px and q) never choose different
-//     brackets of the pair, so the grid still reaches inputs where the
-//     bracket choice moves with the dose's product, as in
-//     TestUnknownProductBracketChoice's routes. The counter does not show
-//     that the walk widens for a dose with no product; the P1 check does,
-//     as it fails with the strict walk alone (Q119 (c)), with Q94's
-//     versions alone (Q119 (b)) and with the hull of the two walks' own
-//     ranges (route D).
+//     interval 4w) ends on 2020-01-01 and a generic gnew starts then; q's qold
+//     ends then and px's xa has no window, each absent or present. Every series
+//     has n doses (1 or 2), and gnew, qold and xa each have minAge 6w or 12m
+//     and, for n = 2, interval 4w or 6m. Dose 1 is at 2, 8 or 14 months, dose 2
+//     five weeks or eight months later, each with product px, q or none. A
+//     counter fails when no dose with no product is counted through gold (✅
+//     with gnew at 12m and dose 1 under 12 months, dose 1 having no product
+//     once the product is removed), so the grid still reaches the versions in
+//     the dose's product tier for such a dose.
+//   - Bracketed pair: until 2020-01-01 a generic g-old or q's q-old (three
+//     doses, 6w then 4w), and px's xa (two doses, 6w then 4w, no window) absent
+//     or present; from 2020-01-01 a generic bracketed pair whose dose-1 minAge
+//     13m lies above the younger bracket's floor: s1 [6w, 1y) (three doses) and
+//     s2 [1y, —) (two doses, tolerance 8w), or s-young [6w, 1y) (two doses, 6w)
+//     and s-old [1y, —) (three doses). Birth 2016-06-26 or 2016-06; two, three
+//     or four doses on 2017-02-26, 06-10, 07-10 and 08-10 (about 8, 11.5, 12.5
+//     and 13.5 months), each with product px, q or none. A counter fails when
+//     the two named readings of a removed dose (px and q) never choose
+//     different brackets of the pair, so the grid still reaches inputs where
+//     the bracket choice moves with the dose's product, as in
+//     TestUnknownProductBracketChoice's routes. The counter does not show that
+//     the walk widens for a dose with no product; the P1 check does, as it
+//     fails with the strict walk alone, with the versions in the dose's product
+//     tier alone and with the hull of the two walks' own ranges (route D).
 func TestPropertyUnknownProductVersions(t *testing.T) {
 	t.Parallel()
 	today := mustDate(t, "2026-03-07")
@@ -2346,7 +2332,7 @@ func TestPropertyUnknownProductVersions(t *testing.T) {
 		}
 		t.Logf("%d inputs checked; a dose with no product counted through gold %d times", checked, viaGold)
 		if viaGold == 0 {
-			t.Fatal("no dose with no product was counted through a version; the grid no longer reaches Q94")
+			t.Fatal("no unnamed dose was counted through an older version in every applicable product tier")
 		}
 	})
 	t.Run("bracketed pair", func(t *testing.T) {
@@ -2439,8 +2425,8 @@ func TestPropertyUnknownProductVersions(t *testing.T) {
 }
 
 // TestPropertyMergeCoversCandidates compares the merged result with each
-// candidate alone: a snapshot that keeps only that series for the disease,
-// so that every tier falls back to it (issue #14, EQ6 item 2).
+// candidate alone: a snapshot that keeps only that series for the disease, so
+// that every tier falls back to it (issue #14).
 //   - When both have a next dose with the same number, the merged earliest
 //     date is on or after the candidate's, and so are due and overdue when
 //     the merged result has no cap reason (the smallest L over the

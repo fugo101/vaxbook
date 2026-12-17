@@ -90,10 +90,10 @@ func oneDoseBracket(t *testing.T, id, product, min, max, minAge, rec string) rul
 	return sr
 }
 
-// TestDoseOneOnEarliestDateHigherMinimum (SAD §5.3 step 3, Q43; issue #40,
-// Q113 (a)): on 2023-01-01 the person born 2020-01-01 is in gb, with E at
-// birth + 6m and due at birth + 2y. At E, dose 1 is in ga's reach, which
-// starts at birth and requires birth + 12m, so r1 fails minAge.
+// TestDoseOneOnEarliestDateHigherMinimum (SAD §5.3 step 3; issue #40): on
+// 2023-01-01 the person born 2020-01-01 is in gb, with E at birth + 6m and due
+// at birth + 2y. At E, dose 1 is in ga's reach, which starts at birth and
+// requires birth + 12m, so r1 fails minAge.
 func TestDoseOneOnEarliestDateHigherMinimum(t *testing.T) {
 	t.Parallel()
 	s := oneDiseaseSnapshot(nil,
@@ -118,10 +118,10 @@ func TestDoseOneOnEarliestDateHigherMinimum(t *testing.T) {
 	}
 }
 
-// TestNoProductDoseOneInDroppedGroup (SAD §5.3 step 3, A2, A5; issue #40,
-// Q113 (a)): on 2023-06-01, xa's 3y max has passed for birth 2020-01-01,
-// so gb alone gives E at birth + 3m and due at birth + 2y. A no-product
-// dose on E reaches both groups, and xa needs birth + 6m, so r1 fails minAge.
+// TestNoProductDoseOneInDroppedGroup (SAD §5.3 step 3, A2, A5; issue #40): on
+// 2023-06-01, xa's 3y max has passed for birth 2020-01-01, so gb alone gives E
+// at birth + 3m and due at birth + 2y. A no-product dose on E reaches both
+// groups, and xa needs birth + 6m, so r1 fails minAge.
 func TestNoProductDoseOneInDroppedGroup(t *testing.T) {
 	t.Parallel()
 	s := oneDiseaseSnapshot([]string{"px"},
@@ -147,11 +147,11 @@ func TestNoProductDoseOneInDroppedGroup(t *testing.T) {
 	}
 }
 
-// TestRangeCappedByGroupLastBracketMax (SAD §5.3 steps 4 and 7, Q55, Q65,
-// Q73): as of 2021-05-26 every birth in 2020 chooses ga and xb. The latest
-// birth + 6m gives E = 2021-06-30, and xb would make due the birth + 3y.
-// ga's group max caps both due and overdue at 2020-01-01 + 2y − 1 day
-// for the range, and at each exact birth + 2y − 1 day for that day.
+// TestRangeCappedByGroupLastBracketMax (SAD §5.3 steps 4 and 7): as of
+// 2021-05-26 every birth in 2020 chooses ga and xb. The latest birth + 6m gives
+// E = 2021-06-30, and xb would make due the birth + 3y. ga's group max caps
+// both due and overdue at 2020-01-01 + 2y − 1 day for the range, and at each
+// exact birth + 2y − 1 day for that day.
 func TestRangeCappedByGroupLastBracketMax(t *testing.T) {
 	t.Parallel()
 	s := oneDiseaseSnapshot([]string{"px"},
@@ -183,13 +183,13 @@ func TestRangeCappedByGroupLastBracketMax(t *testing.T) {
 	}
 }
 
-// TestRangeImpreciseFromBracketTermAtOneEnd (SAD §5.3 steps 4 and 7, Q55,
-// Q65, Q73): for birth year 2023, gb and xa stay open on both todays.
-// E is birth + 6m, due is birth + 2y, and overdue is due + 7 days.
-// Every exact day is uncapped. In the range, xa's 3y max gives a last day
-// of 2025-12-31 from b_s = 2023-01-01, which caps the latest day's overdue
-// of 2026-01-07. Only the latest end is capped, so the range is ⚪ with a
-// fullBirthDate hint. The uncapped latest day would violate P1 as a range.
+// TestRangeImpreciseFromBracketTermAtOneEnd (SAD §5.3 steps 4 and 7): for birth
+// year 2023, gb and xa stay open on both todays. E is birth + 6m, due is birth
+// + 2y, and overdue is due + 7 days. Every exact day is uncapped. In the range,
+// xa's 3y max gives a last day of 2025-12-31 from b_s = 2023-01-01, which caps
+// the latest day's overdue of 2026-01-07. Only the latest end is capped, so the
+// range is ⚪ with a fullBirthDate hint. The uncapped latest day would violate
+// P1 as a range.
 func TestRangeImpreciseFromBracketTermAtOneEnd(t *testing.T) {
 	t.Parallel()
 	s := oneDiseaseSnapshot([]string{"px"},
@@ -245,11 +245,11 @@ func TestRangeImpreciseFromBracketTermAtOneEnd(t *testing.T) {
 	}
 }
 
-// TestStartAgeDiffersExactDates (Q43): when the dose-1 minimum age differs
-// between the brackets of a group (the FIRST_DOSE_MIN_AGE_DIFFERS Warn), two
-// brackets can match with exact dates. 9–14 has dose-1 min age 9y and 15–45
-// has 12y. Birth 2000-01-01; doses at 10y (2010-01-01) and 15y1m
-// (2015-02-01); today 2015-03-01.
+// TestStartAgeDiffersExactDates (SAD §5.2 "Rule model"): when the dose-1
+// minimum age differs between the brackets of a group (the
+// FIRST_DOSE_MIN_AGE_DIFFERS Warn), two brackets can match with exact dates.
+// 9–14 has dose-1 min age 9y and 15–45 has 12y. Birth 2000-01-01; doses at 10y
+// (2010-01-01) and 15y1m (2015-02-01); today 2015-03-01.
 //   - Under 9–14, dose 1 is the 10y dose, inside [9y, 15y).
 //   - Under 15–45, the 10y dose fails min age 12y, and dose 1 is the 15y1m
 //     dose, inside [15y, 46y).
@@ -274,11 +274,11 @@ func TestStartAgeDiffersExactDates(t *testing.T) {
 	})
 }
 
-// TestStartAgeNoDoseCountedFirstAtPositionOne (issue #23 In scope 4, Q32):
-// when no bracket counts a dose as dose 1, the fallback is one dose, the
-// one at position 1, so every bracket of a group with the same dose-1
-// minimum age reads the same record and exact dates match at most one
-// bracket. Both brackets get dose-1 min age 16y (only the two
+// TestStartAgeNoDoseCountedFirstAtPositionOne (issue #23 In scope 4): when no
+// bracket counts a dose as dose 1, the fallback is one dose, the one at
+// position 1, so every bracket of a group with the same dose-1 minimum age
+// reads the same record and exact dates match at most one bracket. Both
+// brackets get dose-1 min age 16y (only the two
 // FIRST_DOSE_MIN_AGE_ABOVE_START_AGE Warns). Birth 2000-01-01; doses at 12y
 // (2012-01-01) and 15y6m (2015-07-01); today 2016-01-01.
 //   - Both doses fail min age 16y under either bracket, so none is counted,
@@ -308,13 +308,12 @@ func TestStartAgeNoDoseCountedFirstAtPositionOne(t *testing.T) {
 	})
 }
 
-// TestStartAgeDiffersNoMatchUsesEarliestCandidate (Q43, A5): when the
-// dose-1 minimum age differs between the brackets of a group (the
-// FIRST_DOSE_MIN_AGE_DIFFERS Warn), each bracket walks its own dose 1, so
-// nothing can match while a candidate is younger than every max. The
-// no-match rule then uses a, the earliest dose-1 candidate across the
-// group: the first bracket whose max is after a (else the latest max).
-// Disease w, one generic group:
+// TestStartAgeDiffersNoMatchUsesEarliestCandidate (A5): when the dose-1 minimum
+// age differs between the brackets of a group (the FIRST_DOSE_MIN_AGE_DIFFERS
+// Warn), each bracket walks its own dose 1, so nothing can match while a
+// candidate is younger than every max. The no-match rule then uses a, the
+// earliest dose-1 candidate across the group: the first bracket whose max is
+// after a (else the latest max). Disease w, one generic group:
 //
 //	series  startAge      doses  dose-1 minAge
 //	w-a     [18m, 2y)     3      18m
@@ -383,11 +382,10 @@ func TestStartAgeDiffersNoMatchUsesEarliestCandidate(t *testing.T) {
 	})
 }
 
-// TestStartAgeDiffersNoMatchBelowGap (Q43, A5): the no-match rule with a
-// gap, on minimal-start-age-gap with gap-b's dose-1 min age lowered to 6m
-// (the FIRST_DOSE_MIN_AGE_DIFFERS Warn). Birth 2020-01-01; doses r1
-// 2020-09-01 (8m) and r2 2022-07-01 (2y6m); today 2026-11-01; every date
-// exact.
+// TestStartAgeDiffersNoMatchBelowGap (A5): the no-match rule with a gap, on
+// minimal-start-age-gap with gap-b's dose-1 min age lowered to 6m (the
+// FIRST_DOSE_MIN_AGE_DIFFERS Warn). Birth 2020-01-01; doses r1 2020-09-01 (8m)
+// and r2 2022-07-01 (2y6m); today 2026-11-01; every date exact.
 //   - Under gap-a and gap-c, r1 fails min age 1y, so dose 1 is r2 at 2y6m:
 //     outside gap-a's reach [birth, 2y) and gap-c's [5y, —).
 //   - Under gap-b, dose 1 is r1 at 8m, below gap-b's reach [2y, 5y).
@@ -425,15 +423,15 @@ func withHPVOther(s *ruleset.Snapshot) {
 	s.Products = append(s.Products, ruleset.Product{ID: "hpv-other", Name: "HPV khác", Diseases: []string{"hpv"}})
 }
 
-// TestTierBeforeStartAge (Q39): the product's own series come first, and its
-// brackets are matched with no fallback to the generic series. The gardasil9
-// group plus a generic hpv-generic (no startAge) used by product hpv-other.
-// One exact gardasil9 dose at 50y (birth 1970-01-01, dose 2020-01-01, today
-// 2020-06-01): no bracket matches and the dose is past every max, so the
-// latest-max bracket 15–45 is kept (A5, C3), not hpv-generic. Since S4a the
-// group's last bracket max (46y@b = 2016-01-01) is dose 1's start limit
-// (issue #15 In scope 2, Q55), and r1 is on or after it: ⚪
-// DOSE_AFTER_MAX_AGE{[maxAgeStart], r1, 1}, not counted, with no
+// TestTierBeforeStartAge (SAD §5.3 step 3 "Select the candidate series"): the
+// product's own series come first, and its brackets are matched with no
+// fallback to the generic series. The gardasil9 group plus a generic
+// hpv-generic (no startAge) used by product hpv-other. One exact gardasil9 dose
+// at 50y (birth 1970-01-01, dose 2020-01-01, today 2020-06-01): no bracket
+// matches and the dose is past every max, so the latest-max bracket 15–45 is
+// kept (A5, C3), not hpv-generic. Since S4a the group's last bracket max (46y@b
+// = 2016-01-01) is dose 1's start limit (issue #15 In scope 2), and r1 is on or
+// after it: ⚪ DOSE_AFTER_MAX_AGE{[maxAgeStart], r1, 1}, not counted, with no
 // SAFEST_SERIES. In S3b the dose was counted and dose 2 was 🔴.
 func TestTierBeforeStartAge(t *testing.T) {
 	t.Parallel()
@@ -453,11 +451,12 @@ func TestTierBeforeStartAge(t *testing.T) {
 	})
 }
 
-// TestEveryBracketedSeriesRetired (Q38 with brackets): gardasil9 retired,
-// birth 2014-01-01, no dose, today 2026-11-10 (12y10m). Every series is
-// retired, so the Q38 fallback keeps both, and 9–14 is the bracket open at
-// that age: 🔴 dose 1 {E = Du = b + 9y = 2023-01-01, O 2023-01-08}, with no
-// products (a retired product is never offered), not outOfAge.
+// TestEveryBracketedSeriesRetired (retired-product fallback with brackets):
+// gardasil9 retired, birth 2014-01-01, no dose, today 2026-11-10 (12y10m).
+// Every series is retired, so the retired-product fallback keeps both, and 9–14
+// is the bracket open at that age: 🔴 dose 1 {E = Du = b + 9y = 2023-01-01, O
+// 2023-01-08}, with no products (a retired product is never offered), not
+// outOfAge.
 func TestEveryBracketedSeriesRetired(t *testing.T) {
 	t.Parallel()
 	s := loadSnapshot(t, "illustrative-start-age")
@@ -472,14 +471,13 @@ func TestEveryBracketedSeriesRetired(t *testing.T) {
 	})
 }
 
-// TestPartialRetirementFallsBackAfterBrackets (Q50, option (b)): gardasil9
-// retired, and a non-retired hpv-other with one series hpv-other-9to14
-// ([9y, 15y), the 9–14 doses). Birth 2006-11-01, no dose, today 2026-11-10
-// (20y): the only non-retired group is past its bracket, so the bracket
-// choice is redone over every group, retired ones included → 🔴 dose 1 on
-// hpv-g9-15to45 {E = b + 9y = 2015-11-01, Du = b + 15y = 2021-11-01, O
-// 2021-11-08}, no products. Under option (a) the result would be outOfAge
-// with OUT_OF_AGE.
+// TestPartialRetirementFallsBackAfterBrackets (option (b)): gardasil9 retired,
+// and a non-retired hpv-other with one series hpv-other-9to14 ([9y, 15y), the
+// 9–14 doses). Birth 2006-11-01, no dose, today 2026-11-10 (20y): the only
+// non-retired group is past its bracket, so the bracket choice is redone over
+// every group, retired ones included → 🔴 dose 1 on hpv-g9-15to45 {E = b + 9y =
+// 2015-11-01, Du = b + 15y = 2021-11-01, O 2021-11-08}, no products. Under
+// option (a) the result would be outOfAge with OUT_OF_AGE.
 func TestPartialRetirementFallsBackAfterBrackets(t *testing.T) {
 	t.Parallel()
 	s := loadSnapshot(t, "illustrative-start-age")
@@ -498,11 +496,10 @@ func TestPartialRetirementFallsBackAfterBrackets(t *testing.T) {
 	})
 }
 
-// TestNarrowingChangesBracket pins the two examples of issue #23 (Q44 and
-// its extension) for which narrowing a dose date changes the bracket, and
-// with it seriesUsed: the narrowing properties are checked only when
-// seriesUsed is unchanged. Birth 2010-06-15 (exact), gardasil9 dose r1 in
-// 2025-06 (month).
+// TestNarrowingChangesBracket pins the two examples of issue #23 (SAD §5.7
+// "Engine testing") for which narrowing a dose date changes the bracket, and
+// with it seriesUsed: the narrowing properties are checked only when seriesUsed
+// is unchanged. Birth 2010-06-15 (exact), gardasil9 dose r1 in 2025-06 (month).
 //   - Today 2025-07-15, r1 alone. Wide: r1 may be before or after 15y
 //     (2025-06-15), so both brackets match and 15–45 is used: dose 2 E =
 //     06-30 + 4w = 07-28, Du = 06-30 + 2m = 08-30. Narrowed to 2025-06-10,
@@ -605,11 +602,11 @@ func TestNoDoseThreeSubRanges(t *testing.T) {
 	})
 }
 
-// TestStartAgeFloatingNotDoseOneBehindFixedSlot (SAD §5.3 step 3, Q49, P1):
-// a floating level-4 dose is a dose-1 candidate only when it can take
-// position 1. A level-4 dose numbered 1 holds position 1, so the floating
-// dose never adds a candidate there, and narrowing a dated dose cannot
-// lengthen one. One group, every dose-1 min age 6m:
+// TestStartAgeFloatingNotDoseOneBehindFixedSlot (SAD §5.3 step 3, P1): a
+// floating level-4 dose is a dose-1 candidate only when it can take position 1.
+// A level-4 dose numbered 1 holds position 1, so the floating dose never adds a
+// candidate there, and narrowing a dated dose cannot lengthen one. One group,
+// every dose-1 min age 6m:
 //
 //	series  startAge      doses  minInterval
 //	mg-1    [6m, 1y)      2      4w
@@ -693,14 +690,14 @@ func TestStartAgeFloatingNotDoseOneBehindFixedSlot(t *testing.T) {
 	}
 }
 
-// TestNoDoseSplitFromRetiredFallback (SAD §5.3 steps 3 and 4, Q50 (b); PR
-// #27): the no-dose birth split also finds the dates where a retired
-// group's bracket opens, because the Q50 (b) fallback reads retired groups.
+// TestNoDoseSplitFromRetiredFallback (SAD §5.3 steps 3 and 4; PR #27): the
+// no-dose birth split also finds the dates where a retired group's bracket
+// opens, because the fallback to every product group reads retired groups.
 // gardasil9 retired, and a non-retired hpv-other with one series
-// hpv-other-9to12 ([9y, 12y), the 9–14 doses). Birth year 2011, no dose,
-// today 2026-11-10: hpv-other-9to12 is closed on every day (2011-12-31 +
-// 12y is before today), so every day falls back to the gardasil9 brackets,
-// and 9–14 opens at 2011-11-11 (2011-11-11 + 15y is after today).
+// hpv-other-9to12 ([9y, 12y), the 9–14 doses). Birth year 2011, no dose, today
+// 2026-11-10: hpv-other-9to12 is closed on every day (2011-12-31 + 12y is
+// before today), so every day falls back to the gardasil9 brackets, and 9–14
+// opens at 2011-11-11 (2011-11-11 + 15y is after today).
 //   - 2011-11-10 uses 15–45: Du = b + 15y = 2026-11-10 = today → 🟠.
 //   - 2011-11-11 uses 9–14: Du = b + 9y = 2020-11-11 → 🔴.
 //

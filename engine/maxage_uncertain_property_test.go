@@ -72,14 +72,14 @@ func TestPropertyWideningDoseNeverOutOfAge(t *testing.T) {
 	}
 }
 
-// TestPropertyStandInNeverOutOfAge: dropping dose 1's date never turns a
-// next dose into outOfAge, although step 7 then counts minIntervalFromFirst
-// from the EQ20c stand-in, a later dose. No fixture has minIntervalFromFirst
+// TestPropertyStandInNeverOutOfAge: dropping dose 1's date never turns a next
+// dose into outOfAge, although step 7 then counts minIntervalFromFirst from the
+// first-dose stand-in, a later dose. No fixture has minIntervalFromFirst
 // together with maxAgeComplete, so this runs on threeDoseQ with
-// minIntervalFromFirst 5m (doses 2 and 3 minInterval 4w; maxAgeComplete
-// 15y), with r1 numbered 1 and r2 numbered 2 near the limit: whenever the
-// exact input has a next dose, the same input with r1's date unknown is not
-// outOfAge. It must reach OUT_OF_AGE_UNCERTAIN at least once.
+// minIntervalFromFirst 5m (doses 2 and 3 minInterval 4w; maxAgeComplete 15y),
+// with r1 numbered 1 and r2 numbered 2 near the limit: whenever the exact input
+// has a next dose, the same input with r1's date unknown is not outOfAge. It
+// must reach OUT_OF_AGE_UNCERTAIN at least once.
 func TestPropertyStandInNeverOutOfAge(t *testing.T) {
 	t.Parallel()
 	e := newEngine(t, oneDiseaseSnapshot(nil, threeDoseQ(t, "P5M")))

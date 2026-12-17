@@ -8,33 +8,32 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// Effective dating (SAD §5.3 step 3, F05.1, EQ26; issue #29 In scope 2,
-// Q77): a series is in effect on day d iff (validFrom absent or d ≥
-// validFrom) and (validTo absent or d < validTo). The validity bounds of a
-// disease's series cut time into segments, and the same series are in
-// effect throughout a segment, so the disease is compiled once per segment:
-// tiers, product groups, the no-dose list, the catalog and generic
-// products, bracket order, floors and groupMax all follow from which series
-// are in effect. Steps 3–9 run on the segment that contains today.
+// Effective dating (SAD §5.3 step 3, F05.1; issue #29 In scope 2): a series is
+// in effect on day d iff (validFrom absent or d ≥ validFrom) and (validTo
+// absent or d < validTo). The validity bounds of a disease's series cut time
+// into segments, and the same series are in effect throughout a segment, so the
+// disease is compiled once per segment: tiers, product groups, the no-dose
+// list, the catalog and generic products, bracket order, floors and groupMax
+// all follow from which series are in effect. Steps 3–9 run on the segment that
+// contains today.
 //
-// Since S6 the disease-level rules have the same half-open windows, and
-// their bounds join the series bounds. Each segment holds its active
-// booster and prePregnancy rules and every extraDose and sameProduct
-// rule with its window, for judging a dose on its date or today (issue
-// #61, Q152). Series later runs include changes in active extraDose
-// rules; a booster is checked at every boundary through its overdue date
-// (Q155). Rule bounds add no series versions by themselves.
+// Since S6 the disease-level rules have the same half-open windows, and their
+// bounds join the series bounds. Each segment holds its active booster and
+// prePregnancy rules and every extraDose and sameProduct rule with its window,
+// for judging a dose on its date or today (issue #61). Series later runs
+// include changes in active extraDose rules; a booster is checked at every
+// boundary through its overdue date. Rule bounds add no series versions by
+// themselves.
 
-// diseaseTimeline is one disease's models per validity segment. Segment i
-// runs from starts[i] up to the day before starts[i+1]; starts[0] is the
-// zero Date and stands for no lower bound. A snapshot with no windows has
-// one segment, compiled exactly as before S4c. same[i] reports, for i ≥ 1,
-// that segment i has the same series rules and active extraDose rules as
-// segment i − 1, so the series later runs skip starts[i] (issues #36 and
-// #61, Q152). same is nil with one segment. twinKeys[i][d] is the twin key
-// (twinKey) of series d of segment i, nil with one segment: at a skipped
-// boundary the series later runs read which series of segment i take over
-// those that hold the result (twins; issue #82, Q165, Q183).
+// diseaseTimeline is one disease's models per validity segment. Segment i runs
+// from starts[i] up to the day before starts[i+1]; starts[0] is the zero Date
+// and stands for no lower bound. A snapshot with no windows has one segment,
+// compiled exactly as before S4c. same[i] reports, for i ≥ 1, that segment i
+// has the same series rules and active extraDose rules as segment i − 1, so the
+// series later runs skip starts[i] (issues #36 and #61). same is nil with one
+// segment. twinKeys[i][d] is the twin key (twinKey) of series d of segment i,
+// nil with one segment: at a skipped boundary the series later runs read which
+// series of segment i take over those that hold the result (twins; issue #82).
 type diseaseTimeline struct {
 	id       string
 	starts   []Date
@@ -43,14 +42,13 @@ type diseaseTimeline struct {
 	twinKeys [][]string
 }
 
-// twins returns the IDs of the series of segment i that are Q109 twins
-// (equal twin keys) of the series of segment i − 1 named in prev, in
-// rule-set order. At a boundary the series later runs skip (same[i]) they
-// take over prev's series with the same rules, so they produce the shown
-// dates from starts[i] on and layer 3 reads them (issue #82, Q165). Only
-// the twins of prev, the series that hold the result, are returned, not
-// every series of segment i: a suspension covers only the items its series
-// produced (F11.8, Q183).
+// twins returns the IDs of the series of segment i that are unchanged twins
+// (equal twin keys) of the series of segment i − 1 named in prev, in rule-set
+// order. At a boundary the series later runs skip (same[i]) they take over
+// prev's series with the same rules, so they produce the shown dates from
+// starts[i] on and layer 3 reads them (issue #82). Only the twins of prev, the
+// series that hold the result, are returned, not every series of segment i: a
+// suspension covers only the items its series produced (F11.8).
 func (tl *diseaseTimeline) twins(i int, prev []string) []string {
 	var keys []string
 	for c, s := range tl.models[i-1].series {
@@ -171,8 +169,8 @@ func compileTimeline(s *ruleset.Snapshot, disease string) (diseaseTimeline, erro
 		rank[sr.ID] = i
 	}
 	tl.same, tl.twinKeys = tl.compileVersions(rank)
-	// Changes to the extraDose rules in effect can change classification
-	// even across identical series, so the run at B must check them (Q152).
+	// Changes to the extraDose rules in effect can change classification even
+	// across identical series, so the run at B must check them.
 	for i := 1; i < len(tl.same); i++ {
 		for j, r := range s.Rules {
 			if r.Disease == disease && r.Kind == ruleset.RuleExtraDose &&
@@ -185,9 +183,9 @@ func compileTimeline(s *ruleset.Snapshot, disease string) (diseaseTimeline, erro
 	return tl, nil
 }
 
-// version is a series d of other validity segments that may count a dose
-// of today's series c as the rule in effect on its date (SAD §5.3 step 5,
-// F05.10 "Rule versions", EQ26; issue #29 In scope 3, Q77, Q93–Q96).
+// version is a series d of other validity segments that may count a dose of
+// today's series c as the rule in effect on its date (SAD §5.3 step 5, F05.10
+// "Rule versions"; issue #29 In scope 3).
 type version struct {
 	// s is d as compiled in its segments: its plans, its maximum ages and its
 	// bracket's reach there (floor, max, groupMax). It has no versions, and
@@ -197,41 +195,40 @@ type version struct {
 	// alike (sameSegmentRules) and applies alike; a missing bound is
 	// unbounded. It never holds today's segment.
 	seg window
-	// lone: d is alone in its product group in seg, so its bracket holds
-	// every age there (C8, Q95).
+	// lone: d is alone in its product group in seg, so its bracket holds every
+	// age there (C8).
 	lone bool
 	// sameGroup: d is in c's product group. d applies to a dose of catalog
-	// product P under c (Q94) when d is in P's tier in seg (inTier), and d is
-	// in c's group, or c is in P's tier today (cTier), neither tier being the
+	// product P under c when d is in P's tier in seg (inTier), and d is in c's
+	// group, or c is in P's tier today (cTier), neither tier being the
 	// every-series fall-through (fallsThrough in seg; cTier leaves out
-	// today's). The three tables are shared by every version that reads
-	// them.
+	// today's). The three tables are shared by every version that reads them.
 	//
-	// A dose with no product or another product has every series as its
-	// tier, so it meets c's group only; and since it could be any catalog
-	// product, d applies to it only when d is also in the tier in seg of
-	// every catalog product (everyTier, Q116). It is then never counted by a
-	// rule that a dose of one of them would not meet (P1, SAD §5.7). A
-	// fall-through product's tier holds every series, so it adds no
-	// restriction, and with no catalog product everyTier holds.
+	// A dose with no product or another product has every series as its tier,
+	// so it meets c's group only; and since it could be any catalog product, d
+	// applies to it only when d is also in the tier in seg of every catalog
+	// product (everyTier). It is then never counted by a rule that a dose of
+	// one of them would not meet (P1, SAD §5.7). A fall-through product's tier
+	// holds every series, so it adds no restriction, and with no catalog
+	// product everyTier holds.
 	sameGroup, everyTier        bool
 	inTier, fallsThrough, cTier map[string]bool
 	// twin, when not nil, is the tier table of d's twins in today's segment
-	// (compileVersions, Q109): d does not apply to a dose of a catalog
-	// product in a twin's tier today, nor to a dose with no product or
-	// another product, since today's candidate choice already decides those
-	// doses with the same rules.
+	// (compileVersions): d does not apply to a dose of a catalog product in a
+	// twin's tier today, nor to a dose with no product or another product,
+	// since today's candidate choice already decides those doses with the same
+	// rules.
 	twin map[string]bool
 	// lenient marks a copy for the lenient walk of the bracket choice
-	// (seriesModel.lenient, Q119): a dose with no product or another
-	// product meets it, whatever the rules above say.
+	// (seriesModel.lenient): a dose with no product or another product meets
+	// it, whatever the rules above say.
 	lenient bool
 }
 
-// applies reports whether the version applies to a dose of product (Q94,
-// Q109, Q116; Q119 for a lenient copy). A product the catalog tier tables
-// do not hold (none, another product, a retired one or free text) is
-// tested before the twin, so that a lenient copy reaches it.
+// applies reports whether the version applies to a dose of product (using
+// strict versions for a lenient copy). A product the catalog tier tables do not
+// hold (none, another product, a retired one or free text) is tested before the
+// twin, so that a lenient copy reaches it.
 func (v version) applies(product string) bool {
 	in, catalog := v.inTier[product]
 	switch {
@@ -245,18 +242,18 @@ func (v version) applies(product string) bool {
 	return in && !v.fallsThrough[product] && v.cTier[product]
 }
 
-// lastDose reports whether the version may count a dose at position pos of
-// a series of length n (Q96): it has at least pos doses, and when pos is
-// the series' last dose it is the version's last too.
+// lastDose reports whether the version may count a dose at position pos of a
+// series of length n: it has at least pos doses, and when pos is the series'
+// last dose it is the version's last too.
 func (v version) lastDose(pos, n int) bool {
 	return v.s.length >= pos && (pos != n || v.s.length == pos)
 }
 
-// tierSet is an interned tier table of compileVersions: a map from each
-// catalog product to whether a series is in its tier, and an id equal for
-// equal contents. all: every catalog product's tier holds the series
-// (version.everyTier, Q116), true for an empty catalog; it follows from
-// the contents, so equal tables share it.
+// tierSet is an interned tier table of compileVersions: a map from each catalog
+// product to whether a series is in its tier, and an id equal for equal
+// contents. all: every catalog product's tier holds the series
+// (version.everyTier), true for an empty catalog; it follows from the contents,
+// so equal tables share it.
 type tierSet struct {
 	id  int
 	set map[string]bool
@@ -271,13 +268,12 @@ func sameSegmentRules(a, b *seriesModel) bool {
 	return a.id == b.id && a.start == b.start && a.groupMax == b.groupMax
 }
 
-// compileVersions attaches to each series c of each segment i its
-// versions: every series d of every other segment j that applies to some
-// dose under it (version.applies), other than through a twin in segment i
-// (twinKey, Q109), and its cuts, the bounds of those segments, ascending. A
-// series in effect in several segments is a version of itself there when
-// its floor, groupMax or lone flag differ, or for the products whose tier
-// held it then but not today.
+// compileVersions attaches to each series c of each segment i its versions:
+// every series d of every other segment j that applies to some dose under it
+// (version.applies), other than through a twin in segment i (twinKey), and its
+// cuts, the bounds of those segments, ascending. A series in effect in several
+// segments is a version of itself there when its floor, groupMax or lone flag
+// differ, or for the products whose tier held it then but not today.
 //
 // A twin of d is a series of segment i with d's product, compiled rules,
 // reach and lone flag. For a dose of a product in a twin's tier today, or
@@ -302,18 +298,17 @@ func sameSegmentRules(a, b *seriesModel) bool {
 // time; and the envelope's checks do not depend on the order or repeats of
 // its plans.
 //
-// bare holds the same versions without maximum ages, for the bracket
-// choice's walk (withoutMaxAges), and lenient their copies, which a dose
-// with no product or another product meets (Q119), only when some bare
-// version does not apply to such a dose already. The copies need no
-// catalog loop: every version a dose of a catalog product meets is found
-// above, and each version found is in c's group with no twin or met by a
-// dose of some catalog product, so they are exactly Q119 (a)'s lenient
-// set. A version of c's group kept beside a twin is kept because some
-// product's tier in j holds it and its tier today holds no twin
-// (tierSpan.covers). One found through product p's tier is met by a dose
-// of p: c is in p's tier today and not in d's group, so p's tier today
-// holds no twin of d.
+// bare holds the same versions without maximum ages, for the bracket choice's
+// walk (withoutMaxAges), and lenient their copies, which a dose with no product
+// or another product meets, only when some bare version does not apply to such
+// a dose already. The copies need no catalog loop: every version a dose of a
+// catalog product meets is found above, and each version found is in c's group
+// with no twin or met by a dose of some catalog product, so they are exactly
+// the lenient version set. A version of c's group kept beside a twin is kept
+// because some product's tier in j holds it and its tier today holds no twin
+// (tierSpan.covers). One found through product p's tier is met by a dose of p:
+// c is in p's tier today and not in d's group, so p's tier today holds no twin
+// of d.
 //
 // Which versions apply depends on c only through its product group: its
 // product, and the tiers that hold it, which are whole groups. So the
@@ -327,16 +322,15 @@ func sameSegmentRules(a, b *seriesModel) bool {
 // segment, built once. Nothing in a walk reads another segment's model, so
 // a version carries what it needs.
 //
-// It returns same (diseaseTimeline.same) and the twin keys of every
-// segment's series (diseaseTimeline.twinKeys, which the later runs read at a
-// skipped boundary; issue #82, Q165): segment j has the same rules as
-// segment j − 1 when their series' twin keys are equal as multisets, so
-// every series of one has a twin in the other (the same product, compiled
-// rules, reach and lone flag; issue #36 "Identical segments"). The products
-// and their groups and tiers then follow alike from the series and the
-// snapshot-wide catalog, and a dose on any day from starts[j] on meets the
-// rules of the days before it. This costs one sort per segment and one
-// comparison per boundary.
+// It returns same (diseaseTimeline.same) and the twin keys of every segment's
+// series (diseaseTimeline.twinKeys, which the later runs read at a skipped
+// boundary; issue #82): segment j has the same rules as segment j − 1 when
+// their series' twin keys are equal as multisets, so every series of one has a
+// twin in the other (the same product, compiled rules, reach and lone flag;
+// issue #36 "Identical segments"). The products and their groups and tiers then
+// follow alike from the series and the snapshot-wide catalog, and a dose on any
+// day from starts[j] on meets the rules of the days before it. This costs one
+// sort per segment and one comparison per boundary.
 func (tl diseaseTimeline) compileVersions(rank map[string]int) ([]bool, [][]string) {
 	if len(tl.models) < 2 {
 		return nil, nil
@@ -580,12 +574,12 @@ func (sp tierSpan) covers(product string) bool {
 }
 
 // twinKey encodes what makes series s of a segment a twin of a series of
-// another segment (compileVersions, Q109): its product, its compiled rules
-// (length, plans with their tolerances, maximum ages, groupMax, catch-up
-// age, retired product and its bracket with the floor, so its reach) and
-// its lone flag (C8). The tiers are compared per product (version.twin).
-// The series ID is left out: a re-issue under a new ID is a twin. Every
-// field is a value, so equal keys mean equal rules.
+// another segment (compileVersions): its product, its compiled rules (length,
+// plans with their tolerances, maximum ages, groupMax, catch-up age, retired
+// product and its bracket with the floor, so its reach) and its lone flag (C8).
+// The tiers are compared per product (version.twin). The series ID is left out:
+// a re-issue under a new ID is a twin. Every field is a value, so equal keys
+// mean equal rules.
 func twinKey(s *seriesModel, lone bool) string {
 	return fmt.Sprintf("%q %v %d %+v %+v %+v %+v %+v %+v %v",
 		s.product, s.retired, s.length, s.start, s.plans, s.maxStart, s.maxComplete, s.groupMax, s.catchUp, lone)

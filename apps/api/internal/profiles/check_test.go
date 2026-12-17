@@ -10,8 +10,8 @@ import (
 )
 
 // TestCheckRefusesOnlyTheWrittenPart: check refuses a write for the first
-// problem at or under the part it writes, and for no other (Q230): a problem
-// of /doses/10 is not one of /doses/1. A pointer into doseNumbers stops at
+// problem at or under the part it writes, and for no other: a problem of
+// /doses/10 is not one of /doses/1. A pointer into doseNumbers stops at
 // /doseNumbers, since a key there is the caller's text (SAD §8).
 func TestCheckRefusesOnlyTheWrittenPart(t *testing.T) {
 	rs, err := rulesource.Embedded(config.EnvDev)

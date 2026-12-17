@@ -278,8 +278,8 @@ Never used in the frozen numbering are Q0, Q136 and Q236–Q238. Q5 is unused in
 | Q167 | Forgotten childhood history also recognizes a childhood-stage series from a joined later run. | active | SAD §5.3 step 10 layer 6, Spec F04.5 | #82, PR #89 |
 | Q168 | Suspension sees series removed only by oldest-birth-date limits in agreeing birth sub-ranges and in joined later runs. | amended (by Q190) | SAD §5.3 step 4 “Evaluate at both ends of the birth-date range and compare”, SAD §5.3 step 10 layer 3, Spec F11.8 | #81, PR #88 |
 | Q169 | Run the engine property suite in scheduled CI at ten times the default sample count. | active | SAD §5.7 “Engine testing” | #83, PR #90 |
-| Q170 | Enforce first-dose bracket safety across the entire birth range in the engine. | active | SAD §5.3 step 4 “Evaluate at both ends of the birth-date range and compare”, Spec F05.4b and F05.5 | #84, PR #91 |
-| Q171 | For the no-dose out-of-age shape, exclude records set aside as certainly additional. Any other recorded dose can preserve seriesUsed. | active | SAD §5.1 “Contract”, SAD §5.3 step 10 layer 3, Spec F05.4b | #84, #86, PR #91, PR #93 |
+| Q170 | Enforce first-dose bracket safety across the entire birth range in the engine. | active | SAD §5.3 step 4 “Evaluate at both ends of the birth-date range and compare”, Spec F05.4a–F05.4b and F05.5 | #84, PR #91 |
+| Q171 | For the no-dose out-of-age shape, exclude records set aside as certainly additional. Any other recorded dose can preserve seriesUsed. | active | SAD §5.1 “Contract”, SAD §5.3 step 10 layer 3, Spec F05.4a | #84, #86, PR #91, PR #93 |
 | Q172 | Validate dueDate and setAt only for pregnant status. For an invalid status, report INVALID_VALUE without checking its dates. | active | SAD §5.1 “Contract”, Spec F05.7 | #85, PR #92 |
 | Q173 | When birth-date readings disagree and no date is shown, suspension reads the latest end's series. | active | SAD §5.3 step 4 “Evaluate at both ends of the birth-date range and compare”, SAD §5.3 step 10 layer 3 | #81, PR #88 |
 | Q174 | A distance-only birth-end difference can leave a pregnancy item not yet scheduled with the after-delivery note when both readings omit live products. | active | SAD §5.3 steps 4 and 10 “Pregnancy”, Spec F05.5 and F05.7 | #68 |
@@ -305,7 +305,7 @@ Never used in the frozen numbering are Q0, Q136 and Q236–Q238. Q5 is unused in
 | Q194 | Run the native high-sample property job weekly and on demand, with read-only permissions and a 25-minute test budget. | active | SAD §5.7 “Engine testing” | PR #90 |
 | Q195 | Run the first manual property workflow after merge and link the run in the PR. | history only | — | PR #90 |
 | Q196 | For no-dose dates, compare each shown product group's last allowed day against limits of older possible births and later validity segments. | amended (by Q234, Q246, Q247, Q248, Q253) | SAD §5.3 step 4 “Evaluate at both ends of the birth-date range and compare”, Spec F05.5 | PR #91 |
-| Q197 | A first dose is certainly out of age only if no later bracket can still take it at its earliest entry date. | active | SAD §5.3 step 7 “Brackets above”, Spec F05.4b | PR #91 |
+| Q197 | A first dose is certainly out of age only if no later bracket can still take it at its earliest entry date. | active | SAD §5.3 step 7 “Brackets above”, Spec F05.4a–F05.4b | PR #91 |
 | Q198 | When out-of-age certainty fails at first dose, use BIRTH_DATE_IMPRECISE with the full-date hint even for an exact birth date. Wording follow-up is in #68. | active | SAD §5.3 step 3 “Maximum ages, no dose yet”, Spec F05.4b | PR #91 |
 | Q199 | Apply the bracket and birth-range spec clarifications in the next bilingual spec sync. | history only | — | PR #91 |
 | Q200 | Include the over-limit row and the birth-end difference list in the planned spec sync. | history only | — | PR #91 |
@@ -361,7 +361,7 @@ Never used in the frozen numbering are Q0, Q136 and Q236–Q238. Q5 is unused in
 | Q253 | Compare product groups from joined later runs when those groups offer a shown product. | active | SAD §5.3 step 4 “Evaluate at both ends of the birth-date range and compare”, Spec F05.5 | PR #99 |
 | Q254 | An extra-dose rule suspension covers agreeing later checks where that rule set a record aside or made it possibly additional. | active | SAD §5.3 step 7 “Later segments”, SAD §5.3 step 8 “Periodic boosters”, SAD §5.3 step 10 layer 3, Spec F11.8 | PR #100 |
 | Q255 | For agreeing birth-date results, suspension uses the latest result’s later-run rules. Agreeing results with dates performed the same later runs. | active | SAD §5.3 step 10 layer 3, SAD §5.3 step 4 “Evaluate at both ends of the birth-date range and compare” | PR #100 |
-| Q256 | Read later-rule suspension targets from the runs that joined, including a previously joined run whose boundary a subsequent merged cap cuts off. | active | SAD §5.3 step 7 “Later segments”, SAD §5.3 step 10 layer 3, Spec F11.8 | PR #100 |
+| Q256 | Read later-rule suspension targets from the runs that joined, including a previously joined run whose boundary a subsequent merged cap cuts off. | active | SAD §5.3 step 7 “Later segments”, SAD §5.3 step 10 layer 3 | PR #100 |
 | Q257 | For two possibly-extra readings, the counted reading supplies the later-rule suspension targets. | active | SAD §5.3 step 2 “Readings agree”, SAD §5.3 step 10 layer 3, Spec F11.8 | PR #100 |
 | Q258 | Record the later extra-dose rule suspension clarification for the next spec sync. | history only | — | PR #100 |
 | Q259 | A path with only other registered methods gets 405 and an Allow header derived from those routes. | active | SAD §8 “API” | PR #102 |
@@ -384,16 +384,16 @@ Never used in the frozen numbering are Q0, Q136 and Q236–Q238. Q5 is unused in
 | Q276 | Test real shutdown by sending SIGTERM to the server running in a child process. | history only | — | PR #103 |
 | Q277 | A nonempty body with an absent or unsupported media type gets 415. An empty required body gets 400. | active | SAD §8 “API”, contracts/openapi.yaml components/responses/UnsupportedMediaType | PR #103 |
 | Q278 | A JSON body must hold exactly one value. Trailing data gives 400 with the malformed request body detail. | active | SAD §8 “API” | PR #103 |
-| Q279 | All app-host API responses that reach API header middleware carry X-RuleSet-Version, including route misses, method errors and CSRF failures. | active | SAD §5.8 “Delivery to the browser”, contracts/openapi.yaml “Conventions” | #104, PR #107 |
+| Q279 | All app-host API responses that reach API header middleware carry X-RuleSet-Version, including route misses, method errors and CSRF failures. | active | SAD §5.8 “Delivery to the browser”, SAD §8 “API”, contracts/openapi.yaml “Conventions” | #104, PR #107 |
 | Q280 | Consent records use a NO ACTION account foreign key and no profile foreign key. Account deletion must explicitly remove the records. | active | SAD §6.1 “User data” | #105, PR #108 |
-| Q281 | Withdrawals ignore any supplied version and record the withdrawn grant's version. Shared malformed-body checks still apply. | amended (by Q306, Q333) | SAD §6.1 “User data”, contracts/openapi.yaml ConsentRequest.text_version | #105, PR #108 |
+| Q281 | Withdrawals ignore any supplied version and record the withdrawn grant's version. Shared malformed-body checks still apply. | amended (by Q306, Q333) | SAD §6.1 “User data”, SAD §8 “API”, contracts/openapi.yaml ConsentRequest.text_version | #105, PR #108 |
 | Q282 | Consent and disclaimer writes lock the account exclusively. Profile and dose writes share-lock it before checking consent, then lock the relevant resource rows. | amended (by Q320) | SAD §6.1 “User data” | #105, PR #108 |
 | Q283 | A grant remains effective when its text version changes. Account state exposes both the granted and current versions. | active | SAD §6.1 “User data”, contracts/openapi.yaml ConsentState | #105 |
 | Q284 | Profile bundles contain only engine Input fields excluding today and suspensions. Read complete dose records from the doses endpoint. | active | SAD §4 “profiles”, contracts/openapi.yaml Bundle | #106 |
 | Q285 | Membership reminders default to enabled and send email only when the account grants reminder consent. | active | SAD §8 “API”, contracts/openapi.yaml Profile, SAD §7.2, Spec F08 | #106 |
 | Q286 | Require consent on another profile’s creation or qualifying birth-date change if birth is unknown or age today reaches 18 from the earliest possible birth date. | active | Spec F03.5–F03.6 | #106 |
 | Q287 | Use engine contract names for engine fields and snake_case for other API members. | active | SAD §8 “API” | #106 |
-| Q288 | Take one rule-set snapshot per request and use it for both the response header and current-rule-set payload. | amended (by Q324) | SAD §5.8 “Delivery to the browser” | PR #107 |
+| Q288 | Take one rule-set snapshot per request and use it for both the response header and current-rule-set payload. | amended (by Q324) | SAD §5.8 “Delivery to the browser”, SAD §8 “API” | PR #107 |
 | Q289 | Only VAXBOOK_ENV=dev accepts an illustrative snapshot. | active | SAD §5.8 “Delivery to the browser” | PR #107 |
 | Q290 | Copy the illustrative fixture into the binary and test its loadability and environment guard. | history only | — | PR #107 |
 | Q291 | Require version, checksum, relative URL and suspensions in the current-rule-set response. Apply the version and SHA-256 patterns and engine suspension shape. | active | contracts/openapi.yaml RuleSetCurrent and Suspension | PR #107 |
@@ -420,7 +420,7 @@ Never used in the frozen numbering are Q0, Q136 and Q236–Q238. Q5 is unused in
 | Q312 | Check storage consent, membership, engine validity and missing required adult-consent versions before insertion. Check stale versions afterward. An occupied ID returns 409 first, with nothing stored. | active | SAD §8 “API” | PR #111 |
 | Q313 | Use stable problem details for engine validation, consent version and profile fields, missing resources, storage consent and create conflicts. | active | SAD §8 “API” | PR #111 |
 | Q314 | Adult-profile consent is a per-profile grant or withdrawal, initialized at version 1 and exposed on the profile. Account consent methods exclude it. | active | SAD §6.1 “User data”, SAD §8 “API”, contracts/openapi.yaml Profile and ConsentRequest | PR #111 |
-| Q315 | Read a profile request's text_version only when the write requires adult-profile consent. | active | contracts/openapi.yaml ProfileCreate and ProfileUpdate | PR #111 |
+| Q315 | Read a profile request's text_version only when the write requires adult-profile consent. | active | SAD §8 “API”, contracts/openapi.yaml ProfileCreate and ProfileUpdate | PR #111 |
 | Q316 | Delete account profiles inside the same transaction only when a storage-consent withdrawal records a state change. | active | SAD §7.4 “Withdrawing consent and deletion” | PR #111 |
 | Q317 | Consent and disclaimer timestamps advance by one microsecond past the previous timestamp when the clock does not move forward. | active | SAD §6.1 “User data” | PR #111 |
 | Q318 | Give each dose–disease join its own ID and enforce uniqueness on the dose and disease pair. | active | SAD §6.1 “User data” | PR #111 |

@@ -268,7 +268,7 @@ Never used in the frozen numbering are Q0, Q136 and Q236–Q238. Q5 is unused in
 | Q157 | Use in-test whole assessments for bounded rule windows to keep warning-producing data out of global fixtures. | history only | — | PR #79 |
 | Q158 | Record each spec version in the header and summarize its changes in a new appendix. | active | CODING_STANDARDS.md “Documentation” | PR #80 |
 | Q159 | Correct earlier appendix entries in place while preserving their historical context. | active | CODING_STANDARDS.md “Documentation” | PR #80 |
-| Q160 | Apply merged behavior to its normative spec section even when the SAD change log has no entry. | active | CODING_STANDARDS.md “Documentation” | PR #80 |
+| Q160 | Apply merged behavior in the normative spec section, update its `.vi.md` copy and record the change in both version tables in the same PR. | active | CODING_STANDARDS.md “Documentation” | PR #80 |
 | Q161 | Two SAD lines were updated in place with no line added, because the SAD was then cited by line number. | superseded (by Q214, Q218) | — | PR #80 |
 | Q162 | Reuse applicable UI and admin messages when a change adds cases to an existing reason. | active | CODING_STANDARDS.md “Documentation” | PR #80 |
 | Q163 | Label nonblocking rule-set validation warnings “Warnings (authoring hints)”. | active | CODING_STANDARDS.md “Documentation” | PR #80 |

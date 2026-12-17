@@ -16,6 +16,10 @@ Closes #
 
 - [ ] `go tool -modfile=tools/go.mod task gen:check lint test` passes (docs-only: not needed locally; CI runs it)
 
+## Decisions taken here
+
+<!-- Owner choices you settled: the doc section you changed and the evidence. Delete if none. -->
+
 ## Checklist
 
 <!-- Tick what applies; delete lines that do not. -->

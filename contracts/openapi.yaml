@@ -733,7 +733,7 @@ components:
           enum: [grant, withdraw]
         text_version:
           type: [string, "null"]
-          description: Required for `grant`, ignored for `withdraw`.
+          description: A grant requires the current text version. For a withdrawal, omit this member or send null or a string of any version. The server ignores the supplied version and records the version of the grant being withdrawn. Shared JSON checks still apply, including the rejection of U+0000.
         profile_id:
           type: string
           format: uuid
@@ -965,9 +965,10 @@ components:
           type: string
         is_self:
           type: boolean
+          description: The "Me" profile (F03.2). Set only on creation.
         notify_enabled:
           type: boolean
-          description: Reminders for this profile (F08); true for a new profile.
+          description: Read-only in the current profile API. Defaults to true. Email reminders also require the account’s reminder consent (F08).
         birth:
           $ref: "#/components/schemas/BirthDate"
         sex:
@@ -1111,7 +1112,7 @@ components:
           format: uuid
         diseases:
           type: array
-          description: In the order of their IDs.
+          description: Disease IDs in byte order, independent of database collation.
           items:
             type: string
         product:
@@ -1134,8 +1135,7 @@ components:
       description: |
         Exactly the members of the engine `Input`
         (`contracts/ruleset.schema.json` `$defs/Input`) without `today` and
-        `suspensions`: a nickname, a place, a lot or a note is never in it
-        (Q284).
+        `suspensions`: a nickname, a place, a lot or a note is never in it.
       additionalProperties: false
       required: [profile, doses]
       properties:

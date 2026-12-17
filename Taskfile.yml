@@ -108,10 +108,16 @@ tasks:
         rm -rf "$dir"
 
   lint:
-    desc: Run golangci-lint natively, then on engine/ and ruleset/ as js/wasm
+    desc: Check documentation citations and run golangci-lint for native and js/wasm
     cmds:
+      - task: docs:check
       - go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}} run ./...
       - task: lint:wasm
+
+  docs:check:
+    desc: Check that rule text cites sections or issues instead of decision numbers
+    cmds:
+      - sh scripts/check-decision-numbers.sh
 
   lint:wasm:
     desc: Run golangci-lint on engine/ and ruleset/ as js/wasm (CI runs the same pass through the action)

@@ -13,14 +13,14 @@ Run `go tool -modfile=tools/go.mod task gen:check lint test` (works without Task
 
 ## Owner decisions
 
-When a ticket leaves a choice to the owner (a Default, a numbered Q, a Vietnamese UI string, a wording check), decide it yourself first. Rank the options by these tests, in order:
+When a ticket leaves a choice to the owner (a Default, an open question, a Vietnamese UI string, a wording check), decide it yourself first. Rank the options by these tests, in order:
 
 1. **Correct:** P1 holds (no shown date that a rule rejects; unknown is never less safe than known), and the spec, the SAD and the engine agree.
 2. **Cheap:** the least work to build now.
 3. **Maintainable:** the least to keep in sync later. Prefer what the merged engine already does over a change to it. Prefer one rule or one string over variants a client must pick by copying engine logic.
 4. **Contained:** it opens no new problem.
 
-Settle the choice with evidence: the SAD, the code, a test, or a probe on a scratch copy. Record it as the next free Q number together with that evidence. List it under "Decisions taken here" in the PR, so the owner can overrule it in review. An overruled Default becomes its own issue.
+Settle the choice with evidence: the SAD, the code, a test, or a probe on a scratch copy. In the same PR, write the chosen rule where it belongs: the spec and its `.vi.md` copy (with a line in the spec's version table), the SAD, the contracts, or `CODING_STANDARDS.md`. List each decision under "Decisions taken here" in the PR, with the section it changed and its evidence, so the owner can overrule it in review. An overruled Default becomes its own issue. Decisions get no numbers; `docs/decision-index.md` maps the old Q and EQ numbers and is not extended.
 
 Ask the owner only about what no evidence can settle: product policy, and clinical or legal claims.
 

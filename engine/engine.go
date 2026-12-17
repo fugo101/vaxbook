@@ -719,9 +719,10 @@ func (dz diseaseModel) assessBase(birth birthRange, today Date, doses []givenDos
 // neither reading does a possibly extra record count for SWITCHED_PRODUCT.
 //
 // When the readings agree (agree) the result is C's, with its seriesUsed
-// and ordinary checks (SAD §17 item 15). Layer 3 also reads the series it
-// would read for R's own result, when C has a seriesUsed (issue #81, Q164,
-// Q181). The rules need no union (Q180): one booster rule is in effect per
+// and ordinary checks (SAD §5.3 step 2 "Readings agree", spec F05.12 for
+// boosters). Layer 3 also reads the series it would read for R's own result,
+// when C has a seriesUsed (issue #81, Q164, Q181).
+// The rules need no union (Q180): one booster rule is in effect per
 // segment and equal keys mean both readings carried it or neither did.
 // Both judge SWITCHED_PRODUCT on the same records and share step 2's
 // extraDose rules, today's and those at each later B, since a later run

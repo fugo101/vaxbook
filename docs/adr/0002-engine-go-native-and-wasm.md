@@ -10,7 +10,7 @@ A prototype on 2026-11-10 (Go 1.27.3) confirmed this approach is feasible:
 ## Consequences
 
 - The browser only downloads the WASM after the user ticks the disclaimer, and the service worker caches it. The server serves pre-compressed brotli files.
-- Every `/api/v1` response carries the `X-RuleSet-Version` header (Q279, SAD §5.8). The client reloads the rule snapshot when the version differs, so that results in the browser match the email.
+- Every `/api/v1` response carries the `X-RuleSet-Version` header (SAD §5.8). The client reloads the rule snapshot when the version differs, so that results in the browser match the email.
 - Fallback if WASM becomes a burden: an engine written in TypeScript, with the Go server calling it through a Node sidecar.
 
 ## Considered Options

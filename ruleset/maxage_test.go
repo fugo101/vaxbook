@@ -44,11 +44,11 @@ func maxAgeSeries(t *testing.T, maxStart, maxComplete, startMin string, plans ..
 	return sr
 }
 
-// TestValidateMaxAges covers the S4a checks of maxAgeStart and
-// maxAgeComplete (SAD §5.2, issue #15, Q60): MAX_AGE_NOT_AFTER_MIN_AGE only
-// when certain, MAX_AGE_MAY_NOT_BE_AFTER_MIN_AGE in the uncertain band of
-// the 31/28 comparison, MAX_AGE_START_AFTER_COMPLETE and
-// SERIES_CANNOT_COMPLETE only when certain.
+// TestValidateMaxAges covers the S4a checks of maxAgeStart and maxAgeComplete
+// (SAD §5.2, issue #15): MAX_AGE_NOT_AFTER_MIN_AGE only when certain,
+// MAX_AGE_MAY_NOT_BE_AFTER_MIN_AGE in the uncertain band of the 31/28
+// comparison, MAX_AGE_START_AFTER_COMPLETE and SERIES_CANNOT_COMPLETE only when
+// certain.
 func TestValidateMaxAges(t *testing.T) {
 	t.Parallel()
 	const start, complete = "/series/0/maxAgeStart", "/series/0/maxAgeComplete"

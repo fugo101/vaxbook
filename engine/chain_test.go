@@ -10,16 +10,15 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// Engine tests of the S2 chain gap search (issue #35, Q98, Q99, Q103): the
-// last trailing undated slot S at position n may lie before the uncounted
-// unnumbered dated doses U1 < … < Um at the end of the walk, in the gap
-// after Uk (or after P, the latest dated dose that is counted or numbered,
-// or birth) when Uk's step-2 position q_k < n. The gap fits when S's
-// earliest date, chained from Uk through positions q_k + 1 … n − 1, is on
-// or before U(k+1).Hi (on it only when S walks first that day,
-// TestGapBoundSameDay); S's minInterval is then at most possible. Birth
-// 2026-01-01 (exact) everywhere, so 6w@b = 02-12 and 15w@b = 04-16;
-// minimal-single dose 2 and illustrative-vn pertussis doses 2–3 need 4w.
+// Engine tests of the S2 chain gap search (issue #35): the last trailing
+// undated slot S at position n may lie before the uncounted unnumbered dated
+// doses U1 < … < Um at the end of the walk, in the gap after Uk (or after P,
+// the latest dated dose that is counted or numbered, or birth) when Uk's step-2
+// position q_k < n. The gap fits when S's earliest date, chained from Uk
+// through positions q_k + 1 … n − 1, is on or before U(k+1).Hi (on it only when
+// S walks first that day, TestGapBoundSameDay); S's minInterval is then at most
+// possible. Birth 2026-01-01 (exact) everywhere, so 6w@b = 02-12 and 15w@b =
+// 04-16; minimal-single dose 2 and illustrative-vn pertussis doses 2–3 need 4w.
 
 var birthGap = dayDate("2026-01-01")
 
@@ -42,15 +41,15 @@ func singleUnknown(reasons ...engine.Reason) engine.Assessment {
 
 var complete = engine.Reason{Code: engine.ReasonComplete}
 
-// TestTrailingSlotBeforeUncountedDose (issue #35 repro 2, Q87's shape):
+// TestTrailingSlotBeforeUncountedDose (issue #35 repro 2):
 // illustrative-max-age, today 08-28. d0 rotateq 07-11 (past 15w@b, so
 // DOSE_AFTER_MAX_AGE at 1, uncounted), u rotateq #3 undated, so dose 2 is
 // implied.
 //   - rotateq, as walked: d0 → implied 2 ≥ 08-08 → u ≥ 09-05 > today. Gap 0
-//     (before d0, q_0 = 0 < 3): implied 1 ≥ 02-12, implied 2 ≥ 03-12, u ≥
-//     04-09 ≤ d0.Hi → fits. Definite threshold 04-09 ≤ today, possible
-//     09-05 > today → DOSE_POSSIBLY_INVALID{minInterval} on u, counted, which
-//     keeps 0c's possible maxAgeComplete (Q62) in the same reason.
+//     (before d0, q_0 = 0 < 3): implied 1 ≥ 02-12, implied 2 ≥ 03-12, u ≥ 04-09
+//     ≤ d0.Hi → fits. Definite threshold 04-09 ≤ today, possible 09-05 > today
+//     → DOSE_POSSIBLY_INVALID{minInterval} on u, counted, which keeps 0c's
+//     possible maxAgeComplete in the same reason.
 //   - rotarix (2 doses, u beyond the series) carries implied dose 2's
 //     possible maxAgeComplete on u, as on main; d0's reasons are main's.
 //
@@ -75,16 +74,16 @@ func TestTrailingSlotBeforeUncountedDose(t *testing.T) {
 	})
 }
 
-// TestGapBound (issue #35, Q99 (a)): gap 1 (after r1, before r2) fits only
-// when S's earliest date there is on or before r2.Hi. minimal-single, today
-// 03-09, u #2 undated; r1 and r2 are before 6w@b (DOSE_INVALID{minAge} at
-// 1, uncounted), and step 2 gives r1 position 1, r2 position 3.
+// TestGapBound (issue #35): gap 1 (after r1, before r2) fits only when S's
+// earliest date there is on or before r2.Hi. minimal-single, today 03-09, u #2
+// undated; r1 and r2 are before 6w@b (DOSE_INVALID{minAge} at 1, uncounted),
+// and step 2 gives r1 position 1, r2 position 3.
 //   - Fitting half: r1 01-12, r2 02-11. Gap 0 needs dose 1 ≥ 02-12, so u ≥
 //     03-12 > r1. Gap 1: u ≥ r1 + 4w = 02-09 ≤ r2.Hi → fits. As walked: r2 +
 //     4w = 03-11 > today → DOSE_POSSIBLY_INVALID{minInterval, u, 2},
 //     counted, so k = 3 > 2 → COMPLETE. (Main: DOSE_INVALID, no COMPLETE.)
-//   - Failing half (guard, as on main): r1 01-19 → u ≥ 02-16 > r2.Hi 02-11,
-//     no gap fits → DOSE_INVALID{minInterval, u, 2}. Under Q99 (b) (skip the
+//   - Failing half (guard, as on main): r1 01-19 → u ≥ 02-16 > r2.Hi 02-11, no
+//     gap fits → DOSE_INVALID{minInterval, u, 2}. With the gap search (skip the
 //     uncounted doses, no implied positions or bound) it would be possible.
 func TestGapBound(t *testing.T) {
 	t.Parallel()
@@ -97,12 +96,11 @@ func TestGapBound(t *testing.T) {
 		invalidDose("u", 2, engine.CheckMinInterval)))
 }
 
-// TestGapSearchKeepsRescue (issue #35 Q103 (a)): a definite reason that a
-// placement's walk gives a slot that the gap search made possible does not
-// count against the placement in S4b 0b's rescue. illustrative-max-age, all
-// rotateq, today 07-09: d1 01-18 (< 6w@b → DOSE_INVALID{minAge} at 1), d0
-// 07-01 (past 15w@b at 1), u0 undated with no number (floating), u1 #3
-// undated.
+// TestGapSearchKeepsRescue (issue #35): a definite reason that a placement's
+// walk gives a slot that the gap search made possible does not count against
+// the placement in S4b 0b's rescue. illustrative-max-age, all rotateq, today
+// 07-09: d1 01-18 (< 6w@b → DOSE_INVALID{minAge} at 1), d0 07-01 (past 15w@b at
+// 1), u0 undated with no number (floating), u1 #3 undated.
 //   - Step 2 gives d1 position 1 and d0 position 2 (3 is u1's). Base walk:
 //     u1 trails d0 at 3, d0 + 4w = 07-29 > today. Gap 0 needs dose 1 ≥
 //     02-12 > d1. Gap 1 (after d1, q_1 = 1 < 3): dose 2 ≥ d1 + 4w = 02-15,
@@ -115,11 +113,11 @@ func TestGapBound(t *testing.T) {
 //     with DOSE_POSSIBLY_INVALID{minInterval, u1, 3}.
 //   - u0 then fits (beyond the series): k = 5 > 3 → COMPLETE.
 //
-// u0 on 02-12 with u1 on 04-09 gives [DOSE_INVALID{minAge, d1, 1},
-// COMPLETE]. Main: [DOSE_INVALID{d1}, DOSE_POSSIBLY_INVALID{maxAgeStart,
-// d0, 1}, DOSE_INVALID{minInterval, u1, 3}, PREVIOUS_DOSE_DATE_UNKNOWN{u0}];
-// with the gap search but without Q103, d0 loses its rescue and becomes
-// DOSE_AFTER_MAX_AGE{maxAgeStart, d0, 1}.
+// u0 on 02-12 with u1 on 04-09 gives [DOSE_INVALID{minAge, d1, 1}, COMPLETE].
+// Main: [DOSE_INVALID{d1}, DOSE_POSSIBLY_INVALID{maxAgeStart, d0, 1},
+// DOSE_INVALID{minInterval, u1, 3}, PREVIOUS_DOSE_DATE_UNKNOWN{u0}]; with the
+// gap search but without preserving the gap search's possible failures, d0
+// loses its rescue and becomes DOSE_AFTER_MAX_AGE{maxAgeStart, d0, 1}.
 func TestGapSearchKeepsRescue(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-max-age")
@@ -294,15 +292,15 @@ func TestGapSearchLinear(t *testing.T) {
 	})
 }
 
-// TestGapSearchKeepsMaxAgeDefinite (issue #35 In scope 1, Q103): the gap
-// search lowers only the minInterval term of the last slot, so a slot that
-// it does not make counted, because a maximum age (0a, 0c) still fails
-// definitely, keeps that DOSE_AFTER_MAX_AGE through S4b 0b's rescue. In-test
-// series q-1 (maxAgeStart 15w = 04-16, maxAgeComplete 18w = 05-07, so
-// Validate warns SERIES_CANNOT_COMPLETE): dose 1 minAge 6w, dose 2
-// minInterval 4w, dose 3 minAge 19w (05-14) and minInterval 4w. Today
-// 05-25: d1 01-18, dd 04-20, u3 05-20, u0 undated with no number
-// (floating), s #3 undated. Step 2: d1 1, dd 2, u3 4 (3 is s's).
+// TestGapSearchKeepsMaxAgeDefinite (issue #35 In scope 1): the gap search
+// lowers only the minInterval term of the last slot, so a slot that it does not
+// make counted, because a maximum age (0a, 0c) still fails definitely, keeps
+// that DOSE_AFTER_MAX_AGE through S4b 0b's rescue. In-test series q-1
+// (maxAgeStart 15w = 04-16, maxAgeComplete 18w = 05-07, so Validate warns
+// SERIES_CANNOT_COMPLETE): dose 1 minAge 6w, dose 2 minInterval 4w, dose 3
+// minAge 19w (05-14) and minInterval 4w. Today 05-25: d1 01-18, dd 04-20, u3
+// 05-20, u0 undated with no number (floating), s #3 undated. Step 2: d1 1, dd
+// 2, u3 4 (3 is s's).
 //   - Walk: d1 < 6w → DOSE_INVALID{minAge, d1, 1}; dd and u3 are past
 //     15w at 1, uncounted. s trails u3 at 3: u3 + 4w = 06-17 > today. Gap 2
 //     (after dd, q_2 = 2): s ≥ max(dd + 4w, 19w) = 05-18 ≤ u3.Hi → fits, so
@@ -342,12 +340,12 @@ func TestGapSearchKeepsMaxAgeDefinite(t *testing.T) {
 	})
 }
 
-// TestGapBoundSameDay (issue #35, Q99 (a), F05.10): when S's earliest date
-// in gap k is U(k+1)'s own day, S dated that day lies before U(k+1) only
-// when it walks first on that day, that is when U(k+1)'s step-2 position
-// q_(k+1) is above n (orderSameDay gives the unnumbered U(k+1) the next
-// free position). Otherwise U(k+1) takes a position before S, S's
-// interval is measured from U(k+1), and that day is the gap after U(k+1).
+// TestGapBoundSameDay (issue #35, F05.10): when S's earliest date in gap k is
+// U(k+1)'s own day, S dated that day lies before U(k+1) only when it walks
+// first on that day, that is when U(k+1)'s step-2 position q_(k+1) is above n
+// (orderSameDay gives the unnumbered U(k+1) the next free position). Otherwise
+// U(k+1) takes a position before S, S's interval is measured from U(k+1), and
+// that day is the gap after U(k+1).
 //   - Fits: minimal-single, today 03-08, r1 01-12 and r2 02-09 (< 6w@b,
 //     DOSE_INVALID{minAge} at 1), u #2 undated. Step 2: r1 1, r2 3 (2 is
 //     u's), so q_2 = 3 > 2. Gap 1: u ≥ r1 + 4w = 02-09 = r2's day → fits;
@@ -382,13 +380,13 @@ func TestGapBoundSameDay(t *testing.T) {
 	})
 }
 
-// TestGapBoundSameDayImplied (issue #35, Q99 (a), F05.10): when the last
-// trailing slot S is implied, the record a day can be given to is its
-// carrier, the level-4 dose #N beyond the series. Dated on U(k+1)'s day,
-// the carrier walks before U(k+1) only when q_(k+1) > N (orderSameDay);
-// otherwise U(k+1) takes a position before it, and the implied slots
-// between them are chained from U(k+1), which is the next gap. So the
-// same-day rule reads the carrier's number, not the implied slot's.
+// TestGapBoundSameDayImplied (issue #35, F05.10): when the last trailing slot S
+// is implied, the record a day can be given to is its carrier, the level-4 dose
+// #N beyond the series. Dated on U(k+1)'s day, the carrier walks before U(k+1)
+// only when q_(k+1) > N (orderSameDay); otherwise U(k+1) takes a position
+// before it, and the implied slots between them are chained from U(k+1), which
+// is the next gap. So the same-day rule reads the carrier's number, not the
+// implied slot's.
 //   - minimal-anchors (dose 1 minAge 9y, dose 2 minInterval 4w, dose 3
 //     minInterval 12w), today 07-12: d0 02-25 and d1 06-17 (before 9y,
 //     DOSE_INVALID{minAge} at 1, uncounted), u #4 undated (beyond the
@@ -448,15 +446,15 @@ func TestGapBoundSameDayImplied(t *testing.T) {
 	})
 }
 
-// TestGapZeroChecksFromFirst (issue #35, Q99 (a), F05.10): gap 0 chains from
-// birth through position 1, so when the walk has no dose 1 (U1, at step-2
-// position 1, is uncounted), dose 1 of that gap is the chain's own position
-// 1, and minIntervalFromFirst of the later positions is measured from it,
-// as for an undated dose 1 in the walk (EQ20b). In-test series q-1
-// (maxAgeStart 15w = 04-16): dose 1 minAge 6w, dose 2 minInterval 4w, dose
-// 3 minInterval 4w and minIntervalFromFirst 16w. Today 06-10: u1 05-01
-// (past 15w → DOSE_AFTER_MAX_AGE{maxAgeStart, u1, 1}, uncounted), s #3
-// undated, so dose 2 is implied.
+// TestGapZeroChecksFromFirst (issue #35, F05.10): gap 0 chains from birth
+// through position 1, so when the walk has no dose 1 (U1, at step-2 position 1,
+// is uncounted), dose 1 of that gap is the chain's own position 1, and
+// minIntervalFromFirst of the later positions is measured from it, as for an
+// undated dose 1 in the walk. In-test series q-1 (maxAgeStart 15w = 04-16):
+// dose 1 minAge 6w, dose 2 minInterval 4w, dose 3 minInterval 4w and
+// minIntervalFromFirst 16w. Today 06-10: u1 05-01 (past 15w →
+// DOSE_AFTER_MAX_AGE{maxAgeStart, u1, 1}, uncounted), s #3 undated, so dose 2
+// is implied.
 //   - As walked: u1 → implied 2 ≥ 05-29 → s ≥ 06-26 > today.
 //   - Gap 0 (q_0 = 0 < 3): dose 1 ≥ 02-12, dose 2 ≥ 03-12, s ≥ max(04-09,
 //     02-12 + 16w = 06-04) = 06-04 > u1.Hi → does not fit. s dated 04-09 to
@@ -484,13 +482,13 @@ func TestGapZeroChecksFromFirst(t *testing.T) {
 	})
 }
 
-// TestGapSearchKeepsFloatingFit (issue #35 Q103 (a)): a definite reason
-// that a placement's walk gives a slot that the gap search made counted
-// does not count against the placement in S4b 0b's floating fit either.
-// In-test series q-1 (maxAgeStart 8w = 02-26): dose 1 minAge 6w (02-12),
-// dose 2 minInterval 4w, doses 3 and 4 minInterval 1w. Today 04-10: u1
-// 03-01 and u2 04-06 (both past 8w at 1: DOSE_AFTER_MAX_AGE{maxAgeStart}),
-// s #3 undated, f undated with no number (floating). Step 2: u1 1, u2 2.
+// TestGapSearchKeepsFloatingFit (issue #35): a definite reason that a
+// placement's walk gives a slot that the gap search made counted does not count
+// against the placement in S4b 0b's floating fit either. In-test series q-1
+// (maxAgeStart 8w = 02-26): dose 1 minAge 6w (02-12), dose 2 minInterval 4w,
+// doses 3 and 4 minInterval 1w. Today 04-10: u1 03-01 and u2 04-06 (both past
+// 8w at 1: DOSE_AFTER_MAX_AGE{maxAgeStart}), s #3 undated, f undated with no
+// number (floating). Step 2: u1 1, u2 2.
 //   - Walk: s trails u2 at 3, u2 + 1w = 04-13 > today. Gap 0 needs dose 1 ≥
 //     02-12, dose 2 ≥ 03-12, s ≥ 03-19 > u1. Gap 1 (after u1, q_1 = 1):
 //     dose 2 ≥ u1 + 4w = 03-29, s ≥ 04-05 < u2.Hi → fits, threshold 04-05
@@ -527,11 +525,11 @@ func TestGapSearchKeepsFloatingFit(t *testing.T) {
 	})
 }
 
-// TestGapBoundRange (issue #35, Q99 (a)): the gap fits up to U(k+1).Hi, so
-// an uncounted dose with a month-precise date bounds the gap at its last
-// day. In-test series q-1: dose 1 minAge 20w (05-21), dose 2 minInterval 8w.
-// Today 04-20: r1 01-20 and r2 2026-03 (both before 20w → DOSE_INVALID{minAge}
-// at 1, uncounted), u #2 undated. Step 2: r1 1, r2 3 (2 is u's).
+// TestGapBoundRange (issue #35): the gap fits up to U(k+1).Hi, so an uncounted
+// dose with a month-precise date bounds the gap at its last day. In-test series
+// q-1: dose 1 minAge 20w (05-21), dose 2 minInterval 8w. Today 04-20: r1 01-20
+// and r2 2026-03 (both before 20w → DOSE_INVALID{minAge} at 1, uncounted), u #2
+// undated. Step 2: r1 1, r2 3 (2 is u's).
 //   - Gap 0 needs dose 1 ≥ 05-21 > r1. Gap 1 (after r1, q_1 = 1): u ≥ r1 +
 //     8w = 03-17, after r2.Lo 03-01 but ≤ r2.Hi 03-31 → fits (r2 on 03-31
 //     with u on 03-17 is valid).

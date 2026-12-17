@@ -93,7 +93,7 @@ func maxOf(a, b engine.Date) engine.Date {
 }
 
 // noDoseOracle recomputes the no-dose candidates of one disease with A3's
-// removal (issue #28 In scope 1, Q65, Q72) for a birth range starting on lo.
+// removal (issue #28 In scope 1) for a birth range starting on lo.
 type noDoseOracle struct {
 	s       *ruleset.Snapshot
 	disease string
@@ -178,9 +178,9 @@ func (o noDoseOracle) filter(ids []string, b, bs engine.Date) (kept []string, ce
 	return kept, certain
 }
 
-// choice returns the candidates at birth date b after A3, with Q72's
-// fallback to every group when the non-retired choice is all removed, and
-// whether the removal is certain at b when none is left.
+// choice returns the candidates at birth date b after A3, retrying with all
+// product groups when every non-retired candidate is removed. When none is
+// left, it reports whether the removal is certain at b.
 func (o noDoseOracle) choice(b engine.Date) (kept []string, certain bool) {
 	retired := func(sr ruleset.Series) bool {
 		return sr.Product != nil && slices.ContainsFunc(o.s.Products, func(p ruleset.Product) bool { return p.ID == *sr.Product && p.Retired })
@@ -235,30 +235,29 @@ func remainingFit(sr ruleset.Series, k int, d, late, first, last engine.Date) bo
 	return !prev.After(last)
 }
 
-// TestPropertyCapP1 (P1, EQ15; issue #28 In scope 3), on the near-limit
-// inputs of the fixtures with maximum ages or start-age brackets: for every
-// emitted next dose, with F = max(today, earliest), and L_k and Lim
-// recomputed from the snapshot over the candidates at k (ResultViews) —
-// limits from the older end of the birth range (S's bracket term from the
-// older end of the later end's sub-range with no dose given), C_c,k by a
-// day-by-day scan of the forward chain from L_c down —
+// TestPropertyCapP1 (P1; issue #28 In scope 3), on the near-limit inputs of the
+// fixtures with maximum ages or start-age brackets: for every emitted next
+// dose, with F = max(today, earliest), and L_k and Lim recomputed from the
+// snapshot over the candidates at k (ResultViews) — limits from the older end
+// of the birth range (S's bracket term from the older end of the later end's
+// sub-range with no dose given), C_c,k by a day-by-day scan of the forward
+// chain from L_c down —
 //   - F ≤ L_k ⇒ due and overdue ≤ L_k, and DUE_CAPPED_BY_MAX_AGE, when
 //     given, has lastDay L_k;
 //   - L_k < F ≤ Lim ⇒ SERIES_MAY_NOT_COMPLETE{lastDay: Lim};
 //   - F > Lim never comes with an emitted next dose.
 //
-// It also checks P3 (a capped next dose is never 🔴), and that the inputs
-// reach both cap reasons, and a cap reason under CATCH_UP_ASK_DOCTOR (Q92;
-// the catch-up variants of fixtures). On a windowed fixture the oracle
-// reads the series in effect today (fixture.on), and checks a disease only
-// when its history lies in today's segment (issue #29 Property tests,
-// Amended). Since S4d (issue #36) L_k and Lim are taken over the candidates
-// at k of today's run and of every later run (ResultView.Later), each from
-// the snapshot as of its boundary B, and the oracle (checkCapP1) also runs
-// on the near-today inputs (TestPropertyLaterRunsNearToday). With no dose
-// of the disease given, only the candidates at k that offer a shown product,
-// or no product at all, count (PR #45 Q124 (a), Q126 (a)); with a dose
-// given, every candidate at k counts.
+// It also checks P3 (a capped next dose is never 🔴), and that the inputs reach
+// both cap reasons, and a cap reason under CATCH_UP_ASK_DOCTOR (the catch-up
+// variants of fixtures). On a windowed fixture the oracle reads the series in
+// effect today (fixture.on), and checks a disease only when its history lies in
+// today's segment (issue #29 Property tests, Amended). Since S4d (issue #36)
+// L_k and Lim are taken over the candidates at k of today's run and of every
+// later run (ResultView.Later), each from the snapshot as of its boundary B,
+// and the oracle (checkCapP1) also runs on the near-today inputs
+// (TestPropertyLaterRunsNearToday). With no dose of the disease given, only the
+// candidates at k that offer a shown product, or no product at all, count (PR
+// #45); with a dose given, every candidate at k counts.
 func TestPropertyCapP1(t *testing.T) {
 	t.Parallel()
 	seen := map[engine.ReasonCode]int{}
@@ -304,22 +303,21 @@ func TestPropertyCapP1(t *testing.T) {
 		}
 	}
 	if seen[engine.ReasonCatchUpAskDoctor] == 0 {
-		t.Error("near-limit inputs never reach CATCH_UP_ASK_DOCTOR with a cap reason (Q92): the catch-up variant misses the cap")
+		t.Error("near-limit inputs never reach CATCH_UP_ASK_DOCTOR with a masked maximum-age cap reason")
 	}
 }
 
-// checkCapP1 checks TestPropertyCapP1's clauses on assessment a of in, with
-// v its ResultView, when a has a next dose and the birth date is known. L_k
-// and Lim are the earliest over the candidates at k of today's run, read
-// from snap as of today, and of each later run, read from snap as of its
-// boundary (issue #36). With no dose of the disease given and products
-// shown, a candidate counts only when it offers a shown product (offeredBy)
-// or none at all (Q124 (a), Q126 (a)): a dose of a shown product on a shown
-// date falls under its own series or the generic series that offers it.
-// With a dose given every candidate at k counts, since it can hold the
-// series whatever product comes next. With no dose given, S's bracket term
-// reads today's sub-range start at the later end, as a later run's added
-// points do.
+// checkCapP1 checks TestPropertyCapP1's clauses on assessment a of in, with v
+// its ResultView, when a has a next dose and the birth date is known. L_k and
+// Lim are the earliest over the candidates at k of today's run, read from snap
+// as of today, and of each later run, read from snap as of its boundary (issue
+// #36). With no dose of the disease given and products shown, a candidate
+// counts only when it offers a shown product (offeredBy) or none at all: a dose
+// of a shown product on a shown date falls under its own series or the generic
+// series that offers it. With a dose given every candidate at k counts, since
+// it can hold the series whatever product comes next. With no dose given, S's
+// bracket term reads today's sub-range start at the later end, as a later run's
+// added points do.
 //
 // It reports whether that filter decided: it left a candidate out, and the
 // same clauses over every candidate at k would reject a
@@ -337,9 +335,9 @@ func checkCapP1(t testing.TB, name string, snap *ruleset.Snapshot, in engine.Inp
 	return msg != ""
 }
 
-// capP1Violation returns the clause of checkCapP1 that a breaks ("" for
-// none), with the candidates filtered by Q124 (a) when filter is set, and
-// whether that filter left a candidate out.
+// capP1Violation returns the clause of checkCapP1 that a breaks ("" for none),
+// with the candidates filtered by the no-dose cap rule when filter is set. It
+// also reports whether that filter left a candidate out.
 func capP1Violation(snap *ruleset.Snapshot, in engine.Input, a engine.Assessment, v engine.ResultView, filter bool) (msg string, dropped bool) {
 	nd := a.NextDose
 	lo, hi, ok := testPeriod(in.Profile.Birth, in.Today)
@@ -584,21 +582,20 @@ func TestPropertyOutOfAgeNoCompleteCandidate(t *testing.T) {
 	}
 }
 
-// TestPropertyOutOfAgeFromCountedView (issue #28, Q64, Q85): OUT_OF_AGE with
-// doses given never comes from an uncounted dose. For every outOfAge with
-// doses given, the counted view of the final result (ResultViews; the
-// latest evaluated date's) has no complete candidate, and each incomplete
-// one is certainly out at that date, recomputed from the snapshot with the
-// limits at that date b: its own F_c^lo is past Limit^b = min(b +
-// maxAgeComplete, and for dose 1 b + maxAgeStart and b + the group's last
-// bracket max) − 1 day, or step 7 stopped on PREVIOUS_DOSE_DATE_UNKNOWN and
-// today is past b + maxAgeComplete − 1 day (EQ11).
+// TestPropertyOutOfAgeFromCountedView (issue #28): OUT_OF_AGE with doses given
+// never comes from an uncounted dose. For every outOfAge with doses given, the
+// counted view of the final result (ResultViews; the latest evaluated date's)
+// has no complete candidate, and each incomplete one is certainly out at that
+// date, recomputed from the snapshot with the limits at that date b: its own
+// F_c^lo is past Limit^b = min(b + maxAgeComplete, and for dose 1 b +
+// maxAgeStart and b + the group's last bracket max) − 1 day, or step 7 stopped
+// on PREVIOUS_DOSE_DATE_UNKNOWN and today is past b + maxAgeComplete − 1 day.
 //
-// F_c^lo (owner 2026-11-24) is max(today, the smallest over c's plans of
-// max(b + minAge, the largest R.Lo of the dated records + minInterval, R.Lo
-// of dose 1 + minIntervalFromFirst)) for dose k: from the earliest possible
-// dose dates, and with no dose-1 term when position 1 holds no dated record
-// (the EQ20c stand-in is no lower bound for the real dose 1).
+// F_c^lo (owner 2026-11-24) is max(today, the smallest over c's plans of max(b
+// + minAge, the largest R.Lo of the dated records + minInterval, R.Lo of dose 1
+// + minIntervalFromFirst)) for dose k: from the earliest possible dose dates,
+// and with no dose-1 term when position 1 holds no dated record (the first-dose
+// stand-in is no lower bound for the real dose 1).
 //
 // The fixtures' near-limit inputs seldom have an imprecise dose near the
 // limit, so the property also runs on impreciseNearLimitInputs, which must
@@ -720,11 +717,10 @@ func earliestLo(sr ruleset.Series, k int, b engine.Date, latest, first *engine.D
 	return out
 }
 
-// TestPropertyImpreciseOutOfAgeEveryDay (issue #28, F05.4a, Q65): outOfAge
-// for a month- or year-precision birth date implies outOfAge at every exact
-// birth date in the (today-capped) range. Only outOfAge results are
-// expanded day by day. The near-limit inputs get a month- or
-// year-precision birth date.
+// TestPropertyImpreciseOutOfAgeEveryDay (issue #28, F05.4a): outOfAge for a
+// month- or year-precision birth date implies outOfAge at every exact birth
+// date in the (today-capped) range. Only outOfAge results are expanded day by
+// day. The near-limit inputs get a month- or year-precision birth date.
 func TestPropertyImpreciseOutOfAgeEveryDay(t *testing.T) {
 	t.Parallel()
 	checked := 0

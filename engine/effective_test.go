@@ -17,11 +17,11 @@ import (
 
 var noSeries = engine.Reason{Code: engine.ReasonNoSeriesInEffect}
 
-// TestNoSeriesInEffect (In scope 4, Q81, Q82): engine.New accepts a disease
-// with no series, and its assessment is ⚪ NO_SERIES_IN_EFFECT alone, with
-// no seriesUsed, products or next dose, also with no birth date (it is
-// decided before the NO_BIRTH_DATE stop) and with doses. A step-2 ⚪ still
-// wins over it, as a step-1 ⚪ does.
+// TestNoSeriesInEffect (In scope 4): engine.New accepts a disease with no
+// series, and its assessment is ⚪ NO_SERIES_IN_EFFECT alone, with no
+// seriesUsed, products or next dose, also with no birth date (it is decided
+// before the NO_BIRTH_DATE stop) and with doses. A step-2 ⚪ still wins over it,
+// as a step-1 ⚪ does.
 func TestNoSeriesInEffect(t *testing.T) {
 	t.Parallel()
 	s := &ruleset.Snapshot{Version: "in-test", Illustrative: true, Diseases: []ruleset.Disease{{ID: "q", Name: "Q"}}, Series: []ruleset.Series{}}
@@ -128,13 +128,13 @@ func completeWith(series []string, est bool, reasons ...engine.Reason) engine.As
 	return engine.Assessment{Disease: "q", Bucket: engine.BucketComplete, SeriesUsed: series, Estimated: est, Reasons: append(reasons, complete)}
 }
 
-// TestVersionPerPart (Q77): a dose range that crosses a boundary is judged
-// per part. minimal-effective-dating with the boundary moved to
-// 2025-12-15: ed r1 2025-11-01, r2 in 2025-12, today 2026-02-01. The part
+// TestVersionPerPart (SAD §5.2 "Rule model"): a dose range that crosses a
+// boundary is judged per part. minimal-effective-dating with the boundary moved
+// to 2025-12-15: ed r1 2025-11-01, r2 in 2025-12, today 2026-02-01. The part
 // [12-01, 12-14] is valid under ed-2025 (11-29); [12-15, 12-31] is under
 // ed-2026 only, which needs 12-27 → possible → ⚪
-// [DOSE_POSSIBLY_INVALID{minInterval, r2, 2}, COMPLETE], est. A version
-// applied to the whole range would count r2 cleanly.
+// [DOSE_POSSIBLY_INVALID{minInterval, r2, 2}, COMPLETE], est. A version applied
+// to the whole range would count r2 cleanly.
 func TestVersionPerPart(t *testing.T) {
 	t.Parallel()
 	s := loadSnapshot(t, "minimal-effective-dating")
@@ -148,9 +148,10 @@ func TestVersionPerPart(t *testing.T) {
 	})
 }
 
-// TestVersionBracketThreeWay (Q93): k-a [6w, 9m) with dose 2 at 4w and k-b
-// [9m, —) at 8w until 2026-01-01; k-2026 (no bracket) at 8w from then.
-// Birth 2024-05-15 (9m = 2025-02-15), r2 2025-03-28, today 2026-02-01.
+// TestVersionBracketThreeWay (SAD §5.3 step 5 "Rule versions"): k-a [6w, 9m)
+// with dose 2 at 4w and k-b [9m, —) at 8w until 2026-01-01; k-2026 (no bracket)
+// at 8w from then. Birth 2024-05-15 (9m = 2025-02-15), r2 2025-03-28, today
+// 2026-02-01.
 //   - r1 in 2025-02: k-a possibly holds dose 1 and accepts r2 (4w from
 //     02-01 = 03-01), k-b fails it → k-2026's definite failure is softened
 //     → ⚪ [DOSE_POSSIBLY_INVALID{minInterval, r2, 2}, COMPLETE], est.
@@ -177,13 +178,13 @@ func TestVersionBracketThreeWay(t *testing.T) {
 		unknownWith(used, true, possiblyInvalid("r2", 2, engine.CheckMinInterval), complete))
 }
 
-// TestVersionUndatedDoseOne (Q93): u-a [6w, 9m) with maxAgeComplete 3y and
-// u-b [9m, —) with 2y until 2026-01-01, then u-2026 with 2y; dose 2 at 4w.
-// Birth 2022-09-01, u1 level 4 #1, r2 2025-03-01 #2 (2.5 years), today
-// 2026-02-01. u-2026's 2y fails r2 definitely. Dose 1 lies in [birth, r2],
-// so u-a only possibly holds it, and its 3y accepts r2 → ⚪
-// [DOSE_POSSIBLY_INVALID{maxAgeComplete, r2, 2}, COMPLETE], est. Reading
-// dose 1 at the chain's b + 6w would make u-a certain and r2 count.
+// TestVersionUndatedDoseOne (SAD §5.3 step 5 "Rule versions"): u-a [6w, 9m)
+// with maxAgeComplete 3y and u-b [9m, —) with 2y until 2026-01-01, then u-2026
+// with 2y; dose 2 at 4w. Birth 2022-09-01, u1 level 4 #1, r2 2025-03-01 #2 (2.5
+// years), today 2026-02-01. u-2026's 2y fails r2 definitely. Dose 1 lies in
+// [birth, r2], so u-a only possibly holds it, and its 3y accepts r2 → ⚪
+// [DOSE_POSSIBLY_INVALID{maxAgeComplete, r2, 2}, COMPLETE], est. Reading dose 1
+// at the chain's b + 6w would make u-a certain and r2 count.
 func TestVersionUndatedDoseOne(t *testing.T) {
 	t.Parallel()
 	with := func(sr ruleset.Series, complete string) ruleset.Series {
@@ -199,16 +200,16 @@ func TestVersionUndatedDoseOne(t *testing.T) {
 	checkAssessment(t, got, unknownWith([]string{"u-2026"}, true, possiblyInvalid("r2", 2, engine.CheckMaxAgeComplete), complete))
 }
 
-// TestVersionFinalDose (Q96): dose 1 minAge 9y everywhere. h-9-14 [9y,
-// 15y): dose 2 at 5m. h-15-45 [15y, 45y): dose 2 at 4w, dose 3 at 12w (due
-// dose 1 + 6m). Both until 2026-01-01; h-2026 from then, as h-9-14 with no
-// bracket. Birth 2010-06-15, r1 2025-07-01 (15y), r2 2025-08-01.
-//   - Today 2025-12-01: h-15-45 gives {3, 2025-10-24, 2026-01-01,
-//     2026-01-08}, and the boundary 2026-01-01 lies in (today, O], so S4d
-//     (issue #36) runs segment 2026's rules at B: only h-2026 is in
-//     effect, h-9-14's reach [9y, 15y) cannot hold dose 1 at 15y + 16d,
-//     and Q96 excludes h-15-45, so r2 is DOSE_INVALID{minInterval} there
-//     → ⚪ [RULE_CHANGE_PENDING], no next dose. S4c showed the 🟡.
+// TestVersionFinalDose (SAD §5.3 step 5 "Rule versions"): dose 1 minAge 9y
+// everywhere. h-9-14 [9y, 15y): dose 2 at 5m. h-15-45 [15y, 45y): dose 2 at 4w,
+// dose 3 at 12w (due dose 1 + 6m). Both until 2026-01-01; h-2026 from then, as
+// h-9-14 with no bracket. Birth 2010-06-15, r1 2025-07-01 (15y), r2 2025-08-01.
+//   - Today 2025-12-01: h-15-45 gives {3, 2025-10-24, 2026-01-01, 2026-01-08},
+//     and the boundary 2026-01-01 lies in (today, O], so S4d (issue #36) runs
+//     segment 2026's rules at B: only h-2026 is in effect, h-9-14's reach [9y,
+//     15y) cannot hold dose 1 at 15y + 16d, and the final-dose rule excludes
+//     h-15-45, so r2 is DOSE_INVALID{minInterval} there → ⚪
+//     [RULE_CHANGE_PENDING], no next dose. S4c showed the 🟡.
 //   - Today 2026-02-01: h-2026 needs 5m; h-15-45 accepts r2 but has 3 doses,
 //     so r2 would be its dose 2, not a last dose → ⚪ DOSE_INVALID. Without
 //     the rule: ✅ COMPLETE.
@@ -235,21 +236,21 @@ func TestVersionFinalDose(t *testing.T) {
 		unknownWith([]string{"h-2026"}, false, invalidDose("r2", 2, engine.CheckMinInterval)))
 }
 
-// TestVersionBirthRange (In scope 3, Q107): a version is judged at both
-// ends of the birth range. g-2025 (until 2026-01-01): one dose, minAge 9m,
-// maxAgeComplete 2y. g-2026 (from then): minAge 4w, maxAgeComplete 8m. r1
-// 2025-08-15, today 2026-02-01.
+// TestVersionBirthRange (In scope 3): a version is judged at both ends of the
+// birth range. g-2025 (until 2026-01-01): one dose, minAge 9m, maxAgeComplete
+// 2y. g-2026 (from then): minAge 4w, maxAgeComplete 8m. r1 2025-08-15, today
+// 2026-02-01.
 //   - Birth in 2024: at the 2024-01-01 end g-2026's 8m fails r1 definitely;
-//     g-2025 passes r1 at b_old 2024-01-01 (9m = 2024-10-01, 2y =
-//     2026-01-01) and fails its 9m at b_late 2024-12-31 (2025-09-30), so
-//     it passes at one end only and softens the failure (Q107): ⚪
+//     g-2025 passes r1 at b_old 2024-01-01 (9m = 2024-10-01, 2y = 2026-01-01)
+//     and fails its 9m at b_late 2024-12-31 (2025-09-30), so it passes at one
+//     end only and softens the failure: ⚪
 //     [DOSE_POSSIBLY_INVALID{maxAgeComplete, r1, 1}, COMPLETE]. At the
 //     2024-12-31 end g-2026 counts it: ✅. The ends differ → ⚪
 //     [BIRTH_DATE_IMPRECISE{fullBirthDate}, COMPLETE,
-//     DOSE_POSSIBLY_INVALID{maxAgeComplete, r1, 1}], est. Judged at b
-//     alone, g-2025 would count r1 at 2024-01-01 although a birth date
-//     between fails both; judged by its worse end it would make the failure
-//     definite although birth 2024-01-01 counts r1.
+//     DOSE_POSSIBLY_INVALID{maxAgeComplete, r1, 1}], est. Judged at b alone,
+//     g-2025 would count r1 at 2024-01-01 although a birth date between fails
+//     both; judged by its worse end it would make the failure definite although
+//     birth 2024-01-01 counts r1.
 //   - Birth 2024-12-01 (8.5 months at r1): past g-2026's 8m, below g-2025's
 //     9m → ⚪ DOSE_AFTER_MAX_AGE.
 //   - Birth 2024-01-01: past today's 8m, within g-2025's rules → ✅.
@@ -333,11 +334,11 @@ func TestVersionsNotMonotoneOverWalk(t *testing.T) {
 		unknownWith(used, false, invalidDose("r1", 1, engine.CheckMinAge)))
 }
 
-// TestVersionReachInItsSegment (Q95): l-old [9m, —) with no window, dose 2
-// at 4w; l-new [6w, 9m) from 2026-01-01, dose 2 at 8w. Birth 2024-06-01, r1
-// 2025-01-01 (7 months), r2 2025-02-05, today 2026-02-01: in 2025 l-old was
-// alone in its group and held every age (C8), so its 4w counts r2 → ✅,
-// seriesUsed l-new. With [min, max) as written: DOSE_INVALID.
+// TestVersionReachInItsSegment (SAD §5.3 step 5 "Rule versions"): l-old [9m, —)
+// with no window, dose 2 at 4w; l-new [6w, 9m) from 2026-01-01, dose 2 at 8w.
+// Birth 2024-06-01, r1 2025-01-01 (7 months), r2 2025-02-05, today 2026-02-01:
+// in 2025 l-old was alone in its group and held every age (C8), so its 4w
+// counts r2 → ✅, seriesUsed l-new. With [min, max) as written: DOSE_INVALID.
 func TestVersionReachInItsSegment(t *testing.T) {
 	t.Parallel()
 	e := newEngine(t, oneDiseaseSnapshot(nil,
@@ -387,9 +388,9 @@ func TestVersionEndsGapSearch(t *testing.T) {
 	checkAssessment(t, got, unknownWith([]string{"vb-new"}, true, invalidDose("u", 2, engine.CheckMinInterval), invalidDose("s", 3, engine.CheckMinInterval)))
 }
 
-// TestVersionTiers (Q94): products p and q; the *-2025 series end
-// 2026-01-01 and the *-2026 series start then. Birth 2025-09-01, today
-// 2026-02-01. Dose 1 minAge 6w unless stated.
+// TestVersionTiers (SAD §5.3 step 5 "Rule versions"): products p and q; the
+// *-2025 series end 2026-01-01 and the *-2026 series start then. Birth
+// 2025-09-01, today 2026-02-01. Dose 1 minAge 6w unless stated.
 func TestVersionTiers(t *testing.T) {
 	t.Parallel()
 	birth := dayDate("2025-09-01")
@@ -442,14 +443,15 @@ func TestVersionTiers(t *testing.T) {
 	})
 }
 
-// TestEnvelopeInGapZero (Q105 (b)): w-old (until 2025-09-01) and w-new (from
-// then): maxAgeStart 2m, dose 1 minAge 6w, dose 2 at 4w / 8w. Birth
-// 2025-06-01 (6w = 07-13, 2m = 08-01), r1 2025-08-20 (past 2m under both:
-// DOSE_AFTER_MAX_AGE{maxAgeStart, r1, 1}), u #2 undated, today 2025-10-01.
-// Under w-new u needs r1 + 8w = 10-15 and gap 0 needs 07-13 + 8w = 09-07 >
-// r1. There is no P, so the envelope reads the segments from birth; with
-// w-old's 4w gap 0 fits (08-10 < r1) → ⚪ [DOSE_AFTER_MAX_AGE{r1},
-// DOSE_POSSIBLY_INVALID{minInterval, u, 2}, COMPLETE], est. Under Q105 (a)
+// TestEnvelopeInGapZero (SAD §5.3 step 5 "Undated predecessor" ("Trailing slot
+// envelope")): w-old (until 2025-09-01) and w-new (from then): maxAgeStart 2m,
+// dose 1 minAge 6w, dose 2 at 4w / 8w. Birth 2025-06-01 (6w = 07-13, 2m =
+// 08-01), r1 2025-08-20 (past 2m under both: DOSE_AFTER_MAX_AGE{maxAgeStart,
+// r1, 1}), u #2 undated, today 2025-10-01. Under w-new u needs r1 + 8w = 10-15
+// and gap 0 needs 07-13 + 8w = 09-07 > r1. There is no P, so the envelope reads
+// the segments from birth; with w-old's 4w gap 0 fits (08-10 < r1) → ⚪
+// [DOSE_AFTER_MAX_AGE{r1}, DOSE_POSSIBLY_INVALID{minInterval, u, 2}, COMPLETE],
+// est. With the earlier envelope check (SAD §5.3 step 5 "Undated predecessor")
 // u is DOSE_INVALID, though u dated 08-10 gives ✅.
 func TestEnvelopeInGapZero(t *testing.T) {
 	t.Parallel()
@@ -464,9 +466,10 @@ func TestEnvelopeInGapZero(t *testing.T) {
 		afterMaxAge("r1", 1, engine.CheckMaxAgeStart), possiblyInvalid("u", 2, engine.CheckMinInterval), complete))
 }
 
-// TestEnvelopeReadsSegmentsFromP (Q105 (b)): br-a [6w, 9m) from 2024-01-01,
-// br-b [9m, —) from 2025-06-01, dose 2 at 4w / 8w. Birth 2024-06-01, r1
-// 2025-07-01 (13 months: br-b), u #2 undated, today 2025-08-10: u needs r1
+// TestEnvelopeReadsSegmentsFromP (SAD §5.3 step 5 "Undated predecessor"
+// ("Trailing slot envelope")): br-a [6w, 9m) from 2024-01-01, br-b [9m, —) from
+// 2025-06-01, dose 2 at 4w / 8w. Birth 2024-06-01, r1 2025-07-01 (13 months:
+// br-b), u #2 undated, today 2025-08-10: u needs r1
 // + 8w = 08-26. P is r1, and br-a's lone segment [2024-01-01, 2025-06-01)
 // ends before it, so the envelope adds nothing → ⚪ [DOSE_INVALID{minInterval,
 // u, 2}], est, as without windows. Read from birth, br-a (C8 there) would
@@ -481,22 +484,21 @@ func TestEnvelopeReadsSegmentsFromP(t *testing.T) {
 	checkAssessment(t, got, unknownWith([]string{"br-b"}, true, invalidDose("u", 2, engine.CheckMinInterval)))
 }
 
-// TestIdenticalCopyInBracketedGroup (Q106, Q109): an identical re-issue of
-// one series of a bracketed group changes nothing. On
-// minimal-start-age-gap-late (gap-a [1y, 2y) dose 2 at 8w, gap-b [3y, 5y)
-// dose 2 at 4w, gap-c [5y, —), dose 1 minAge 1y in each), birth
-// 2023-08-06, r1 2023-09-20 (below every minAge), r4 #2 2023-10-29, today
-// 2024-03-09, both give the windowless output: r1 fails its minimum age,
-// and r4 fails gap-a's 8 weeks from r1 (11-15): ⚪ [DOSE_INVALID{minAge,
-// r1, 1}, DOSE_INVALID{minInterval, r4, 2}], seriesUsed [gap-a], then
-// [gap-a-copy] once gap-a ends on 2024-02-25 and an identical gap-a-copy
-// starts then.
+// TestIdenticalCopyInBracketedGroup (SAD §5.3 step 5 "Rule versions"): an
+// identical re-issue of one series of a bracketed group changes nothing. On
+// minimal-start-age-gap-late (gap-a [1y, 2y) dose 2 at 8w, gap-b [3y, 5y) dose
+// 2 at 4w, gap-c [5y, —), dose 1 minAge 1y in each), birth 2023-08-06, r1
+// 2023-09-20 (below every minAge), r4 #2 2023-10-29, today 2024-03-09, both
+// give the windowless output: r1 fails its minimum age, and r4 fails gap-a's 8
+// weeks from r1 (11-15): ⚪ [DOSE_INVALID{minAge, r1, 1},
+// DOSE_INVALID{minInterval, r4, 2}], seriesUsed [gap-a], then [gap-a-copy] once
+// gap-a ends on 2024-02-25 and an identical gap-a-copy starts then.
 //
-// Two rules each keep gap-b, in effect in the older segment, from counting
-// r4 under gap-a-copy. With no dose 1 counted, dose 1 lies in [birth, r4]
-// = [2023-08-06, 2023-10-29] (Q106), under 3 months old, which gap-b's
-// reach there, [2y, 5y), cannot hold. And gap-b has a twin in effect today,
-// itself, so it is not a version at all (Q109).
+// Two rules each keep gap-b, in effect in the older segment, from counting r4
+// under gap-a-copy. With no dose 1 counted, dose 1 lies in [birth, r4] =
+// [2023-08-06, 2023-10-29], under 3 months old, which gap-b's reach there, [2y,
+// 5y), cannot hold. And gap-b has a twin in effect today, itself, so it is not
+// a version at all.
 func TestIdenticalCopyInBracketedGroup(t *testing.T) {
 	t.Parallel()
 	base := loadSnapshot(t, "minimal-start-age-gap-late")
@@ -518,10 +520,10 @@ func TestIdenticalCopyInBracketedGroup(t *testing.T) {
 	}
 }
 
-// TestVersionPassesAtOneBirthEnd (Q107): a version that passes a dose at
-// one birth end only counts like a possible match. x-old (until
-// 2026-01-01) has dose 1 minAge P4W, x-new (from then) P6W, each dose 2 at
-// 4w due previous + 4w. r1 2025-10-06, today 2026-02-01:
+// TestVersionPassesAtOneBirthEnd (SAD §5.3 step 5 "Rule versions"): a version
+// that passes a dose at one birth end only counts like a possible match. x-old
+// (until 2026-01-01) has dose 1 minAge P4W, x-new (from then) P6W, each dose 2
+// at 4w due previous + 4w. r1 2025-10-06, today 2026-02-01:
 //   - birth 2025-09: today's x-new fails r1 at both ends (6w from 09-01 =
 //     10-13, from 09-30 = 11-11). x-old passes it at b_old 09-01 (09-29) and
 //     fails it at b_late 09-30 (10-28), so it softens the failure: at both
@@ -545,11 +547,11 @@ func TestVersionPassesAtOneBirthEnd(t *testing.T) {
 	})
 }
 
-// TestVersionNoDoseOneCounted (Q106): with no dose 1 counted, dose 1's
-// range for the bracket match is [b_old, R.Hi of the dose being judged].
-// Birth 2024-05-15, r1 2024-06-01 (below 6 weeks in every series:
-// DOSE_INVALID{minAge, r1, 1}), r2 #2 2024-07-10, today 2026-02-01. Dose 1
-// lies in [05-15, 07-10], at most 8 weeks old.
+// TestVersionNoDoseOneCounted (SAD §5.3 step 5 "Rule versions"): with no dose 1
+// counted, dose 1's range for the bracket match is [b_old, R.Hi of the dose
+// being judged]. Birth 2024-05-15, r1 2024-06-01 (below 6 weeks in every
+// series: DOSE_INVALID{minAge, r1, 1}), r2 #2 2024-07-10, today 2026-02-01.
+// Dose 1 lies in [05-15, 07-10], at most 8 weeks old.
 //   - k-a [6w, 9m) with dose 2 at 4w and k-b [9m, —) at 8w until
 //     2026-01-01, k-2026 (no bracket) at 8w from then. k-a is first in its
 //     group, so its reach is (—, 9m): it certainly holds dose 1, and its 4
@@ -580,20 +582,19 @@ func TestVersionNoDoseOneCounted(t *testing.T) {
 	}
 }
 
-// TestTwinIsNotAVersion (Q109): a series of another segment with a twin in
-// effect today (the same product, compiled rules, reach and tiers) is not a
-// version, so an identical re-issue changes nothing also where Q106 and
-// Q107 alone would let the original count a dose. Each case copies one
-// series from a cut (identicalCopy) and must give the windowless output,
-// the copy's ID read as the original's.
+// TestTwinIsNotAVersion (SAD §5.3 step 5 "Rule versions"): a series of another
+// segment with a twin in effect today (the same product, compiled rules, reach
+// and tiers) is not a version, so an identical re-issue changes nothing also
+// where the date bounds and possible version matching alone would let the
+// original count a dose. Each case copies one series from a cut (identicalCopy)
+// and must give the windowless output, the copy's ID read as the original's.
 //   - illustrative-max-age, rota-rotavin (alone in its group) copied from
 //     2002-03-12; birth year 2002, r0 rotavin 2002-03-05, today 2002-04-01.
-//     Windowless: r0 meets the 6-week minimum age at b_old 2002-01-01
-//     (02-12) but not at the later end → ⚪
-//     [BIRTH_DATE_IMPRECISE{birthMonth}, DOSE_INVALID{minAge, r0, 1}], est.
-//     As a version, the original would pass r0 at b_old only and soften
-//     the later end's definite failure to DOSE_POSSIBLY_INVALID (Q107),
-//     though that failure holds for that birth date.
+//     Windowless: r0 meets the 6-week minimum age at b_old 2002-01-01 (02-12)
+//     but not at the later end → ⚪ [BIRTH_DATE_IMPRECISE{birthMonth},
+//     DOSE_INVALID{minAge, r0, 1}], est. As a version, the original would pass
+//     r0 at b_old only and soften the later end's definite failure to
+//     DOSE_POSSIBLY_INVALID, though that failure holds for that birth date.
 //   - minimal-start-age-gap-late, gap-b copied from 1993-06-04; birth year
 //     1991, r0 1993-04-23, r1 1993-05-28, today 1993-06-30. Dose 1 is 1.3
 //     to 2.3 years old, so gap-a and gap-b are both candidates, and r1
@@ -632,11 +633,11 @@ func TestTwinIsNotAVersion(t *testing.T) {
 	}
 }
 
-// TestVersionPassesBetweenBirthEnds (Q107): a version that fails a dose at
-// both birth ends, its minimum age at b_late and its maximum age at b_old,
-// still passes it for the birth dates between, so it counts like a
-// possible match: judged with its minimums at b_old and its maximum ages at
-// b_late, it passes. One dose each, today 2026-02-01:
+// TestVersionPassesBetweenBirthEnds (SAD §5.3 step 5 "Rule versions"): a
+// version that fails a dose at both birth ends, its minimum age at b_late and
+// its maximum age at b_old, still passes it for the birth dates between, so it
+// counts like a possible match: judged with its minimums at b_old and its
+// maximum ages at b_late, it passes. One dose each, today 2026-02-01:
 //   - g-old minAge 9m, maxAgeComplete 12m, due 9m, until 2026-01-01; g-new
 //     minAge 2y, due 2y, from then. r1 2025-07-15. Birth year 2024: g-new
 //     fails r1 at both ends (18.5 and 6.5 months old); g-old fails its 12
@@ -671,17 +672,17 @@ func TestVersionPassesBetweenBirthEnds(t *testing.T) {
 	}
 }
 
-// TestTwinThroughCatalogChange (Q109): a series in effect, unchanged, in
-// both segments is its own twin even when another product's series starts
-// or ends inside the history and so changes the tiers of products other
-// than the dose's (a product with no series in effect falls through to
-// every series). illustrative-max-age with rota-rotateq starting, or
+// TestTwinThroughCatalogChange (SAD §5.3 step 5 "Rule versions"): a series in
+// effect, unchanged, in both segments is its own twin even when another
+// product's series starts or ends inside the history and so changes the tiers
+// of products other than the dose's (a product with no series in effect falls
+// through to every series). illustrative-max-age with rota-rotateq starting, or
 // ending, on 2002-03-12; birth year 2002, r0 rotavin 2002-03-05, today
-// 2002-04-01, no rotateq dose. Both give the windowless output: r0 meets
-// the 6-week minimum age at b_old 2002-01-01 (02-12) but not at the later
-// end → ⚪ [BIRTH_DATE_IMPRECISE{birthMonth}, DOSE_INVALID{minAge, r0, 1}],
-// est. As a version of itself, rota-rotavin would pass r0 at b_old and
-// soften the later end's failure to DOSE_POSSIBLY_INVALID (Q107).
+// 2002-04-01, no rotateq dose. Both give the windowless output: r0 meets the
+// 6-week minimum age at b_old 2002-01-01 (02-12) but not at the later end → ⚪
+// [BIRTH_DATE_IMPRECISE{birthMonth}, DOSE_INVALID{minAge, r0, 1}], est. As a
+// version of itself, rota-rotavin would pass r0 at b_old and soften the later
+// end's failure to DOSE_POSSIBLY_INVALID.
 func TestTwinThroughCatalogChange(t *testing.T) {
 	t.Parallel()
 	base := loadSnapshot(t, "illustrative-max-age")
@@ -707,10 +708,11 @@ func TestTwinThroughCatalogChange(t *testing.T) {
 	}
 }
 
-// TestNearTwinIsAVersion (Q109): a series of another segment that differs
-// from a series in effect today in its reach, its lone flag or the tier of
-// the dose's product is not that series' twin, so it stays a version and
-// counts the dose its rule counted then. Today 2026-02-01, two doses each:
+// TestNearTwinIsAVersion (SAD §5.3 step 5 "Rule versions"): a series of another
+// segment that differs from a series in effect today in its reach, its lone
+// flag or the tier of the dose's product is not that series' twin, so it stays
+// a version and counts the dose its rule counted then. Today 2026-02-01, two
+// doses each:
 //   - bracket: y-a [6w, 1y) with dose 2 at 8w and y-b [1y, —) at 4w until
 //     2026-01-01; then y-a2 [6w, 2y) at 8w and y-b2 [2y, —) at 4w, the plans
 //     unchanged and only the brackets moved. Birth 2024-01-01, r1
@@ -763,19 +765,18 @@ func TestNearTwinIsAVersion(t *testing.T) {
 	}
 }
 
-// TestVersionNoDoseOneReadsWholeRange (Q106): with no dose 1 counted, dose
-// 1's range for the bracket match ends at R.Hi of the whole dose being
-// judged, not at the end of the part. k3-a [6w, 9m) with dose 2 at 4w and
-// k3-b [9m, —) at 9m until 2025-02-10, k3-2026 (no bracket) at 8m from
-// then. Birth 2024-05-15 (9 months = 2025-02-15), r1 2024-06-10 (below 6
-// weeks: DOSE_INVALID{minAge, r1, 1}), r2 #2 in 2025-02, today 2026-02-01.
-// r2's range [02-01, 02-28] is cut at 02-10: on [02-10, 02-28] k3-2026's 8
-// months from r1 (02-10) pass. On [02-01, 02-09] k3-2026 fails, and dose 1
-// lies in [birth, 02-28], which may pass 9 months, so k3-a only possibly
-// holds it: its 4 weeks soften the part, and r2 is ⚪
-// [DOSE_INVALID{minAge, r1, 1}, DOSE_POSSIBLY_INVALID{minInterval, r2, 2},
-// COMPLETE], est. Ending dose 1's range at the part (02-09) would match
-// k3-a certainly and count r2.
+// TestVersionNoDoseOneReadsWholeRange (SAD §5.3 step 5 "Rule versions"): with
+// no dose 1 counted, dose 1's range for the bracket match ends at R.Hi of the
+// whole dose being judged, not at the end of the part. k3-a [6w, 9m) with dose
+// 2 at 4w and k3-b [9m, —) at 9m until 2025-02-10, k3-2026 (no bracket) at 8m
+// from then. Birth 2024-05-15 (9 months = 2025-02-15), r1 2024-06-10 (below 6
+// weeks: DOSE_INVALID{minAge, r1, 1}), r2 #2 in 2025-02, today 2026-02-01. r2's
+// range [02-01, 02-28] is cut at 02-10: on [02-10, 02-28] k3-2026's 8 months
+// from r1 (02-10) pass. On [02-01, 02-09] k3-2026 fails, and dose 1 lies in
+// [birth, 02-28], which may pass 9 months, so k3-a only possibly holds it: its
+// 4 weeks soften the part, and r2 is ⚪ [DOSE_INVALID{minAge, r1, 1},
+// DOSE_POSSIBLY_INVALID{minInterval, r2, 2}, COMPLETE], est. Ending dose 1's
+// range at the part (02-09) would match k3-a certainly and count r2.
 func TestVersionNoDoseOneReadsWholeRange(t *testing.T) {
 	t.Parallel()
 	e := newEngine(t, oneDiseaseSnapshot(nil,
@@ -804,25 +805,24 @@ func threeDose(t testing.TB, id, product, minAge, interval string) ruleset.Serie
 	return qSeries(t, id, product, "", "", []ruleset.DoseRule{rule(t, minAge, "", "", ruleset.FromBirth, "P2M"), next, next})
 }
 
-// TestUnknownProductVersionsEveryTier (P1, SAD §5.7; issue #39, Q94, Q116,
-// Q117): a dose with no product could be any catalog product, so a rule
-// version of c's group counts it only when it would count a dose of every
-// catalog product (the version is in each one's tier on the dose date),
-// and a cross-group version never does. Each case but the last gives the
-// same result with the first dose named and with its product removed.
-// Disease q, birth 2016-06-26, today 2026-03-07 unless stated.
-//   - Brackets, two doses: catalog px; generic gold [2y, 5y) (one dose,
-//     minAge 6m) until 2020-01-01, generic gnew [6m, 2y) (6m, then 4w),
-//     px's xa [6m, 3y) (6m, then 8w). r0 px 2018-07-20 (2y 24d), r2 with
-//     no product 2022-09-25, so the candidates are gnew and xa. Under xa,
-//     r0 is dose 1 and r2 dose 2: complete. Under gnew, r0 is past the
-//     group's last max (2y); gold is not in px's tier in 2018 (px has xa),
-//     so it does not count a px dose, nor a dose with no product (not in
-//     every tier). Both doses are past the limit, gnew is out of age, and
-//     the disagreement gives CHECK_PRODUCT_NAME (Q52) → ⚪
-//     [SAFEST_SERIES{gnew, px xa}, CHECK_PRODUCT_NAME]. Main counted r0
-//     with no product through gold → ✅. The same with gold ending on
-//     2018-07-01, before r0 (a control, ⚪ on main too).
+// TestUnknownProductVersionsEveryTier (P1, SAD §5.7; issue #39): a dose with no
+// product could be any catalog product, so a rule version of c's group counts
+// it only when it would count a dose of every catalog product (the version is
+// in each one's tier on the dose date), and a cross-group version never does.
+// Each case but the last gives the same result with the first dose named and
+// with its product removed. Disease q, birth 2016-06-26, today 2026-03-07
+// unless stated.
+//   - Brackets, two doses: catalog px; generic gold [2y, 5y) (one dose, minAge
+//     6m) until 2020-01-01, generic gnew [6m, 2y) (6m, then 4w), px's xa [6m,
+//     3y) (6m, then 8w). r0 px 2018-07-20 (2y 24d), r2 with no product
+//     2022-09-25, so the candidates are gnew and xa. Under xa, r0 is dose 1 and
+//     r2 dose 2: complete. Under gnew, r0 is past the group's last max (2y);
+//     gold is not in px's tier in 2018 (px has xa), so it does not count a px
+//     dose, nor a dose with no product (not in every tier). Both doses are past
+//     the limit, gnew is out of age, and the disagreement gives
+//     CHECK_PRODUCT_NAME → ⚪ [SAFEST_SERIES{gnew, px xa}, CHECK_PRODUCT_NAME].
+//     Main counted r0 with no product through gold → ✅. The same with gold
+//     ending on 2018-07-01, before r0 (a control, ⚪ on main too).
 //   - One dose, no brackets: catalog q; generic gold (6m) and q's qold (12m)
 //     until 2020-01-01, generic gnew (12m) from then. r0 2017-03-01 (8m
 //     3d). Today q takes the generic tier, so c is gnew. For a q dose,
@@ -838,29 +838,29 @@ func threeDose(t testing.TB, id, product, minAge, interval string) ruleset.Serie
 //     r2 fail 12m at position 1 → ⚪ [SAFEST_SERIES{p p-new, q qa},
 //     DOSE_INVALID{minAge, r0, 1}, DOSE_INVALID{minAge, r2, 1}]. Main
 //     counted r2 through p-old, and r0 too with no product → ✅.
-//   - Envelope (Q105 (b)): TestEnvelopeInGapZero's w-old and w-new with px's
-//     xa (6w, then 8w, no window) beside them; catalog px, birth
-//     2025-06-01, today 2025-10-01; u px #2 undated, r1 with no product
-//     2025-08-20. Under xa, r1 is dose 1 and u needs r1 + 8w = 10-15,
-//     after today. Under w-new, r1 is past 2m and gap 0 needs 07-13 + 8w =
-//     09-07, after r1. w-old is not in px's tier, nor in every tier, so the
-//     envelope adds nothing for u; r1's DOSE_AFTER_MAX_AGE is dropped as a
-//     disagreement (Q52) → ⚪ [SAFEST_SERIES{w-new, px xa},
-//     DOSE_INVALID{minInterval, u, 2}, CHECK_PRODUCT_NAME], est. Main gave
-//     u with no product DOSE_POSSIBLY_INVALID as well, from w-old's 4w.
-//   - Q94 kept, ✅ [COMPLETE] each: the one-dose case without qold (q has
-//     the generic tier in 2017, so gold is in every tier and its 6m count
-//     r0), also with no catalog product at all (vacuously every tier); and
-//     with no generic series, catalog p, q, p-old (6m) until 2020-01-01 and
-//     p-new (12m) from then: q falls through to every series in both
-//     segments, so p-old is in p's tier and q's and counts r0 for p, q and
-//     no product alike.
+//   - Envelope (SAD §5.3 step 5 "Undated predecessor" ("Trailing slot
+//     envelope")): TestEnvelopeInGapZero's w-old and w-new with px's xa (6w,
+//     then 8w, no window) beside them; catalog px, birth 2025-06-01, today
+//     2025-10-01; u px #2 undated, r1 with no product 2025-08-20. Under xa, r1
+//     is dose 1 and u needs r1 + 8w = 10-15, after today. Under w-new, r1 is
+//     past 2m and gap 0 needs 07-13 + 8w = 09-07, after r1. w-old is not in
+//     px's tier, nor in every tier, so the envelope adds nothing for u; r1's
+//     DOSE_AFTER_MAX_AGE is dropped as a disagreement → ⚪ [SAFEST_SERIES{w-new,
+//     px xa}, DOSE_INVALID{minInterval, u, 2}, CHECK_PRODUCT_NAME], est. Main
+//     gave u with no product DOSE_POSSIBLY_INVALID as well, from w-old's 4w.
+//   - Product tiers still constrain version matching, ✅ [COMPLETE] each: the
+//     one-dose case without qold (q has the generic tier in 2017, so gold is in
+//     every tier and its 6m count r0), also with no catalog product at all
+//     (vacuously every tier); and with no generic series, catalog p, q, p-old
+//     (6m) until 2020-01-01 and p-new (12m) from then: q falls through to every
+//     series in both segments, so p-old is in p's tier and q's and counts r0
+//     for p, q and no product alike.
 //   - Stricter than a product: catalog q; q's qold (6m) until 2020-01-01,
-//     generic gnew (12m) from then, no generic series before. For a q dose
-//     qold is a cross-group version (gnew in q's tier today) → ✅
-//     [COMPLETE]; a dose with no product never meets a cross-group version
-//     → ⚪ [DOSE_INVALID{minAge, r0, 1}] (Q116 is stricter than any one
-//     product here, by design).
+//     generic gnew (12m) from then, no generic series before. For a q dose qold
+//     is a cross-group version (gnew in q's tier today) → ✅ [COMPLETE]; a dose
+//     with no product never meets a cross-group version → ⚪
+//     [DOSE_INVALID{minAge, r0, 1}] (the rule for unknown products is stricter
+//     than for any one named product here).
 func TestUnknownProductVersionsEveryTier(t *testing.T) {
 	t.Parallel()
 	birth := dayDate("2016-06-26")
@@ -920,7 +920,7 @@ func TestUnknownProductVersionsEveryTier(t *testing.T) {
 			invalidDose("u", 2, engine.CheckMinInterval), cpn),
 			numbered(doseOf("q", "u", unknownDate, "px"), 2), qDose("r1", "2025-08-20"))
 	})
-	t.Run("Q94 kept", func(t *testing.T) {
+	t.Run("older version belongs to every product tier", func(t *testing.T) {
 		t.Parallel()
 		gold, gnew := ws(t, oneDose(t, "gold", "", "P6M"), "", "2020-01-01", "", ""), ws(t, oneDose(t, "gnew", "", "P12M"), "2020-01-01", "", "", "")
 		both(t, newEngine(t, oneDiseaseSnapshot([]string{"q"}, gold, gnew)), "2026-03-07", birth, completeWith([]string{"gnew"}, false),
@@ -943,28 +943,26 @@ func TestUnknownProductVersionsEveryTier(t *testing.T) {
 	})
 }
 
-// TestUnknownProductBracketChoice (P1, SAD §5.7; issue #39, Q106, Q116,
-// Q119): which record the bracket-choice walk counts as dose 1 decides
-// which brackets match, and it moves with the versions in either
-// direction. For a dose with no product the walk runs with the versions
-// every catalog product's dose meets (strict, Q116) and with every version
-// some catalog product's dose meets (lenient). Counting at position 1 is
-// monotone in the versions, so at each birth end every reading of the dose
-// counts as dose 1 a record from the lenient walk's dose 1 up to the
-// strict walk's, or up to the last record the strict walk tries at
-// position 1 when it counts none there; a reading that counts none at
-// every end reads the first record tried, the strict walk's fallback. When
-// the two walks count different records at position 1, the dose-1
-// candidate is the hull of both walks' candidates (the strict walk's
-// fallback included) and every record with no product or another product
-// that the strict walk tries at position 1 from the lenient walk's dose 1
-// on; a named record meets the same versions in every reading, so one the
-// strict walk tries and does not count is no reading's dose 1 (route F).
-// Every reading's dose 1 lies in it, so the dose with no product is never
-// ✅ where a named reading is not. Q119
-// (a) words the candidate as the hull of the two walks' dose-1 ranges,
-// which misses a record the strict walk tries but does not count (route
-// D); the wider candidate is Q120 (a), the owner's widening of Q119 (a).
+// TestUnknownProductBracketChoice (P1, SAD §5.7; issue #39): which record the
+// bracket-choice walk counts as dose 1 decides which brackets match, and it
+// moves with the versions in either direction. For a dose with no product the
+// walk runs with the versions every catalog product's dose meets (strict) and
+// with every version some catalog product's dose meets (lenient). Counting at
+// position 1 is monotone in the versions, so at each birth end every reading of
+// the dose counts as dose 1 a record from the lenient walk's dose 1 up to the
+// strict walk's, or up to the last record the strict walk tries at position 1
+// when it counts none there; a reading that counts none at every end reads the
+// first record tried, the strict walk's fallback. When the two walks count
+// different records at position 1, the dose-1 candidate is the hull of both
+// walks' candidates (the strict walk's fallback included) and every record with
+// no product or another product that the strict walk tries at position 1 from
+// the lenient walk's dose 1 on; a named record meets the same versions in every
+// reading, so one the strict walk tries and does not count is no reading's dose
+// 1 (route F). Every reading's dose 1 lies in it, so the dose with no product
+// is never ✅ where a named reading is not. The hull of the two walks' dose-1
+// ranges misses a record the strict walk tries without counting it (route D).
+// The rule therefore includes those records as well (SAD §5.3 step 5 "Rule
+// versions").
 //
 // Disease q, catalog q (no series of its own) and px (xa: two doses, 6w
 // then 4w, no window), generic g-old (three doses, 6w then 4w) until
@@ -988,13 +986,13 @@ func TestUnknownProductVersionsEveryTier(t *testing.T) {
 //     strict walk alone gives ✅.
 //   - Route B: s-young [6w, 1y) (two doses, 6w then 4w) and s-old [1y, —)
 //     (three doses, 13m). Birth 2016-06-26, r0 2017-03-01 (8m 3d), r1 q
-//     2017-08-15 (13m 20d). s-young counts r0 and matches. r0 px: s-old's
-//     dose 1 is r1 (no g-old for px), past 1y → both match, s-old → ⚪
-//     [AGE_AT_START_UNCERTAIN{s-young, s-old}, SAFEST_SERIES{s-old, px
-//     xa}, DOSE_INVALID{minAge, r0, 1}]. r0 q: g-old counts r0 under s-old
-//     at 8 months, below 1y, so only s-young matches → ✅ [COMPLETE]. No
-//     product: strict r1, lenient r0, the span reaches 08-15 → as r0 px.
-//     Main (Q94 in the walk) gives ✅.
+//     2017-08-15 (13m 20d). s-young counts r0 and matches. r0 px: s-old's dose
+//     1 is r1 (no g-old for px), past 1y → both match, s-old → ⚪
+//     [AGE_AT_START_UNCERTAIN{s-young, s-old}, SAFEST_SERIES{s-old, px xa},
+//     DOSE_INVALID{minAge, r0, 1}]. r0 q: g-old counts r0 under s-old at 8
+//     months, below 1y, so only s-young matches → ✅ [COMPLETE]. No product:
+//     strict r1, lenient r0, the span reaches 08-15 → as r0 px. The main walk
+//     using the dose's product tier gives ✅.
 //   - Route C: catalog px only, with its own p-old (three doses, 6w then
 //     4w) until 2020-01-01 instead of g-old, then route A's pair (px falls
 //     to the generic tier). Birth 2016-06, r0 2017-06-15, r1 px
@@ -1006,17 +1004,17 @@ func TestUnknownProductVersionsEveryTier(t *testing.T) {
 //     DOSE_INVALID{minAge, r0, 1}], est. Main gives ✅.
 //   - Route D: route B's snapshot; r0 2017-03-01 and rm with no product
 //     2017-07-10 (12m 14d, below 13m). r0 px: s-old's strict walk counts
-//     neither r0 nor rm, the lenient one counts rm through g-old, past 1y
-//     → both match, s-old; strict step 5 fails both doses at position 1,
-//     xa counts them → ⚪ [AGE_AT_START_UNCERTAIN{s-young, s-old},
+//     neither r0 nor rm, the lenient one counts rm through g-old, past 1y →
+//     both match, s-old; strict step 5 fails both doses at position 1, xa
+//     counts them → ⚪ [AGE_AT_START_UNCERTAIN{s-young, s-old},
 //     SAFEST_SERIES{s-old, px xa}, DOSE_INVALID{minAge, r0, 1},
 //     DOSE_INVALID{minAge, rm, 1}]. r0 q: g-old counts r0 in both walks, so
 //     only s-young matches; s-young and xa count both → ✅
 //     [SAFEST_SERIES{s-young, px xa}, COMPLETE]. No product: strict counts
 //     nothing (it tried r0, rm), lenient counts r0, so the candidate spans
-//     [03-01, 07-10] → as r0 px. Q119 (a)'s hull of the two walks' own
-//     ranges misses rm: the strict walk falls back to r0, the first record
-//     it tried, the same range as the lenient walk's → ✅, a P1 failure.
+//     [03-01, 07-10] → as r0 px. The hull of the two walks' own ranges misses
+//     rm: the strict walk falls back to r0, the first record it tried, the same
+//     range as the lenient walk's → ✅, a P1 failure.
 //   - Route E: route A's snapshot, but g-old's dose-1 minAge is 55w and
 //     s2's and xa's dose 2 come 2w after dose 1. Birth 2016-06, rf q
 //     2017-06-15, rk 2017-06-30. g-old's 55w falls on 06-21 at b_old and

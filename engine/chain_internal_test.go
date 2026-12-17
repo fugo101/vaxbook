@@ -44,28 +44,26 @@ func (fx gapFixture) diseaseOf(t *testing.T) diseaseTimeline {
 	return diseaseTimeline{}
 }
 
-// TestPropertyUndatedDefiniteMinInterval (issue #35, Q100 (a); SAD §5.7): a
-// definite DOSE_INVALID listing minInterval on an undated record holds for
-// every exact day the record could have. On minimal-single,
-// minimal-tolerance (whose gap search is tolerant, issue #29 Q90; a
-// tolerance-free one fails here), illustrative-vn pertussis and
-// illustrative-max-age, with an exact birth,
-// one to three exact dated doses (a quarter numbered 1–3) and one undated
-// record u (half numbered 1–3), each with a random product or none: when u
-// gets DOSE_INVALID listing minInterval, no day d in [birth, today] for u
-// gives u no definite reason while giving no other record a definite reason
-// it lacked. The days skipped are those of the S4b property
-// (TestPropertyUndatedDefiniteMaxAge): a step-2 reason, CHECK_PRODUCT_NAME
-// or MIXED_PRODUCTS, or a dated record some candidate counts moving to
-// another position. It fails when no checked record lies behind an
-// uncounted unnumbered dated dose (the shape the gap search covers). It
-// also logs, as a precision counter for Q99, how many records the gap
-// search demotes with no day that clears them. Since S4c (issue #29 Q105
-// (b)) it also runs on the windowed minimal-effective-dating, segment at
-// today, with u always numbered: the envelope covers fixed slots only, so
-// floating doses are not checked there, and that fixture adds nothing to
-// the behind-uncounted count; its demotions with no clearing day are
-// logged with the others.
+// TestPropertyUndatedDefiniteMinInterval (issue #35; SAD §5.7): a definite
+// DOSE_INVALID listing minInterval on an undated record holds for every exact
+// day the record could have. On minimal-single, minimal-tolerance (whose gap
+// search is tolerant, issue #29; a tolerance-free one fails here),
+// illustrative-vn pertussis and illustrative-max-age, with an exact birth, one
+// to three exact dated doses (a quarter numbered 1–3) and one undated record u
+// (half numbered 1–3), each with a random product or none: when u gets
+// DOSE_INVALID listing minInterval, no day d in [birth, today] for u gives u no
+// definite reason while giving no other record a definite reason it lacked. The
+// days skipped are those of the S4b property
+// (TestPropertyUndatedDefiniteMaxAge): a step-2 reason, CHECK_PRODUCT_NAME or
+// MIXED_PRODUCTS, or a dated record some candidate counts moving to another
+// position. It fails when no checked record lies behind an uncounted unnumbered
+// dated dose (the shape the gap search covers). It also logs, as a precision
+// counter for the undated-slot gap search, how many records the gap search
+// demotes with no day that clears them. Since S4c (issue #29) it also runs on
+// the windowed minimal-effective-dating, segment at today, with u always
+// numbered: the envelope covers fixed slots only, so floating doses are not
+// checked there, and that fixture adds nothing to the behind-uncounted count;
+// its demotions with no clearing day are logged with the others.
 func TestPropertyUndatedDefiniteMinInterval(t *testing.T) {
 	t.Parallel()
 	checked, behind, fails, demoted, uncleared := 0, 0, 0, 0, 0
@@ -74,9 +72,8 @@ func TestPropertyUndatedDefiniteMinInterval(t *testing.T) {
 		{"minimal-tolerance", "tol", "2026-01-01", "2026-01-01", []string{""}, 200},
 		{"illustrative-vn", "pertussis", "2026-01-01", "2026-01-01", []string{""}, 300},
 		{"illustrative-max-age", "rota", "2026-01-01", "2026-01-01", []string{"", "rotarix", "rotateq", "rotavin"}, 330},
-		// Windowed (issue #29 Q105): today falls on both sides of
-		// 2026-01-01, and u is always numbered (a fixed slot), the only
-		// slot the envelope covers.
+		// Windowed (issue #29): today falls on both sides of 2026-01-01, and u
+		// is always numbered (a fixed slot), the only slot the envelope covers.
 		{"minimal-effective-dating", "ed", "2025-09-01", "2025-09-01", []string{""}, 250},
 	} {
 		tl := fx.diseaseOf(t)
@@ -210,22 +207,21 @@ func behindUncounted(seq []item) bool {
 	return j > 0 && j < len(seq) && !seq[j-1].counted && seq[j-1].dose.number == 0
 }
 
-// TestGapSearchAddsNoDefinite (issue #35, Q103 (a)) is a differential
-// check of the gap search: counting a demoted slot changes the walks of
-// S4b 0b's floating fit and rescue, which judge placements against the
-// walk, and must not trade the false definite for another. On the three
-// fixtures above, minimal-max-age-complete and the in-test series of
+// TestGapSearchAddsNoDefinite (issue #35) is a differential check of the gap
+// search: counting a demoted slot changes the walks of S4b 0b's floating fit
+// and rescue, which judge placements against the walk, and must not trade the
+// false definite for another. On the three fixtures above,
+// minimal-max-age-complete and the in-test series of
 // TestGapSearchKeepsFloatingFit (whose draws reach the floating fit with a
-// demoted slot, which the fixtures' draws do not), with minimal-tolerance
-// and, at today's segment, the windowed minimal-effective-dating among the
-// fixtures (issue #29; noGapSearch turns the Q105 envelope off too), with
-// an exact birth,
-// zero to three exact dated doses (a quarter numbered 1–3), one floating
-// record u0 and one record u1 numbered 1–3, both undated: for every
+// demoted slot, which the fixtures' draws do not), with minimal-tolerance and,
+// at today's segment, the windowed minimal-effective-dating among the fixtures
+// (issue #29; noGapSearch turns the trailing slot envelope off too), with an
+// exact birth, zero to three exact dated doses (a quarter numbered 1–3), one
+// floating record u0 and one record u1 numbered 1–3, both undated: for every
 // series, the walk with the gap search gives no record a DOSE_INVALID or
-// DOSE_AFTER_MAX_AGE that the walk without it (placement.noGapSearch) does
-// not. It fails when the search demotes no slot in the draws, or when no
-// floating fit runs on a walk with a demoted slot (no rescue first).
+// DOSE_AFTER_MAX_AGE that the walk without it (placement.noGapSearch) does not.
+// It fails when the search demotes no slot in the draws, or when no floating
+// fit runs on a walk with a demoted slot (no rescue first).
 func TestGapSearchAddsNoDefinite(t *testing.T) {
 	t.Parallel()
 	walks, lowered, floatFits, bad := 0, 0, 0, 0
@@ -249,8 +245,8 @@ func TestGapSearchAddsNoDefinite(t *testing.T) {
 		{"illustrative-vn", "pertussis", "2026-01-01", "2026-01-01", nil, 300},
 		{"illustrative-max-age", "rota", "2026-01-01", "2026-01-01", nil, 330},
 		{"minimal-max-age-complete", "z", "2006-06-01", "2024-05-01", nil, 2*365 + 200},
-		// Windowed (issue #29 Q105): the segment at today, so the gap search
-		// and the envelope are switched together.
+		// Windowed (issue #29): the segment at today, so the gap search and the
+		// envelope are switched together.
 		{"minimal-effective-dating", "ed", "2025-09-01", "2025-09-01", nil, 250},
 	} {
 		tl := fx.diseaseOf(t)

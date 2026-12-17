@@ -2,12 +2,12 @@
 // acceptances (SAD §4, §6.1; F01.5, F02.2, F02.3, F03.5, F08).
 //
 // Consent records are append-only: a grant or a withdrawal adds a row, and the
-// latest row of a kind, by (at, id), is the kind's state; for adultProfile,
-// the latest row of the kind and the profile. A row is written only when the
-// state or the text version changes (Q228). Every write locks the account row
-// first, so writes for one account run one at a time (Q282); the
-// adultProfile writes of a profile write run in its transaction, which holds
-// the account row in share mode and the profile.
+// latest row of a kind, by (at, id), is the kind's state; for adultProfile, the
+// latest row of the kind and the profile. A row is written only when the state
+// or the text version changes. Every write locks the account row first, so
+// writes for one account run one at a time; the adultProfile writes of a
+// profile write run in its transaction, which holds the account row in share
+// mode and the profile.
 package consent
 
 import (
@@ -31,7 +31,7 @@ import (
 // Kind is a kind of consent.
 type Kind string
 
-// The account-level kinds (Q226).
+// The account-level kinds (#105).
 const (
 	// StoreHealthData is "Lưu dữ liệu tiêm chủng" ("Save vaccination data"),
 	// F02.3: health data is stored on the server only while it is granted.
@@ -50,9 +50,10 @@ const AdultProfile Kind = "adultProfile"
 // Kinds are the account-level kinds, in the order State lists them.
 func Kinds() []Kind { return []Kind{StoreHealthData, EmailReminders} }
 
-// The current text versions (Q227). The texts themselves ship in the web app,
-// in the same binary; a text that changes gets a new version here. Each
-// version matches ^[A-Za-z0-9._-]{1,64}$.
+// The current text versions (SAD §6.1 "User data", "Consent and disclaimer
+// versions"). The texts themselves ship in the web app, in the same binary; a
+// text that changes gets a new version here. Each version matches
+// ^[A-Za-z0-9._-]{1,64}$.
 const (
 	StoreHealthDataVersion = "1"
 	EmailRemindersVersion  = "1"
@@ -98,8 +99,8 @@ func (v Versions) accountVersion(k Kind) (string, error) {
 	return v.of(k)
 }
 
-// ErrNotCurrentVersion means a grant or a disclaimer acceptance names a
-// version other than the current one (Q227).
+// ErrNotCurrentVersion means a grant or a disclaimer acceptance names a version
+// other than the current one.
 var ErrNotCurrentVersion = errors.New("consent: not the current version")
 
 // KindState is the state of one kind for an account.
@@ -108,7 +109,7 @@ type KindState struct {
 	Granted bool
 	// At and TextVersion are those of the kind's latest record: zero when the
 	// kind has none. A withdrawal records the version of the grant it
-	// withdraws (Q281).
+	// withdraws.
 	At                 time.Time
 	TextVersion        string
 	CurrentTextVersion string
@@ -182,10 +183,10 @@ func (s *Service) grant(ctx context.Context, tx *ent.Tx, accountID uuid.UUID, ki
 }
 
 // Withdraw records that the account withdraws its consent to kind. The record
-// names the version of the grant it withdraws (Q281). It writes nothing when
-// the kind is not granted. A withdrawal of storeHealthData also withdraws
-// every adultProfile grant of the account and deletes every profile of the
-// account, in the same transaction (F01.5, SAD §7.4).
+// names the version of the grant it withdraws. It writes nothing when the kind
+// is not granted. A withdrawal of storeHealthData also withdraws every
+// adultProfile grant of the account and deletes every profile of the account,
+// in the same transaction (F01.5, SAD §7.4).
 func (s *Service) Withdraw(ctx context.Context, accountID uuid.UUID, kind Kind) (KindState, error) {
 	current, err := s.versions.accountVersion(kind)
 	if err != nil {
@@ -249,10 +250,9 @@ func (s *Service) withdrawProfiles(ctx context.Context, tx *ent.Tx, accountID uu
 	return nil
 }
 
-// Has reports whether kind is granted for the account, whatever the version
-// of the text (Q283). It reads in the caller's transaction, which should hold
-// the account row in share mode at least, so that a withdrawal in progress
-// is waited for (Q282).
+// Has reports whether kind is granted for the account, whatever the version of
+// the text. It reads in the caller's transaction, which should hold the account
+// row in share mode at least, so that a withdrawal in progress is waited for.
 func (s *Service) Has(ctx context.Context, tx *ent.Tx, accountID uuid.UUID, kind Kind) (bool, error) {
 	last, err := latest(ctx, tx.ConsentRecord.Query(), accountID, kind, nil)
 	if err != nil {
@@ -402,7 +402,7 @@ func toKindState(kind Kind, last *ent.ConsentRecord, current string) KindState {
 }
 
 // withAccountLock runs fn in a transaction that first locks the account row
-// (FOR UPDATE), so the consent writes of one account are serialised (Q282).
+// (FOR UPDATE), so the consent writes of one account are serialised.
 func (s *Service) withAccountLock(ctx context.Context, accountID uuid.UUID, fn func(*ent.Tx) error) error {
 	tx, err := s.db.Tx(ctx)
 	if err != nil {

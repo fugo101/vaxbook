@@ -126,16 +126,16 @@ func nearLimitDayInput(t testing.TB, rng *rand.Rand, s *ruleset.Snapshot, limits
 	}
 }
 
-// TestPropertyProductDisagreement (issue #15 In scope 5, 6; Q53, Q54):
-// CHECK_PRODUCT_NAME and MIXED_PRODUCTS appear only with a dose of the
-// disease and two or more series in seriesUsed, never both. MIXED_PRODUCTS
-// appears iff every record of the disease is named (a catalog product that
-// lists the disease, retired allowed, or an off-catalog product) and there
-// is no implied dose (hasImpliedDose, including one above every series
-// length, which IMPLIED_EARLIER_DOSES does not list); otherwise it is
-// CHECK_PRODUCT_NAME. Named and unknown are re-derived from the input and
-// the snapshot. The near-limit inputs must reach both reasons and
-// DOSE_AFTER_MAX_AGE, or the property is vacuous.
+// TestPropertyProductDisagreement (issue #15 In scope 5, 6): CHECK_PRODUCT_NAME
+// and MIXED_PRODUCTS appear only with a dose of the disease and two or more
+// series in seriesUsed, never both. MIXED_PRODUCTS appears iff every record of
+// the disease is named (a catalog product that lists the disease, retired
+// allowed, or an off-catalog product) and there is no implied dose
+// (hasImpliedDose, including one above every series length, which
+// IMPLIED_EARLIER_DOSES does not list); otherwise it is CHECK_PRODUCT_NAME.
+// Named and unknown are re-derived from the input and the snapshot. The
+// near-limit inputs must reach both reasons and DOSE_AFTER_MAX_AGE, or the
+// property is vacuous.
 func TestPropertyProductDisagreement(t *testing.T) {
 	t.Parallel()
 	seen := map[engine.ReasonCode]int{}

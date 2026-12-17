@@ -51,7 +51,7 @@ type placement struct {
 	// a position). The S2 chain gap search reads them (issue #35, q_k).
 	steps []int
 	// noGapSearch turns the gap search off, so that a test can compare the
-	// walks with and without it (issue #35, Q103). Only tests set it.
+	// walks with and without it (issue #35). Only tests set it.
 	noGapSearch bool
 
 	// Set by arrange, read by forLength: the numbered and the unnumbered
@@ -67,8 +67,8 @@ func (s seriesModel) place(doses []givenDose) placement {
 	return arrange(doses).forLength(s.length)
 }
 
-// arrange assigns positions (SAD §5.3 step 2, F04.1, F04.2, A4, EQ20a);
-// forLength fills the gaps of item 3 for one series length.
+// arrange assigns positions (SAD §5.3 step 2, F04.1, F04.2, A4); forLength
+// fills the gaps of item 3 for one series length.
 //
 //  1. Dated doses are put in time order. Two dated ranges overlap when they
 //     intersect and are not both single days. Overlapping ranges form

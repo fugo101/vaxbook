@@ -6,14 +6,14 @@ import (
 )
 
 // birthEnd is the birth date used by one evaluation of steps 5–9: one end of
-// the birth-date range (SAD §5.3 step 4), or no birth date (known false,
-// EQ19), in which case no age-based step runs.
+// the birth-date range (SAD §5.3 step 4), or no birth date (known false), in
+// which case no age-based step runs.
 //
-// The maximum ages of the next dose also read the whole range (issue #28,
-// Q65): old is its older end (b_old) and late its later end capped at today
-// (b_late); start is the older end of the evaluated sub-range (b_s), which
-// chose the start-age bracket (Q45, Q73), and with doses given b_old. A
-// zero value means date. Given doses are still validated at date (S4a).
+// The maximum ages of the next dose also read the whole range (issue #28): old
+// is its older end (b_old) and late its later end capped at today (b_late);
+// start is the older end of the evaluated sub-range (b_s), which chose the
+// start-age bracket, and with doses given b_old. A zero value means date. Given
+// doses are still validated at date (S4a).
 type birthEnd struct {
 	date             Date
 	known            bool
@@ -63,15 +63,14 @@ type item struct {
 	dose    givenDose
 	counted bool
 	// maxDef and maxPos are an undated slot's maximum-age checks, failed
-	// definitely and possibly (issue #15 In scope 4, Q56), set when the run
-	// of slots closes (closeRun, checkTrailing, slotMax).
+	// definitely and possibly (issue #15 In scope 4), set when the run of slots
+	// closes (closeRun, checkTrailing, slotMax).
 	maxDef, maxPos []Check
-	// best and worst are an undated slot's earliest chain dates, from the
-	// dated dose before its run (bounded false when nothing bounds them).
-	// best is also taken from the chain that skips the uncounted unnumbered
-	// dated doses before the run; lowOpen is set when that chain is
-	// unbounded, so that no maximum age fails definitely (issue #28 In
-	// scope 0c, Q87).
+	// best and worst are an undated slot's earliest chain dates, from the dated
+	// dose before its run (bounded false when nothing bounds them). best is
+	// also taken from the chain that skips the uncounted unnumbered dated doses
+	// before the run; lowOpen is set when that chain is unbounded, so that no
+	// maximum age fails definitely (issue #28 In scope 0c).
 	best, worst      Date
 	bounded, lowOpen bool
 	// runBest is, for a dated dose after a run of undated slots (hasRun),
@@ -86,13 +85,12 @@ type item struct {
 	step int
 }
 
-// slotMax checks undated slot it against the maximum ages (issue #28 In
-// scope 0a, Q84). u is its upper bound: the range of the dated dose that
-// closes its run, in the series or beyond it, or [today, today] for a
-// trailing slot. The slot lies in [best, min(worst, u.Hi)] when its chain
-// fits (best ≤ u.Hi), and in u itself when the chain overshoots u, which
-// the closing record already reports as a chain failure (S2). A lowOpen
-// slot fails no maximum age definitely.
+// slotMax checks undated slot it against the maximum ages (issue #28 In scope
+// 0a). u is its upper bound: the range of the dated dose that closes its run,
+// in the series or beyond it, or [today, today] for a trailing slot. The slot
+// lies in [best, min(worst, u.Hi)] when its chain fits (best ≤ u.Hi), and in u
+// itself when the chain overshoots u, which the closing record already reports
+// as a chain failure (S2). A lowOpen slot fails no maximum age definitely.
 func (s seriesModel) slotMax(b birthEnd, it item, u Range) (def, poss []Check) {
 	if !it.bounded {
 		return nil, nil
@@ -132,9 +130,9 @@ func (d doseVerdict) counted() bool {
 // reasons returns the dose's reasons, in the order of one dose under one
 // candidate: DOSE_INVALID for a definite minimum failure, DOSE_AFTER_MAX_AGE
 // for a definite maximum failure, or, when the dose counts, one
-// DOSE_POSSIBLY_INVALID listing every possible check, minimum and maximum,
-// in catalog order. A dose that is not counted drops its possible checks
-// (Q62). With no maximum age this is S2's verdict.
+// DOSE_POSSIBLY_INVALID listing every possible check, minimum and maximum, in
+// catalog order. A dose that is not counted drops its possible checks. With no
+// maximum age this is S2's verdict.
 func (d doseVerdict) reasons(id string, pos int) []Reason {
 	var out []Reason
 	if d.minV == verdictDefinite {
@@ -222,10 +220,9 @@ type walkResult struct {
 // dose that a placement of them in front of it would count is rescued
 // (rescue, issue #28 In scope 0b).
 //
-// A placement with forceAll is the counted view (issue #28, Q85): every
-// record counts at the position it reaches when all records count, and
-// every floating dose counts, with no placement search. Its reasons are not
-// used.
+// A placement with forceAll is the counted view (issue #28): every record
+// counts at the position it reaches when all records count, and every floating
+// dose counts, with no placement search. Its reasons are not used.
 func (s seriesModel) walk(b birthEnd, today Date, pl placement) walkResult {
 	w := s.walkWith(b, today, pl, nil)
 	w.floating = pl.floating
@@ -259,30 +256,30 @@ func (s seriesModel) walkWith(b birthEnd, today Date, pl placement, ins [][]give
 	for q := range pl.fixed {
 		taken[q] = true
 	}
-	// first is dose 1: the counted dated dose at position 1, or, when
-	// position 1 is an undated slot, the earliest dates that slot can have
-	// (chain), so that minIntervalFromFirst is checked against the most
-	// favourable placement of dose 1 (EQ20b).
+	// first is dose 1: the counted dated dose at position 1, or, when position
+	// 1 is an undated slot, the earliest dates that slot can have (chain), so
+	// that minIntervalFromFirst is checked against the most favourable
+	// placement of dose 1.
 	var first *Range
 	// firstBr is dose 1's range for the bracket match of the versions
-	// (datedVerdict, issue #29 In scope 3, Q93): a counted dated dose 1's
-	// range, or for an undated slot at position 1 [b_old, Hi of the dated
-	// dose it lies before, or today], as doseOneRanges reads an undated dose
-	// 1; nil when no dose 1 is counted, and datedVerdict then reads [b_old,
-	// R.Hi] of the dose it judges (Q106). It is never narrower than where
-	// dose 1 can lie, so a wider range can only weaken a match (P1).
+	// (datedVerdict, issue #29 In scope 3): a counted dated dose 1's range, or
+	// for an undated slot at position 1 [b_old, Hi of the dated dose it lies
+	// before, or today], as doseOneRanges reads an undated dose 1; nil when no
+	// dose 1 is counted, and datedVerdict then reads [b_old, R.Hi] of the dose
+	// it judges. It is never narrower than where dose 1 can lie, so a wider
+	// range can only weaken a match (P1).
 	var firstBr *Range
 	upTo := today
 	if len(pl.dated) > 0 {
 		upTo = pl.dated[0].date.Hi
 	}
 	//
-	// Every slot is also checked against the maximum ages at the earliest
-	// dates the chain gives it, from the dated dose before its run: best
-	// from that dose's Lo, worst from its Hi (issue #15 In scope 4, Q56).
-	// first stays the slot's chain dates even when its own maximum age makes
-	// it not counted. before is the Hi of the dated dose the slot lies
-	// before (today after every dated dose).
+	// Every slot is also checked against the maximum ages at the earliest dates
+	// the chain gives it, from the dated dose before its run: best from that
+	// dose's Lo, worst from its Hi (issue #15 In scope 4). first stays the
+	// slot's chain dates even when its own maximum age makes it not counted.
+	// before is the Hi of the dated dose the slot lies before (today after
+	// every dated dose).
 	appendSlot := func(it item, before Date) {
 		from, run := w.tail()
 		if it.pos == 1 {
@@ -400,8 +397,7 @@ func (s seriesModel) walkWith(b birthEnd, today Date, pl placement, ins [][]give
 }
 
 // checkFloating checks that the floating level-4 doses fit among the dated
-// doses (F05.10, EQ20: no feasible placement → DOSE_INVALID), with
-// floatingFit.
+// doses (F05.10: no feasible placement → DOSE_INVALID), with floatingFit.
 //
 // A placement that fits at every end of the ranges adds nothing. When the
 // placements that fit do so only at one end, the dated ranges are split
@@ -473,13 +469,12 @@ const coverBudget = 512
 // one makes it not fit. A maximum-age DOSE_POSSIBLY_INVALID is a
 // DOSE_POSSIBLY_INVALID.
 //
-// A forced record's reasons at the position it has in w are its verdict
-// from the rescue (forceLater), so they never count against a placement.
-// Nor does a definite reason on a record that w's gap search demoted
-// (walkResult.lowered, issue #35 Q103): it is treated like a record w has
-// DOSE_INVALID on.
-// A rescued dose is judged like any other record at any other position, so
-// a placement that moves it where it fails does not fit (placement.forced).
+// A forced record's reasons at the position it has in w are its verdict from
+// the rescue (forceLater), so they never count against a placement. Nor does a
+// definite reason on a record that w's gap search demoted (walkResult.lowered,
+// issue #35): it is treated like a record w has DOSE_INVALID on. A rescued dose
+// is judged like any other record at any other position, so a placement that
+// moves it where it fails does not fit (placement.forced).
 //
 // fallback is the DOSE_POSSIBLY_INVALID reasons of the first placement
 // tried that fits only at one end; failed is the reasons on the floating
@@ -693,20 +688,19 @@ func definiteIDs(reasons []Reason) map[string]bool {
 	return out
 }
 
-// rescue finds the dated doses that a placement of floating doses in front
-// of them counts (issue #28 In scope 0b, Q83). For each uncounted point D
-// (uncountedPoints) it tries the last c floating doses by ID in front of
-// D, for c from as many as fit before the series ends down to 1: D lands
-// at least c positions after its position in w, so with more of them it
-// is beyond the series and cannot count, and trying them would make the
-// rescue quadratic in the floating doses. A placement is skipped when its
-// guard fails, or when it gives DOSE_INVALID or DOSE_AFTER_MAX_AGE to a
-// record that has neither in w; D's own reasons do not count, since D is
-// already bad in w, and neither do those of a slot that w's gap search
-// demoted (walkResult.lowered, issue #35 Q103), which some placement in
-// time fits. When D counts at its new position it is rescued; a
-// placement that fits at one end only also rescues. It returns the rescued
-// doses, the first walk that rescues one (rw, for the earliest rescued
+// rescue finds the dated doses that a placement of floating doses in front of
+// them counts (issue #28 In scope 0b). For each uncounted point D
+// (uncountedPoints) it tries the last c floating doses by ID in front of D, for
+// c from as many as fit before the series ends down to 1: D lands at least c
+// positions after its position in w, so with more of them it is beyond the
+// series and cannot count, and trying them would make the rescue quadratic in
+// the floating doses. A placement is skipped when its guard fails, or when it
+// gives DOSE_INVALID or DOSE_AFTER_MAX_AGE to a record that has neither in w;
+// D's own reasons do not count, since D is already bad in w, and neither do
+// those of a slot that w's gap search demoted (walkResult.lowered, issue #35),
+// which some placement in time fits. When D counts at its new position it is
+// rescued; a placement that fits at one end only also rescues. It returns the
+// rescued doses, the first walk that rescues one (rw, for the earliest rescued
 // dose in walk order) and that dose's ID.
 func (s seriesModel) rescue(w walkResult, b birthEnd, today Date, pl placement) (rescued map[string]int, rw walkResult, first string) {
 	if len(pl.floating) == 0 {
@@ -750,17 +744,16 @@ func (s seriesModel) rescue(w walkResult, b birthEnd, today Date, pl placement) 
 	return rescued, rw, first
 }
 
-// forceLater walks pl with its rescued doses forced counted, then settles
-// the records after the earliest rescued dose first in the redone walk,
-// dated doses and level-4 slots alike (issue #28 In scope 0b): such a
-// record keeps a DOSE_INVALID or DOSE_AFTER_MAX_AGE only if rw, the walk of
-// the rescuing placement, gives it one too. Otherwise it is forced counted
-// with the DOSE_POSSIBLY_INVALID of the redone walk, or with no reason when
-// rw puts it beyond the series. A slot that the gap search of the walk
-// before the rescue demoted (lowered, issue #35 Q103) is not kept definite
-// by rw either. Forcing a record can only move the records
-// after it up, so this repeats until nothing more is forced, at most length
-// rounds.
+// forceLater walks pl with its rescued doses forced counted, then settles the
+// records after the earliest rescued dose first in the redone walk, dated doses
+// and level-4 slots alike (issue #28 In scope 0b): such a record keeps a
+// DOSE_INVALID or DOSE_AFTER_MAX_AGE only if rw, the walk of the rescuing
+// placement, gives it one too. Otherwise it is forced counted with the
+// DOSE_POSSIBLY_INVALID of the redone walk, or with no reason when rw puts it
+// beyond the series. A slot that the gap search of the walk before the rescue
+// demoted (lowered, issue #35) is not kept definite by rw either. Forcing a
+// record can only move the records after it up, so this repeats until nothing
+// more is forced, at most length rounds.
 func (s seriesModel) forceLater(b birthEnd, today Date, pl placement, rw walkResult, first string, lowered map[string]bool) walkResult {
 	w := s.walkWith(b, today, pl, nil)
 	w.floating = pl.floating
@@ -814,18 +807,17 @@ func (w walkResult) recordsAfter(id string) map[string]bool {
 // fits, from walk r, all of them placed after the last dated dose. As in S2,
 // the last floating dose by ID is named, with the numbers and checks it fails
 // there (issue #15 In scope 4: DOSE_INVALID, or DOSE_AFTER_MAX_AGE when a
-// maximum age fails), so it alone is not counted. Another dose of fl can be
-// the one that fails while the last does not, because the last is placed
-// beyond the series, where it is not checked: for example a dose that
-// cannot lie by today behind a numbered dose 1 (DOSE_INVALID{minInterval},
-// TestNoFloatingPlacementNamesLastByID). The first such reason is then given
-// to the last floating dose, with its checks and number. The
-// DOSE_POSSIBLY_INVALID reasons r gives the other doses of fl are kept on
-// them, as they stay counted; the named dose drops its own (Q62). When no
-// dose of fl fails, it is the first bad reason of r. Since S4b's rescue
-// (issue #28 In scope 0b) a dose at position 1 past the start limit behind
-// an uncounted unnumbered dated dose no longer reaches this branch: the
-// placement in front of that dose rescues it.
+// maximum age fails), so it alone is not counted. Another dose of fl can be the
+// one that fails while the last does not, because the last is placed beyond the
+// series, where it is not checked: for example a dose that cannot lie by today
+// behind a numbered dose 1 (DOSE_INVALID{minInterval},
+// TestNoFloatingPlacementNamesLastByID). The first such reason is then given to
+// the last floating dose, with its checks and number. The DOSE_POSSIBLY_INVALID
+// reasons r gives the other doses of fl are kept on them, as they stay counted;
+// the named dose drops its own. When no dose of fl fails, it is the first bad
+// reason of r. Since S4b's rescue (issue #28 In scope 0b) a dose at position 1
+// past the start limit behind an uncounted unnumbered dated dose no longer
+// reaches this branch: the placement in front of that dose rescues it.
 func failedIn(r walkResult, fl []givenDose, isBad func(Reason) bool) []Reason {
 	last := fl[len(fl)-1].id
 	var own, other, possible, firstBad []Reason
@@ -918,12 +910,12 @@ func (w *walkResult) tail() (from *Range, run []item) {
 }
 
 // closeRun reports the maximum-age checks of a run of undated slots that a
-// record after it closes (issue #15 In scope 4, Q56), each slot bounded by u
-// (slotMax): a level-4 slot carries its own (DOSE_AFTER_MAX_AGE, not
-// counted, or DOSE_POSSIBLY_INVALID), and the implied slots' checks are
-// returned for the record that carries them, as a chain failure of the run
-// is (S2). An implied slot stays counted, and a forced level-4 slot counts
-// with its failures demoted (doseVerdict.demoted).
+// record after it closes (issue #15 In scope 4), each slot bounded by u
+// (slotMax): a level-4 slot carries its own (DOSE_AFTER_MAX_AGE, not counted,
+// or DOSE_POSSIBLY_INVALID), and the implied slots' checks are returned for the
+// record that carries them, as a chain failure of the run is (S2). An implied
+// slot stays counted, and a forced level-4 slot counts with its failures
+// demoted (doseVerdict.demoted).
 func (w *walkResult) closeRun(s seriesModel, b birthEnd, pl placement, run []item, u Range) (carry doseVerdict) {
 	for i := range run {
 		it := &run[i]
@@ -944,12 +936,12 @@ func (w *walkResult) closeRun(s seriesModel, b birthEnd, pl placement, run []ite
 	return carry
 }
 
-// chainSkipping returns the best chain date of undated slot it from the
-// chain that skips the uncounted unnumbered dated doses before it (issue #28
-// In scope 0c, Q87): it starts at the dated dose before them that is
-// counted or numbered, or at birth, and runs through the undated slots in
-// between. skipped is false when no such dose is skipped (the chain is the
-// slot's own); ok is false when the chain is unbounded.
+// chainSkipping returns the best chain date of undated slot it from the chain
+// that skips the uncounted unnumbered dated doses before it (issue #28 In scope
+// 0c): it starts at the dated dose before them that is counted or numbered, or
+// at birth, and runs through the undated slots in between. skipped is false
+// when no such dose is skipped (the chain is the slot's own); ok is false when
+// the chain is unbounded.
 func (w *walkResult) chainSkipping(s seriesModel, b birthEnd, it item, first *Range) (best Date, ok, skipped bool) {
 	j := len(w.seq)
 	var run []item
@@ -978,9 +970,9 @@ func (w *walkResult) chainSkipping(s seriesModel, b birthEnd, it item, first *Ra
 
 // gapBound is the definite end of the minimum interval of the last trailing
 // undated slot, from the gaps before the uncounted doses that it may lie in
-// (issue #35, Q98, Q99): best is the earliest predecessor chain end over
-// the gaps that fit, and open is set when such a chain is unbounded. Unset,
-// the walked threshold stands.
+// (issue #35): best is the earliest predecessor chain end over the gaps that
+// fit, and open is set when such a chain is unbounded. Unset, the walked
+// threshold stands.
 type gapBound struct {
 	set, open bool
 	best      Date
@@ -1005,11 +997,11 @@ func (gb gapBound) lower(x Range, def Date, minInterval optSpan, tol int) Date {
 }
 
 // gapBound returns the gap bound of last, the last trailing undated slot at
-// position n = last.pos (issue #35, Q98, Q99 (a)). Before the trailing run
-// the walk has the uncounted unnumbered dated doses U1 < … < Um (undated
-// slots between them skipped), back to P, the latest dated dose that is
-// counted or numbered, or birth. They hold no position in the walk, so last
-// may lie before them. For k < m, gap k lies after Uk (P, or birth, for k =
+// position n = last.pos (issue #35). Before the trailing run the walk has the
+// uncounted unnumbered dated doses U1 < … < Um (undated slots between them
+// skipped), back to P, the latest dated dose that is counted or numbered, or
+// birth. They hold no position in the walk, so last may lie before them. For k
+// < m, gap k lies after Uk (P, or birth, for k =
 // 0) and before U(k+1). With q_k Uk's step-2 position (P's, or 0), a gap
 // with q_k ≥ n is not tried: dated there, last would contradict the
 // numbers. Otherwise positions q_k + 1 … n − 1 lie between Uk and last
@@ -1049,8 +1041,8 @@ func (w *walkResult) gapBound(s seriesModel, b birthEnd, first *Range, last item
 		for p := q + 1; p < last.pos; p++ {
 			run = append(run, item{pos: p})
 		}
-		// Gap 0 chains through position 1, so its dose 1 is that position
-		// at its earliest dates (EQ20b), not the walk's.
+		// Gap 0 chains through position 1, so its dose 1 is that position at
+		// its earliest dates, not the walk's.
 		f := first
 		if q == 0 {
 			f = nil
@@ -1098,14 +1090,13 @@ func (w *walkResult) beforeTrailing() (p *item, us []item) {
 	return p, us
 }
 
-// envelope returns, for the last trailing fixed slot last, a copy of s
-// whose plans are s's plus those of every version of s that could apply to
-// it (issue #29 In scope 3, Q105 (b), F05.10): the version applies to
-// last's product (Q94; an implied slot or a slot with no product meets c's
-// group only, within every catalog product's tier, Q116) and to its
-// position (Q96), and its segment meets [P.Lo, today], P the latest
-// counted or numbered dated dose before the run (beforeTrailing), else
-// [b_old, today], else (−∞, today]. Every placement of last lies after P,
+// envelope returns, for the last trailing fixed slot last, a copy of s whose
+// plans are s's plus those of every version of s that could apply to it (issue
+// #29 In scope 3, F05.10): the version applies to last's product (an implied
+// slot or a slot with no product meets c's group only, within every catalog
+// product's tier) and to its position, and its segment meets [P.Lo, today], P
+// the latest counted or numbered dated dose before the run (beforeTrailing),
+// else [b_old, today], else (−∞, today]. Every placement of last lies after P,
 // since the gap search searches only the gaps after P. There is no bracket
 // test: last has no date to take an age from, and leaving it out only adds
 // plans. ok is false when no version is added.
@@ -1170,7 +1161,7 @@ func (w walkResult) pinned(force, pin map[string]int) map[string]int {
 
 // demoted returns the verdict of a forced record: a definite failure becomes
 // possible, so the record counts with one DOSE_POSSIBLY_INVALID listing the
-// same checks and its own possible ones (issue #28 In scope 0b, Q83).
+// same checks and its own possible ones (issue #28 In scope 0b).
 func (d doseVerdict) demoted() doseVerdict {
 	if d.minV == verdictDefinite {
 		d.minV = verdictPossible
@@ -1189,31 +1180,31 @@ func (d doseVerdict) demoted() doseVerdict {
 //
 // The chain runs from the dated dose before the run. When that dose is
 // uncounted and unnumbered, it holds no position, so a last slot that is a
-// fixed slot (pl.fixed, not an inserted floating dose) may lie before it
-// (issue #35, Q98, Q99): when its minimum interval fails definitely, the
-// definite threshold is lowered to the gaps that fit (gapBound), so the
-// slot is DOSE_INVALID only when it fails in every gap and behind the
-// uncounted doses, and is otherwise DOSE_POSSIBLY_INVALID and counted
-// (walkResult.lowered). Its minimum age, maximum ages and carrier are
-// unchanged. A forced slot and the counted view skip the search.
+// fixed slot (pl.fixed, not an inserted floating dose) may lie before it (issue
+// #35): when its minimum interval fails definitely, the definite threshold is
+// lowered to the gaps that fit (gapBound), so the slot is DOSE_INVALID only
+// when it fails in every gap and behind the uncounted doses, and is otherwise
+// DOSE_POSSIBLY_INVALID and counted (walkResult.lowered). Its minimum age,
+// maximum ages and carrier are unchanged. A forced slot and the counted view
+// skip the search.
 //
-// Since S4c, a last fixed slot that is still definite is checked again on
-// the envelope of its series' versions (envelope, issue #29 Q105 (b)), the
-// check and the gap search alike: a day in an older segment may clear it
-// although today's rule fails it on every day (F05.10). When the envelope
-// does not fail it definitely, it is DOSE_POSSIBLY_INVALID and counted
-// like a slot the gap search demoted. noGapSearch turns this off too.
+// Since S4c, a last fixed slot that is still definite is checked again on the
+// envelope of its series' versions (envelope, issue #29), the check and the gap
+// search alike: a day in an older segment may clear it although today's rule
+// fails it on every day (F05.10). When the envelope does not fail it
+// definitely, it is DOSE_POSSIBLY_INVALID and counted like a slot the gap
+// search demoted. noGapSearch turns this off too.
 //
 // When the last trailing slot is an implied dose, the record whose number
 // implies it is a level-4 dose beyond the series (an in-series or dated
 // record would follow it). The lowest such record carries the reason, with
 // its number, and the implied doses stay counted.
 //
-// The maximum ages of the trailing slots are reported as closeRun does,
-// except that the last slot's record merges its own and the implied slots'
-// into one verdict with its by-today check, so DOSE_INVALID comes before
-// DOSE_AFTER_MAX_AGE and one DOSE_POSSIBLY_INVALID lists every possible
-// check (Q62). When that record is forced, the verdict is demoted.
+// The maximum ages of the trailing slots are reported as closeRun does, except
+// that the last slot's record merges its own and the implied slots' into one
+// verdict with its by-today check, so DOSE_INVALID comes before
+// DOSE_AFTER_MAX_AGE and one DOSE_POSSIBLY_INVALID lists every possible check.
+// When that record is forced, the verdict is demoted.
 func (w *walkResult) checkTrailing(s seriesModel, b birthEnd, today Date, first *Range, pl placement) {
 	from, run := w.tail()
 	if len(run) == 0 {
@@ -1239,10 +1230,9 @@ func (w *walkResult) checkTrailing(s seriesModel, b birthEnd, today Date, first 
 			if lastSlot.dose.id == "" {
 				order = number // the carrier beyond the series
 			}
-			// demote takes the slot's verdict once it is not definite. Only
-			// a slot that now counts is demoted for 0b (Q103): one that a
-			// maximum age still fails definitely keeps that verdict, in the
-			// rescue too.
+			// demote takes the slot's verdict once it is not definite. Only a
+			// slot that now counts is demoted for 0b: one that a maximum age
+			// still fails definitely keeps that verdict, in the rescue too.
 			demote := func(v verdict, checks []Check) {
 				carry.minV, carry.minChecks = v, checks
 				if carry.counted() {
@@ -1257,10 +1247,11 @@ func (w *walkResult) checkTrailing(s seriesModel, b birthEnd, today Date, first 
 					demote(v, checks)
 				}
 			}
-			// The envelope (Q105 (b)): still definite, the check and the gap
-			// search are rerun with the versions' plans added. Not definite
-			// there, the slot is possible, with the envelope's checks (c's
-			// when the envelope passes it): never OK, and no date moves.
+			// The envelope (SAD §5.3 step 5 "Undated predecessor" ("Trailing
+			// slot envelope")): still definite, the check and the gap search
+			// are rerun with the versions' plans added. Not definite there, the
+			// slot is possible, with the envelope's checks (c's when the
+			// envelope passes it): never OK, and no date moves.
 			if carry.minV == verdictDefinite {
 				if env, ok := w.envelope(s, b, today, *lastSlot); ok {
 					gb := w.gapBound(env, b, first, *lastSlot, order)
@@ -1299,9 +1290,9 @@ func (s seriesModel) hasInterval(pos int) bool {
 // the one from from. A dated dose passes the zero gapBound.
 //
 // Each minimum threshold is (anchor + span) − tol, tol the plan's dose rule
-// tolerance in days, at the definite and the possible end alike; behind
-// undated slots it is never before the tolerant chain date itself (issue
-// #29 In scope 6, Q79). With no tolerance this is S4a's check.
+// tolerance in days, at the definite and the possible end alike; behind undated
+// slots it is never before the tolerant chain date itself (issue #29 In scope
+// 6). With no tolerance this is S4a's check.
 //
 // A plan's verdict is the worst of its checks; the dose's verdict is the
 // best over plans (A7). The checks reported are those that reach that
@@ -1322,8 +1313,8 @@ type predecessor struct {
 	chainBest, chainWorst Date
 }
 
-// predecessor returns the predecessor of a dose behind run under s, with
-// the tolerant chain (issue #29 Q90).
+// predecessor returns the predecessor of a dose behind run under s, with the
+// tolerant chain (issue #29).
 func (s seriesModel) predecessor(b birthEnd, from *Range, run []item, first *Range) predecessor {
 	p := predecessor{from: from, run: len(run) > 0}
 	if p.run {
@@ -1382,22 +1373,21 @@ func (s seriesModel) checkWith(pos int, b birthEnd, x Range, pd predecessor, fir
 	return best, checks
 }
 
-// chain returns the earliest dates the last of a run of undated slots can
-// have (EQ8, EQ20b): best starting from from.Lo, worst from from.Hi. Each
-// slot q is on or after the slot before it, and takes the latest of the
-// previous slot + minInterval_q, birth + minAge_q (birth known) and dose 1 +
-// minIntervalFromFirst_q (first set), under the most lenient plan for
-// that slot. A run at the start of the series has no lower bound but the
-// birth date. bounded is false when nothing bounds the last slot (no birth
-// date and no dated dose before the run), so any placement is feasible.
+// chain returns the earliest dates the last of a run of undated slots can have:
+// best starting from from.Lo, worst from from.Hi. Each slot q is on or after
+// the slot before it, and takes the latest of the previous slot +
+// minInterval_q, birth + minAge_q (birth known) and dose 1 +
+// minIntervalFromFirst_q (first set), under the most lenient plan for that
+// slot. A run at the start of the series has no lower bound but the birth date.
+// bounded is false when nothing bounds the last slot (no birth date and no
+// dated dose before the run), so any placement is feasible.
 //
-// With tolerant set, each slot's minInterval, minAge and
-// minIntervalFromFirst terms are lowered by that slot's tolerance, as a
-// dated dose's checks are (check): the chain then says where a recorded
-// dose could lie, so every step-5 use passes true (issue #29 In scope 6,
-// Q79, Q90). Being on or after the slot before is an order, not a minimum,
-// and stays. C_c,k (lastAllowed) computes the next dose's last day and
-// passes false (EQ27).
+// With tolerant set, each slot's minInterval, minAge and minIntervalFromFirst
+// terms are lowered by that slot's tolerance, as a dated dose's checks are
+// (check): the chain then says where a recorded dose could lie, so every step-5
+// use passes true (issue #29 In scope 6). Being on or after the slot before is
+// an order, not a minimum, and stays. C_c,k (lastAllowed) computes the next
+// dose's last day and passes false.
 func (s seriesModel) chain(b birthEnd, from *Range, run []item, first *Range, tolerant bool) (best, worst Date, bounded bool) {
 	if from != nil {
 		best, worst, bounded = from.Lo, from.Hi, true

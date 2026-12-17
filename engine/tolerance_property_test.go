@@ -87,15 +87,15 @@ func capDays(a engine.Assessment) []engine.Reason {
 	})
 }
 
-// TestPropertyToleranceNeverChangesDates (EQ27, P1): a tolerance moves no
-// next-dose date or limit. Each input is evaluated on a tolerance variant
-// of a fixture (minimal-tolerance as it is) and with every tolerance
-// removed. When both count the same records at the same positions in every
-// candidate (ResultViews), every candidate's per-plan earliest dates are
-// equal, and when both results show a next dose its earliest, due and
-// overdue dates and its cap reasons with their last days (from C_c,k) are
-// equal. With the same k only, a first-dose-anchored date can differ: a
-// tolerance can make another record dose 1 (TestToleranceNotMonotoneOverWalk).
+// TestPropertyToleranceNeverChangesDates (P1): a tolerance moves no next-dose
+// date or limit. Each input is evaluated on a tolerance variant of a fixture
+// (minimal-tolerance as it is) and with every tolerance removed. When both
+// count the same records at the same positions in every candidate
+// (ResultViews), every candidate's per-plan earliest dates are equal, and when
+// both results show a next dose its earliest, due and overdue dates and its cap
+// reasons with their last days (from C_c,k) are equal. With the same k only, a
+// first-dose-anchored date can differ: a tolerance can make another record dose
+// 1 (TestToleranceNotMonotoneOverWalk).
 //
 // Random ages seldom reach a maximum age, so a fixture with one
 // (ageLimits) also gets len(limits) × propertyRuns inputs drawn near a

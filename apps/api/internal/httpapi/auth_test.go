@@ -220,9 +220,9 @@ func TestCodeIsStillValidAtNineMinutesFiftyNine(t *testing.T) {
 }
 
 // TestConcurrentFirstRequestsSendOneCode forces two first requests for one
-// email to race to the insert (issue #101, Q275). The test holds a SHARE lock
-// on otp_challenges: both requests' SELECT ... FOR UPDATE pass it and find no
-// row, and both inserts wait for it. Once both wait, the test lets them go. One
+// email to race to the insert (issue #101). The test holds a SHARE lock on
+// otp_challenges: both requests' SELECT ... FOR UPDATE pass it and find no row,
+// and both inserts wait for it. Once both wait, the test lets them go. One
 // insert wins; the other hits the unique index on email_hash, which must give
 // 429 (not 500), and only one code is sent.
 func TestConcurrentFirstRequestsSendOneCode(t *testing.T) {

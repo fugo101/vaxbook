@@ -7,12 +7,12 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// Engine tests of "certainly out of age" from the earliest possible dose
-// dates (PR #31 review, owner decision 2026-11-24): a candidate is certainly
-// out only when it is out even from R.Lo of every imprecise dose date
-// involved, with no EQ20c stand-in date. Otherwise the result is ⚪ with
-// OUT_OF_AGE_UNCERTAIN{numbers} (the positions whose exact date would
-// decide), and no next dose is drawn from R.Lo (P1).
+// Engine tests of "certainly out of age" from the earliest possible dose dates
+// (PR #31 review, owner decision 2026-11-24): a candidate is certainly out only
+// when it is out even from R.Lo of every imprecise dose date involved, with no
+// first-dose stand-in date. Otherwise the result is ⚪ with
+// OUT_OF_AGE_UNCERTAIN{numbers} (the positions whose exact date would decide),
+// and no next dose is drawn from R.Lo (P1).
 
 func outOfAgeUncertain(numbers ...int) engine.Reason {
 	return engine.Reason{Code: engine.ReasonOutOfAgeUncertain, Params: engine.ReasonParams{Numbers: numbers}}
@@ -96,13 +96,13 @@ func TestImpreciseDoseOutOfAgeUncertain(t *testing.T) {
 // TestStandInOutOfAgeUncertain (T4, T5): threeDoseQ with
 // minIntervalFromFirst 5m, birth 2010-01-01, so L = 2024-12-31.
 //   - r1 #1 undated, r2 #2 on 2024-08-28, today 09-01. r2's interval to the
-//     undated r1 is waived → INTERVAL_UNVERIFIABLE{r2, 2}. k = 3, and r2 is
-//     the EQ20c stand-in for dose 1: E = max(r2 + 4w = 09-25, r2 + 5m =
-//     2025-01-28) = 01-28 > L → out. The real dose 1 is earlier than r2 by
-//     an unknown amount, so the stand-in term is dropped from the earliest
-//     possible date: F^lo = max(09-01, 09-25) = 09-25 ≤ L → not certain →
-//     ⚪ [INTERVAL_UNVERIFIABLE{r2, 2}, OUT_OF_AGE_UNCERTAIN{numbers: [1]}],
-//     est. (The branch gave outOfAge.)
+//     undated r1 is waived → INTERVAL_UNVERIFIABLE{r2, 2}. k = 3, and r2 is the
+//     first-dose stand-in for dose 1: E = max(r2 + 4w = 09-25, r2 + 5m =
+//     2025-01-28) = 01-28 > L → out. The real dose 1 is earlier than r2 by an
+//     unknown amount, so the stand-in term is dropped from the earliest
+//     possible date: F^lo = max(09-01, 09-25) = 09-25 ≤ L → not certain → ⚪
+//     [INTERVAL_UNVERIFIABLE{r2, 2}, OUT_OF_AGE_UNCERTAIN{numbers: [1]}], est.
+//     (The branch gave outOfAge.)
 //   - r1 #1 on 2024-07-31 instead: E = max(09-25, 07-31 + 5m = 12-31) =
 //     12-31, Du = max(E, r2 + 1m) = 12-31, O = 2025-01-07; F = 12-31 ≤ L_3 =
 //     L → O lowered to 12-31 → 🟡 {3, 12-31, 12-31, 12-31} with
@@ -381,12 +381,11 @@ func TestOutOfAgeUncertainOnlyDecidingPositions(t *testing.T) {
 	}
 }
 
-// TestOutOfAgeUncertainTwoPlans: a candidate is certain only when every
-// plan is out from the earliest possible dates, so F_c^lo takes the
-// smallest plan earliest date (Q88). In-test series q-1: dose 1 minAge 9y,
-// due birth + 9y; dose 2 in plan a minInterval 4w, in plan b minInterval
-// 8w, both due previous + 1m; maxAgeComplete 15y. Birth 2010-01-15, so L =
-// 2025-01-14; today 2025-01-01.
+// TestOutOfAgeUncertainTwoPlans: a candidate is certain only when every plan is
+// out from the earliest possible dates, so F_c^lo takes the smallest plan
+// earliest date. In-test series q-1: dose 1 minAge 9y, due birth + 9y; dose 2
+// in plan a minInterval 4w, in plan b minInterval 8w, both due previous + 1m;
+// maxAgeComplete 15y. Birth 2010-01-15, so L = 2025-01-14; today 2025-01-01.
 //   - r1 in 2024-12: plan a E = 12-31 + 4w = 2025-01-28, plan b E = 12-31 +
 //     8w = 2025-02-25; F = 01-28 > L → out. From R.Lo: plan a 12-01 + 4w =
 //     12-29, plan b 12-01 + 8w = 2025-01-26 > L; F^lo = max(01-01, 12-29) =

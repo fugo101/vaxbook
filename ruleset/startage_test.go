@@ -37,11 +37,11 @@ func bracketSeries(t *testing.T, id, product, min, max string, minAges ...string
 	return sr
 }
 
-// TestValidateStartAge covers the S3b checks of start-age brackets (SAD
-// §5.2, EQ26, issue #23): START_AGE_EMPTY, START_AGE_REQUIRED,
-// START_AGE_OVERLAP and the two dose-1 Warns, with the conservative span
-// comparison (a month counts 31 days on the side that must be smaller and
-// 28 days on the other, unless both sides are in one unit family).
+// TestValidateStartAge covers the S3b checks of start-age brackets (SAD §5.2,
+// issue #23): START_AGE_EMPTY, START_AGE_REQUIRED, START_AGE_OVERLAP and the
+// two dose-1 Warns, with the conservative span comparison (a month counts 31
+// days on the side that must be smaller and 28 days on the other, unless both
+// sides are in one unit family).
 func TestValidateStartAge(t *testing.T) {
 	t.Parallel()
 	problem := func(sev Severity, code ProblemCode, path string, params ProblemParams) Problem {
@@ -194,9 +194,9 @@ func TestValidateStartAge(t *testing.T) {
 			reject(InvalidValue, "/series/0/startAge/min", ProblemParams{Value: Span{N: 1000, Unit: Years}.String()}),
 			warn(FirstDoseMinAgeDiffers, "/series/1/plans/0/doses/0/minAge", ProblemParams{ID: "a"}),
 		}},
-		// FIRST_DOSE_MIN_AGE_ABOVE_REACH (issue #95, Q239–Q242): dose 1's
-		// minAge in every plan of a bracket above another of its group is
-		// at most its min and, on each day, at most where its reach starts.
+		// FIRST_DOSE_MIN_AGE_ABOVE_REACH (issue #95): dose 1's minAge in every
+		// plan of a bracket above another of its group is at most its min and,
+		// on each day, at most where its reach starts.
 		{"above reach: the issue's shape (xcn)", func(t *testing.T) s {
 			return s{bracketSeries(t, "c", "", "P0D", "P12M", "P12M"), bracketSeries(t, "u", "", "P12M", "", "P18M")}
 		}, []Problem{
@@ -390,16 +390,15 @@ func TestSpanComparison(t *testing.T) {
 	}
 }
 
-// TestValidateDuePastBracketMax: the DUE_PAST_BRACKET_MAX Warn (issue #63;
-// kept after #46 as an authoring hint, Q135 (a), Q147). A bracket's dose-1
-// due date (birth + offset) or overdue date (+ max(buffer, 7 days)) can lie
-// at or past its max, and a bracket certainly above it in the same product group, of a
-// series whose window overlaps, has its own maxAgeStart or maxAgeComplete.
-// "Certainly before" subtracts the common unit family first: with offset
-// and max in one family, k = max − offset must be positive and the grace
-// and the buffer each certainly below k; otherwise offset + add is compared
-// with max by the 31/28 rule. id is the first such series in rule-set
-// order.
+// TestValidateDuePastBracketMax: the DUE_PAST_BRACKET_MAX Warn (issue #63; kept
+// after #46 as an authoring hint). A bracket's dose-1 due date (birth + offset)
+// or overdue date (+ max(buffer, 7 days)) can lie at or past its max, and a
+// bracket certainly above it in the same product group, of a series whose
+// window overlaps, has its own maxAgeStart or maxAgeComplete. "Certainly
+// before" subtracts the common unit family first: with offset and max in one
+// family, k = max − offset must be positive and the grace and the buffer each
+// certainly below k; otherwise offset + add is compared with max by the 31/28
+// rule. id is the first such series in rule-set order.
 func TestValidateDuePastBracketMax(t *testing.T) {
 	t.Parallel()
 	span := func(t *testing.T, s string) *Span {

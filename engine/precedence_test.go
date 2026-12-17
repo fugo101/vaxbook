@@ -157,12 +157,12 @@ func TestDoctorAdvisedAgainst(t *testing.T) {
 	checkAssessment(t, pick(t, historyOutput(t, e, in), "rota"), acknowledgedAt("rota", nil, false, outOfAge, advised))
 }
 
-// TestLevelFiveCutOff (In scope 7, EQ23): an "unknown" history declaration
-// of hepb (Du 02-01) masks a milestone due strictly before createdAt; a
-// dose record wins over the declaration. With hepb r1 02-01 (≥ E 01-29,
-// counted): dose 2 E = r1 + 4w = 03-01, Du = max(E, b + 2m = 03-01) =
-// 03-01, O = 03-08 → 🔴. The createdAt 06-01 run discriminates: without the
-// record rule, Du 03-01 < 06-01 would give DECLARED_UNKNOWN.
+// TestLevelFiveCutOff (In scope 7): an "unknown" history declaration of hepb
+// (Du 02-01) masks a milestone due strictly before createdAt; a dose record
+// wins over the declaration. With hepb r1 02-01 (≥ E 01-29, counted): dose 2 E
+// = r1 + 4w = 03-01, Du = max(E, b + 2m = 03-01) = 03-01, O = 03-08 → 🔴. The
+// createdAt 06-01 run discriminates: without the record rule, Du 03-01 < 06-01
+// would give DECLARED_UNKNOWN.
 func TestLevelFiveCutOff(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-history")
@@ -209,11 +209,10 @@ func TestOptionTwoYieldsToRecords(t *testing.T) {
 	checkPending(t, out)
 }
 
-// TestOptionTwoAdultStage (In scope 7, EQ13, SAD §5.3 step 10 layer 6):
-// forgotChildhood masks only milestones of childhood-stage series. One
-// generic series late-1, one dose with min age 9y at 9y; birth 2015-01-01,
-// today 2026-01-01: E = Du = 2024-01-01, O = 2024-01-08 → 🔴. Aged 11, so no
-// variant.
+// TestOptionTwoAdultStage (In scope 7, SAD §5.3 step 10 layer 6):
+// forgotChildhood masks only milestones of childhood-stage series. One generic
+// series late-1, one dose with min age 9y at 9y; birth 2015-01-01, today
+// 2026-01-01: E = Du = 2024-01-01, O = 2024-01-08 → 🔴. Aged 11, so no variant.
 func TestOptionTwoAdultStage(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -556,15 +555,14 @@ func TestHistoryLayersAfterLaterRuns(t *testing.T) {
 	checkPending(t, out, "ed", "gone")
 }
 
-// TestHistoryLayersAnyRunDue (issue #55, Q131 (a); the layer-7 twin of the
-// golden not-entered-before-later-run, which needs a disease with no dose
-// record: a dose record wins over layer 7, SAD §5.3 step 10 layer 7). Layers
-// 6 and 7 mask a milestone that is before the cut-off under the rules of any
-// run: today's run's due date, a joined later run's or the merged one.
-// In-test snapshot of disease q: t-2025 (until 2026-01-01; one dose minAge
-// 6w due birth + 2m) and t-2026 (from then; one dose minAge 6w due birth +
-// 3m). Birth 2025-10-26, day (6w@b = 12-07, 2m@b = 12-26, 3m@b =
-// 2026-01-26), no dose, today 2025-12-31.
+// TestHistoryLayersAnyRunDue (issue #55; the layer-7 twin of the golden
+// not-entered-before-later-run, which needs a disease with no dose record: a
+// dose record wins over layer 7, SAD §5.3 step 10 layer 7). Layers 6 and 7 mask
+// a milestone that is before the cut-off under the rules of any run: today's
+// run's due date, a joined later run's or the merged one. In-test snapshot of
+// disease q: t-2025 (until 2026-01-01; one dose minAge 6w due birth + 2m) and
+// t-2026 (from then; one dose minAge 6w due birth + 3m). Birth 2025-10-26, day
+// (6w@b = 12-07, 2m@b = 12-26, 3m@b = 2026-01-26), no dose, today 2025-12-31.
 //   - Today's run (t-2025): E = 12-07, Du = 12-26, O = 2026-01-02. B =
 //     01-01 ∈ (12-31, 01-02] → the run at B (t-2026): E_B = 12-07, Du_B =
 //     01-26, O_B = 02-02, clean, k = 1. Merge: Du\* = 01-26, O\* = 02-02;
@@ -608,13 +606,13 @@ func TestHistoryLayersAnyRunDue(t *testing.T) {
 	checkPending(t, out, "q")
 }
 
-// TestHistoryLayersJoinedRunDue (issue #55, Q131 (a); #53 Fix: "a later run
-// can also move the due date earlier"): layers 6 and 7 count a joined later
-// run's own due date, even when it is before both today's run's and the
-// shown one. TestHistoryLayersAnyRunDue's snapshot with the two due offsets
-// swapped: t-2025 (until 2026-01-01; one dose minAge 6w due birth + 3m) and
-// t-2026 (from then; one dose minAge 6w due birth + 2m). Birth 2025-10-26,
-// day, no dose, today 2025-12-31.
+// TestHistoryLayersJoinedRunDue (issue #55; #53 Fix: "a later run can also move
+// the due date earlier"): layers 6 and 7 count a joined later run's own due
+// date, even when it is before both today's run's and the shown one.
+// TestHistoryLayersAnyRunDue's snapshot with the two due offsets swapped:
+// t-2025 (until 2026-01-01; one dose minAge 6w due birth + 3m) and t-2026 (from
+// then; one dose minAge 6w due birth + 2m). Birth 2025-10-26, day, no dose,
+// today 2025-12-31.
 //   - Today's run (t-2025): E = 12-07, Du = 2026-01-26, O = 02-02. B = 01-01
 //     ∈ (12-31, 02-02] → the run at B (t-2026): E_B = 12-07, Du_B = 2025-12-26,
 //     O_B = 2026-01-02; at B it is 🟠 (B < O_B), clean, k = 1, so it joins.
@@ -666,16 +664,16 @@ func TestHistoryLayersJoinedRunDue(t *testing.T) {
 	checkPending(t, off)
 }
 
-// TestHistoryLayersFailedMergeRun (issue #53 Fix, Q131 (a)): when the merge
-// fails (SAD §5.3 step 7 "Otherwise"), a later run that joined before the
-// failing one still counts for layer 3 (its series) and layers 6 and 7 (its
-// due date). TestLaterRunKeyBothPending's snapshot with s-old due birth +
-// 102w: g-2025 (until 2026-01-01; one dose minAge 6w due birth + 2y); from
-// 2026-01-01 to 2026-01-05 s-young [6w, 2y) (due birth + 2y) and s-old [2y,
-// —) (due birth + 102w); nothing from 2026-01-05. Birth 2024-01-01, day
-// (6w@b = 2024-02-12, 102w@b = 2025-12-15), no dose, today 2025-12-16
-// (one day after Du_B, so that the cut-offs below are today: issue #62
-// reads a cut-off after today as today).
+// TestHistoryLayersFailedMergeRun (issue #53 Fix): when the merge fails (SAD
+// §5.3 step 7 "Otherwise"), a later run that joined before the failing one
+// still counts for layer 3 (its series) and layers 6 and 7 (its due date).
+// TestLaterRunKeyBothPending's snapshot with s-old due birth + 102w: g-2025
+// (until 2026-01-01; one dose minAge 6w due birth + 2y); from 2026-01-01 to
+// 2026-01-05 s-young [6w, 2y) (due birth + 2y) and s-old [2y, —) (due birth +
+// 102w); nothing from 2026-01-05. Birth 2024-01-01, day (6w@b = 2024-02-12,
+// 102w@b = 2025-12-15), no dose, today 2025-12-16 (one day after Du_B, so that
+// the cut-offs below are today: issue #62 reads a cut-off after today as
+// today).
 //   - Today's run (g-2025): E = 2024-02-12, Du = 2026-01-01, O = 01-08.
 //     The run at 01-01 (age 2y at B → s-old): Du_B = 2025-12-15, clean, k =
 //     1, so it joins. The run at 01-05 has no series → the merge fails → ⚪
@@ -732,15 +730,14 @@ func TestHistoryLayersFailedMergeRun(t *testing.T) {
 	checkPending(t, off)
 }
 
-// TestHistoryLayersCappedDue (issue #50, from PR #48; issue #62): layers 6
-// and 7 compare the shown, capped due date with the cut-off, strictly
-// (SAD §5.3 step 10 layers 6 and 7). A cap only lowers a due date, and a
-// lowered due date is never before today, so a cut-off in (capped Du,
-// uncapped Du] lies after today. Issue #62 (Q133 (a)) reads a
-// historyStatusAt or a createdAt after today as today, so a capped due date
-// is never masked: each case pairs a cut-off in (capped Du, uncapped Du],
-// which before #62 masked, with its mirror at the boundary, cut-off = capped
-// Du, and both now show the result unchanged.
+// TestHistoryLayersCappedDue (issue #50, from PR #48; issue #62): layers 6 and
+// 7 compare the shown, capped due date with the cut-off, strictly (SAD §5.3
+// step 10 layers 6 and 7). A cap only lowers a due date, and a lowered due date
+// is never before today, so a cut-off in (capped Du, uncapped Du] lies after
+// today. Issue #62 reads a historyStatusAt or a createdAt after today as today,
+// so a capped due date is never masked: each case pairs a cut-off in (capped
+// Du, uncapped Du], which before #62 masked, with its mirror at the boundary,
+// cut-off = capped Du, and both now show the result unchanged.
 //
 // No later runs. Series c of disease q (generic, childhood, maxAgeComplete
 // 2y; one dose minAge 1y due birth + 3y). Birth 2024-03-01, day, no dose,
@@ -849,15 +846,14 @@ func TestOptionTwoMixedStages(t *testing.T) {
 		unknownAt("late", []string{"late-adult", "late-child"}, false, safest("", "late-adult", "pl", "late-child"), forgot))
 }
 
-// TestFutureDayReadAsToday (#62, Q133 (a)): a historyStatusAt, a
-// declaration createdAt or a pregnancy setAt after today is read as today.
-// The true day is at most today, so this masks at least as much as the
-// true day would (P1). Each row's output equals the output of the same
-// input with the member set to today, and shows the hand-derived fact that
-// reading the future day as given would lose (golden README, #62 goldens).
-// The "setAt after dueDate" row is pregnant with dueDate before setAt, both
-// after today: setAt is then read as today ≤ dueDate, with no special
-// handling.
+// TestFutureDayReadAsToday (#62): a historyStatusAt, a declaration createdAt or
+// a pregnancy setAt after today is read as today. The true day is at most
+// today, so this masks at least as much as the true day would (P1). Each row's
+// output equals the output of the same input with the member set to today, and
+// shows the hand-derived fact that reading the future day as given would lose
+// (golden README, #62 goldens). The "setAt after dueDate" row is pregnant with
+// dueDate before setAt, both after today: setAt is then read as today ≤
+// dueDate, with no special handling.
 //
 // The "today − 1" rows pin the day read at exactly today, not earlier: a
 // milestone or a live dose falls on the one day that only today's reading
@@ -999,9 +995,9 @@ func TestValidateHistoryInputs(t *testing.T) {
 		{"status day out of range", []func(*engine.Input){status(engine.HistoryNotFinished),
 			func(in *engine.Input) { in.Profile.HistoryStatusAt = mustDate(t, "1899-12-31") }},
 			problem(engine.OutOfRange, "/profile/historyStatusAt", engine.ProblemParams{})},
-		// A well-formed disease ID the snapshot lacks is ignored, as an
-		// unknown suspension ID is (#62, Q133 (a), F11.5); one that is not
-		// an ID is still UNKNOWN_DISEASE (the schema's Id pattern).
+		// A well-formed disease ID the snapshot lacks is ignored, as an unknown
+		// suspension ID is (#62, F11.5); one that is not an ID is still
+		// UNKNOWN_DISEASE (the schema's Id pattern).
 		{"declaration of a disease the snapshot lacks", []func(*engine.Input){declare(decl("nope", engine.DeclaredDeclined, "2026-07-01", ""))}, nil},
 		// An ignored declaration still has its other members checked (#62
 		// A1 Default): one per disease, createdAt, until with postponedUntil.

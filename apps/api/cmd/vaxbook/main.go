@@ -44,8 +44,8 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	// Before the database: a snapshot that does not load, or an illustrative
-	// one in prod, stops the binary as a refused mailer does (Q221).
+	// Load and validate the snapshot before opening the database. Only dev
+	// permits an illustrative snapshot (SAD §5.8 "Delivery to the browser").
 	rules, err := rulesource.Embedded(cfg.Env)
 	if err != nil {
 		return err

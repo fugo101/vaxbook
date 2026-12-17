@@ -1,10 +1,9 @@
 package engine_test
 
-// Issue #82: the series and rules of later runs reach layers 3 and 6 (SAD
-// §5.3 steps 7, 8 and 10; Q165–Q167, Q183–Q187, Q190). Issue #97: so do the
-// extraDose rules a later run applies at its boundary (Q254–Q257). Rule and
-// series windows are in-test variants so the fixtures and goldens stay
-// unchanged (Q157).
+// Issue #82: the series and rules of later runs reach layers 3 and 6 (SAD §5.3
+// steps 7, 8 and 10). Issue #97: so do the extraDose rules a later run applies
+// at its boundary. Rule and series windows are in-test variants so the fixtures
+// and goldens stay unchanged.
 
 import (
 	"reflect"
@@ -66,19 +65,18 @@ func reissuedPrimary(t *testing.T, id, cut string) func(*ruleset.Snapshot) {
 	}
 }
 
-// TestBoosterSuccessorRuleSuspended (step 8 "Later segments" and step 10
-// layer 3; Q166, Q185): with last dose 2024-06-01 today's rule gives dose
-// 5 at E = 2029-06-01, Du = max(E, last + 10y) = 2034-06-01 and O =
-// 2034-06-08. The 2028-01-01 boundary is in (today, O]; the run there
-// (identical tetanus-booster-2) gives the same dose and dates, so it
-// agrees, and layer 3 now reads its rule as applied and its series
-// [tetanus-primary]: suspending the successor makes the booster ⚪
-// SUSPENDED as suspending today's rule does, and as it does once the
-// successor is in effect (today 2028-01-02). With a second split at
-// 2030-01-01 to P20Y (tetanus-booster-2-2) the run there gives Du =
-// max(2029-06-01, 2024-06-01 + 20y) = 2044-06-01, so the check fails with
-// RULE_CHANGE_PENDING after the booster's reasons; the 2028 run agreed
-// before it, so its rule is still read (Q185), the failing one's is not.
+// TestBoosterSuccessorRuleSuspended (step 8 "Later segments" and step 10 layer
+// 3): with last dose 2024-06-01 today's rule gives dose 5 at E = 2029-06-01, Du
+// = max(E, last + 10y) = 2034-06-01 and O = 2034-06-08. The 2028-01-01 boundary
+// is in (today, O]; the run there (identical tetanus-booster-2) gives the same
+// dose and dates, so it agrees, and layer 3 now reads its rule as applied and
+// its series [tetanus-primary]: suspending the successor makes the booster ⚪
+// SUSPENDED as suspending today's rule does, and as it does once the successor
+// is in effect (today 2028-01-02). With a second split at 2030-01-01 to P20Y
+// (tetanus-booster-2-2) the run there gives Du = max(2029-06-01, 2024-06-01 +
+// 20y) = 2044-06-01, so the check fails with RULE_CHANGE_PENDING after the
+// booster's reasons; the 2028 run agreed before it, so its rule is still read,
+// the failing one's is not.
 func TestBoosterSuccessorRuleSuspended(t *testing.T) {
 	t.Parallel()
 	in, shown := datedBoosterInput(t), datedBoosterAssessment(t)
@@ -114,15 +112,15 @@ func TestBoosterSuccessorRuleSuspended(t *testing.T) {
 	}
 }
 
-// TestBoosterLaterSeriesSuspended (step 8 "Later segments" and step 10
-// layer 3; Q166): tetanus-primary ends 2028-01-01 and its identical copy
-// tetanus-primary-2028 follows, with tetanus-booster-2 after the copy. The
-// run at 2028-01-01 counts t1–t3 under the copy, so its booster gives the
-// same dose 5 and dates (2029-06-01, 2034-06-01, 2034-06-08) and agrees;
-// layer 3 reads its rule and its series [tetanus-primary-2028]. The copy
-// is a Q109 twin of tetanus-primary, but the booster check runs at every
-// boundary in (today, O] without the identical-segment skip (Q155), so
-// this also covers a twin pair on the booster path.
+// TestBoosterLaterSeriesSuspended (step 8 "Later segments" and step 10 layer
+// 3): tetanus-primary ends 2028-01-01 and its identical copy
+// tetanus-primary-2028 follows, with tetanus-booster-2 after the copy. The run
+// at 2028-01-01 counts t1–t3 under the copy, so its booster gives the same dose
+// 5 and dates (2029-06-01, 2034-06-01, 2034-06-08) and agrees; layer 3 reads
+// its rule and its series [tetanus-primary-2028]. The copy is an unchanged twin
+// of tetanus-primary, but the booster check runs at every boundary in (today,
+// O] without the identical-segment skip, so this also covers a twin pair on the
+// booster path.
 func TestBoosterLaterSeriesSuspended(t *testing.T) {
 	t.Parallel()
 	in, shown := datedBoosterInput(t), datedBoosterAssessment(t)
@@ -146,17 +144,17 @@ func TestBoosterLaterSeriesSuspended(t *testing.T) {
 	}
 }
 
-// TestHistoryBoosterSuccessorSuspended (step 8 "Series ⚪ from the
-// history" and step 10 layer 3; Q184): the 45-year-old with no record and
-// historyStatus notFinished gets the history booster number 3 + 1 = 4 with
-// E = Du = 2026-06-15 and O = 06-22. 06-20 is in (06-15, 06-22]: the check
-// reads segment 06-20's run for this birth date (no record: its no-dose
-// choice, [tetanus-primary] when only the rule is split, [tetanus-primary-2]
-// when the series is re-issued too), whose treatAsDue rule has the same
-// overdue date and whose afterSeries is chosen with 3 doses, so number 4
-// holds. Its rule and series now reach layer 3: the suspended item is ⚪
-// with [BOOSTER_DUE, SUSPENDED] (step 8 dropped the history code) and
-// leaves the pending list; flu stays pending. A cut on 06-23 is after O.
+// TestHistoryBoosterSuccessorSuspended (step 8 "Series ⚪ from the history" and
+// step 10 layer 3): the 45-year-old with no record and historyStatus
+// notFinished gets the history booster number 3 + 1 = 4 with E = Du =
+// 2026-06-15 and O = 06-22. 06-20 is in (06-15, 06-22]: the check reads segment
+// 06-20's run for this birth date (no record: its no-dose choice,
+// [tetanus-primary] when only the rule is split, [tetanus-primary-2] when the
+// series is re-issued too), whose treatAsDue rule has the same overdue date and
+// whose afterSeries is chosen with 3 doses, so number 4 holds. Its rule and
+// series now reach layer 3: the suspended item is ⚪ with [BOOSTER_DUE,
+// SUSPENDED] (step 8 dropped the history code) and leaves the pending list; flu
+// stays pending. A cut on 06-23 is after O.
 func TestHistoryBoosterSuccessorSuspended(t *testing.T) {
 	t.Parallel()
 	in, shown := goldenInput(t, "booster-treat-as-due-adult-not-entered"), historyBoosterShown(t)
@@ -189,20 +187,19 @@ func TestHistoryBoosterSuccessorSuspended(t *testing.T) {
 	}
 }
 
-// TestHistoryBoosterDoubtSeriesSuspended (step 3 A3, step 8 and step 10
-// layer 3; Q168, amended Q184 and Q190): tetanus-d is a copy of
-// tetanus-primary for catalog product tx from 2026-06-20 with maxAgeComplete
-// 45y. Today's segment has only tetanus-primary, so every evaluated birth
-// date gets the history booster (number 4, O 06-22; at 1981-12-31 the
-// person is 44, certainly an adult). The run at 06-20 (no record: the
-// no-dose result there) has tetanus-primary and tetanus-d, whose last day
-// is b + 45y − 1d: at 1981-01-01 that is 2025-12-31 < 06-20, certainly
-// out; at 1981-12-31 it is 2026-12-30, so it is kept for that exact date,
-// and over the year 1981 the limit from b_old removes it at the 12-31 end
-// but not certainly: it is that run's A3 doubt series (Q108). afterSeries
-// tetanus-primary is in the run's series with 3 doses at both ends, so the
-// booster holds, the ends agree, and layer 3 reads each run's series and
-// doubt series: the year range is ⚪ like its day 1981-12-31.
+// TestHistoryBoosterDoubtSeriesSuspended (step 3 A3, step 8 and step 10 layer
+// 3): tetanus-d is a copy of tetanus-primary for catalog product tx from
+// 2026-06-20 with maxAgeComplete 45y. Today's segment has only tetanus-primary,
+// so every evaluated birth date gets the history booster (number 4, O 06-22; at
+// 1981-12-31 the person is 44, certainly an adult). The run at 06-20 (no
+// record: the no-dose result there) has tetanus-primary and tetanus-d, whose
+// last day is b + 45y − 1d: at 1981-01-01 that is 2025-12-31 < 06-20, certainly
+// out; at 1981-12-31 it is 2026-12-30, so it is kept for that exact date, and
+// over the year 1981 the limit from b_old removes it at the 12-31 end but not
+// certainly: it is that run's A3 doubt series. afterSeries tetanus-primary is
+// in the run's series with 3 doses at both ends, so the booster holds, the ends
+// agree, and layer 3 reads each run's series and doubt series: the year range
+// is ⚪ like its day 1981-12-31.
 func TestHistoryBoosterDoubtSeriesSuspended(t *testing.T) {
 	t.Parallel()
 	e := ruleVariant(t, "illustrative-boosters", func(s *ruleset.Snapshot) {
@@ -252,13 +249,13 @@ func twinSnapshot(t *testing.T) *ruleset.Snapshot {
 	return oneDiseaseSnapshot(nil, ws(t, v("v-2025"), "", "2026-01-01", "", ""), ws(t, v("v-2026"), "2026-01-01", "", "", ""))
 }
 
-// TestSuspensionOverTwinSeries (step 7 "Which boundaries" and step 10 layer
-// 3; Q165, Q183): birth 2025-08-28, d1 2025-11-30 (b + 6w = 10-09, valid).
-// Dose 2: E = 11-30 + 4w = 2025-12-28, Du = 11-30 + 2m = 2026-01-30, O =
-// 02-06; today 12-31 ≥ E → 🟠. B = 2026-01-01 is in (today, O], but the
-// segments are twins, so the series later runs skip it and make no run
-// (Q109, unchanged); the twin of today's v-2025 there is v-2026, which
-// produces the shown dates from B on and now reaches layer 3.
+// TestSuspensionOverTwinSeries (step 7 "Which boundaries" and step 10 layer 3):
+// birth 2025-08-28, d1 2025-11-30 (b + 6w = 10-09, valid). Dose 2: E = 11-30 +
+// 4w = 2025-12-28, Du = 11-30 + 2m = 2026-01-30, O = 02-06; today 12-31 ≥ E →
+// 🟠. B = 2026-01-01 is in (today, O], but the segments are twins, so the series
+// later runs skip it and make no run (unchanged); the twin of today's v-2025
+// there is v-2026, which produces the shown dates from B on and now reaches
+// layer 3.
 func TestSuspensionOverTwinSeries(t *testing.T) {
 	t.Parallel()
 	e := newEngine(t, twinSnapshot(t))
@@ -289,18 +286,17 @@ func TestSuspensionOverTwinSeries(t *testing.T) {
 	})
 }
 
-// TestSuspensionOverTwinAfterRun (step 7 "Which boundaries" and "Merge",
-// step 10 layer 3; Q165, Q183): birth 2025-10-26, no dose, today
-// 2025-12-31. On P, today's t-2025 gives E = 2025-12-07, Du = 2026-01-26,
-// O = 02-02. The run at 01-01 (t-2026: Du_B = 12-26, O_B = 01-02; 🟠,
-// clean, k = 1) joins (as in TestHistoryLayersJoinedRunDue). 01-15 is a
-// twin boundary, skipped; the twin there of the joined run's t-2026 is
-// t-2026-copy (the twins of the series that hold the result before the
-// boundary, here the joined run's). On F, 01-01 is a twin boundary
-// (t-2025-copy noted) and 01-15 has no series, so the run there is ⚪, the
-// merge fails and the result is ⚪ RULE_CHANGE_PENDING; the twin noted
-// before the failing run is still read, as a joined run is (SAD step 7
-// "Merge": the Otherwise result carries both too).
+// TestSuspensionOverTwinAfterRun (step 7 "Which boundaries" and "Merge", step
+// 10 layer 3): birth 2025-10-26, no dose, today 2025-12-31. On P, today's
+// t-2025 gives E = 2025-12-07, Du = 2026-01-26, O = 02-02. The run at 01-01
+// (t-2026: Du_B = 12-26, O_B = 01-02; 🟠, clean, k = 1) joins (as in
+// TestHistoryLayersJoinedRunDue). 01-15 is a twin boundary, skipped; the twin
+// there of the joined run's t-2026 is t-2026-copy (the twins of the series that
+// hold the result before the boundary, here the joined run's). On F, 01-01 is a
+// twin boundary (t-2025-copy noted) and 01-15 has no series, so the run there
+// is ⚪, the merge fails and the result is ⚪ RULE_CHANGE_PENDING; the twin noted
+// before the failing run is still read, as a joined run is (SAD step 7 "Merge":
+// the Otherwise result carries both too).
 func TestSuspensionOverTwinAfterRun(t *testing.T) {
 	t.Parallel()
 	ch := ruleset.Childhood
@@ -339,14 +335,13 @@ func TestSuspensionOverTwinAfterRun(t *testing.T) {
 	}
 }
 
-// TestSuspensionOverTwinOnlyProducer (step 10 layer 3; Q183, F11.8 "only
-// the items that series produced"): x ([6w, 2y), due b + 2y) and y ([2y,
-// —), due b + 30m) are both re-issued unchanged on 2026-01-03. Birth
-// 2024-01-01, no dose, today 2025-12-29: the bracket [6w, 2y) chooses x,
-// 🟠 {1, 2024-02-12, 2026-01-01, 2026-01-08} (as in
-// TestLaterRunIdenticalSegments). 01-03 is a twin boundary in (today, O],
-// skipped; only x's twin x-copy joins. Suspending y-copy changes nothing,
-// as suspending y on the windowless snapshot changes nothing.
+// TestSuspensionOverTwinOnlyProducer (step 10 layer 3, F11.8 "only the items
+// that series produced"): x ([6w, 2y), due b + 2y) and y ([2y, —), due b + 30m)
+// are both re-issued unchanged on 2026-01-03. Birth 2024-01-01, no dose, today
+// 2025-12-29: the bracket [6w, 2y) chooses x, 🟠 {1, 2024-02-12, 2026-01-01,
+// 2026-01-08} (as in TestLaterRunIdenticalSegments). 01-03 is a twin boundary
+// in (today, O], skipped; only x's twin x-copy joins. Suspending y-copy changes
+// nothing, as suspending y on the windowless snapshot changes nothing.
 func TestSuspensionOverTwinOnlyProducer(t *testing.T) {
 	t.Parallel()
 	x, y := stagedSeries(t, "x", "P2Y", ruleset.Childhood), stagedSeries(t, "y", "P30M", ruleset.Childhood)
@@ -403,23 +398,22 @@ func zFirstDay(t *testing.T) engine.Assessment {
 	return a
 }
 
-// TestSuspensionOverTwinOfDoubtSeries (steps 3, 4 and 7, step 10 layer 3;
-// Q108, Q168, amended Q183): z-a (product za, maxAgeComplete 20y) and z-b
-// (zb, 25y) are both re-issued unchanged on 2039-06-01. Birth year 2019
-// evaluates 2019-01-01 and 2019-12-31 (no bracket, one sub-range). At
-// 01-01 z-a's last day 2038-12-31 is before today, so A3 removes it
-// certainly; z-b gives E = 2037-01-01, Du = 2039-07-01, O = 07-08. At 12-31
-// z-a is removed by the limit from b_old but its own last day 2039-12-30
-// is not before today, so it is the A3 doubt series there; z-b gives E =
-// 2037-12-31, Du = 2040-06-30, O = 2040-07-07. The ends agree (no run
-// made), the latest is shown and layer 3 reads both ends' series and the
-// doubt series (Q168). 2039-06-01 is a twin boundary in (today, O] at both
-// ends, so no run is made; the series that hold the result before it are
-// z-b and, at 12-31, the doubt series z-a, so z-a-copy and z-b-copy join.
-// At the exact date 2019-12-31 z-a is kept, so both series are candidates
-// and z-a's last day for dose 1, 2039-12-30 − 4w = 2039-12-02, caps Du and
-// O; z-a's twin is read there too, so the range is ⚪ like that day. At
-// the exact date 2019-01-01 neither z-a nor its copy produced the item.
+// TestSuspensionOverTwinOfDoubtSeries (steps 3, 4 and 7, step 10 layer 3): z-a
+// (product za, maxAgeComplete 20y) and z-b (zb, 25y) are both re-issued
+// unchanged on 2039-06-01. Birth year 2019 evaluates 2019-01-01 and 2019-12-31
+// (no bracket, one sub-range). At 01-01 z-a's last day 2038-12-31 is before
+// today, so A3 removes it certainly; z-b gives E = 2037-01-01, Du = 2039-07-01,
+// O = 07-08. At 12-31 z-a is removed by the limit from b_old but its own last
+// day 2039-12-30 is not before today, so it is the A3 doubt series there; z-b
+// gives E = 2037-12-31, Du = 2040-06-30, O = 2040-07-07. The ends agree (no run
+// made), the latest is shown and layer 3 reads both ends' series and the doubt
+// series. 2039-06-01 is a twin boundary in (today, O] at both ends, so no run
+// is made; the series that hold the result before it are z-b and, at 12-31, the
+// doubt series z-a, so z-a-copy and z-b-copy join. At the exact date 2019-12-31
+// z-a is kept, so both series are candidates and z-a's last day for dose 1,
+// 2039-12-30 − 4w = 2039-12-02, caps Du and O; z-a's twin is read there too, so
+// the range is ⚪ like that day. At the exact date 2019-01-01 neither z-a nor
+// its copy produced the item.
 func TestSuspensionOverTwinOfDoubtSeries(t *testing.T) {
 	t.Parallel()
 	za, zb := zSeries(t, "z-a", "za", "P20Y"), zSeries(t, "z-b", "zb", "P25Y")
@@ -448,19 +442,18 @@ func TestSuspensionOverTwinOfDoubtSeries(t *testing.T) {
 	}
 }
 
-// TestSuspensionOverJoinedRunDoubtSeries (steps 3, 4 and 7, step 10 layer
-// 3; Q108, Q131 (a), amended Q190): z-a starts 2039-06-01 and z-b is
-// unbounded, so today's segment has only z-b and both ends of birth year
-// 2019 show z-b's dates as in TestSuspensionOverTwinOfDoubtSeries.
-// 2039-06-01 is in (today, O] at both ends and the segments differ, so
-// each end runs there. At 01-01 z-a's last day 2038-12-31 is before B:
-// removed certainly. At 12-31 z-a is removed by the limit from b_old but
-// not certainly: it is the run's own A3 doubt series. Both runs keep only
-// z-b, are clean with k = 1 and join, and the ends agree (same ranKey).
-// Layer 3 now reads the joined run's doubt series too. At the exact date
-// 2019-12-31 the run at B keeps z-a and z-b; z-a offers za, not a shown
-// product, so it does not cap the merged dates (no dose given, Q124 (a))
-// and z-a joins laterSeries (Q131 (a)): that day is ⚪, and so is the year.
+// TestSuspensionOverJoinedRunDoubtSeries (steps 3, 4 and 7, step 10 layer 3):
+// z-a starts 2039-06-01 and z-b is unbounded, so today's segment has only z-b
+// and both ends of birth year 2019 show z-b's dates as in
+// TestSuspensionOverTwinOfDoubtSeries. 2039-06-01 is in (today, O] at both ends
+// and the segments differ, so each end runs there. At 01-01 z-a's last day
+// 2038-12-31 is before B: removed certainly. At 12-31 z-a is removed by the
+// limit from b_old but not certainly: it is the run's own A3 doubt series. Both
+// runs keep only z-b, are clean with k = 1 and join, and the ends agree (same
+// ranKey). Layer 3 now reads the joined run's doubt series too. At the exact
+// date 2019-12-31 the run at B keeps z-a and z-b; z-a offers za, not a shown
+// product, so it does not cap the merged dates (no dose given) and z-a joins
+// laterSeries: that day is ⚪, and so is the year.
 func TestSuspensionOverJoinedRunDoubtSeries(t *testing.T) {
 	t.Parallel()
 	za, zb := zSeries(t, "z-a", "za", "P20Y"), zSeries(t, "z-b", "zb", "P25Y")
@@ -490,17 +483,16 @@ func TestSuspensionOverJoinedRunDoubtSeries(t *testing.T) {
 	})
 }
 
-// TestHistoryLayersJoinedRunStage (step 10 layer 6 option 2; #55, Q167):
-// L(a, b) has t-2025 (stage a, due b + 3m) until 2026-01-01 and t-2026
-// (stage b, due b + 2m) from then. Birth 2025-10-26, no dose, today
-// 2025-12-31, forgotChildhood at 2025-12-31. As in
-// TestHistoryLayersJoinedRunDue, the run at 01-01 joins with its own Du_B
-// = 2025-12-26 < 12-31, so layer 6's due date is 12-26 (#55). Option 2
-// needs no dose record (none) and a childhood-stage series: until now only
-// today's t-2025 was tested, now the joined run's t-2026 is too. A child
-// (born 2025), so no variant; FORGOT_CHILDHOOD never makes a disease
-// pending. With the later runs switched off nothing is joined, so only
-// the joined run's stage masks.
+// TestHistoryLayersJoinedRunStage (step 10 layer 6 option 2; #55): L(a, b) has
+// t-2025 (stage a, due b + 3m) until 2026-01-01 and t-2026 (stage b, due b +
+// 2m) from then. Birth 2025-10-26, no dose, today 2025-12-31, forgotChildhood
+// at 2025-12-31. As in TestHistoryLayersJoinedRunDue, the run at 01-01 joins
+// with its own Du_B = 2025-12-26 < 12-31, so layer 6's due date is 12-26 (#55).
+// Option 2 needs no dose record (none) and a childhood-stage series: until now
+// only today's t-2025 was tested, now the joined run's t-2026 is too. A child
+// (born 2025), so no variant; FORGOT_CHILDHOOD never makes a disease pending.
+// With the later runs switched off nothing is joined, so only the joined run's
+// stage masks.
 func TestHistoryLayersJoinedRunStage(t *testing.T) {
 	t.Parallel()
 	engineOf := func(a, b ruleset.Stage) *engine.Engine {
@@ -563,12 +555,12 @@ func choiceAtB(t *testing.T, after string, short bool) func(*ruleset.Snapshot) {
 	}
 }
 
-// TestHistoryBoosterReadsChoiceAtB (step 8 "Series ⚪ from the history";
-// PR79:5 gap 1, Q187): today's segment gives tetanus-primary's dose 1
-// (due 1981-08-15 < 06-15), so the 45-year-old with no record is ⚪
-// NOT_ENTERED{everVaccinated}; step 8 from the history gives number 3 + 1
-// = 4, O = 06-22. 06-20 is in (06-15, 06-22]: the run there for birth
-// 1981-06-15 (no record, so segment 06-20's no-dose choice at 06-20, age
+// TestHistoryBoosterReadsChoiceAtB (step 8 "Series ⚪ from the history"; PR79:5
+// gap 1): today's segment gives tetanus-primary's dose 1 (due 1981-08-15 <
+// 06-15), so the 45-year-old with no record is ⚪ NOT_ENTERED{everVaccinated};
+// step 8 from the history gives number 3 + 1 = 4, O = 06-22. 06-20 is in
+// (06-15, 06-22]: the run there for birth 1981-06-15 (no record, so segment
+// 06-20's no-dose choice at 06-20, age
 // 45) chooses tetanus-adult. With afterSeries tetanus-primary-2 the booster
 // does not follow that choice, so the S5 ⚪ stays and tetanus is pending
 // again; with tetanus-adult (3 doses) it holds. When tetanus-primary-2 has
@@ -647,16 +639,16 @@ func splitBirthDose(t *testing.T, to2 string, seriesEnd bool) *engine.Engine {
 	}, warns...)
 }
 
-// TestExtraDoseSuccessorSuspended (step 7 "Later segments" and step 10
-// layer 3; issue #97, Q254): birth 2026-01-01, m1 hepb-mono 2026-02-15, h1
-// hexa 2026-03-15. m1 is before birth + 3m = 04-01, so the rule in effect
-// on the evaluation date removes it: hepb-birth-dose today (it is not in
-// effect on 02-15), hepb-birth-dose-2 at B = 04-01. h1 is dose 1 and dose
-// 2 is E = Du = h1 + 4w = 04-12, O = 04-19 → 🟡 with [hexa]. Before 04-01
-// the run at B joins, so the shown dates from B on rest on
-// hepb-birth-dose-2, and suspending it now gives ⚪ SUSPENDED as suspending
-// hepb-birth-dose does. From 04-01 on no run applies hepb-birth-dose (it is
-// not in effect on today or on 02-15), so suspending it changes nothing.
+// TestExtraDoseSuccessorSuspended (step 7 "Later segments" and step 10 layer 3;
+// issue #97): birth 2026-01-01, m1 hepb-mono 2026-02-15, h1 hexa 2026-03-15. m1
+// is before birth + 3m = 04-01, so the rule in effect on the evaluation date
+// removes it: hepb-birth-dose today (it is not in effect on 02-15),
+// hepb-birth-dose-2 at B = 04-01. h1 is dose 1 and dose 2 is E = Du = h1 + 4w =
+// 04-12, O = 04-19 → 🟡 with [hexa]. Before 04-01 the run at B joins, so the
+// shown dates from B on rest on hepb-birth-dose-2, and suspending it now gives
+// ⚪ SUSPENDED as suspending hepb-birth-dose does. From 04-01 on no run applies
+// hepb-birth-dose (it is not in effect on today or on 02-15), so suspending it
+// changes nothing.
 func TestExtraDoseSuccessorSuspended(t *testing.T) {
 	t.Parallel()
 	e := splitBirthDose(t, "", false)
@@ -701,8 +693,8 @@ func TestExtraDoseSuccessorSuspended(t *testing.T) {
 	}
 }
 
-// TestExtraDoseSuccessorScope (step 7 "Later segments" and step 10 layer
-// 3; issue #97, Q254–Q256): today 2026-03-20.
+// TestExtraDoseSuccessorScope (step 7 "Later segments" and step 10 layer 3;
+// issue #97): today 2026-03-20.
 //   - No dose left (a): birth 2026-02-20 and m1 hepb-mono 2026-03-01 alone.
 //     m1 is in hepb-birth-dose's window and before birth + 3m, so it is
 //     removed today and at B; dose 1 is E = b + 6w = 04-03, Du = b + 2m =
@@ -716,8 +708,8 @@ func TestExtraDoseSuccessorSuspended(t *testing.T) {
 //     hepb-birth-dose-3 from then and hepb-hexa ending on 04-10, the run at
 //     04-10 removes m1 with hepb-birth-dose-3 but has no series (⚪
 //     NO_SERIES_IN_EFFECT), so it fails: ⚪ RULE_CHANGE_PENDING. The run at
-//     04-01 joined before it, so its rule is still read (as Q185 does for
-//     booster rules); the failing run's rule is not (Q256).
+//     04-01 joined before it, so its rule is still read (as the failed later
+//     booster check does for booster rules); the failing run's rule is not.
 func TestExtraDoseSuccessorScope(t *testing.T) {
 	t.Parallel()
 	today := mustDate(t, "2026-03-20")
@@ -755,18 +747,17 @@ func TestExtraDoseSuccessorScope(t *testing.T) {
 	}
 }
 
-// TestBoosterExtraSuccessorSuspended (step 8 "Later segments" and step 10
-// layer 3; issue #97, Q254): illustrative-boosters with product tet-mono
-// [tetanus] and rule tet-extra {extraDose, [tet-mono], P1M} split at
-// 2028-01-01 into an identical tet-extra-2. datedBoosterInput plus m
-// tet-mono on 2000-01-10 (before birth + 1m): m is removed today by
-// tet-extra and at B by tet-extra-2, so the booster stays dose 5 at
-// 2029-06-01, 2034-06-01, 2034-06-08, and the run at B agrees. Its
-// extraDose rule now reaches layer 3 with its booster rule. With
-// tetanus-booster also split at 2028-01-01 into tetanus-booster-2 with
-// every P20Y (d, e), the run at B gives Du 2044-06-01, so the check fails:
-// ⚪ RULE_CHANGE_PENDING, and tet-extra-2, which only the failing run
-// applied, is not read (Q256).
+// TestBoosterExtraSuccessorSuspended (step 8 "Later segments" and step 10 layer
+// 3; issue #97): illustrative-boosters with product tet-mono [tetanus] and rule
+// tet-extra {extraDose, [tet-mono], P1M} split at 2028-01-01 into an identical
+// tet-extra-2. datedBoosterInput plus m tet-mono on 2000-01-10 (before birth +
+// 1m): m is removed today by tet-extra and at B by tet-extra-2, so the booster
+// stays dose 5 at 2029-06-01, 2034-06-01, 2034-06-08, and the run at B agrees.
+// Its extraDose rule now reaches layer 3 with its booster rule. With
+// tetanus-booster also split at 2028-01-01 into tetanus-booster-2 with every
+// P20Y (d, e), the run at B gives Du 2044-06-01, so the check fails: ⚪
+// RULE_CHANGE_PENDING, and tet-extra-2, which only the failing run applied, is
+// not read.
 func TestBoosterExtraSuccessorSuspended(t *testing.T) {
 	t.Parallel()
 	variant := func(boosterSplit bool) *engine.Engine {

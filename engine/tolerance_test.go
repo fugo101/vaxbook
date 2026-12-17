@@ -7,8 +7,8 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// Engine tests of tolerance outside the goldens (issue #29 In scope 6, Q79,
-// Q80, Q90, S4c): a dose rule's tolerance lowers its minimum thresholds when
+// Engine tests of tolerance outside the goldens (issue #29 In scope 6,
+//           S4c): a dose rule's tolerance lowers its minimum thresholds when
 // given doses are validated (check, the step-5 chain, #35's gap search),
 // never a next-dose date or limit. minimal-tolerance: birth 2026-01-01,
 // dose 1 minAge 6w (02-12, with its 4-day tolerance 02-08), dose 2
@@ -66,12 +66,12 @@ func TestToleranceNotMonotoneOverWalk(t *testing.T) {
 	})
 }
 
-// TestToleranceNotInLastAllowedDay (Q90, EQ27): C_c,k is computed without
-// tolerance. t-3: maxAgeComplete 1y (L = 2025-12-31), dose 1 minAge 6w, dose
-// 2 minInterval 4w due previous + 8w, dose 3 minInterval 8w with a 4-day
-// tolerance. Birth 2025-01-01, r1 2025-10-01, today 10-05: dose 2 E = 10-29,
-// Du = 11-26; C_2 = L − 8w = 11-05 (with the tolerance it would be 11-09);
-// F = 10-29 ≤ L_2 → due and overdue capped at 11-05, 🟡 with
+// TestToleranceNotInLastAllowedDay (SAD §5.2 "`tolerance` semantics"): C_c,k is
+// computed without tolerance. t-3: maxAgeComplete 1y (L = 2025-12-31), dose 1
+// minAge 6w, dose 2 minInterval 4w due previous + 8w, dose 3 minInterval 8w
+// with a 4-day tolerance. Birth 2025-01-01, r1 2025-10-01, today 10-05: dose 2
+// E = 10-29, Du = 11-26; C_2 = L − 8w = 11-05 (with the tolerance it would be
+// 11-09); F = 10-29 ≤ L_2 → due and overdue capped at 11-05, 🟡 with
 // DUE_CAPPED_BY_MAX_AGE{2025-11-05}: the output without the tolerance.
 func TestToleranceNotInLastAllowedDay(t *testing.T) {
 	t.Parallel()
@@ -93,13 +93,13 @@ func TestToleranceNotInLastAllowedDay(t *testing.T) {
 	}
 }
 
-// TestSlotMaxUsesTolerantChain (Q90 (a)): an undated slot's maximum-age
-// range comes from the tolerant chain. t-max: maxAgeComplete 1y (limit
-// 2026-01-01), dose 2 minInterval 4w with a 4-day tolerance. Birth
-// 2025-01-01, r1 2025-12-06, u2 level 4 #2, today 2026-02-01: u2's range
-// starts 12-06 + 4w − 4d = 12-30, before the limit → ✅ COMPLETE, est. A
-// tolerance-free range would start 2026-01-03 → DOSE_AFTER_MAX_AGE, though
-// a dated dose on 12-30 counts.
+// TestSlotMaxUsesTolerantChain (SAD §5.2 "`tolerance` semantics"): an undated
+// slot's maximum-age range comes from the tolerant chain. t-max: maxAgeComplete
+// 1y (limit 2026-01-01), dose 2 minInterval 4w with a 4-day tolerance. Birth
+// 2025-01-01, r1 2025-12-06, u2 level 4 #2, today 2026-02-01: u2's range starts
+// 12-06 + 4w − 4d = 12-30, before the limit → ✅ COMPLETE, est. A tolerance-free
+// range would start 2026-01-03 → DOSE_AFTER_MAX_AGE, though a dated dose on
+// 12-30 counts.
 func TestSlotMaxUsesTolerantChain(t *testing.T) {
 	t.Parallel()
 	e := newEngine(t, oneDiseaseSnapshot(nil, qSeries(t, "t-max", "", "", "P1Y", []ruleset.DoseRule{
@@ -114,12 +114,12 @@ func TestSlotMaxUsesTolerantChain(t *testing.T) {
 	})
 }
 
-// TestSameDayRuleReadsTolerantDate (#35, Q90): the gap search's same-day
-// rule compares the tolerant end with U(k+1).Hi. h-1: dose 1 minAge 9y,
-// dose 2 minInterval 4w, dose 3 minInterval 12w with a 4-day tolerance.
-// Birth 2017-01-01; r1 2025-06-01 and r2 (both below 9y: DOSE_INVALID{minAge}
-// at 1, uncounted), u #3 undated, today 2025-10-01. Gap 1 (after r1, q = 1):
-// dose 2 ≥ 06-29, u ≥ 06-29 + 12w − 4d = 09-17.
+// TestSameDayRuleReadsTolerantDate (#35): the gap search's same-day rule
+// compares the tolerant end with U(k+1).Hi. h-1: dose 1 minAge 9y, dose 2
+// minInterval 4w, dose 3 minInterval 12w with a 4-day tolerance. Birth
+// 2017-01-01; r1 2025-06-01 and r2 (both below 9y: DOSE_INVALID{minAge} at 1,
+// uncounted), u #3 undated, today 2025-10-01. Gap 1 (after r1, q = 1): dose 2 ≥
+// 06-29, u ≥ 06-29 + 12w − 4d = 09-17.
 //   - r2 09-17: a tie that r2 (step 2) walks first, so the gap does not fit
 //     → DOSE_INVALID{minInterval, u, 3}.
 //   - r2 09-18: the gap fits, threshold 09-17 ≤ today →
@@ -152,13 +152,13 @@ func TestSameDayRuleReadsTolerantDate(t *testing.T) {
 	}
 }
 
-// TestGapZeroDoseOneTolerant (#35, Q90): gap 0's own dose 1 is b + minAge −
-// tol, as the walk's undated dose 1 is. TestGapZeroChecksFromFirst's q-1
-// (maxAgeStart 15w = 04-16; dose 1 minAge 6w, dose 2 minInterval 4w, dose 3
-// minInterval 4w and minIntervalFromFirst 16w) with a 4-day tolerance on
-// doses 1 and 3. Birth 2026-01-01, u1 05-30 (past 15w), s #3, today 06-10.
-// Gap 0: dose 1 ≥ 02-08, dose 2 ≥ 03-08, s ≥ max(03-08 + 4w − 4d, 02-08 +
-// 16w − 4d) = 05-27 < u1 → fits, threshold max(03-08, 04-01) ≤ today →
+// TestGapZeroDoseOneTolerant (#35): gap 0's own dose 1 is b + minAge − tol, as
+// the walk's undated dose 1 is. TestGapZeroChecksFromFirst's q-1 (maxAgeStart
+// 15w = 04-16; dose 1 minAge 6w, dose 2 minInterval 4w, dose 3 minInterval 4w
+// and minIntervalFromFirst 16w) with a 4-day tolerance on doses 1 and 3. Birth
+// 2026-01-01, u1 05-30 (past 15w), s #3, today 06-10. Gap 0: dose 1 ≥ 02-08,
+// dose 2 ≥ 03-08, s ≥ max(03-08 + 4w − 4d, 02-08 + 16w − 4d) = 05-27 < u1 →
+// fits, threshold max(03-08, 04-01) ≤ today →
 // DOSE_POSSIBLY_INVALID{minInterval, s, 3}, COMPLETE. With dose 1 at 02-12 s
 // would need 05-31 > u1: DOSE_INVALID.
 func TestGapZeroDoseOneTolerant(t *testing.T) {

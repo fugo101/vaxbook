@@ -109,15 +109,15 @@ func TestMaxAgesAreExclusive(t *testing.T) {
 	})
 }
 
-// TestProductNameForMaxAgeDisagreement (issue #15 In scope 5, 6; Q53, Q54):
-// r1 on 03-01 and r2 on 06-25, today 07-10. Every rota series is a candidate
-// in each case, so rota-rotarix gives r2 DOSE_AFTER_MAX_AGE (06-25 ≥ 06-18)
-// while rota-rotateq counts it (< 08-13, k 3) and rota-rotavin is complete:
-// the candidates disagree on r2, its DOSE_AFTER_MAX_AGE is dropped, and the
-// reason depends only on whether a dose has an unknown product. k = 2 from
+// TestProductNameForMaxAgeDisagreement (issue #15 In scope 5, 6): r1 on 03-01
+// and r2 on 06-25, today 07-10. Every rota series is a candidate in each case,
+// so rota-rotarix gives r2 DOSE_AFTER_MAX_AGE (06-25 ≥ 06-18) while
+// rota-rotateq counts it (< 08-13, k 3) and rota-rotavin is complete: the
+// candidates disagree on r2, its DOSE_AFTER_MAX_AGE is dropped, and the reason
+// depends only on whether a dose has an unknown product. k = 2 from
 // rota-rotarix (masked 🟡), no COMPLETE.
-//   - Q36 sub-case: both records name othervax, a catalog product that does
-//     not list rota → unknown → CHECK_PRODUCT_NAME.
+//   - Product that does not list the disease: both records name othervax, a
+//     catalog product that does not list rota → unknown → CHECK_PRODUCT_NAME.
 //   - rotarix retired, both records rotarix → named → MIXED_PRODUCTS.
 //   - both records with freeProduct "Rotavac" → named → MIXED_PRODUCTS, and
 //     no PRODUCT_NOT_IN_CATALOG (the disease is not complete).
@@ -162,12 +162,13 @@ func TestProductNameForMaxAgeDisagreement(t *testing.T) {
 	}
 }
 
-// TestMaxAgeNoCandidateCounts (Q52): products x (series x-1: dose-1 minAge
-// 8w, maxAgeStart 10w) and y (y-1: minAge 12w, maxAgeStart 20w), one dose 1
-// with no product at 11w (birth 2026-01-01, 03-19), today 04-01. x-1:
-// 03-19 ≥ 10w@b = 03-12 → DOSE_AFTER_MAX_AGE; y-1: 03-19 < 12w@b = 03-26 →
-// DOSE_INVALID{minAge} only. No candidate counts r1, so both reasons are
-// kept, by candidate in rule-set order, with no CHECK_PRODUCT_NAME.
+// TestMaxAgeNoCandidateCounts (SAD §5.3 step 5 "Validate the doses already
+// given"): products x (series x-1: dose-1 minAge 8w, maxAgeStart 10w) and y
+// (y-1: minAge 12w, maxAgeStart 20w), one dose 1 with no product at 11w (birth
+// 2026-01-01, 03-19), today 04-01. x-1: 03-19 ≥ 10w@b = 03-12 →
+// DOSE_AFTER_MAX_AGE; y-1: 03-19 < 12w@b = 03-26 → DOSE_INVALID{minAge} only.
+// No candidate counts r1, so both reasons are kept, by candidate in rule-set
+// order, with no CHECK_PRODUCT_NAME.
 func TestMaxAgeNoCandidateCounts(t *testing.T) {
 	t.Parallel()
 	series := func(id, product, minAge, maxStart string) ruleset.Series {
@@ -200,17 +201,16 @@ func TestMaxAgeNoCandidateCounts(t *testing.T) {
 // implied dose stays counted, so z-a is complete (k 3) and COMPLETE is
 // masked: the result is ⚪, not a false ✅.
 //
-// This deviates from issue #15's engine-test list, reported to the owner:
-// #15 expects ⚪ [IMPLIED_EARLIER_DOSES{[2]}, DOSE_AFTER_MAX_AGE{maxAgeComplete,
-// r2, 3}] on the unmodified fixture, which the decided rules cannot give.
-// An implied dose makes every series a candidate (Q30), and under z-b
-// (21y@b = 2027-06-01) the implied dose is within its limit and z-b is
-// complete, leaving r2 unchecked beyond its length: the candidates
-// disagree on r2 (Q52), and the implied dose is an unknown product →
-// CHECK_PRODUCT_NAME (the second case, on the unmodified fixture). #15's
-// list also omits the masked COMPLETE, which a blocking reason keeps (SAD
-// §5.3 step 10). To pin the carrier itself, the first case removes series
-// z-b (product zb stays in the catalog).
+// This deviates from issue #15's engine-test list, reported to the owner: #15
+// expects ⚪ [IMPLIED_EARLIER_DOSES{[2]}, DOSE_AFTER_MAX_AGE{maxAgeComplete, r2,
+// 3}] on the unmodified fixture, which the decided rules cannot give. An
+// implied dose makes every series a candidate, and under z-b (21y@b =
+// 2027-06-01) the implied dose is within its limit and z-b is complete, leaving
+// r2 unchecked beyond its length: the candidates disagree on r2, and the
+// implied dose is an unknown product → CHECK_PRODUCT_NAME (the second case, on
+// the unmodified fixture). #15's list also omits the masked COMPLETE, which a
+// blocking reason keeps (SAD §5.3 step 10). To pin the carrier itself, the
+// first case removes series z-b (product zb stays in the catalog).
 func TestTrailingImpliedDoseBelowRecordBeyondSeries(t *testing.T) {
 	t.Parallel()
 	birth := dayDate("2006-06-01")
@@ -265,14 +265,14 @@ func TestImpliedDoseBelowDatedRecordBeyondSeries(t *testing.T) {
 	})
 }
 
-// TestMaxAgeDefiniteAtOneCandidatePossibleAtAnother (Q52): products p (series
-// p-s, maxAgeComplete 24w) and q (q-s, 25w), each dose 1 minAge 6w and dose
-// 2 minInterval 4w. Birth 2026-01-14: 24w@b = 07-01, 25w@b = 07-08. r1 p on
-// 03-01, r2 q in 2026-07 ([07-01, 07-31]), today 08-10. Under p-s r2 is
-// DOSE_AFTER_MAX_AGE (Lo 07-01 ≥ 07-01); under q-s it is possible (Lo <
-// 07-08 ≤ Hi) and counted. q-s counts r2, so they disagree: the definite
-// reason is dropped, q-s's DOSE_POSSIBLY_INVALID is kept, and both products
-// are named → MIXED_PRODUCTS.
+// TestMaxAgeDefiniteAtOneCandidatePossibleAtAnother (SAD §5.3 step 5 "Validate
+// the doses already given"): products p (series p-s, maxAgeComplete 24w) and q
+// (q-s, 25w), each dose 1 minAge 6w and dose 2 minInterval 4w. Birth
+// 2026-01-14: 24w@b = 07-01, 25w@b = 07-08. r1 p on 03-01, r2 q in 2026-07
+// ([07-01, 07-31]), today 08-10. Under p-s r2 is DOSE_AFTER_MAX_AGE (Lo 07-01 ≥
+// 07-01); under q-s it is possible (Lo < 07-08 ≤ Hi) and counted. q-s counts
+// r2, so they disagree: the definite reason is dropped, q-s's
+// DOSE_POSSIBLY_INVALID is kept, and both products are named → MIXED_PRODUCTS.
 func TestMaxAgeDefiniteAtOneCandidatePossibleAtAnother(t *testing.T) {
 	t.Parallel()
 	series := func(id, product, maxComplete string) ruleset.Series {
@@ -293,9 +293,9 @@ func TestMaxAgeDefiniteAtOneCandidatePossibleAtAnother(t *testing.T) {
 	})
 }
 
-// TestStartLimitIsEarlierOfMaxAgeStartAndLastBracket (Q55): product g with
-// g-young [9y, 15y) (3 doses) and g-old [15y, 27y) (1 dose, maxAgeStart
-// 26y), every dose-1 minAge 9y.
+// TestStartLimitIsEarlierOfMaxAgeStartAndLastBracket (SAD §5.3 step 5 "Validate
+// the doses already given"): product g with g-young [9y, 15y) (3 doses) and
+// g-old [15y, 27y) (1 dose, maxAgeStart 26y), every dose-1 minAge 9y.
 //   - Birth 2000-01-01, dose 1 on 2026-07-01 (26y6m), today 2026-08-01: only
 //     g-old matches, and its start limit is min(26y@b = 2026-01-01, 27y@b =
 //     2027-01-01) → DOSE_AFTER_MAX_AGE{maxAgeStart}, although the dose is
@@ -392,10 +392,11 @@ func TestBracketChoiceWalksWithoutMaxAges(t *testing.T) {
 	})
 }
 
-// TestMinimumAndMaximumBothDefinite (Q62): rota-rotarix with dose 2's
-// minimum interval raised to 12w. r1 on 04-10 (counted), r2 on 06-20, today
-// 07-10: r2 is before r1 + 12w = 07-03 and on or after 24w@b = 06-18, so it
-// gets DOSE_INVALID{minInterval} then DOSE_AFTER_MAX_AGE{maxAgeComplete}.
+// TestMinimumAndMaximumBothDefinite (SAD §5.3 step 5 "Validate the doses
+// already given"): rota-rotarix with dose 2's minimum interval raised to 12w.
+// r1 on 04-10 (counted), r2 on 06-20, today 07-10: r2 is before r1 + 12w =
+// 07-03 and on or after 24w@b = 06-18, so it gets DOSE_INVALID{minInterval}
+// then DOSE_AFTER_MAX_AGE{maxAgeComplete}.
 func TestMinimumAndMaximumBothDefinite(t *testing.T) {
 	t.Parallel()
 	s := loadSnapshot(t, "illustrative-max-age")
@@ -411,9 +412,8 @@ func TestMinimumAndMaximumBothDefinite(t *testing.T) {
 	})
 }
 
-// TestNoBirthDateNeverChecksMaxAges (EQ19, A6, Q59): with no birth date a
-// dose 1 dated far past any 15 weeks after the earliest possible birth is
-// counted.
+// TestNoBirthDateNeverChecksMaxAges (A6): with no birth date a dose 1 dated far
+// past any 15 weeks after the earliest possible birth is counted.
 //   - rota-rotarix: dose 2's series has maxAgeComplete → exactly
 //     [NO_BIRTH_DATE], with no DOSE_AFTER_MAX_AGE.
 //   - rota-rotavin (maxAgeStart only): dose 2 is computed, which shows r1
@@ -455,13 +455,12 @@ func TestMaxAgeCheckListsAreCatalogOrdered(t *testing.T) {
 	}
 }
 
-// TestImpliedDoseAboveEverySeriesIsUnknown (issue #15 In scope 6, Q30): an
-// implied dose numbered above every candidate's length still widens the
-// candidates to every series (S3a: whether there are implied doses is
-// decided from the records alone), so it is a dose of the disease with an
-// unknown product for the reason too. r1 rotarix on 03-01, r2 on 06-25, r3
-// on 07-01, r4 rotarix with an unknown date numbered 5 (dose 4 implied),
-// today 07-10.
+// TestImpliedDoseAboveEverySeriesIsUnknown (issue #15 In scope 6): an implied
+// dose numbered above every candidate's length still widens the candidates to
+// every series (S3a: whether there are implied doses is decided from the
+// records alone), so it is a dose of the disease with an unknown product for
+// the reason too. r1 rotarix on 03-01, r2 on 06-25, r3 on 07-01, r4 rotarix
+// with an unknown date numbered 5 (dose 4 implied), today 07-10.
 //   - rota-rotarix: r1 counted; r2 ≥ 24w@b = 06-18 → DOSE_AFTER_MAX_AGE, not
 //     counted, so r3 is checked at 2: before r2 + 4w = 07-23 →
 //     DOSE_INVALID{minInterval} and ≥ 06-18 → DOSE_AFTER_MAX_AGE. k 2.
@@ -469,11 +468,11 @@ func TestMaxAgeCheckListsAreCatalogOrdered(t *testing.T) {
 //     {minInterval}. k 3.
 //   - rota-rotavin: r1 (< 12w@b = 03-26), r2 counted, complete; r3 beyond.
 //
-// rota-rotateq counts r2 and the complete rota-rotavin leaves r3 unchecked,
-// so both DOSE_AFTER_MAX_AGE are dropped. The implied dose 4 is above the
-// longest candidate (3), so IMPLIED_EARLIER_DOSES does not list it (Q48),
-// but it is unknown → CHECK_PRODUCT_NAME, not MIXED_PRODUCTS. k 2 from
-// rota-rotarix: overdue, masked, with no reason.
+// rota-rotateq counts r2 and the complete rota-rotavin leaves r3 unchecked, so
+// both DOSE_AFTER_MAX_AGE are dropped. The implied dose 4 is above the longest
+// candidate (3), so IMPLIED_EARLIER_DOSES does not list it, but it is unknown →
+// CHECK_PRODUCT_NAME, not MIXED_PRODUCTS. k 2 from rota-rotarix: overdue,
+// masked, with no reason.
 func TestImpliedDoseAboveEverySeriesIsUnknown(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-max-age")
@@ -586,15 +585,15 @@ func TestNarrowingNamedFloatingDoseShape(t *testing.T) {
 	})
 }
 
-// TestNarrowingDisagreeingRecordShape pins the known exception to the
-// narrowing property (SAD §5.7) that Q52 and Q62 together give, reported to
-// the owner: a record whose DOSE_AFTER_MAX_AGE a disagreement drops shows no
-// reason from the candidate that does not count it, so a possible minimum
-// check hidden there (Q62) can narrow to a definite DOSE_INVALID that the
-// wider result gave no sign of. Issue #15 says this cannot happen ("a wide
-// result with no DOSE_POSSIBLY_INVALID has no possible max-age failure").
-// No candidate's count changes: rota-rotateq does not count r1 in either
-// result, and the others leave it beyond their length.
+// TestNarrowingDisagreeingRecordShape pins the known exception to the narrowing
+// property (SAD §5.7) that maximum-age disagreement and possible-failure
+// merging produce, reported to the owner: a record whose DOSE_AFTER_MAX_AGE a
+// disagreement drops shows no reason from the candidate that does not count it,
+// so a possible minimum check hidden there can narrow to a definite
+// DOSE_INVALID that the wider result gave no sign of. Issue #15 says this
+// cannot happen ("a wide result with no DOSE_POSSIBLY_INVALID has no possible
+// max-age failure"). No candidate's count changes: rota-rotateq does not count
+// r1 in either result, and the others leave it beyond their length.
 //
 // Birth 2009-11-29 (6w@b = 2010-01-10, 12w@b = 02-21, 15w@b = 03-14, 24w@b =
 // 05-16, 32w@b = 07-11), today 2011-03-30. r4 rotarix 2010-01-22, r2 with
@@ -606,10 +605,10 @@ func TestNarrowingNamedFloatingDoseShape(t *testing.T) {
 //     DOSE_AFTER_MAX_AGE, not counted. r1 is also possibly before r0 + 4w =
 //     02-07 (Lo 02-01, Hi 02-28), a check it drops as it is not counted.
 //
-// The complete candidates leave r3, r0 and r1 unchecked, so all three
-// disagree and lose their DOSE_AFTER_MAX_AGE: [SAFEST_SERIES,
-// CHECK_PRODUCT_NAME]. Narrowed to 2011-02-04, r1 is definitely before
-// 02-07 under rota-rotateq: DOSE_INVALID{minInterval, r1, 3} is kept (Q31).
+// The complete candidates leave r3, r0 and r1 unchecked, so all three disagree
+// and lose their DOSE_AFTER_MAX_AGE: [SAFEST_SERIES, CHECK_PRODUCT_NAME].
+// Narrowed to 2011-02-04, r1 is definitely before 02-07 under rota-rotateq:
+// DOSE_INVALID{minInterval, r1, 3} is kept.
 func TestNarrowingDisagreeingRecordShape(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-max-age")
@@ -655,7 +654,7 @@ func invalidDose(dose string, number int, checks ...engine.Check) engine.Reason 
 	return engine.Reason{Code: engine.ReasonDoseInvalid, Params: engine.ReasonParams{Checks: checks, Dose: dose, Number: number}}
 }
 
-// TestUndatedSlotUpperBound (issue #28 In scope 0a, Q84): an undated slot's
+// TestUndatedSlotUpperBound (issue #28 In scope 0a): an undated slot's
 // maximum-age range is clamped at the record that closes its run.
 //   - Closer beyond the series: rotateq r1 #1 on 04-01, r2 #2 on 07-25, r3 #3
 //     undated, r4 #4 on 08-10, today 09-01. r3's chain (r2 + 4w = 08-22) is
@@ -688,9 +687,9 @@ func TestUndatedSlotUpperBound(t *testing.T) {
 	})
 }
 
-// TestFloatingDoseInFrontOfUncountedDose (issue #28 In scope 0b, Q83): a
-// placement of the floating doses is also tried in front of an unnumbered
-// dated dose that is not counted, and the dose it counts there is rescued
+// TestFloatingDoseInFrontOfUncountedDose (issue #28 In scope 0b): a placement
+// of the floating doses is also tried in front of an unnumbered dated dose that
+// is not counted, and the dose it counts there is rescued
 // (DOSE_POSSIBLY_INVALID).
 func TestFloatingDoseInFrontOfUncountedDose(t *testing.T) {
 	t.Parallel()

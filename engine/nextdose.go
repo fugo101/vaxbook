@@ -22,20 +22,21 @@ type anchors struct {
 // no dates and reasons hold the blocking reason that stopped it.
 type nextResult struct {
 	next NextDose
-	// plans are the dates of dose k in each plan, in rule-set order, before
-	// the plans are merged into next: kept per candidate for the EQ15 cap
-	// of S4 (issue #14 In scope 6). Empty when step 7 stops.
+	// plans are the dates of dose k in each plan, in rule-set order, before the
+	// plans are merged into next: kept per candidate for the maximum-age cap of
+	// S4 (issue #14 In scope 6). Empty when step 7 stops.
 	plans   []planDates
 	reasons []Reason
 	stop    bool
 	// first is the first-dose anchor the dates used (an.first, possibly the
-	// EQ20c stand-in): C_c,k measures minIntervalFromFirst from it.
+	// first-dose stand-in): C_c,k measures minIntervalFromFirst from it.
 	first *Range
-	// lows are each plan's earliest date of dose k from the earliest
-	// possible anchors, parallel to plans: the largest R.Lo of the dated
-	// doses (at most the latest dose's R.Hi) and R.Lo of dose 1, with no dose-1 term when dose 1 is the EQ20c stand-in (the
-	// real dose 1 is earlier by an unknown amount). They decide only
-	// whether an out-of-age conclusion is certain (owner 2026-11-24).
+	// lows are each plan's earliest date of dose k from the earliest possible
+	// anchors, parallel to plans: the largest R.Lo of the dated doses (at most
+	// the latest dose's R.Hi) and R.Lo of dose 1, with no dose-1 term when dose
+	// 1 is the first-dose stand-in (the real dose 1 is earlier by an unknown
+	// amount). They decide only whether an out-of-age conclusion is certain
+	// (owner 2026-11-24).
 	lows []Date
 	// terms are each plan's dose-date terms of its earliest date from the
 	// latest possible anchors, parallel to plans; with latestPos they give
@@ -45,10 +46,10 @@ type nextResult struct {
 	latestPos int
 }
 
-// planTerms are a plan's dose-date terms of the earliest date of dose k,
-// from R.Hi (dose 1's may be the EQ20c stand-in's): latest dose +
-// minInterval and dose 1 + minIntervalFromFirst, each when the plan has it
-// and the anchor is there.
+// planTerms are a plan's dose-date terms of the earliest date of dose k, from
+// R.Hi (dose 1's may be the first-dose stand-in's): latest dose + minInterval
+// and dose 1 + minIntervalFromFirst, each when the plan has it and the anchor
+// is there.
 type planTerms struct {
 	latest, first       Date
 	hasLatest, hasFirst bool
@@ -78,28 +79,28 @@ func (w walkResult) undatedLatest(length int) []string {
 	return slices.Compact(out)
 }
 
-// next computes next dose k for every plan and merges the plans (SAD §5.3
-// step 7, EQ6 merge 1): the earliest and due dates come from the plan with
-// the earliest due date (A7), the overdue date from the latest plan. Plans
-// with the same due date resolve to the latest earliest date (P1).
+// next computes next dose k for every plan and merges the plans (SAD §5.3 step
+// 7): the earliest and due dates come from the plan with the earliest due date
+// (A7), the overdue date from the latest plan. Plans with the same due date
+// resolve to the latest earliest date (P1).
 //
 // It stops with a blocking reason instead of dates when:
 //   - dose k−1 is undated, or an unnumbered level-4 dose may be the latest
 //     dose: PREVIOUS_DOSE_DATE_UNKNOWN for each such record (F04.2);
-//   - there is no birth date and no dose is counted, or dose k's minimum
-//     age is not implied by the intervals in some plan, or the series has
-//     a maximum age to complete (A6, issue #15 Q59) or a catch-up age
-//     (issue #29 In scope 5: no age to compare F with), or a needed dose
-//     anchor is missing: NO_BIRTH_DATE (EQ19). The maximum age to start
-//     and the bracket limit do not stop it: they apply to dose 1 only, and
-//     with no birth date and doses given dose 1 is always counted (no age
-//     is checked and dose 1 has no interval), so k = 1 does not arise;
+//   - there is no birth date and no dose is counted, or dose k's minimum age is
+//     not implied by the intervals in some plan, or the series has a maximum
+//     age to complete (A6, issue #15) or a catch-up age (issue #29 In scope 5:
+//     no age to compare F with), or a needed dose anchor is missing:
+//     NO_BIRTH_DATE. The maximum age to start and the bracket limit do not stop
+//     it: they apply to dose 1 only, and with no birth date and doses given
+//     dose 1 is always counted (no age is checked and dose 1 has no interval),
+//     so k = 1 does not arise;
 //   - a needed dose anchor is missing although the birth date is known:
 //     no reason of its own, because a DOSE_INVALID already blocks.
 //
-// When dose 1 is undated and a plan anchors dose k on the first dose or has
-// a minIntervalFromFirst, the earliest counted dated dose stands in for it:
-// FIRST_DOSE_DATE_ASSUMED (EQ20c).
+// When dose 1 is undated and a plan anchors dose k on the first dose or has a
+// minIntervalFromFirst, the earliest counted dated dose stands in for it:
+// FIRST_DOSE_DATE_ASSUMED.
 func (s seriesModel) next(b birthEnd, w walkResult) nextResult {
 	k := w.k
 	var firstSlot, prevSlot, standIn *item
@@ -215,11 +216,11 @@ func (x *Range) lower() *Range {
 	return &Range{Lo: x.Lo, Hi: x.Lo}
 }
 
-// choosePlans merges the plans that keep accepts into next dose k (A7, EQ6
-// merge 1): the earliest and due dates from the plan with the earliest due
-// date, the latest earliest date on a tie (P1), and the overdue date from
-// the latest plan. It also returns how many plans it kept; S4b drops the
-// plans past a maximum age before the choice (Q88).
+// choosePlans merges the plans that keep accepts into next dose k (A7): the
+// earliest and due dates from the plan with the earliest due date, the latest
+// earliest date on a tie (P1), and the overdue date from the latest plan. It
+// also returns how many plans it kept; S4b drops the plans past a maximum age
+// before the choice.
 func choosePlans(k int, plans []planDates, keep func(planDates) bool) (NextDose, int) {
 	var best planDates
 	var overdue Date
@@ -251,11 +252,11 @@ func choosePlans(k int, plans []planDates, keep func(planDates) bool) (NextDose,
 // earliest date always passes the interval check. Each span is added to its
 // anchor in one step.
 //
-// Without a birth date (EQ19) there is no minimum-age term, the earliest
-// date is at least the latest dose, and a birth-anchored milestone becomes
-// dose k−1 + (offset_k − offset_{k−1}), or the earliest date when dose k−1
-// is not birth-anchored in the same unit family. ok is false when a needed
-// anchor is missing.
+// Without a birth date there is no minimum-age term, the earliest date is at
+// least the latest dose, and a birth-anchored milestone becomes dose k−1 +
+// (offset_k − offset_{k−1}), or the earliest date when dose k−1 is not
+// birth-anchored in the same unit family. ok is false when a needed anchor is
+// missing.
 func (r doseRule) dates(b birthEnd, an anchors) (planDates, bool) {
 	earliest, ok := r.earliest(b, an.latest, an.first)
 	if !ok {

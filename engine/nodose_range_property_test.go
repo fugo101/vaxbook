@@ -10,15 +10,15 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// TestPropertyNoDoseRangeEveryDayAccepts (issue #96, P1, Q234): with no
-// dose given and a month- or year-precision birth date, a range that shows
-// a next dose shows due and overdue dates that every exact birth day of the
-// range accepts. For each day b of the range, each shown product (no
-// product when none is shown) and each of the shown due and overdue dates
-// d, a dose 1 of that product on d, evaluated for the exact birth date b on
-// max(today, d) with later runs on, is never DOSE_AFTER_MAX_AGE,
-// DOSE_INVALID or DOSE_POSSIBLY_INVALID: the rule in effect on d accepts it
-// for every birth day (SAD §5.3 step 4).
+// TestPropertyNoDoseRangeEveryDayAccepts (issue #96, P1): with no dose given
+// and a month- or year-precision birth date, a range that shows a next dose
+// shows due and overdue dates that every exact birth day of the range accepts.
+// For each day b of the range, each shown product (no product when none is
+// shown) and each of the shown due and overdue dates d, a dose 1 of that
+// product on d, evaluated for the exact birth date b on max(today, d) with
+// later runs on, is never DOSE_AFTER_MAX_AGE, DOSE_INVALID or
+// DOSE_POSSIBLY_INVALID: the rule in effect on d accepts it for every birth day
+// (SAD §5.3 step 4).
 //
 // The inputs are noDoseRangeCase's: a product group px of one or two
 // start-age brackets beside a generic group or a product group py that
@@ -27,11 +27,11 @@ import (
 //     the range, so the older birth days have no px candidate while the
 //     later ones show px (P1-b, cross-group).
 //   - narrowed: px's upper bracket has a successor version from a date in
-//     (today, today + 1y] whose maximum age is narrower (or, one time in
-//     four, wider), so a later run's group max can end before the shown
-//     overdue date for an older birth day (P1-c, later segments). One time
-//     in three px's brackets move at that date between px's own series and
-//     generic ones (moved, Q253).
+//     (today, today + 1y] whose maximum age is narrower (or, one time in four,
+//     wider), so a later run's group max can end before the shown overdue date
+//     for an older birth day (P1-c, later segments). One time in three px's
+//     brackets move at that date between px's own series and generic ones
+//     (moved).
 //
 // The counters require at least one input of each shape whose latest
 // birth day, as an exact birth date, shows a next dose: for lostGroup,

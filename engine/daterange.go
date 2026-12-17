@@ -2,7 +2,7 @@ package engine
 
 // Range is a closed date interval [Lo, Hi]. Every date inside the engine is a
 // Range; an exact date is the Range with Lo == Hi. A month- or year-precision
-// date is the Range of its period, capped at today (EQ7, EQ17).
+// date is the Range of its period, capped at today.
 type Range struct {
 	Lo, Hi Date
 }

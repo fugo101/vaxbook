@@ -11,8 +11,8 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// Issue #61, Q152–Q156 (SAD §5.3 steps 2, 5, 7 and 8). Rule windows
-// are in-test variants so the fixtures and goldens stay unchanged (Q157).
+// Issue #61 (SAD §5.3 steps 2, 5, 7 and 8). Rule windows are in-test variants
+// so the fixtures and goldens stay unchanged.
 
 // splitRule ends id at cut and appends a successor with any requested change.
 func splitRule(t *testing.T, id, cut string, change func(*ruleset.Rule)) func(*ruleset.Snapshot) {
@@ -58,13 +58,13 @@ func checkRuleRuns(t *testing.T, e *engine.Engine, in engine.Input, want, withou
 	checkAssessment(t, pick(t, out, without.Disease), without)
 }
 
-// TestBoosterSuccessorChecked covers PR49:6d and PR49:4 (step 8, Q155).
-// With last dose 2024-06-01, P10Y and P5Y give E = 2029-06-01,
-// Du = 2034-06-01 and O = 2034-06-08, so the 2028 boundary is checked.
-// P2Y with P1Y changes E to 2025-06-01 and Du to 2026-06-01, and P20Y
-// changes Du to 2044-06-01. Both move O to seven days after the new Du.
-// Ending the series and rule leaves no booster at B. These three mask
-// today's dates; an identical successor agrees and keeps all of them.
+// TestBoosterSuccessorChecked covers PR49:6d and PR49:4 (step 8). With last
+// dose 2024-06-01, P10Y and P5Y give E = 2029-06-01, Du = 2034-06-01 and O =
+// 2034-06-08, so the 2028 boundary is checked. P2Y with P1Y changes E to
+// 2025-06-01 and Du to 2026-06-01, and P20Y changes Du to 2044-06-01. Both move
+// O to seven days after the new Du. Ending the series and rule leaves no
+// booster at B. These three mask today's dates; an identical successor agrees
+// and keeps all of them.
 func TestBoosterSuccessorChecked(t *testing.T) {
 	t.Parallel()
 	const cut = "2028-01-01"
@@ -94,10 +94,10 @@ func TestBoosterSuccessorChecked(t *testing.T) {
 	}
 }
 
-// TestBoosterSuccessorAfterReissuedSeries pins afterSeries by ID (Q153).
-// At B the copy still has three doses, the same records complete it, and
-// its own rule gives dose 5 at last + 5y, last + 10y, and Du + 7d.
-// Step 8 keeps today's seriesUsed and dates because both boosters agree.
+// TestBoosterSuccessorAfterReissuedSeries pins afterSeries by ID (SAD §5.2
+// "Rule model"). At B the copy still has three doses, the same records complete
+// it, and its own rule gives dose 5 at last + 5y, last + 10y, and Du + 7d. Step
+// 8 keeps today's seriesUsed and dates because both boosters agree.
 func TestBoosterSuccessorAfterReissuedSeries(t *testing.T) {
 	t.Parallel()
 	const cut = "2028-01-01"
@@ -112,10 +112,10 @@ func TestBoosterSuccessorAfterReissuedSeries(t *testing.T) {
 	checkRuleRuns(t, e, datedBoosterInput(t), want, want)
 }
 
-// TestBoosterLaterBoundaryRange pins (today, O] (step 8, Q155). A P20Y
-// successor at O or tomorrow changes Du from 2034-06-01 to 2044-06-01,
-// masking the dates; at O + 1 it is beyond the check. On today the P20Y
-// rule supplies Du directly and O is seven days later, with E unchanged.
+// TestBoosterLaterBoundaryRange pins (today, O] (step 8). A P20Y successor at O
+// or tomorrow changes Du from 2034-06-01 to 2044-06-01, masking the dates; at O
+// + 1 it is beyond the check. On today the P20Y rule supplies Du directly and O
+// is seven days later, with E unchanged.
 func TestBoosterLaterBoundaryRange(t *testing.T) {
 	t.Parallel()
 	in, shown := datedBoosterInput(t), datedBoosterAssessment(t)
@@ -140,8 +140,8 @@ func TestBoosterLaterBoundaryRange(t *testing.T) {
 	}
 }
 
-// TestSeasonalBoosterSuccessor uses the facts date in both runs (Q155).
-// E = 2024-10-15 + 4w = 2024-11-12. The first season starting after f1
+// TestSeasonalBoosterSuccessor uses the facts date in both runs. E = 2024-10-15
+// + 4w = 2024-11-12. The first season starting after f1
 // and ending after today (2025-12-01) starts 2026-09-01 and ends
 // 2026-12-01, even when B is that end date. Moving the season start to
 // 10-01 changes Du, so step 8 masks the dates.
@@ -168,10 +168,10 @@ func TestSeasonalBoosterSuccessor(t *testing.T) {
 	}
 }
 
-// TestTreatAsDueBoosterSuccessor uses a level-4 third dose (step 8, Q155).
-// treatAsDue gives dose 4, E = Du = today and O = 06-08. An identical
-// rule at 06-05 uses those dates. Without treatAsDue the later run has
-// no dates and masks today's booster, unless the change is after O.
+// TestTreatAsDueBoosterSuccessor uses a level-4 third dose (step 8). treatAsDue
+// gives dose 4, E = Du = today and O = 06-08. An identical rule at 06-05 uses
+// those dates. Without treatAsDue the later run has no dates and masks today's
+// booster, unless the change is after O.
 func TestTreatAsDueBoosterSuccessor(t *testing.T) {
 	t.Parallel()
 	in := goldenInput(t, "booster-treat-as-due-level-4")
@@ -194,12 +194,11 @@ func TestTreatAsDueBoosterSuccessor(t *testing.T) {
 	}
 }
 
-// TestHistoryBoosterSuccessor pins the history path (step 8, Q156).
-// Three primary doses give number 4 and today + 7d gives O = 06-22.
-// The identical successor agrees, and a cut on 06-23 is outside reach.
-// A missing treatAsDue, a 14-day buffer (O = 06-29), or a two-dose
-// primary (number 3) keeps the NOT_ENTERED result and both diseases
-// pending. Flu has no treatAsDue in any case.
+// TestHistoryBoosterSuccessor pins the history path (step 8). Three primary
+// doses give number 4 and today + 7d gives O = 06-22. The identical successor
+// agrees, and a cut on 06-23 is outside reach. A missing treatAsDue, a 14-day
+// buffer (O = 06-29), or a two-dose primary (number 3) keeps the NOT_ENTERED
+// result and both diseases pending. Flu has no treatAsDue in any case.
 func TestHistoryBoosterSuccessor(t *testing.T) {
 	t.Parallel()
 	in := goldenInput(t, "booster-treat-as-due-adult-not-entered")
@@ -256,14 +255,14 @@ func TestHistoryBoosterSuccessor(t *testing.T) {
 	}
 }
 
-// TestExtraDoseJudgedOnDoseDate covers PR49:6c (step 2, Q152). m1 is
-// before birth + 1m (02-01), so the rule in effect on 01-01 or today
-// removes it, leaving three hexa doses. The rule remains applied for
-// suspension. If neither date qualifies, m1 fails the 6w minimum at
-// dose 1 (02-12). Without h3, an undated m1 may be extra or float into
-// position 3 and complete the series. A January m1 only partly in the
-// window may be extra or fail the same minimum. Both readings disagree:
-// removing m1 leaves dose 3 at h2 + 4w (04-29), due 05-01, overdue 05-08.
+// TestExtraDoseJudgedOnDoseDate covers PR49:6c (step 2). m1 is before birth +
+// 1m (02-01), so the rule in effect on 01-01 or today removes it, leaving three
+// hexa doses. The rule remains applied for suspension. If neither date
+// qualifies, m1 fails the 6w minimum at dose 1 (02-12). Without h3, an undated
+// m1 may be extra or float into position 3 and complete the series. A January
+// m1 only partly in the window may be extra or fail the same minimum. Both
+// readings disagree: removing m1 leaves dose 3 at h2 + 4w (04-29), due 05-01,
+// overdue 05-08.
 func TestExtraDoseJudgedOnDoseDate(t *testing.T) {
 	t.Parallel()
 	in := goldenInput(t, "f13-hepb-birth-dose-6in1-complete")
@@ -326,12 +325,12 @@ func switchRuleWindow(t *testing.T, id, from, to string, change func(*ruleset.Ru
 	}, warns...)
 }
 
-// TestExtraDoseLaterRun checks a 3m additional-dose limit (steps 2 and 7,
-// Q152). With m1 counted, h1 is dose 2 and dose 3 has E = h1 + 4w,
-// Du = birth + 4m and O = 05-08; both products trigger SWITCHED_PRODUCT.
-// With m1 removed, h1 is dose 1 and dose 2 has E = Du = h1 + 4w and
-// O = 04-19. A 04-01 start removes m1 at B; a 04-01 end keeps m1 extra
-// only if its date 02-15 was inside the window. A 05-09 start is past O.
+// TestExtraDoseLaterRun checks a 3m additional-dose limit (steps 2 and 7). With
+// m1 counted, h1 is dose 2 and dose 3 has E = h1 + 4w, Du = birth + 4m and O =
+// 05-08; both products trigger SWITCHED_PRODUCT. With m1 removed, h1 is dose 1
+// and dose 2 has E = Du = h1 + 4w and O = 04-19. A 04-01 start removes m1 at B;
+// a 04-01 end keeps m1 extra only if its date 02-15 was inside the window. A
+// 05-09 start is past O.
 func TestExtraDoseLaterRun(t *testing.T) {
 	t.Parallel()
 	in := engine.Input{
@@ -361,8 +360,8 @@ func TestExtraDoseLaterRun(t *testing.T) {
 	}
 }
 
-// TestSameProductJudgedOnDoseDate covers step 5 (Q152). The two rota
-// products give both candidates and dose 3 needs rotateq. E = 05-01
+// TestSameProductJudgedOnDoseDate covers step 5 (SAD §5.2 "Rule model"). The
+// two rota products give both candidates and dose 3 needs rotateq. E = 05-01
 // + 4w, Du = 01-01 + 6m, O = Du + 7d. An end after r1 (03-01)
 // makes the rule apply; an end on r1 excludes both doses. With r1
 // undated it can float last, masking dose 3, and can be in the rule's
@@ -399,11 +398,11 @@ func TestSameProductJudgedOnDoseDate(t *testing.T) {
 	}
 }
 
-// TestLaterRulesLinear checks the record cost of the later runs (SAD §5.3
-// steps 7 and 8, Q152, Q155). All added tetanus records precede t4, so its
-// booster stays due 10y after 2024-06-01 on both sides of the cut. The
-// added hepb-mono records are dated before birth + 3m and in the rule's
-// window, so h1 is dose 1 both today and at B and the next dose stays 2.
+// TestLaterRulesLinear checks the record cost of the later runs (SAD §5.3 steps
+// 7 and 8). All added tetanus records precede t4, so its booster stays due 10y
+// after 2024-06-01 on both sides of the cut. The added hepb-mono records are
+// dated before birth + 3m and in the rule's window, so h1 is dose 1 both today
+// and at B and the next dose stays 2.
 func TestLaterRulesLinear(t *testing.T) {
 	t.Parallel()
 	if testing.Short() || runtime.GOOS == "js" {

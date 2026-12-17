@@ -148,8 +148,8 @@ func TestValidationDetailNamesTheFieldOnly(t *testing.T) {
 }
 
 // TestJSONBodyMayHaveWhitespaceAroundItsValue: only data after the one JSON
-// value is rejected (issue #101, Q278); whitespace around it, such as the
-// newline a file upload ends with, is part of a valid body.
+// value is rejected (issue #101); whitespace around it, such as the newline a
+// file upload ends with, is part of a valid body.
 func TestJSONBodyMayHaveWhitespaceAroundItsValue(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -159,8 +159,8 @@ func TestJSONBodyMayHaveWhitespaceAroundItsValue(t *testing.T) {
 }
 
 // TestUndeclaredContentTypeGets415: a body whose Content-Type the operation
-// does not declare, or that has none, gets 415 naming the declared type
-// (issue #101, Q277). Media type parameters and case do not matter.
+// does not declare, or that has none, gets 415 naming the declared type (issue
+// #101). Media type parameters and case do not matter.
 func TestUndeclaredContentTypeGets415(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -207,10 +207,10 @@ func TestUndeclaredContentTypeGets415(t *testing.T) {
 
 // TestNULInABodyGets400: U+0000 in a string or an object key of a JSON body
 // gets 400 before kin-openapi and the handler run, since Postgres text cannot
-// store it (issue #112, Q327). The detail names the field by JSON pointer, cut
-// at a key the caller chose, and quotes nothing the caller sent; nothing is
-// stored and nothing reaches the logs. An escaped backslash followed by
-// "u0000" is ordinary text.
+// store it (issue #112). The detail names the field by JSON pointer, cut at a
+// key the caller chose, and quotes nothing the caller sent; nothing is stored
+// and nothing reaches the logs. An escaped backslash followed by "u0000" is
+// ordinary text.
 func TestNULInABodyGets400(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -277,7 +277,7 @@ func TestNULInABodyGets400(t *testing.T) {
 
 // TestEveryAPIResponseIsNoStore: every response under /api/v1, success or
 // problem, is no-store (SAD §9) and names the current rule set in
-// X-RuleSet-Version (issue #104, Q279).
+// X-RuleSet-Version (issue #104).
 func TestEveryAPIResponseIsNoStore(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

@@ -8,15 +8,14 @@ type offerings struct {
 	retired map[string]bool
 }
 
-// offeredEarly returns the IDs, in rule-set order, of the series of r's
-// disease that can offer product x for a dose that r could set aside
-// (issue #85, Q177). A series can offer x when its window overlaps r's
-// (boundsOverlap) and it is x's own series, or it is a generic series and
-// x's own series do not cover every day the two windows share (the engine
-// gives a generic series every product with no series of its own in
-// effect). A retired x is never offered. It can offer x too early when,
-// for some plan and dose k, the earliest age the series can show dose k is
-// not certainly at or after maxAge (offersAtOrAfter).
+// offeredEarly returns the IDs, in rule-set order, of the series of r's disease
+// that can offer product x for a dose that r could set aside (issue #85). A
+// series can offer x when its window overlaps r's (boundsOverlap) and it is x's
+// own series, or it is a generic series and x's own series do not cover every
+// day the two windows share (the engine gives a generic series every product
+// with no series of its own in effect). A retired x is never offered. It can
+// offer x too early when, for some plan and dose k, the earliest age the series
+// can show dose k is not certainly at or after maxAge (offersAtOrAfter).
 func (o offerings) offeredEarly(r Rule, x string, maxAge Span) []string {
 	if o.retired[x] {
 		return nil
@@ -178,12 +177,12 @@ func lowDays(s Span) int {
 	return 28*m.months + m.days
 }
 
-// offersAtOrAfter reports whether every plan of sr shows each dose k
-// certainly at or after birth + maxAge: the next-dose earliest date is the
-// latest of birth, birth + minAge_k, the latest dose + minInterval_k and
-// dose 1 + minIntervalFromFirst_k, each at least a counted dose's date, so
-// a non-negative doseMargin is enough. The dose's own terms carry no
-// tolerance: it lowers only the check of a given dose (EQ27).
+// offersAtOrAfter reports whether every plan of sr shows each dose k certainly
+// at or after birth + maxAge: the next-dose earliest date is the latest of
+// birth, birth + minAge_k, the latest dose + minInterval_k and dose 1 +
+// minIntervalFromFirst_k, each at least a counted dose's date, so a
+// non-negative doseMargin is enough. The dose's own terms carry no tolerance:
+// it lowers only the check of a given dose.
 func offersAtOrAfter(maxAge Span, sr Series, low []int) bool {
 	for _, pl := range sr.Plans {
 		for k, d := range pl.Doses {

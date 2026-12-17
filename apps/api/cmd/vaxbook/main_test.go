@@ -31,7 +31,7 @@ func TestMain(m *testing.M) {
 }
 
 // TestSIGTERMLetsAnInFlightRequestFinish is the regression test for the bug
-// fixed in PR #4 (issue #101, Q276): with the signal context as the server's
+// fixed in PR #4 (issue #101): with the signal context as the server's
 // BaseContext, SIGTERM cancelled every in-flight request's context, so its
 // database work failed. Here a request is held inside its database work (its
 // insert waits for a lock the test holds) when SIGTERM arrives. The test lets

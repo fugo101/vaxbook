@@ -89,7 +89,8 @@ func (s *server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutRespo
 
 func (s *server) GetRuleSetCurrent(ctx context.Context, _ GetRuleSetCurrentRequestObject) (GetRuleSetCurrentResponseObject, error) {
 	rs := ruleSetFrom(ctx)
-	suspensions := make([]Suspension, 0, len(rs.Suspensions)) // [], never null (Q224)
+	// [], never null (SAD §5.8 "Delivery to the browser").
+	suspensions := make([]Suspension, 0, len(rs.Suspensions))
 	for _, sp := range rs.Suspensions {
 		suspensions = append(suspensions, Suspension{Kind: SuspensionKind(sp.Kind), Id: sp.ID})
 	}
@@ -134,7 +135,8 @@ func (s *server) RecordConsent(ctx context.Context, req RecordConsentRequestObje
 		}
 		st, err = s.consent.Grant(ctx, accountID, kind, *req.Body.TextVersion)
 	case Withdraw:
-		st, err = s.consent.Withdraw(ctx, accountID, kind) // text_version is ignored (Q281)
+		// text_version is ignored (SAD §6.1 "User data").
+		st, err = s.consent.Withdraw(ctx, accountID, kind)
 	default:
 		return nil, fmt.Errorf("httpapi: consent action %q", req.Body.Action)
 	}

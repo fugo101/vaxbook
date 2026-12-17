@@ -52,12 +52,12 @@ func catchUpVariant(rng *rand.Rand, s *ruleset.Snapshot) (*ruleset.Snapshot, boo
 	return out, len(ruleset.Rejects(ruleset.Validate(out))) == 0
 }
 
-// TestPropertyCatchUp (Q78, Q91, Q92), with an exact birth date (one
-// evaluated date), on every fixture and catch-up variants of it (so that a
-// maximum-age fixture meets the cap). The oracle reads F = max(today, the
-// result's next-dose earliest date, shown or masked: ResultView.Next), the
-// candidates at k (ResultView.Walked) and catchUpAfterAge from the
-// snapshot:
+// TestPropertyCatchUp (SAD §5.3 step 7 "Otherwise compute next dose"), with an
+// exact birth date (one evaluated date), on every fixture and catch-up variants
+// of it (so that a maximum-age fixture meets the cap). The oracle reads F =
+// max(today, the result's next-dose earliest date, shown or masked:
+// ResultView.Next), the candidates at k (ResultView.Walked) and catchUpAfterAge
+// from the snapshot:
 //   - a clean result (a shown next dose) has no candidate at k with F ≥ b +
 //     catchUpAfterAge;
 //   - CATCH_UP_ASK_DOCTOR comes in a ⚪ with no next dose, never with
@@ -159,25 +159,24 @@ func catchUpRun(s *ruleset.Snapshot, v engine.ResultView, f engine.Date) []rules
 	return out
 }
 
-// TestPropertyCatchUpBirthRange (Q108): with an imprecise birth date, a
-// shown next dose's F = max(today, earliest) never lies past the catch-up
-// age of a birth date in the range: F < b_old + catchUpAfterAge. Its due
-// and overdue dates may, as with an exact birth date (only F decides
-// catch-up, Q91). The dates driven by a minimum age come from the latest
-// birth date, so without the guard at b_old the later end could show such
-// an F while it is clean.
-// The fixtures seldom put a minimum age near the catch-up age, so the
-// inputs come from an in-test family of cu-x: one dose with minAge 96 to
-// 111 weeks, due birth + 30m, catchUpAfterAge 2y, a random birth month and
-// today 600 to 799 days after its first day. Since S4d (issue #36) half the
-// draws split it at a boundary B in (today, today + 60d] into cu-old (no
-// catch-up age, until B) and cu-new (catchUpAfterAge 2y, from B): a shown
-// next dose with F ≥ B must then have F < b_old + 2y, which only the
-// guard on the merged dates (in the segment that holds F) gives. Counters
-// fail the test when no input shows a next dose, none is guarded (⚪
-// BIRTH_DATE_IMPRECISE without CATCH_UP_ASK_DOCTOR or RULE_CHANGE_PENDING),
-// or no windowed input is guarded only by the merged check (its result
-// without the later runs shows a next dose).
+// TestPropertyCatchUpBirthRange (SAD §5.3 step 7 "Otherwise compute next
+// dose"): with an imprecise birth date, a shown next dose's F = max(today,
+// earliest) never lies past the catch-up age of a birth date in the range: F <
+// b_old + catchUpAfterAge. Its due and overdue dates may, as with an exact
+// birth date (only F decides catch-up). The dates driven by a minimum age come
+// from the latest birth date, so without the guard at b_old the later end could
+// show such an F while it is clean. The fixtures seldom put a minimum age near
+// the catch-up age, so the inputs come from an in-test family of cu-x: one dose
+// with minAge 96 to 111 weeks, due birth + 30m, catchUpAfterAge 2y, a random
+// birth month and today 600 to 799 days after its first day. Since S4d (issue
+// #36) half the draws split it at a boundary B in (today, today + 60d] into
+// cu-old (no catch-up age, until B) and cu-new (catchUpAfterAge 2y, from B): a
+// shown next dose with F ≥ B must then have F < b_old + 2y, which only the
+// guard on the merged dates (in the segment that holds F) gives. Counters fail
+// the test when no input shows a next dose, none is guarded (⚪
+// BIRTH_DATE_IMPRECISE without CATCH_UP_ASK_DOCTOR or RULE_CHANGE_PENDING), or
+// no windowed input is guarded only by the merged check (its result without the
+// later runs shows a next dose).
 func TestPropertyCatchUpBirthRange(t *testing.T) {
 	t.Parallel()
 	rng := rand.New(rand.NewPCG(108, 0))
@@ -230,15 +229,15 @@ func TestPropertyCatchUpBirthRange(t *testing.T) {
 	}
 }
 
-// TestPropertyCatchUpAtMergedDate (PR #45 Q125 (a), Q128 (c)): today's own
-// catch-up is decided at the merged F\* when a later boundary lies in
-// (today, O], O the clean next dose's overdue date before catch-up. The
-// inputs come from an in-test family: one dose with minAge 96 to 111
-// weeks, due birth + 30m; cu-old (catchUpAfterAge 2y, until B) and, on
-// even draws, a successor cu-new (no catch-up age, from B); nothing is in
-// effect from B on odd draws. Birth month lo within six years of 2020,
-// today lo + 600 to 799 days, B = today + 1 to 60 days; the birth date is
-// exact (lo + 0 to 27 days) or the month, alternating. Clauses:
+// TestPropertyCatchUpAtMergedDate (PR #45): today's own catch-up is decided at
+// the merged F\* when a later boundary lies in (today, O], O the clean next
+// dose's overdue date before catch-up. The inputs come from an in-test family:
+// one dose with minAge 96 to 111 weeks, due birth + 30m; cu-old
+// (catchUpAfterAge 2y, until B) and, on even draws, a successor cu-new (no
+// catch-up age, from B); nothing is in effect from B on odd draws. Birth month
+// lo within six years of 2020, today lo + 600 to 799 days, B = today + 1 to 60
+// days; the birth date is exact (lo + 0 to 27 days) or the month, alternating.
+// Clauses:
 //   - a shown next dose with F = max(today, earliest) < B has F < b_old +
 //     2y: below B today's segment holds F, and its catch-up age applies;
 //   - with a successor, never RULE_CHANGE_PENDING: the run at B is always a
@@ -246,10 +245,10 @@ func TestPropertyCatchUpBirthRange(t *testing.T) {
 //   - with an exact birth date, never both CATCH_UP_ASK_DOCTOR and
 //     RULE_CHANGE_PENDING, and CATCH_UP_ASK_DOCTOR has a masked F
 //     (ResultView.Next) before B;
-//   - with an exact birth date, no successor, and the result without later
-//     runs ⚪ CATCH_UP_ASK_DOCTOR: RULE_CHANGE_PENDING exactly when today's
-//     own F = max(today, birth + minAge) is at or past B (Q128 (c)), else
-//     CATCH_UP_ASK_DOCTOR stands.
+//   - with an exact birth date, no successor, and the result without later runs
+//     ⚪ CATCH_UP_ASK_DOCTOR: RULE_CHANGE_PENDING exactly when today's own F =
+//     max(today, birth + minAge) is at or past B, else CATCH_UP_ASK_DOCTOR
+//     stands.
 //
 // Counters fail the test when no caught result is lifted to a shown next
 // dose, none is kept by a successor, none stands, or none is pending.

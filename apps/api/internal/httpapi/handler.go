@@ -22,8 +22,8 @@ import (
 const BaseURL = "/api/v1"
 
 // RuleSetVersionHeader carries the version of the current rule set on every
-// response under BaseURL (ADR-0002, Q279). A client whose loaded version
-// differs calls GET /api/v1/ruleset/current (SAD §7.1).
+// response under BaseURL (ADR-0002). A client whose loaded version differs
+// calls GET /api/v1/ruleset/current (SAD §7.1).
 const RuleSetVersionHeader = "X-RuleSet-Version"
 
 // rulesPath is where the app host serves rule set snapshots, outside BaseURL
@@ -45,9 +45,9 @@ type Options struct {
 	// Ping checks the database for /healthz.
 	Ping   func(context.Context) error
 	Logger *slog.Logger
-	// RuleSet returns the current rule set. It is called once per request
-	// that needs it, so a request sees one rule set even when the source
-	// replaces it (Q288).
+	// RuleSet returns the current rule set. It is called once per request that
+	// needs it, so a request sees one rule set even when the source replaces
+	// it.
 	RuleSet func() *rulesource.Current
 }
 
@@ -108,7 +108,7 @@ func NewHandler(o Options) (http.Handler, error) {
 // problem, before anything on the app host can answer:
 //   - Cache-Control: no-store (SAD §9): API responses carry health data, and a
 //     shared device must not keep them in its cache;
-//   - X-RuleSet-Version, the version of the current rule set (Q279).
+//   - X-RuleSet-Version, the version of the current rule set.
 //
 // It reads the current rule set once and puts it in the request context, so
 // that the header and the body of GET /ruleset/current name the same rule set.
@@ -142,10 +142,10 @@ func ruleSetFrom(ctx context.Context) *rulesource.Current {
 	return rs
 }
 
-// ruleFile serves the current rule set's snapshot at /rules/{version}.json
-// (SAD §5.8), exactly the bytes its checksum is over (Q225). The bytes of a
-// version never change, so the file is cached as immutable. Any other file
-// name gets a 404 problem, which is no-store, so a miss is never cached.
+// ruleFile serves the current rule set's snapshot at /rules/{version}.json (SAD
+// §5.8), exactly the bytes its checksum is over. The bytes of a version never
+// change, so the file is cached as immutable. Any other file name gets a 404
+// problem, which is no-store, so a miss is never cached.
 func ruleFile(current func() *rulesource.Current) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rs := current()

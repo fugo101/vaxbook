@@ -21,9 +21,10 @@ func NewUnchecked(s *ruleset.Snapshot) (*Engine, error) {
 }
 
 // DisagreeingRecords returns, for each disease of e, the records whose
-// DOSE_AFTER_MAX_AGE a maximum-age disagreement dropped (issue #15 In scope
-// 5, Q52), by ID. It is test-only: the narrowing property limits its Q52/Q62
-// exception to these records. A disease with none is absent.
+// DOSE_AFTER_MAX_AGE a maximum-age disagreement dropped (issue #15 In scope 5),
+// by ID. It is test-only: the narrowing property limits its exception for
+// possible checks masked by maximum-age disagreement to these records. A
+// disease with none is absent.
 func DisagreeingRecords(e *Engine, in Input) (map[string][]string, error) {
 	birth, byDisease, err := e.prepare(in)
 	if err != nil {
@@ -42,15 +43,15 @@ func DisagreeingRecords(e *Engine, in Input) (map[string][]string, error) {
 
 // InfluencingSeries returns, for each disease of e, the sorted IDs of the
 // series that layer 3 tests a series suspension against (issue #53, owner
-// decision Q131 (a)): seriesUsed, and when it is not empty the later
-// segments' series the shown dates were checked against (every joined later
-// run's with its A3 doubt series, every Q109 twin of a skipped boundary and
-// every series of a run a booster agreed with; issue #82) and, when step
-// 4's results agree, those of every evaluated birth date, including A3's
-// doubt series at each agreeing date, and the removed reading's set when
-// two readings agree (issue #81, Q164, Q168, Q181). It is test-only and
-// serves the series-suspension properties. A disease with none is absent.
-// It reads the builder layer 3 itself reads (diseaseModel.influencing).
+// decision): seriesUsed, and when it is not empty the later segments' series
+// the shown dates were checked against (every joined later run's with its A3
+// doubt series, every unchanged twin of a skipped boundary and every series of
+// a run a booster agreed with; issue #82) and, when step 4's results agree,
+// those of every evaluated birth date, including A3's doubt series at each
+// agreeing date, and the removed reading's set when two readings agree (issue
+// #81). It is test-only and serves the series-suspension properties. A disease
+// with none is absent. It reads the builder layer 3 itself reads
+// (diseaseModel.influencing).
 func InfluencingSeries(e *Engine, in Input) (map[string][]string, error) {
 	birth, byDisease, err := e.prepare(in)
 	if err != nil {
@@ -69,16 +70,15 @@ func InfluencingSeries(e *Engine, in Input) (map[string][]string, error) {
 	return out, nil
 }
 
-// LatestEndSeries returns, for each disease of e with a seriesUsed, the
-// sorted IDs of seriesUsed and of the candidate series of every later run
-// that the shown result (the latest evaluated birth date's) joined. It is
-// test-only: TestPropertyLayersOnlyAppend subtracts it from
-// InfluencingSeries to find series that another agreeing evaluated birth
-// date or its later runs contribute, A3's doubt series of an agreeing
-// date, and series an agreeing removed reading contributes (issue #53,
-// Q131 (a), issue #81). Since issue #82 the subtraction also finds the
-// skipped twins, the series of a booster check's runs and the later runs'
-// doubt series, which this does not hold.
+// LatestEndSeries returns, for each disease of e with a seriesUsed, the sorted
+// IDs of seriesUsed and of the candidate series of every later run that the
+// shown result (the latest evaluated birth date's) joined. It is test-only:
+// TestPropertyLayersOnlyAppend subtracts it from InfluencingSeries to find
+// series that another agreeing evaluated birth date or its later runs
+// contribute, A3's doubt series of an agreeing date, and series an agreeing
+// removed reading contributes (issues #53 and #81). Since issue #82 the
+// subtraction also finds the skipped twins, the series of a booster check's
+// runs and the later runs' doubt series, which this does not hold.
 func LatestEndSeries(e *Engine, in Input) (map[string][]string, error) {
 	birth, byDisease, err := e.prepare(in)
 	if err != nil {
@@ -104,15 +104,14 @@ func LatestEndSeries(e *Engine, in Input) (map[string][]string, error) {
 	return out, nil
 }
 
-// CandidateView is one candidate series of the final result of steps 4–9
-// for a disease, as the S4b properties read it (issue #28): complete or
-// not, its next dose number, the per-plan earliest dates of that dose
-// (none when step 7 stopped), whether step 7 stopped on
-// PREVIOUS_DOSE_DATE_UNKNOWN, and whether position 1 holds a dated record
-// (else dose 1 is undated or implied, and step 7 may use the EQ20c
-// stand-in). Counted maps each record the walk counts in the series to its
-// position (issue #29: the tolerance property compares walks that count the
-// same records at the same positions).
+// CandidateView is one candidate series of the final result of steps 4–9 for a
+// disease, as the S4b properties read it (issue #28): complete or not, its next
+// dose number, the per-plan earliest dates of that dose (none when step 7
+// stopped), whether step 7 stopped on PREVIOUS_DOSE_DATE_UNKNOWN, and whether
+// position 1 holds a dated record (else dose 1 is undated or implied, and step
+// 7 may use the first-dose stand-in). Counted maps each record the walk counts
+// in the series to its position (issue #29: the tolerance property compares
+// walks that count the same records at the same positions).
 type CandidateView struct {
 	Series           string
 	Complete         bool
@@ -168,13 +167,13 @@ func EvaluateWithoutLaterRuns(e *Engine, in Input) (Output, error) {
 }
 
 // CleanOverdues returns, for each disease of e, the overdue date of every
-// evaluated birth date with a clean scheduled next dose before catch-up
-// (PR #45 Q125) or a booster next dose (issue #61, Q155), before any later
-// run, and of the booster step 8 builds from the history (issue #82), in
-// both readings of SAD §5.3 step 2, since each makes its own later runs
-// (issue #83). The windows-covering property uses those dates to bound its
-// windows because a step-4 ⚪ hides the dates it compares (issue #36). A
-// disease with no such date is absent.
+// evaluated birth date with a clean scheduled next dose before catch-up (PR
+// #45) or a booster next dose (issue #61), before any later run, and of the
+// booster step 8 builds from the history (issue #82), in both readings of SAD
+// §5.3 step 2, since each makes its own later runs (issue #83). The
+// windows-covering property uses those dates to bound its windows because a
+// step-4 ⚪ hides the dates it compares (issue #36). A disease with no such date
+// is absent.
 func CleanOverdues(e *Engine, in Input) (map[string][]Date, error) {
 	birth, byDisease, err := e.prepare(in)
 	if err != nil {

@@ -1,14 +1,13 @@
-// Package profiles holds an account's profiles and their dose records (SAD
-// §4, §6.1; F03, F04), and maps them to the engine input: the bundle (Q284).
+// Package profiles holds an account's profiles and their dose records (SAD §4,
+// §6.1; F03, F04), and maps them to the engine input: the bundle.
 //
-// Every write runs in one transaction that first holds the account row in
-// share mode and then checks the storeHealthData consent (consent.Has), so a
+// Every write runs in one transaction that first holds the account row in share
+// mode and then checks the storeHealthData consent (consent.Has), so a
 // withdrawal in progress, which holds the row for update and deletes every
-// profile, is waited for (Q282). Every profile or dose write is checked with
+// profile, is waited for. Every profile or dose write is checked with
 // engine.Validate on the profile as it would be stored, and refused for a
-// problem under the part it writes (Q230). Every read runs in one read-only
-// REPEATABLE READ transaction, so it sees one snapshot and takes no row lock
-// (Q328).
+// problem under the part it writes. Every read runs in one read-only REPEATABLE
+// READ transaction, so it sees one snapshot and takes no row lock.
 package profiles
 
 import (
@@ -58,21 +57,21 @@ var (
 	ErrNotFound = errors.New("profiles: not found")
 	// ErrNoConsent: the account has not granted storeHealthData (F02.3).
 	ErrNoConsent = errors.New("profiles: the storeHealthData consent is not granted")
-	// ErrInvalidID: a client-generated ID that is not a UUIDv7 (Q231).
+	// ErrInvalidID: a client-generated ID that is not a UUIDv7.
 	ErrInvalidID = errors.New("profiles: the id is not a UUIDv7")
-	// ErrIDExists: a create whose ID already exists, whoever has it (Q231).
+	// ErrIDExists: a create whose ID already exists, whoever has it.
 	ErrIDExists = errors.New("profiles: the id already exists")
 	// ErrSelfExists: the account already has a "Me" profile (F03.2).
 	ErrSelfExists = errors.New("profiles: the account already has a self profile")
 	// ErrAdultConsentMissing: the profile needs the adultProfile consent and
-	// the request carries no text version (F03.5, Q286).
+	// the request carries no text version (F03.5).
 	ErrAdultConsentMissing = errors.New("profiles: the adultProfile consent is missing")
 )
 
-// ProblemError is a write that engine.Validate refuses (Q230): Code is the
-// first problem under the part of the profile the write sets, and Pointer
-// its JSON pointer into the request body. A pointer into doseNumbers stops
-// at /doseNumbers, since a key there is the caller's own text (SAD §8).
+// ProblemError is a write that engine.Validate refuses: Code is the first
+// problem under the part of the profile the write sets, and Pointer its JSON
+// pointer into the request body. A pointer into doseNumbers stops at
+// /doseNumbers, since a key there is the caller's own text (SAD §8).
 type ProblemError struct {
 	Code    engine.ProblemCode
 	Pointer string
@@ -90,7 +89,7 @@ type Profile struct {
 	Sex           *engine.Sex
 	HistoryStatus engine.HistoryStatus
 	// HistoryStatusAt is the calendar day in Zone of the instant the server
-	// recorded the history status (Q232).
+	// recorded the history status.
 	HistoryStatusAt engine.Date
 	AdultConsent    consent.KindState
 }
@@ -101,9 +100,8 @@ type ProfileInput struct {
 	Birth         engine.RecalledDate
 	Sex           *engine.Sex
 	HistoryStatus engine.HistoryStatus
-	// AdultConsentVersion is the text version of the adultProfile consent
-	// the user ticked, or "". It is read only when the write needs that
-	// consent (Q286).
+	// AdultConsentVersion is the text version of the adultProfile consent the
+	// user ticked, or "". It is read only when the write needs that consent.
 	AdultConsentVersion string
 }
 
@@ -126,8 +124,8 @@ type Dose struct {
 	DoseInput
 }
 
-// Bundle is a profile as engine input, without today and the suspensions
-// (SAD §4, §7.1, Q284): it has exactly the other members of engine.Input, so
+// Bundle is a profile as engine input, without today and the suspensions (SAD
+// §4, §7.1): it has exactly the other members of engine.Input, so
 // engine.DecodeInput reads it once a caller adds them.
 type Bundle struct {
 	Profile engine.Profile      `json:"profile"`
@@ -212,10 +210,10 @@ func (s *Service) Get(ctx context.Context, accountID, profileID uuid.UUID) (Prof
 	return out, err
 }
 
-// Create creates a profile of the account. id is the client's, or nil for
-// one made here. It is checked with eng (Q230); a profile that is not "Me"
-// and may be an adult needs the adultProfile consent, recorded in the same
-// transaction (F03.5, Q286).
+// Create creates a profile of the account. id is the client's, or nil for one
+// made here. It is checked with eng; a profile that is not "Me" and may be an
+// adult needs the adultProfile consent, recorded in the same transaction
+// (F03.5).
 func (s *Service) Create(ctx context.Context, eng *engine.Engine, accountID uuid.UUID, id *uuid.UUID, isSelf bool, in ProfileInput) (Profile, error) {
 	profileID, err := newID(id)
 	if err != nil {
@@ -269,12 +267,12 @@ func (s *Service) Create(ctx context.Context, eng *engine.Engine, accountID uuid
 	return out, err
 }
 
-// Update replaces a profile's nickname and engine members. Only a problem
-// under the profile is refused: a new birth date may put a stored dose
-// before it, which F05.1 allows (Q230). A changed history status takes the
-// time of the write; the same status keeps its time (Q232). A birth date
-// that changes into the possibly-adult range of a profile that is not "Me"
-// and has no adultProfile grant needs that consent (Q286).
+// Update replaces a profile's nickname and engine members. Only a problem under
+// the profile is refused: a new birth date may put a stored dose before it,
+// which F05.1 allows. A changed history status takes the time of the write; the
+// same status keeps its time. A birth date that changes into the possibly-adult
+// range of a profile that is not "Me" and has no adultProfile grant needs that
+// consent.
 func (s *Service) Update(ctx context.Context, eng *engine.Engine, accountID, profileID uuid.UUID, in ProfileInput) (Profile, error) {
 	today, now := s.Today(), s.now()
 	var out Profile
@@ -341,11 +339,11 @@ func (s *Service) Delete(ctx context.Context, accountID, profileID uuid.UUID) er
 	})
 }
 
-// deleteProfile deletes one of the account's profiles in tx. With withdraw,
-// it first withdraws the profile's adultProfile grant. It holds the profile
-// for update before it reads that grant: a profile update holds it too, and
-// may grant the consent (Q286), so the grant it commits is withdrawn here
-// rather than left in force for a profile created later with the same ID.
+// deleteProfile deletes one of the account's profiles in tx. With withdraw, it
+// first withdraws the profile's adultProfile grant. It holds the profile for
+// update before it reads that grant: a profile update holds it too, and may
+// grant the consent, so the grant it commits is withdrawn here rather than left
+// in force for a profile created later with the same ID.
 func (s *Service) deleteProfile(ctx context.Context, tx *ent.Tx, accountID, profileID uuid.UUID, withdraw bool) error {
 	if _, err := membership(ctx, tx.Client(), accountID, profileID); err != nil {
 		return err
@@ -375,10 +373,10 @@ func DeleteAll(ctx context.Context, tx *ent.Tx, accountID uuid.UUID) error {
 	return err
 }
 
-// RecordAdultConsent grants or withdraws a profile's adultProfile consent
-// (POST /consents). Like every consent write it holds the account row for
-// update (Q282). A withdrawal that changes the state deletes the profile in
-// the same transaction (F01.5).
+// RecordAdultConsent grants or withdraws a profile's adultProfile consent (POST
+// /consents). Like every consent write it holds the account row for update. A
+// withdrawal that changes the state deletes the profile in the same transaction
+// (F01.5).
 func (s *Service) RecordAdultConsent(ctx context.Context, accountID, profileID uuid.UUID, grant bool, textVersion string) (consent.KindState, error) {
 	var out consent.KindState
 	err := s.inTx(ctx, func(tx *ent.Tx) error {
@@ -403,7 +401,7 @@ func (s *Service) RecordAdultConsent(ctx context.Context, accountID, profileID u
 	return out, err
 }
 
-// Bundle returns one of the account's profiles as engine input (Q284).
+// Bundle returns one of the account's profiles as engine input.
 func (s *Service) Bundle(ctx context.Context, accountID, profileID uuid.UUID) (Bundle, error) {
 	var out Bundle
 	err := s.read(ctx, func(c *ent.Client) error {
@@ -436,8 +434,8 @@ func (s *Service) Doses(ctx context.Context, accountID, profileID uuid.UUID) ([]
 }
 
 // CreateDose adds a dose record to one of the account's profiles. id is the
-// client's, or nil for one made here. It is checked with eng as the last
-// record of the profile (Q230).
+// client's, or nil for one made here. It is checked with eng as the last record
+// of the profile.
 func (s *Service) CreateDose(ctx context.Context, eng *engine.Engine, accountID, profileID uuid.UUID, id *uuid.UUID, in DoseInput) (Dose, error) {
 	doseID, err := newID(id)
 	if err != nil {
@@ -451,7 +449,7 @@ func (s *Service) CreateDose(ctx context.Context, eng *engine.Engine, accountID,
 			return err
 		}
 		// An ID of one of the profile's records is a 409, as any existing ID
-		// is (Q231), not Validate's DUPLICATE_ID.
+		// is, not Validate's DUPLICATE_ID.
 		if slices.ContainsFunc(doses, func(d Dose) bool { return d.ID == doseID }) {
 			return ErrIDExists
 		}
@@ -485,7 +483,7 @@ func (s *Service) CreateDose(ctx context.Context, eng *engine.Engine, accountID,
 }
 
 // UpdateDose replaces a dose record of one of the account's profiles. It is
-// checked with eng in its place among the profile's records (Q230).
+// checked with eng in its place among the profile's records.
 func (s *Service) UpdateDose(ctx context.Context, eng *engine.Engine, accountID, profileID, doseID uuid.UUID, in DoseInput) (Dose, error) {
 	today := s.Today()
 	out := Dose{ID: doseID, DoseInput: in}
@@ -568,9 +566,9 @@ func (s *Service) lockForDose(ctx context.Context, tx *ent.Tx, accountID, profil
 	return p, doses, err
 }
 
-// write runs fn in a transaction that holds the account row in share mode,
-// then checks the storeHealthData consent in it (Q282): a withdrawal holds
-// the row for update, so a write waits for one in progress and then sees it.
+// write runs fn in a transaction that holds the account row in share mode, then
+// checks the storeHealthData consent in it: a withdrawal holds the row for
+// update, so a write waits for one in progress and then sees it.
 func (s *Service) write(ctx context.Context, accountID uuid.UUID, fn func(*ent.Tx) error) error {
 	return s.inTx(ctx, func(tx *ent.Tx) error {
 		if _, err := tx.Account.Query().Where(account.ID(accountID)).ForShare().OnlyID(ctx); err != nil {
@@ -599,15 +597,14 @@ func (s *Service) inTx(ctx context.Context, fn func(*ent.Tx) error) error {
 	return tx.Commit()
 }
 
-// read runs fn in a read-only REPEATABLE READ transaction (Q328): every
-// statement sees the snapshot of the first, so the membership, the profile,
-// its consent state, its dose records and their diseases are one state of
-// the database, and a delete or a write that commits while fn runs is not
-// seen in part. It takes no row lock, so it never waits for a row a write
-// holds and no write waits for it, and a read-only transaction gets no
-// serialization failure. A row lock (the profile FOR SHARE, as a dose write
-// holds it) would not keep a dose record and its diseases together: a dose
-// delete does not lock the profile.
+// read runs fn in a read-only REPEATABLE READ transaction: every statement sees
+// the snapshot of the first, so the membership, the profile, its consent state,
+// its dose records and their diseases are one state of the database, and a
+// delete or a write that commits while fn runs is not seen in part. It takes no
+// row lock, so it never waits for a row a write holds and no write waits for
+// it, and a read-only transaction gets no serialization failure. A row lock
+// (the profile FOR SHARE, as a dose write holds it) would not keep a dose
+// record and its diseases together: a dose delete does not lock the profile.
 func (s *Service) read(ctx context.Context, fn func(*ent.Client) error) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
@@ -645,10 +642,10 @@ func profileOf(ctx context.Context, c *ent.Client, accountID, profileID uuid.UUI
 	return m, p, err
 }
 
-// check runs engine.Validate on the input as it would be stored and returns
-// a *ProblemError for the first problem at or under prefix, the part of the
-// input the write sets (Q230). A problem elsewhere comes from stored data
-// the snapshot no longer fits, and does not block the write.
+// check runs engine.Validate on the input as it would be stored and returns a
+// *ProblemError for the first problem at or under prefix, the part of the input
+// the write sets. A problem elsewhere comes from stored data the snapshot no
+// longer fits, and does not block the write.
 func check(eng *engine.Engine, in engine.Input, prefix string) error {
 	for _, p := range eng.Validate(in) {
 		rest, ok := strings.CutPrefix(p.Path, prefix)
@@ -663,10 +660,11 @@ func check(eng *engine.Engine, in engine.Input, prefix string) error {
 	return nil
 }
 
-// mayBeAdult reports whether the person may be 18 or older today: at the
-// earliest possible birth date, or with no birth date (F03.5 "aged 18 or
-// older (or of unknown age)", Q286). This is not the engine's adult test,
-// which reads the latest possible birth date (F03.6).
+// mayBeAdult reports whether the person is aged 18 or older today from the
+// earliest possible birth date, or has no birth date (spec F03.5, "Confirmation
+// when creating a profile or updating the birth date for another adult"). The
+// engine's adult test reads the latest possible birth date (spec F03.6, "Adult
+// profiles past the childhood series age").
 func mayBeAdult(birth engine.RecalledDate, today engine.Date) bool {
 	period, dated, err := birth.Period()
 	if err != nil || !dated {

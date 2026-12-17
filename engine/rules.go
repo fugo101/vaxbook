@@ -6,10 +6,10 @@ import (
 	"github.com/fugo101/vaxbook/ruleset"
 )
 
-// The disease-level rules (SAD §5.2 Rule, §5.6 table C, issue #17).
-// Each segment holds the booster and prePregnancy rules in effect on its
-// first day, and every extraDose and sameProduct rule with its window so
-// they can judge records on the dose date or today (issue #61, Q152).
+// The disease-level rules (SAD §5.2 Rule, §5.6 table C, issue #17). Each
+// segment holds the booster and prePregnancy rules in effect on its first day,
+// and every extraDose and sameProduct rule with its window so they can judge
+// records on the dose date or today (issue #61).
 
 // boosterRule is a booster rule as the engine uses it (SAD §5.3 step 8).
 // Validate allows at most one in effect on any day per disease.
@@ -40,9 +40,9 @@ type datedRule struct {
 	w  window
 }
 
-// compileRules keeps dated rules for the whole disease (Q152) and the
-// other rules in effect on this segment's first day. inEffect and windows
-// are indexed by rule-set order.
+// compileRules keeps dated rules for the whole disease and the other rules in
+// effect on this segment's first day. inEffect and windows are indexed by
+// rule-set order.
 func (dz *diseaseModel) compileRules(s *ruleset.Snapshot, inEffect func(int) bool, windows []window) {
 	for j, r := range s.Rules {
 		if r.Disease != dz.id {
@@ -85,13 +85,13 @@ func (dz *diseaseModel) compileRules(s *ruleset.Snapshot, inEffect func(int) boo
 	dz.extra, dz.sameProduct, dz.prePregnancy = slices.Clip(dz.extra), slices.Clip(dz.sameProduct), slices.Clip(dz.prePregnancy)
 }
 
-// extraDoses classifies doses on the dose date or the evaluation date at
-// (SAD §5.3 step 2, issues #56 and #61, Q132 (a), Q152). today is the facts
-// date and the latest possible day of an undated record. A rule judges a
-// record it lists, or any record of unknown product for the disease, when
-// its window holds at or may hold the dose date (judges). This lets a rule
-// set aside a dose given in its window after the rule ends and keeps
-// unknown products at least as safe as known ones (P1).
+// extraDoses classifies doses on the dose date or the evaluation date at (SAD
+// §5.3 step 2, issues #56 and #61). today is the facts date and the latest
+// possible day of an undated record. A rule judges a record it lists, or any
+// record of unknown product for the disease, when its window holds at or may
+// hold the dose date (judges). This lets a rule set aside a dose given in its
+// window after the rule ends and keeps unknown products at least as safe as
+// known ones (P1).
 //
 //   - Certainly extra if one judging rule lists its product, the birth
 //     date is known, the record's whole date range is judged, and R.Hi is
@@ -154,9 +154,9 @@ func (dz diseaseModel) extraDoses(birth birthRange, today, at Date, doses []give
 	return kept, possible, applied
 }
 
-// judges checks whether x is in effect at the evaluation date at or on
-// any day of g's date range (issue #61, Q152). For a dated record lo is the
-// first judged day and whole reports whether the entire range is judged.
+// judges checks whether x is in effect at the evaluation date at or on any day
+// of g's date range (issue #61). For a dated record lo is the first judged day
+// and whole reports whether the entire range is judged.
 func (x extraRule) judges(g givenDose, birth birthRange, today, at Date) (lo Date, whole, ok bool) {
 	if x.w.contains(at) {
 		return g.date.Lo, true, true
@@ -177,8 +177,8 @@ func (x extraRule) judges(g givenDose, birth birthRange, today, at Date) (lo Dat
 	return lo, lo == g.date.Lo && hi == g.date.Hi, true
 }
 
-// mayHold reports whether w may contain g's dose date (issue #61, Q152).
-// An undated record can fall between the earliest birth date and today.
+// mayHold reports whether w may contain g's dose date (issue #61). An undated
+// record can fall between the earliest birth date and today.
 func (w window) mayHold(g givenDose, birth birthRange, today Date) bool {
 	if !g.dated {
 		return (!w.hasFrom || !today.Before(w.from)) && (!birth.known || !w.hasTo || birth.r.Lo.Before(w.to))
@@ -186,9 +186,8 @@ func (w window) mayHold(g givenDose, birth birthRange, today Date) bool {
 	return (!w.hasFrom || !g.date.Hi.Before(w.from)) && (!w.hasTo || g.date.Lo.Before(w.to))
 }
 
-// sameProductRules returns the IDs, in rule-set order, of sameProduct
-// rules in effect today or on a possible date of a known-product record
-// (issue #61, Q152).
+// sameProductRules returns the IDs, in rule-set order, of sameProduct rules in
+// effect today or on a possible date of a known-product record (issue #61).
 func (dz diseaseModel) sameProductRules(birth birthRange, today Date, doses []givenDose) []string {
 	var ids []string
 	for _, r := range dz.sameProduct {
@@ -212,10 +211,10 @@ func recordIDs(doses []givenDose) []string {
 
 // switched reports whether the records doses, certainly and possibly extra
 // doses removed (extraDoses, issue #56), name two or more distinct known
-// products of the disease (SAD §5.3 step 5, spec F05.12, EQ27; issue #17 In
-// scope 6). A known product is a catalog product that lists the disease,
-// retired included (listing, Q36): a freeProduct record, a record with no
-// product and an implied dose never count.
+// products of the disease (SAD §5.3 step 5, spec F05.12; issue #17 In scope 6).
+// A known product is a catalog product that lists the disease, retired included
+// (listing): a freeProduct record, a record with no product and an implied dose
+// never count.
 func (dz diseaseModel) switched(doses []givenDose) bool {
 	first := ""
 	for _, g := range doses {

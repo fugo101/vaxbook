@@ -10,23 +10,22 @@ import (
 )
 
 // versionTimelines returns windowed disease timelines for the version
-// properties: minimal-effective-dating's ed, and an in-test disease k with
-// a bracketed group k-a [6w, 9m) (dose 2 at 4w, maxAgeComplete 3y) and k-b
-// [9m, —) (8w, 2y) and a three-dose series k-q-old for product q (4w,
-// then 4w) until 2026-01-01, then k-2026 (8w, 2y), a product series k-p
-// for product p (10w) and a two-dose k-q-new for q (10w) from then. The
-// lenient older series exercise each rule that keeps a version out: Q93's
-// "possibly" bracket match (k-a), Q94's tiers (k-a under k-p for a dose
-// with no product) and Q96's last dose (k-q-old under k-q-new). Two more
-// diseases have versions whose verdict depends on the birth date (Q107): x
-// with x-old (dose 1 minAge 4w, dose 2 at 4w) until 2026-01-01, then x-new
-// (6w, 4w); and g with g-2025 (one dose, minAge 9m, maxAgeComplete 2y)
-// until 2026-01-01, then g-2026 (4w, 8m). A last disease m has m-old (one
-// dose, minAge 38w, maxAgeComplete 40w) until 2026-01-01, then m-new
-// (minAge 1y): m-old passes a dose for two weeks of birth dates only, so a
-// birth range can fail it at both ends, its minimum age at b_late and its
-// maximum age at b_old, and pass it between (Q107). No series of these
-// timelines is in effect in two segments, so no twin arises (Q109).
+// properties: minimal-effective-dating's ed, and an in-test disease k with a
+// bracketed group k-a [6w, 9m) (dose 2 at 4w, maxAgeComplete 3y) and k-b [9m,
+// —) (8w, 2y) and a three-dose series k-q-old for product q (4w, then 4w) until
+// 2026-01-01, then k-2026 (8w, 2y), a product series k-p for product p (10w)
+// and a two-dose k-q-new for q (10w) from then. The lenient older series
+// exercise each rule that keeps a version out: "possibly" matching a bracket
+// (k-a), the dose's product tier (k-a under k-p for a dose with no product) and
+// final-dose matching (k-q-old under k-q-new). Two more diseases have versions
+// whose verdict depends on the birth date: x with x-old (dose 1 minAge 4w, dose
+// 2 at 4w) until 2026-01-01, then x-new (6w, 4w); and g with g-2025 (one dose,
+// minAge 9m, maxAgeComplete 2y) until 2026-01-01, then g-2026 (4w, 8m). A last
+// disease m has m-old (one dose, minAge 38w, maxAgeComplete 40w) until
+// 2026-01-01, then m-new (minAge 1y): m-old passes a dose for two weeks of
+// birth dates only, so a birth range can fail it at both ends, its minimum age
+// at b_late and its maximum age at b_old, and pass it between. No series of
+// these timelines is in effect in two segments, so no twin arises.
 func versionTimelines(t *testing.T) []diseaseTimeline {
 	t.Helper()
 	ed := gapFixture{name: "minimal-effective-dating", disease: "ed"}.diseaseOf(t)
@@ -91,18 +90,19 @@ func segmentOf(tl diseaseTimeline, day Date) int {
 // judge a dose of product on y at position pos under c (series ci of
 // segment i, today's), read from the segments' models rather than from the
 // compiled versions (issue #29 In scope 3), and how its bracket matches:
-//   - Q94: d is in the tier of the dose's catalog product in j, and d is in
-//     c's group or c is in that product's tier today, neither tier the
-//     every-series fall-through; a dose with no product or another product
-//     only meets c's group, and of it only the series in the tier in j of
-//     every catalog product (Q116; vacuous with no catalog product);
-//   - Q96: d has at least pos doses, and pos is d's last when it is c's;
-//   - Q93, Q95, Q106: certain when d has no bracket or is alone in its
-//     group in j, or, with a birth date, every birth date and dose-1 day
-//     put the age at dose 1 in d's reach [floor, max) in j; possible when
-//     some do, or with no birth date. Dose 1's range is y itself for pos 1,
-//     else firstBr, else [b_old, y]: dose 1 cannot come after y. A series
-//     that cannot hold it is skipped.
+//   - Product tier: d is in the tier of the dose's catalog product in j, and d
+//     is in c's group or c is in that product's tier today, neither tier the
+//     every-series fall-through; a dose with no product or another product only
+//     meets c's group, and of it only the series in the tier in j of every
+//     catalog product (vacuous with no catalog product);
+//   - Dose position: d has at least pos doses, and pos is d's last when it is
+//     c's;
+//   - A bracket match is certain when d has no bracket or is alone in its group
+//     in j, or, with a birth date, every birth date and dose-1 day put the age
+//     at dose 1 in d's reach [floor, max) in j; possible when some do, or with
+//     no birth date. Dose 1's range is y itself for pos 1, else firstBr, else
+//     [b_old, y]: dose 1 cannot come after y. A series that cannot hold it is
+//     skipped.
 //
 // It does nothing when y lies in today's segment.
 func qualifying(tl diseaseTimeline, i, ci, pos int, b birthEnd, y Date, firstBr *Range, product string, f func(d seriesModel, certain bool)) {
@@ -178,9 +178,9 @@ func countsOnDay(tl diseaseTimeline, i, ci, pos int, b birthEnd, y Date, pd pred
 }
 
 // passesOnDay is the definite oracle of TestPropertyVersionsOnlyHelp: some
-// series that qualifies for a dose on day y, certainly or possibly, passes
-// it for some birth date of the range, each day of it tried (at b with no
-// birth date), so the dose is not certainly invalid there (Q93, Q107).
+// series that qualifies for a dose on day y, certainly or possibly, passes it
+// for some birth date of the range, each day of it tried (at b with no birth
+// date), so the dose is not certainly invalid there.
 func passesOnDay(tl diseaseTimeline, i, ci, pos int, b birthEnd, y Date, pd predecessor, first, firstBr *Range, product string) (string, Date, bool) {
 	day := Range{Lo: y, Hi: y}
 	id, at, passes := "", Date{}, false
@@ -207,25 +207,24 @@ func passesOnDay(tl diseaseTimeline, i, ci, pos int, b birthEnd, y Date, pd pred
 //   - is never worse than today's c alone (verdictAt). datedVerdict takes
 //     the better of the two, so this holds by construction and guards the
 //     construction;
-//   - is OK only when every day of the range is counted by c or by a
-//     series of that day's segment that certainly qualifies for the dose
-//     (countsOnDay, an oracle read from the segments' models). A part is
-//     OK only under one rule for all of it, so this is weaker than the
-//     engine's rule, and it is the P1 direction: a version that wrongly
-//     applies (Q94), wrongly counts a last dose (Q96) or is matched
-//     certainly where only possibly (Q93) makes a dose count that this
+//   - is OK only when every day of the range is counted by c or by a series of
+//     that day's segment that certainly qualifies for the dose (countsOnDay, an
+//     oracle read from the segments' models). A part is OK only under one rule
+//     for all of it, so this is weaker than the engine's rule, and it is the P1
+//     direction: a version that wrongly applies, wrongly counts a last dose or
+//     is matched certainly where only possibly makes a dose count that this
 //     oracle does not;
 //   - is definite, on a range within one segment, only when no series that
 //     qualifies for the dose, certainly or possibly, passes any day of the
-//     range for any birth date of the range (passesOnDay, Q93, Q107): a
-//     version that passes at one end only, or only between the ends (m-old),
-//     must leave the verdict possible;
-//   - for a dose with no product or another product, is never better than
-//     the verdict for the same dose of any catalog product (P1, SAD §5.7,
-//     Q116), and a counter fails when versions never help such a dose
-//     (diseases x, g and m have no catalog product, so Q94 still applies
-//     there; k's catalog products p and q have different tiers in each
-//     segment, so no version helps such a dose of k).
+//     range for any birth date of the range (passesOnDay): a version that
+//     passes at one end only, or only between the ends (m-old), must leave the
+//     verdict possible;
+//   - for a dose with no product or another product, is never better than the
+//     verdict for the same dose of any catalog product (P1, SAD §5.7), and a
+//     counter fails when versions never help such a dose (diseases x, g and m
+//     have no catalog product, so the product-tier rule still applies there;
+//     k's catalog products p and q have different tiers in each segment, so no
+//     version helps such a dose of k).
 //
 // Birth dates, ranges and products are random, and the ranges often cross
 // a boundary. The whole-walk counterexample is
@@ -287,8 +286,8 @@ func TestPropertyVersionsOnlyHelp(t *testing.T) {
 			if v.sev() < vc.sev() {
 				helped++
 			}
-			// Unknown is never less safe (P1, Q116), per dose: a dose with no
-			// product or another product could be any catalog product.
+			// Unknown is never less safe (P1), per dose: a dose with no product
+			// or another product could be any catalog product.
 			if _, catalog := dz.tier[product]; !catalog {
 				if v.sev() < vc.sev() {
 					unknownHelped++
@@ -328,25 +327,24 @@ func TestPropertyVersionsOnlyHelp(t *testing.T) {
 	}
 }
 
-// TestLenientCopiesCoverEveryReading (issue #39, Q116, Q119) checks the
-// version lists of every series c of every segment, for the bracket
-// choice's two walks (doseOneRanges):
-//   - a strict version that a dose outside the catalog ("" or "x") meets is
-//     met by a dose of every catalog product (Q116), so the strict walk
-//     never counts such a dose by a rule a reading of it would not;
+// TestLenientCopiesCoverEveryReading (issue #39) checks the version lists of
+// every series c of every segment, for the bracket choice's two walks
+// (doseOneRanges):
+//   - a strict version that a dose outside the catalog ("" or "x") meets is met
+//     by a dose of every catalog product, so the strict walk never counts such
+//     a dose by a rule a reading of it would not;
 //   - lenient holds bare's copies, each met by such a dose, so the lenient
 //     walk's versions hold every reading's; it is nil exactly when every
 //     bare version already applies to such a dose;
-//   - every version is in c's group with no twin (Q94) or met by a dose of
-//     some catalog product, so the lenient walk is no wider than Q119 (a)'s
-//     lenient set and needs no catalog loop to build.
+//   - every version is in c's group with no twin or met by a dose of some
+//     catalog product, so the lenient walk is no wider than the lenient version
+//     set and needs no catalog loop to build.
 //
-// The timelines are versionTimelines' and a disease t whose generic t-g,
-// in effect throughout, is a twin of itself kept as a version (Q109):
-// product p has its own t-p-old until 2026-01-01 and product q its own
-// t-q-new from then, so t-g is in q's tier before and in p's after. A
-// counter fails when no lenient copy differs from its strict version, or
-// none has a twin.
+// The timelines are versionTimelines' and a disease t whose generic t-g, in
+// effect throughout, is a twin of itself kept as a version: product p has its
+// own t-p-old until 2026-01-01 and product q its own t-q-new from then, so t-g
+// is in q's tier before and in p's after. A counter fails when no lenient copy
+// differs from its strict version, or none has a twin.
 func TestLenientCopiesCoverEveryReading(t *testing.T) {
 	t.Parallel()
 	one := func(id, extra string) string {

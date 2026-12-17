@@ -285,7 +285,7 @@ func TestConcurrentSelfProfilesCreateOne(t *testing.T) {
 }
 
 // TestClientGeneratedIDs: a create may carry the client's UUIDv7; an ID that
-// exists gets 409, whoever has it (Q231).
+// exists gets 409, whoever has it.
 func TestClientGeneratedIDs(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -325,9 +325,9 @@ func TestClientGeneratedIDs(t *testing.T) {
 	}
 }
 
-// TestBundleRoundTripsThroughTheEngine: the bundle is the engine input
-// without today and the suspensions (Q284), and historyStatusAt is the day in
-// Asia/Ho_Chi_Minh (Q232).
+// TestBundleRoundTripsThroughTheEngine: the bundle is the engine input without
+// today and the suspensions, and historyStatusAt is the day in
+// Asia/Ho_Chi_Minh.
 func TestBundleRoundTripsThroughTheEngine(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -463,7 +463,7 @@ func (h *harness) useProducts() {
 // TestWritesAreCheckedByEngineValidate: a write is refused for the first
 // Validate problem under the part it sets, with the code and the pointer into
 // the body in detail, and stores nothing; a problem of stored data elsewhere
-// does not block it (Q230).
+// does not block it.
 func TestWritesAreCheckedByEngineValidate(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -531,7 +531,7 @@ func TestWritesAreCheckedByEngineValidate(t *testing.T) {
 
 // TestHistoryStatusAtIsWrittenByTheServer: a client cannot send
 // historyStatusAt; a status change takes the clock's instant, and an update
-// that keeps the status keeps it (Q232).
+// that keeps the status keeps it.
 func TestHistoryStatusAtIsWrittenByTheServer(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -646,9 +646,9 @@ func (h *harness) waitForLockWait() {
 	}
 }
 
-// TestWriteWaitsForAWithdrawInProgress: a write holds the account row in
-// share mode before it reads the consent, so a withdrawal in progress, which
-// holds the row for update, is waited for and then seen (Q282).
+// TestWriteWaitsForAWithdrawInProgress: a write holds the account row in share
+// mode before it reads the consent, so a withdrawal in progress, which holds
+// the row for update, is waited for and then seen.
 func TestWriteWaitsForAWithdrawInProgress(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -679,9 +679,9 @@ func TestWriteWaitsForAWithdrawInProgress(t *testing.T) {
 	}
 }
 
-// TestAdultProfileNeedsItsConsent: a profile that is not "Me" and may be 18
-// or older, at the earliest possible birth date or with none, needs the
-// adultProfile consent, recorded with it (F03.5, Q286).
+// TestAdultProfileNeedsItsConsent: a profile that is not "Me" and may be 18 or
+// older, at the earliest possible birth date or with none, needs the
+// adultProfile consent, recorded with it (F03.5).
 func TestAdultProfileNeedsItsConsent(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -798,11 +798,10 @@ func TestDeletingAProfileCascades(t *testing.T) {
 	}
 }
 
-// TestDeleteWaitsForAProfileWriteInProgress: a profile delete holds the
-// profile before it reads the adultProfile grant, so the grant of an update
-// in progress, which holds the profile for update (Q286), is withdrawn too
-// and not left in force for a profile created later with the same ID (SAD
-// §7.4).
+// TestDeleteWaitsForAProfileWriteInProgress: a profile delete holds the profile
+// before it reads the adultProfile grant, so the grant of an update in
+// progress, which holds the profile for update, is withdrawn too and not left
+// in force for a profile created later with the same ID (SAD §7.4).
 func TestDeleteWaitsForAProfileWriteInProgress(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -838,12 +837,12 @@ func TestDeleteWaitsForAProfileWriteInProgress(t *testing.T) {
 
 // TestReadsAreConsistent: each profile read (GET /profiles, the profile, its
 // bundle, its dose records) sees one state of the database, so a write that
-// commits while it runs is not seen in part (issue #112, Q328): a profile
-// deleted under it is no 500, and a bundle never pairs a profile with a dose
-// written after a profile update, nor a dose record with diseases it lost.
-// The read is held at a table lock the test takes, the write commits in the
-// test's transaction, and the read must answer as it did before the write. A
-// read after the commit sees the write: a deleted profile gets 404.
+// commits while it runs is not seen in part (issue #112): a profile deleted
+// under it is no 500, and a bundle never pairs a profile with a dose written
+// after a profile update, nor a dose record with diseases it lost. The read is
+// held at a table lock the test takes, the write commits in the test's
+// transaction, and the read must answer as it did before the write. A read
+// after the commit sees the write: a deleted profile gets 404.
 func TestReadsAreConsistent(t *testing.T) {
 	t.Parallel()
 	exec := func(t *testing.T, tx *sql.Tx, query string, args ...any) {
@@ -1008,7 +1007,7 @@ func TestAdultProfileConsentRequest(t *testing.T) {
 		h.clock.Advance(time.Minute)
 	}
 	if got := h.adultRows(p.ID); !slices.Equal(got, []string{"grant 1"}) {
-		t.Errorf("rows %q, want one grant (Q228)", got)
+		t.Errorf("rows %q, want one grant after repeating the same consent", got)
 	}
 	if got := decode[profileBody](t, h.send(token, http.MethodGet, "/api/v1/profiles/"+p.ID, nil)).AdultProfileConsent; !got.Granted {
 		t.Errorf("profile adult_profile_consent %+v", got)

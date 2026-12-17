@@ -22,8 +22,8 @@ type ProblemCode string
 // codes; #63 adds four codes).
 // Renaming a code is a contract change.
 const (
-	// PlanDoseCountMismatch: a plan has a different number of doses from
-	// plan 0 of its series (EQ5). Path: the plan.
+	// PlanDoseCountMismatch: a plan has a different number of doses from plan 0
+	// of its series. Path: the plan.
 	PlanDoseCountMismatch ProblemCode = "PLAN_DOSE_COUNT_MISMATCH"
 	// DoseRuleNoMinimum: a dose rule has neither a minimum age nor a minimum
 	// interval (minInterval or minIntervalFromFirst), or dose 1 has no minimum
@@ -39,14 +39,14 @@ const (
 	// requires is missing (S6), such as a prePregnancy rule's leadTime
 	// (S7).
 	Required ProblemCode = "REQUIRED"
-	// InvalidValue: a value is outside its enum or pattern, such as an
-	// invalid span of a rule (since S6; a prePregnancy rule's leadTime since
-	// S7). Params: value. Since S6 also on a booster rule's seasonWindow
-	// when every is present too, with no params. Since #63 also on a
-	// booster rule's every that is a valid zero span ("P0D", "P0Y"), with
-	// params value; and, with no params, on a rule's or series' disease
-	// that is infoOnly or pregnancyInfoOnly, and on pregnancyConsider of
-	// a pregnancyInfoOnly disease (Q141).
+	// InvalidValue: a value is outside its enum or pattern, such as an invalid
+	// span of a rule (since S6; a prePregnancy rule's leadTime since S7).
+	// Params: value. Since S6 also on a booster rule's seasonWindow when every
+	// is present too, with no params. Since #63 also on a booster rule's every
+	// that is a valid zero span ("P0D", "P0Y"), with params value; and, with no
+	// params, on a rule's or series' disease that is infoOnly or
+	// pregnancyInfoOnly, and on pregnancyConsider of a pregnancyInfoOnly
+	// disease.
 	InvalidValue ProblemCode = "INVALID_VALUE"
 	// DuplicateID: an ID is used twice in its scope (diseases, products,
 	// series, the plans of a series, and since S6 rules). Params: id.
@@ -75,34 +75,32 @@ const (
 	// min (SAD §5.2 span comparison), so the bracket may hold no age. Path:
 	// the series' startAge. Added in S3b.
 	StartAgeEmpty ProblemCode = "START_AGE_EMPTY"
-	// StartAgeRequired: a product group (the series of one disease with
-	// the same product, or its generic series) has more than one series,
-	// and this one has no startAge (EQ26). Since S4c only the series whose
-	// validity windows overlap count (windowsOverlap). Path: the series.
-	// Params: disease, product (absent for the generic group). Added in
-	// S3b.
+	// StartAgeRequired: a product group (the series of one disease with the
+	// same product, or its generic series) has more than one series, and this
+	// one has no startAge. Since S4c only the series whose validity windows
+	// overlap count (windowsOverlap). Path: the series. Params: disease,
+	// product (absent for the generic group). Added in S3b.
 	StartAgeRequired ProblemCode = "START_AGE_REQUIRED"
-	// StartAgeOverlap: two start-age brackets of one product group, of
-	// series whose validity windows overlap (since S4c), may overlap for
-	// some month length (EQ26). Path: the later series'
-	// startAge. Params: id (the earlier series), one problem per earlier
-	// series it overlaps, in rule-set order. Added in S3b.
+	// StartAgeOverlap: two start-age brackets of one product group, of series
+	// whose validity windows overlap (since S4c), may overlap for some month
+	// length. Path: the later series' startAge. Params: id (the earlier
+	// series), one problem per earlier series it overlaps, in rule-set order.
+	// Added in S3b.
 	StartAgeOverlap ProblemCode = "START_AGE_OVERLAP"
 	// FirstDoseMinAgeAboveStartAge: Warn. Dose 1's minimum age may be
 	// greater than the series' startAge.min, so the youngest ages of the
 	// bracket cannot start the series (SAD §5.2). Path: dose 1's minAge in
 	// the plan. Added in S3b.
 	FirstDoseMinAgeAboveStartAge ProblemCode = "FIRST_DOSE_MIN_AGE_ABOVE_START_AGE"
-	// FirstDoseMinAgeDiffers: Warn. In a product group of more than one
-	// series, a plan's dose-1 minimum age differs from that of plan 0 of an
-	// earlier series of the group, or of its own series (issue #23, Q43).
-	// Since S4c only series whose validity windows overlap are compared,
-	// pairwise: plan 0 of every earlier overlapping series in rule-set
-	// order, then the series' own plan 0, and the first that differs is
-	// named. Spans are equal within one unit family (P1Y = P12M, P1W =
-	// P7D); spans of different families differ, except zero. Path: dose 1's
-	// minAge in the plan. Params: id (the series it differs from). Added in
-	// S3b.
+	// FirstDoseMinAgeDiffers: Warn. In a product group of more than one series,
+	// a plan's dose-1 minimum age differs from that of plan 0 of an earlier
+	// series of the group, or of its own series (issue #23). Since S4c only
+	// series whose validity windows overlap are compared, pairwise: plan 0 of
+	// every earlier overlapping series in rule-set order, then the series' own
+	// plan 0, and the first that differs is named. Spans are equal within one
+	// unit family (P1Y = P12M, P1W = P7D); spans of different families differ,
+	// except zero. Path: dose 1's minAge in the plan. Params: id (the series it
+	// differs from). Added in S3b.
 	FirstDoseMinAgeDiffers ProblemCode = "FIRST_DOSE_MIN_AGE_DIFFERS"
 	// MaxAgeNotAfterMinAge: maxAgeStart or maxAgeComplete is certainly at
 	// or before the dose-1 minAge of some plan, or maxAgeStart is certainly
@@ -125,8 +123,8 @@ const (
 	// maxAgeComplete. Params: id (the plan), one problem per such plan, in
 	// plan order. Added in S4a.
 	SeriesCannotComplete ProblemCode = "SERIES_CANNOT_COMPLETE"
-	// ToleranceUnit: a dose rule's tolerance is not in days or weeks (Q80).
-	// Path: the tolerance. Params: value. Added in S4c.
+	// ToleranceUnit: a dose rule's tolerance is not in days or weeks. Path: the
+	// tolerance. Params: value. Added in S4c.
 	ToleranceUnit ProblemCode = "TOLERANCE_UNIT"
 	// ValidityEmpty: a series' or (since S6) a rule's validFrom is not
 	// before its validTo, so it is never in effect; path the series or the
@@ -149,9 +147,9 @@ const (
 	// empty. Path: the rule's afterSeries. Params: id (the series). Added in
 	// #63.
 	AfterSeriesNotInEffect ProblemCode = "AFTER_SERIES_NOT_IN_EFFECT"
-	// RuleValidityBounded: Warn. A booster, extraDose or sameProduct rule
-	// has a finite validTo and a non-empty window. Path: the rule's validTo.
-	// No params. Added in #63 and kept after #61 as an authoring hint (Q154).
+	// RuleValidityBounded: Warn. A booster, extraDose or sameProduct rule has a
+	// finite validTo and a non-empty window. Path: the rule's validTo. No
+	// params. Added in #63 and kept after #61 as an authoring hint.
 	RuleValidityBounded ProblemCode = "RULE_VALIDITY_BOUNDED"
 	// DuePastBracketMax: Warn. A start-age bracket's dose-1 due or overdue
 	// date (from the later of birth + minAge and birth + offset, #85) can
@@ -167,23 +165,22 @@ const (
 	// Path: the rule's disease. Params: disease. Added in #63.
 	PrePregnancyNoLiveProduct ProblemCode = "PRE_PREGNANCY_NO_LIVE_PRODUCT"
 	// ExtraDoseProductOfferedBeforeMaxAge: a series whose validity window
-	// overlaps an extraDose rule's can offer one of the rule's products
-	// for a dose at an age not certainly at or after the rule's
-	// maxAgeAtDose, so a dose of a shown product on a shown date could be
-	// set aside (P1, Q177). Path: the rule's product. Params: id (the
-	// series), product; one problem per such series, in rule-set order.
-	// Added in #85.
+	// overlaps an extraDose rule's can offer one of the rule's products for a
+	// dose at an age not certainly at or after the rule's maxAgeAtDose, so a
+	// dose of a shown product on a shown date could be set aside (P1). Path:
+	// the rule's product. Params: id (the series), product; one problem per
+	// such series, in rule-set order. Added in #85.
 	ExtraDoseProductOfferedBeforeMaxAge ProblemCode = "EXTRA_DOSE_PRODUCT_OFFERED_BEFORE_MAX_AGE"
-	// FirstDoseMinAgeAboveReach: a series whose start-age bracket has a
-	// lower bracket in its product group, in any window, has a plan whose
-	// dose-1 minimum age is not certainly at or before its startAge.min,
-	// or not certainly at or before the max of a bracket below it whose
-	// window overlaps its own, unless one bracket below it with a max
-	// certainly at or after that minimum age is in effect on every day the
-	// two windows share (SAD §5.2 span comparison): a dose 1 on a date
-	// shown under a lower bracket could fall in this bracket's reach before
-	// its minimum age (P1, Q235, Q239). Path: the series. Params: id (the
-	// first such lower series, in rule-set order). Added in #95.
+	// FirstDoseMinAgeAboveReach: a series whose start-age bracket has a lower
+	// bracket in its product group, in any window, has a plan whose dose-1
+	// minimum age is not certainly at or before its startAge.min, or not
+	// certainly at or before the max of a bracket below it whose window
+	// overlaps its own, unless one bracket below it with a max certainly at or
+	// after that minimum age is in effect on every day the two windows share
+	// (SAD §5.2 span comparison): a dose 1 on a date shown under a lower
+	// bracket could fall in this bracket's reach before its minimum age (P1).
+	// Path: the series. Params: id (the first such lower series, in rule-set
+	// order). Added in #95.
 	FirstDoseMinAgeAboveReach ProblemCode = "FIRST_DOSE_MIN_AGE_ABOVE_REACH"
 )
 

@@ -108,9 +108,8 @@ func randomPregnancy(rng *rand.Rand, today engine.Date) *engine.Pregnancy {
 // nextDose and products equal base's.
 //
 // After the random draws, one fixed input runs the same clauses on
-// liveRetiredTrio, where removing the live candidate makes two
-// SAFEST_SERIES equal, so that noLiveCandidates drops the repeat (issue
-// #86, Q212).
+// liveRetiredTrio, where removing the live candidate makes two SAFEST_SERIES
+// equal, so that noLiveCandidates drops the repeat (issue #86).
 //
 // Counters: a pregnant draw whose base listed a live product (the removal
 // ran); a pregnant draw that lists a product where base's seriesUsed names

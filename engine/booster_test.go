@@ -104,14 +104,14 @@ func suspendRule(in engine.Input, id string) engine.Input {
 	return in
 }
 
-// TestStoredImmuneOnBoosterDiseaseIgnored (#62, Q133 (a); F13.2 "Đã có miễn
-// dịch" ("Already immune") for tetanus): a stored immune declaration on a
-// disease with a booster rule, whatever the rule's window, is ignored, so
-// the engine advises: Validate reports nothing and the output is the output
-// without the declaration. That F13.2 row's non-selectability is a
-// write-side rule. On a disease with no booster rule an immune declaration
-// is the S5 acknowledged result. The ended rule's rule set gets only the
-// RULE_VALIDITY_BOUNDED Warn (issue #63).
+// TestStoredImmuneOnBoosterDiseaseIgnored (#62; F13.2 "Đã có miễn dịch"
+// ("Already immune") for tetanus): a stored immune declaration on a disease
+// with a booster rule, whatever the rule's window, is ignored, so the engine
+// advises: Validate reports nothing and the output is the output without the
+// declaration. That F13.2 row's non-selectability is a write-side rule. On a
+// disease with no booster rule an immune declaration is the S5 acknowledged
+// result. The ended rule's rule set gets only the RULE_VALIDITY_BOUNDED Warn
+// (issue #63).
 func TestStoredImmuneOnBoosterDiseaseIgnored(t *testing.T) {
 	t.Parallel()
 	base := goldenInput(t, "booster-every-n-overdue")
@@ -233,11 +233,11 @@ func TestRuleSuspension(t *testing.T) {
 	}
 }
 
-// TestRuleWindows covers booster and sameProduct windows (SAD §5.3 steps
-// 5 and 8, issue #61, Q152). Rows 1 and 3 keep main's output. Row 2
-// applies the rule because r1 and r2 are dated in its window. Row 3's
-// sameProduct bound is still skipped by the series later runs (same[i]
-// ignores it), and a run never compares SWITCHED_PRODUCT.
+// TestRuleWindows covers booster and sameProduct windows (SAD §5.3 steps 5 and
+// 8, issue #61). Rows 1 and 3 keep main's output. Row 2 applies the rule
+// because r1 and r2 are dated in its window. Row 3's sameProduct bound is still
+// skipped by the series later runs (same[i] ignores it), and a run never
+// compares SWITCHED_PRODUCT.
 func TestRuleWindows(t *testing.T) {
 	t.Parallel()
 	g2, g4 := goldenInput(t, "f13-rotarix-rotateq-switched-product"), goldenInput(t, "booster-every-n-overdue")
@@ -268,19 +268,18 @@ func TestRuleWindows(t *testing.T) {
 	}
 }
 
-// TestExtraDoseOnlyWhenCertain (S6 In scope 5; issue #56, owner decision
-// Q132 (a)): on g1's input, each record of hepb is certainly extra (a rule
-// lists its product, the birth date is known, the record is dated and R.Hi
-// < b_lo + maxAgeAtDose: removed), certainly not extra (R.Lo ≥ b_hi +
-// maxAgeAtDose under every rule that applies: counted) or possibly extra
-// (undated, no birth date, a range across the limit, or a product unknown
-// for the disease, to which every rule applies). With a possibly extra
-// record the engine runs two readings, C counting every such record and R
-// removing every one: when they disagree on completeness or the next dose
-// number, the bucket or block, or the next dose's dates, hepb is ⚪ with C's
-// reasons and DOSE_POSSIBLY_EXTRA{dose} per such record; when they agree,
-// it is C's result. A possibly extra record is never a known product for
-// SWITCHED_PRODUCT. rota is main's in every row.
+// TestExtraDoseOnlyWhenCertain (S6 In scope 5; issue #56): on g1's input, each
+// record of hepb is certainly extra (a rule lists its product, the birth date
+// is known, the record is dated and R.Hi < b_lo + maxAgeAtDose: removed),
+// certainly not extra (R.Lo ≥ b_hi + maxAgeAtDose under every rule that
+// applies: counted) or possibly extra (undated, no birth date, a range across
+// the limit, or a product unknown for the disease, to which every rule
+// applies). With a possibly extra record the engine runs two readings, C
+// counting every such record and R removing every one: when they disagree on
+// completeness or the next dose number, the bucket or block, or the next dose's
+// dates, hepb is ⚪ with C's reasons and DOSE_POSSIBLY_EXTRA{dose} per such
+// record; when they agree, it is C's result. A possibly extra record is never a
+// known product for SWITCHED_PRODUCT. rota is main's in every row.
 //
 // Four of the six rows from S6 keep main's checks of the record (their C
 // and R agree, or no record is possibly extra), so for them hepb is also
@@ -424,15 +423,14 @@ func possiblyExtra(dose string) engine.Reason {
 
 // TestPossiblyExtraLayers (issue #56 AC 8; SAD §5.3 step 10): the ⚪ of
 // disagreeing readings is a layer-7 data ⚪. Layers 1–4 run after the
-// combination and keep DOSE_POSSIBLY_EXTRA as a masked reason, their code
-// after it; layers 5–7 run inside each reading. The input is case 1's
-// (golden possibly-extra-undated-mono: birth 2026-01-01, h1, h2 hexa, m
-// hepb-mono undated; C complete, R 🔴 k 3). Pins the place of the
-// combination below layers 1–4, an extraDose rule counted as applied for
-// layer 3 when it makes a record possibly extra (AC 8 Default), C's
-// applied sameProduct rule reaching layer 3 when the readings agree, step
-// 11 reading the combined assessment with R's NOT_ENTERED (issue #81,
-// Q179), and layer 5 inside each reading.
+// combination and keep DOSE_POSSIBLY_EXTRA as a masked reason, their code after
+// it; layers 5–7 run inside each reading. The input is case 1's (golden
+// possibly-extra-undated-mono: birth 2026-01-01, h1, h2 hexa, m hepb-mono
+// undated; C complete, R 🔴 k 3). Pins the place of the combination below layers
+// 1–4, an extraDose rule counted as applied for layer 3 when it makes a record
+// possibly extra (AC 8 Default), C's applied sameProduct rule reaching layer 3
+// when the readings agree, step 11 reading the combined assessment with R's
+// NOT_ENTERED (issue #81), and layer 5 inside each reading.
 func TestPossiblyExtraLayers(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-switch")
@@ -455,7 +453,7 @@ func TestPossiblyExtraLayers(t *testing.T) {
 	// and R's dose 3 (Du 05-01) is before 06-01. The readings disagree, so
 	// hepb is ⚪ and R's NOT_ENTERED joins C's reasons before
 	// DOSE_POSSIBLY_EXTRA. Step 11 reads it, so hepb is pending (issue #81,
-	// Q164, Q179, overruling PR #67's step-11 default). rota (main): no
+	//             overruling PR #67's step-11 default). rota (main): no
 	// record, Du 03-12 < 06-01 → NOT_ENTERED, pending.
 	out := historyOutput(t, e, withStatus(t, case1(), engine.HistoryNotFinished, "2026-06-01"))
 	checkAssessment(t, pick(t, out, "hepb"), unknownAt("hepb", hexaUsed, true, completeR, notEntered, mExtra))
@@ -485,11 +483,10 @@ func TestPossiblyExtraLayers(t *testing.T) {
 	checkAssessment(t, pick(t, historyOutput(t, e, suspendRule(g1, "hepb-same-product")), "hepb"),
 		unknownAt("hepb", hexaUsed, true, switched, m1Invalid, completeR, suspended))
 
-	// Layer 5 on a variant with hepb-hexa maxAgeComplete 5m (b + 5m =
-	// 06-01 for case 1). Case 1: C is complete; R needs dose 3 before 06-01
-	// and today is past it, so R is certainly outOfAge (EQ11); complete ≠
-	// out → ⚪ (layer 5: counting the questioned dose would complete the
-	// series).
+	// Layer 5 on a variant with hepb-hexa maxAgeComplete 5m (b + 5m = 06-01 for
+	// case 1). Case 1: C is complete; R needs dose 3 before 06-01 and today is
+	// past it, so R is certainly outOfAge; complete ≠ out → ⚪ (layer 5:
+	// counting the questioned dose would complete the series).
 	p5m := ruleVariant(t, "illustrative-switch", func(s *ruleset.Snapshot) {
 		i := slices.IndexFunc(s.Series, func(sr ruleset.Series) bool { return sr.ID == "hepb-hexa" })
 		s.Series[i].MaxAgeComplete = spanOf(t, "P5M")

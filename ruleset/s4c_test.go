@@ -23,10 +23,10 @@ func windowed(t *testing.T, sr Series, from, to string) Series {
 	return sr
 }
 
-// TestValidateStartAgeByWindow covers the S4c scoping of the EQ26 checks by
-// validity window (issue #29 In scope 1): START_AGE_REQUIRED,
-// START_AGE_OVERLAP and FIRST_DOSE_MIN_AGE_DIFFERS only between series of
-// one product group whose windows overlap, with an absent bound unbounded.
+// TestValidateStartAgeByWindow covers the S4c scoping of the effective-dated
+// checks by validity window (issue #29 In scope 1): START_AGE_REQUIRED,
+// START_AGE_OVERLAP and FIRST_DOSE_MIN_AGE_DIFFERS only between series of one
+// product group whose windows overlap, with an absent bound unbounded.
 func TestValidateStartAgeByWindow(t *testing.T) {
 	t.Parallel()
 	reject := func(code ProblemCode, path string, params ProblemParams) Problem {

@@ -22,9 +22,9 @@ import (
 // Several tests start from a golden's input:
 //   - g1: f13-pregnant-live-vaccine-deferred (no record; pregnant, dueDate
 //     2026-11-20, setAt 2026-04-15);
-//   - g2: pregnant-live-dose-before-flag-on-track (m1 mmr [measles]
-//     2026-03-01; pregnant, dueDate 2027-01-20, setAt 2026-05-15, so the
-//     look-back window is [2026-02-15, today 2026-06-01], Q138 (a));
+//   - g2: pregnant-live-dose-before-flag-on-track (m1 mmr [measles] 2026-03-01;
+//     pregnant, dueDate 2027-01-20, setAt 2026-05-15, so the look-back window
+//     is [2026-02-15, today 2026-06-01]);
 //   - g3: pregnancy-postpartum-note (no record; dueDate 2026-05-10, so
 //     postpartum at today);
 //   - g4: planning-pre-pregnancy-note (no record; planning).
@@ -37,9 +37,9 @@ import (
 // over-applying a rule.
 //
 // The tests of issue #64 part 2 (recompute without live candidates while
-// pregnant, Q134 (a)) at the end of the file use illustrative-pregnancy-recompute
-// or in-test variants of it, with the notation of the golden README's
-// "#64 part 2 derivations".
+// pregnant) at the end of the file use illustrative-pregnancy-recompute or
+// in-test variants of it, with the notation of the golden README's "#64 part 2
+// derivations".
 
 const (
 	g1Name = "f13-pregnant-live-vaccine-deferred"
@@ -314,22 +314,22 @@ func TestPostpartumNoteConditions(t *testing.T) {
 	checkAssessment(t, pick(t, historyOutput(t, e, in), "measles"), notYet())
 }
 
-// TestLiveDoseWindow (In scope 6) on g2's input, window [2026-02-15,
-// today 2026-06-01] (setAt − 3 months to today, issue #64 part 2, Q138
-// (a)): LIVE_VACCINE_BEFORE_PREGNANCY iff pregnant and some record of the
-// disease is possibly live and possibly in the window. Each row
-// gives the full measles result (main's dates; the S7 parts by In scope 6
-// and 7). A live dose after setAt (2026-05-16) and one on today are in the
-// window; their due dates, in 2027-03 and 2027-04, are after the month of
-// dueDate, so no POSTPARTUM_ASK_DOCTOR. Pins the window bounds, the overlap of an imprecise or level-4
-// date, a record with no product or a freeProduct read as possibly live,
-// a retired live product read as live, a record with a step-1 problem
-// (INVALID_DATE: ⚪ with no seriesUsed) never matching, the record's own
-// live flag, and the pregnant condition. A disease suspension of measles
-// gives ⚪ with the walk's ON_TRACK, then the note, then SUSPENDED
-// (Acceptance criterion 8): pins the note's place before the layer 1–4
-// codes. With mmr retired, the record still counts but layer 8 lists no
-// product, so there is no live item and no POSTPARTUM_ASK_DOCTOR.
+// TestLiveDoseWindow (In scope 6) on g2's input, window [2026-02-15, today
+// 2026-06-01] (setAt − 3 months to today, issue #64 part 2):
+// LIVE_VACCINE_BEFORE_PREGNANCY iff pregnant and some record of the disease is
+// possibly live and possibly in the window. Each row gives the full measles
+// result (main's dates; the S7 parts by In scope 6 and 7). A live dose after
+// setAt (2026-05-16) and one on today are in the window; their due dates, in
+// 2027-03 and 2027-04, are after the month of dueDate, so no
+// POSTPARTUM_ASK_DOCTOR. Pins the window bounds, the overlap of an imprecise or
+// level-4 date, a record with no product or a freeProduct read as possibly
+// live, a retired live product read as live, a record with a step-1 problem
+// (INVALID_DATE: ⚪ with no seriesUsed) never matching, the record's own live
+// flag, and the pregnant condition. A disease suspension of measles gives ⚪
+// with the walk's ON_TRACK, then the note, then SUSPENDED (Acceptance criterion
+// 8): pins the note's place before the layer 1–4 codes. With mmr retired, the
+// record still counts but layer 8 lists no product, so there is no live item
+// and no POSTPARTUM_ASK_DOCTOR.
 func TestLiveDoseWindow(t *testing.T) {
 	t.Parallel()
 	e := loadEngine(t, "illustrative-pregnancy")
@@ -468,17 +468,16 @@ func TestValidatePregnancy(t *testing.T) {
 		{"setAt after 2199", func(p *engine.Profile) { p.Pregnancy.SetAt = mustDate(t, "2200-01-01") },
 			problem(engine.OutOfRange, "/profile/pregnancy/setAt", "")},
 		{"pregnant with sex male", sex(engine.SexMale), nil},
-		// The dates of a planning flag are not checked (issue #85, Q172,
-		// Q133 (a)): a stale date left from a pregnant flag never blanks a
-		// profile.
+		// The dates of a planning flag are not checked (issue #85): a stale
+		// date left from a pregnant flag never blanks a profile.
 		{"planning with dates 1000-01-01", func(p *engine.Profile) {
 			p.Pregnancy = &engine.Pregnancy{Status: engine.PregnancyPlanning, DueDate: mustDate(t, "1000-01-01"), SetAt: mustDate(t, "1000-01-01")}
 		}, nil},
 		{"planning with dates 9999-12-31", func(p *engine.Profile) {
 			p.Pregnancy = &engine.Pregnancy{Status: engine.PregnancyPlanning, DueDate: mustDate(t, "9999-12-31"), SetAt: mustDate(t, "9999-12-31")}
 		}, nil},
-		// g1's today is 2026-06-01. A setAt after today is read as today,
-		// and a dueDate before setAt needs no handling (#62, Q133 (a)).
+		// g1's today is 2026-06-01. A setAt after today is read as today, and a
+		// dueDate before setAt needs no handling (#62).
 		{"setAt after today", func(p *engine.Profile) { p.Pregnancy.SetAt = mustDate(t, "2026-07-01") }, nil},
 		{"dueDate before setAt", func(p *engine.Profile) {
 			p.Pregnancy.DueDate, p.Pregnancy.SetAt = mustDate(t, "2026-07-01"), mustDate(t, "2026-07-31")
@@ -519,21 +518,20 @@ func jeVariant(t testing.TB, generic bool) *engine.Engine {
 	})
 }
 
-// TestNoLiveCandidateWhilePregnant (owner decision 2026-12-06, PR #51;
-// issue #64 part 2, Q134 (a)) on jeVariant and g1's input: while pregnant,
-// with no dose given, A3 runs on the non-live candidates (a generic one
-// stays, D1) and keeps them all, so the live candidate je-adult-live is
-// dropped before the merge: seriesUsed loses it, and SAFEST_SERIES, masked
-// ones included, lists only the non-live candidates and is dropped when
-// fewer than two are left. The dates and the bucket stay (the series have
-// the same doses); je-live is removed from products as before (a mixed
-// item, so not deferred). Not pregnant (no flag, or postpartum on g3's
-// input) seriesUsed and SAFEST_SERIES list every candidate. A disease
-// suspension of je gives ⚪ with SAFEST_SERIES masked before SUSPENDED. A
-// series suspension of je-adult-live (layer 3) suspends the item only when
-// not pregnant: while pregnant the dropped live series does not produce it
-// (acceptance 9). Pins the candidate filter on every path of assess, the
-// no-dose recompute and their pregnant condition.
+// TestNoLiveCandidateWhilePregnant (owner decision 2026-12-06, PR #51; issue
+// #64 part 2) on jeVariant and g1's input: while pregnant, with no dose given,
+// A3 runs on the non-live candidates (a generic one stays, D1) and keeps them
+// all, so the live candidate je-adult-live is dropped before the merge:
+// seriesUsed loses it, and SAFEST_SERIES, masked ones included, lists only the
+// non-live candidates and is dropped when fewer than two are left. The dates
+// and the bucket stay (the series have the same doses); je-live is removed from
+// products as before (a mixed item, so not deferred). Not pregnant (no flag, or
+// postpartum on g3's input) seriesUsed and SAFEST_SERIES list every candidate.
+// A disease suspension of je gives ⚪ with SAFEST_SERIES masked before
+// SUSPENDED. A series suspension of je-adult-live (layer 3) suspends the item
+// only when not pregnant: while pregnant the dropped live series does not
+// produce it (acceptance 9). Pins the candidate filter on every path of assess,
+// the no-dose recompute and their pregnant condition.
 func TestNoLiveCandidateWhilePregnant(t *testing.T) {
 	t.Parallel()
 	generic := engine.SeriesRef{Series: "je-adult"}

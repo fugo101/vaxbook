@@ -142,8 +142,8 @@ func TestBridgeErrors(t *testing.T) {
 	if r := errorKind(t, b.LoadRuleSet(c.Snapshot)); r.Error.Kind != "ruleset" || !jsonEqual(t, r.Error.Problems, c.Problems) {
 		t.Errorf("rejected snapshot: kind %q problems %s, want %s", r.Error.Kind, r.Error.Problems, c.Problems)
 	}
-	// A disease with no series loads since S4c (issue #29, Q81) and is
-	// assessed ⚪ NO_SERIES_IN_EFFECT.
+	// A disease with no series loads since S4c (issue #29) and is assessed ⚪
+	// NO_SERIES_IN_EFFECT.
 	seriesless := `{"version": "v", "diseases": [{"id": "a", "name": "A"}], "series": []}`
 	if res := b.LoadRuleSet([]byte(seriesless)); string(res) != `{"ok":true}` {
 		t.Errorf("series-less snapshot: LoadRuleSet = %s", res)

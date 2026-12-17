@@ -1135,8 +1135,7 @@ components:
       description: |
         Exactly the members of the engine `Input`
         (`contracts/ruleset.schema.json` `$defs/Input`) without `today` and
-        `suspensions`: a nickname, a place, a lot or a note is never in it
-        (Q284).
+        `suspensions`: a nickname, a place, a lot or a note is never in it.
       additionalProperties: false
       required: [profile, doses]
       properties:

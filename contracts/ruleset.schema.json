@@ -66,7 +66,7 @@
         "disease": {"$ref": "#/$defs/Id"},
         "product": {"description": "The product the series belongs to, which must list the series' disease; absent for a generic series. Added in engine slice S3a.", "$ref": "#/$defs/Id"},
         "stage": {"enum": ["childhood", "adult"]},
-        "startAge": {"description": "The start-age bracket of the series: the ages at dose 1 it applies to; required in a product group of more than one series (ruleset.Validate, EQ26). Added in engine slice S3b.", "$ref": "#/$defs/StartAge"},
+        "startAge": {"description": "The start-age bracket of the series: the ages at dose 1 it applies to; required in a product group of more than one series (ruleset.Validate). Added in engine slice S3b.", "$ref": "#/$defs/StartAge"},
         "maxAgeStart": {"description": "The exclusive maximum age at dose 1: dose 1 must be given before birth + maxAgeStart, so its last allowed day is birth + maxAgeStart - 1 day. Series-level, not per plan. Added in engine slice S4a.", "$ref": "#/$defs/Span"},
         "maxAgeComplete": {"description": "The exclusive maximum age for every dose of the series. Series-level, not per plan. Added in engine slice S4a.", "$ref": "#/$defs/Span"},
         "catchUpAfterAge": {"description": "The catch-up age: when the next dose's first possible day (the earliest date the result would show) is at or after birth + catchUpAfterAge, the engine asks for a doctor (CATCH_UP_ASK_DOCTOR) instead of scheduling it. Added in engine slice S4c.", "$ref": "#/$defs/Span"},
@@ -76,7 +76,7 @@
       }
     },
     "StartAge": {
-      "description": "A start-age bracket: the half-open range [min, max) of the age at dose 1; max absent is open-ended. Added in engine slice S3b. ruleset.Validate checks that max is certainly after min and the EQ26 rules of a product group (no overlap, no missing bracket).",
+      "description": "A start-age bracket: the half-open range [min, max) of the age at dose 1; max absent is open-ended. Added in engine slice S3b. ruleset.Validate checks that max is certainly after min and that a product group has no overlapping or missing brackets when it contains more than one series.",
       "type": "object",
       "additionalProperties": false,
       "required": ["min"],
@@ -104,7 +104,7 @@
         "minIntervalFromFirst": {"description": "Minimum time since dose 1 (SAD §5.2); added in engine slice S2.", "$ref": "#/$defs/Span"},
         "recommended": {"$ref": "#/$defs/Milestone"},
         "buffer": {"$ref": "#/$defs/Span"},
-        "tolerance": {"description": "A sourced grace period in days or weeks (ruleset.Validate): a given dose meets this rule's minimums when it is at most this early. Used only to validate given doses, never for a next-dose date or limit (F05.10, EQ27); P0D means no tolerance. Added in engine slice S4c.", "$ref": "#/$defs/Span"}
+        "tolerance": {"description": "A sourced grace period in days or weeks (ruleset.Validate): a given dose meets this rule's minimums when it is at most this early. Used only to validate given doses, never for a next-dose date or limit (F05.10); P0D means no tolerance. Added in engine slice S4c.", "$ref": "#/$defs/Span"}
       }
     },
     "MonthDay": {
@@ -281,7 +281,7 @@
         "nextDose": {"$ref": "#/$defs/NextDose"},
         "seriesUsed": {"description": "The candidate series after step 3 (SAD §5.3), in rule-set order, complete ones included; omitted when step 3 did not run, for an outOfAge block with no dose given and for NO_SERIES_IN_EFFECT (no series in effect today). With no dose given and different candidates at the two birth ends, the later end's list (omitted when the later end has no candidate left). Added in engine slice S3a, extended in S3b, S4b and S4c.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/Id"}},
         "products": {"description": "The non-retired catalog products for the next dose, in snapshot order; present only with nextDose and when not empty. Added in engine slice S3a; since engine slice S4d, narrowed to those that the rules of every later validity segment up to the overdue date also offer.", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/Id"}},
-        "estimated": {"description": "Present, and true, only when the result rests on an imprecise or missing date, a level-4 dose or an implied dose, or when PRODUCT_NOT_IN_CATALOG is given (EQ14); added in engine slice S2, extended in S3a.", "const": true},
+        "estimated": {"description": "Present, and true, only when the result rests on an imprecise or missing date, a level-4 dose or an implied dose, or when PRODUCT_NOT_IN_CATALOG is given; added in engine slice S2, extended in S3a.", "const": true},
         "reasons": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/Reason"}}
       }
     },

@@ -30,11 +30,11 @@ xargs -0 sh -c '
                     historical { print \"\"; next }
                     { print }
                 " "$file") || exit 1
-                matches=$(printf "%s\n" "$contents" | LC_ALL=C grep -anE "$pattern")
+                matches=$(printf "%s\n" "$contents" | LC_ALL=C grep -InE "$pattern")
                 result=$?
                 ;;
             *)
-                matches=$(LC_ALL=C grep -anE "$pattern" "./$file")
+                matches=$(LC_ALL=C grep -InE "$pattern" "./$file")
                 result=$?
                 ;;
         esac

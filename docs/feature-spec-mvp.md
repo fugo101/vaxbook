@@ -864,18 +864,18 @@ Notes:
 
 ## Appendix F — v1.5 changes (2026-12-17, engine fixes and profile consent)
 
-The behavior added since v1.4 follows SAD §17 items 20–26. The profile changes also record the rules for province and adult-profile consent.
+This appendix records engine fixes since v1.4 and profile rules for province and adult-profile consent.
 
 | # | Change (summary) | Source | Spec sections changed |
 |---|---|---|---|
 | F1 | Profile creation and editing omit province and keep the local availability notice for TCMR vaccines in gradual rollout | Spec Appendix A; #115 | F03.1 |
 | F2 | Adult-profile consent uses 18 today from the earliest possible birth date, or an unknown birth date, on creation and on a birth-date change without an existing grant. The quick button still uses 18 today from the latest possible birth date | #106, #115 | F03.5, F03.6 |
-| F3 | Automatic exit from "Chưa nhập xong" ("Not finished entering") checks both readings of a possibly additional dose. A series that produced an agreeing set-aside reading is also subject to suspension | SAD §17 item 20; #81, PR #88 | F03.6, F11.8 |
-| F4 | Suspension sees the rules and series used in later booster checks, including after an unknown history, and unchanged series re-issued within the shown dates. A later childhood-stage series can make a milestone count as childhood | SAD §17 item 21; #82, PR #89 | F04.5, F11.8 |
-| F5 | The no-dose out-of-age rule sets aside certainly additional records and checks for a later bracket that can still take a first dose. Where such a bracket prevents certainty, the full birth-date hint applies even with a day-precise birth date. The birth-range comparison checks older dates' last allowed days | SAD §17 item 22; #84, PR #91 | F05.4a, F05.4b, F05.5 |
-| F6 | Reject an additional-dose rule that can set aside a dose of a product the series still offers at that age | SAD §17 item 23; #85, PR #92 | F05.2, F11.4 |
-| F7 | Reject a first-dose minimum age above the start-age bracket's reach | SAD §17 item 24; #95, PR #98 | F05.2, F11.4 |
-| F8 | The no-dose birth-range comparison checks age limits under the rules in effect on the shown date and checks whether an older possible birth date loses a shown product's bracket | SAD §17 item 25; #96, PR #99 | F05.5 |
-| F9 | Suspension sees an additional-dose rule that set a dose aside or made one possibly additional during a later-version check | SAD §17 item 26; #97, PR #100 | F11.8 |
+| F3 | Automatic exit from "Chưa nhập xong" ("Not finished entering") checks both readings of a possibly additional dose. A series that produced an agreeing set-aside reading is also subject to suspension | #81, PR #88 | F03.6, F11.8 |
+| F4 | Suspension sees the rules and series used in later booster checks, including after an unknown history, and unchanged series re-issued within the shown dates. A later childhood-stage series can make a milestone count as childhood | #82, PR #89 | F04.5, F11.8 |
+| F5 | The no-dose out-of-age rule sets aside certainly additional records and checks for a later bracket that can still take a first dose. Where such a bracket prevents certainty, the full birth-date hint applies even with a day-precise birth date. The birth-range comparison checks older dates' last allowed days | #84, PR #91 | F05.4a, F05.4b, F05.5 |
+| F6 | Reject an additional-dose rule that can set aside a dose of a product the series still offers at that age | #85, PR #92 | F05.2, F11.4 |
+| F7 | Reject a first-dose minimum age above the start-age bracket's reach | #95, PR #98 | F05.2, F11.4 |
+| F8 | The no-dose birth-range comparison checks age limits under the rules in effect on the shown date and checks whether an older possible birth date loses a shown product's bracket | #96, PR #99 | F05.5 |
+| F9 | Suspension sees an additional-dose rule that set a dose aside or made one possibly additional during a later-version check | #97, PR #100 | F11.8 |
 
 F11.4 adds the two Vietnamese admin messages for the new validation errors. The other cases reuse the existing messages and English glosses.

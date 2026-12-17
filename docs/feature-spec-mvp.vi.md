@@ -865,18 +865,18 @@ Ghi chú:
 
 ## Phụ lục F — Thay đổi v1.5 (2026-12-17, các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn)
 
-Các hành vi thêm so với v1.4 theo SAD §17 mục 20–26. Các thay đổi về hồ sơ cũng ghi rõ quy tắc về tỉnh / thành và xác nhận hồ sơ người lớn.
+Phụ lục này ghi lại các bản sửa bộ máy gợi ý kể từ v1.4 và các quy tắc về tỉnh / thành và xác nhận hồ sơ người lớn.
 
 | # | Thay đổi (tóm tắt) | Nguồn | Mục đặc tả thay đổi |
 |---|---|---|---|
 | F1 | Khi tạo và sửa hồ sơ, không hỏi tỉnh / thành và vẫn hiện thông báo về khả năng triển khai tại địa phương cho vaccine TCMR đang triển khai dần | Phụ lục A của đặc tả; #115 | F03.1 |
 | F2 | Xác nhận hồ sơ người lớn xét hôm nay đủ 18 tuổi tính từ ngày sinh sớm nhất có thể, hoặc chưa nhập ngày sinh, khi tạo hồ sơ và khi đổi ngày sinh nếu chưa có bản đồng ý. Nút nhanh vẫn xét hôm nay đủ 18 tuổi tính từ ngày sinh muộn nhất có thể | #106, #115 | F03.5, F03.6 |
-| F3 | Tự động thoát "Chưa nhập xong" xét cả hai cách xử lý mũi có thể là mũi bổ sung. Tạm ngưng cũng áp dụng cho phác đồ sinh ra kết quả giống nhau khi tách mũi | SAD §17 mục 20; #81, PR #88 | F03.6, F11.8 |
-| F4 | Tạm ngưng xét các quy tắc và phác đồ dùng khi đối chiếu mũi nhắc lại với phiên bản sau, kể cả sau lịch sử không rõ, và phác đồ ban hành lại nguyên vẹn trong khoảng ngày hiển thị. Phác đồ giai đoạn thơ ấu ở phiên bản sau có thể làm một mốc được tính là mốc thơ ấu | SAD §17 mục 21; #82, PR #89 | F04.5, F11.8 |
-| F5 | Khi xét quá tuổi mà chưa có mũi, bỏ qua mũi chắc chắn là mũi bổ sung và kiểm tra nhóm tuổi bắt đầu phía trên còn nhận được mũi 1 hay không. Khi nhóm đó khiến kết luận chưa chắc chắn, vẫn hiện gợi ý nhập ngày sinh đầy đủ dù đã có đủ ngày sinh. So sánh khoảng ngày sinh xét hạn chót ở các ngày sinh sớm hơn | SAD §17 mục 22; #84, PR #91 | F05.4a, F05.4b, F05.5 |
-| F6 | Từ chối quy tắc mũi bổ sung có thể tách mũi dùng sản phẩm mà phác đồ vẫn đề xuất ở độ tuổi đó | SAD §17 mục 23; #85, PR #92 | F05.2, F11.4 |
-| F7 | Từ chối tuổi tối thiểu của mũi 1 muộn hơn độ tuổi mà nhóm tuổi bắt đầu có thể nhận mũi đó | SAD §17 mục 24; #95, PR #98 | F05.2, F11.4 |
-| F8 | Khi chưa tiêm mũi nào, so sánh khoảng ngày sinh theo giới hạn tuổi của quy tắc hiệu lực vào ngày hiển thị và kiểm tra xem ngày sinh sớm hơn có làm một sản phẩm hiển thị mất nhóm tuổi bắt đầu hay không | SAD §17 mục 25; #96, PR #99 | F05.5 |
-| F9 | Tạm ngưng xét quy tắc mũi bổ sung đã tách mũi hoặc làm một mũi có thể là mũi bổ sung khi đối chiếu với phiên bản sau | SAD §17 mục 26; #97, PR #100 | F11.8 |
+| F3 | Tự động thoát "Chưa nhập xong" xét cả hai cách xử lý mũi có thể là mũi bổ sung. Tạm ngưng cũng áp dụng cho phác đồ sinh ra kết quả giống nhau khi tách mũi | #81, PR #88 | F03.6, F11.8 |
+| F4 | Tạm ngưng xét các quy tắc và phác đồ dùng khi đối chiếu mũi nhắc lại với phiên bản sau, kể cả sau lịch sử không rõ, và phác đồ ban hành lại nguyên vẹn trong khoảng ngày hiển thị. Phác đồ giai đoạn thơ ấu ở phiên bản sau có thể làm một mốc được tính là mốc thơ ấu | #82, PR #89 | F04.5, F11.8 |
+| F5 | Khi xét quá tuổi mà chưa có mũi, bỏ qua mũi chắc chắn là mũi bổ sung và kiểm tra nhóm tuổi bắt đầu phía trên còn nhận được mũi 1 hay không. Khi nhóm đó khiến kết luận chưa chắc chắn, vẫn hiện gợi ý nhập ngày sinh đầy đủ dù đã có đủ ngày sinh. So sánh khoảng ngày sinh xét hạn chót ở các ngày sinh sớm hơn | #84, PR #91 | F05.4a, F05.4b, F05.5 |
+| F6 | Từ chối quy tắc mũi bổ sung có thể tách mũi dùng sản phẩm mà phác đồ vẫn đề xuất ở độ tuổi đó | #85, PR #92 | F05.2, F11.4 |
+| F7 | Từ chối tuổi tối thiểu của mũi 1 muộn hơn độ tuổi mà nhóm tuổi bắt đầu có thể nhận mũi đó | #95, PR #98 | F05.2, F11.4 |
+| F8 | Khi chưa tiêm mũi nào, so sánh khoảng ngày sinh theo giới hạn tuổi của quy tắc hiệu lực vào ngày hiển thị và kiểm tra xem ngày sinh sớm hơn có làm một sản phẩm hiển thị mất nhóm tuổi bắt đầu hay không | #96, PR #99 | F05.5 |
+| F9 | Tạm ngưng xét quy tắc mũi bổ sung đã tách mũi hoặc làm một mũi có thể là mũi bổ sung khi đối chiếu với phiên bản sau | #97, PR #100 | F11.8 |
 
 F11.4 thêm hai thông điệp admin tiếng Việt cho các lỗi kiểm tra mới. Các trường hợp khác dùng lại chuỗi và bản diễn nghĩa tiếng Anh đã có.

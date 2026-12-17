@@ -82,7 +82,7 @@ Never used in the frozen numbering are Q0, Q136 and Q236–Q238. Q5 is unused in
 | Q9 | The server owns account data. The browser keeps an in-memory cache only and clears it on logout. | active | SAD §6.3 “Account holders” | SAD §6.3 “Account holders” |
 | Q15 | Use Disease declaration for per-disease input and Assessment, Bucket, Block and Next dose for recommendation results. | active | GLOSSARY.md “Disease declaration” and “Recommendation results” | Spec Appendix B B1 |
 | Q22 | Tell beta users that data is not backed up and recommend periodic exports. | active | Spec F10.2, F01.4 | Spec Appendix B B2, ADR-0007 |
-| Q26 | Keep the repository private during the beta. | history only | — | SAD §10 “Private repo”, CONTRIBUTING.md “Ways to contribute” (repository is public) |
+| Q26 | Keep the repository private during the beta. | history only | — | SAD §10 before #115; CONTRIBUTING.md “Ways to contribute” (repository is public) |
 | Q30 | Plan a post-MVP git backup of editorial rule-set data that excludes personal data. | active | Spec §6 “Rule set backup via git”, SAD §14 | Spec Appendix B B4 |
 | Q31 | Run the beta without backups. | active | Spec F01.4, F10.2 | Spec Appendix B B2, ADR-0007 |
 
@@ -260,7 +260,7 @@ Never used in the frozen numbering are Q0, Q136 and Q236–Q238. Q5 is unused in
 | Q149 | Share backing storage for compiled later-bracket slices within a product group. | history only | — | PR #78 |
 | Q150 | Re-derive the changed capped sub-range test and independently pin disagreement between different last days. | history only | — | PR #78 |
 | Q151 | Give brackets within a generated product group identical first-dose minimum ages when exercising the maximum-age property. | active | SAD §5.7 “Engine testing” | PR #78 |
-| Q152 | An extra-dose or same-product rule applies when in effect today or on a possible day of the dose. | open (#68) | SAD §5.2 “Rule model”, Spec F05.2 | PR #79 |
+| Q152 | An extra-dose or same-product rule applies when in effect today or on a possible day of the dose. | active | SAD §5.2 “Rule model”, Spec F05.2 | PR #79; follow-up #68 (doses given before `validFrom`) |
 | Q153 | A booster's afterSeries names one series ID and does not follow reissues. Author a successor booster alongside a successor primary series. | active | SAD §5.2 “Rule model”, Spec F05.2 | PR #79 |
 | Q154 | Keep RULE_VALIDITY_BOUNDED as an authoring hint to compare the successor's dates. | active | SAD §5.2 “Rule model”, Spec F11.4 | PR #79 |
 | Q155 | Check a booster's dates against every boundary through overdue using real today in booster formulas. Disagreement gives RULE_CHANGE_PENDING. | active | SAD §5.3 step 8 “Periodic boosters”, Spec F05.12 | PR #79 |

@@ -12,8 +12,10 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/diseasedeclaration"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecord"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/predicate"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/pregnancystatus"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profile"
 	"github.com/google/uuid"
 )
@@ -142,6 +144,40 @@ func (_u *ProfileUpdate) AddAccounts(v ...*Account) *ProfileUpdate {
 	return _u.AddAccountIDs(ids...)
 }
 
+// SetPregnancyID sets the "pregnancy" edge to the PregnancyStatus entity by ID.
+func (_u *ProfileUpdate) SetPregnancyID(id uuid.UUID) *ProfileUpdate {
+	_u.mutation.SetPregnancyID(id)
+	return _u
+}
+
+// SetNillablePregnancyID sets the "pregnancy" edge to the PregnancyStatus entity by ID if the given value is not nil.
+func (_u *ProfileUpdate) SetNillablePregnancyID(id *uuid.UUID) *ProfileUpdate {
+	if id != nil {
+		_u = _u.SetPregnancyID(*id)
+	}
+	return _u
+}
+
+// SetPregnancy sets the "pregnancy" edge to the PregnancyStatus entity.
+func (_u *ProfileUpdate) SetPregnancy(v *PregnancyStatus) *ProfileUpdate {
+	return _u.SetPregnancyID(v.ID)
+}
+
+// AddDeclarationIDs adds the "declarations" edge to the DiseaseDeclaration entity by IDs.
+func (_u *ProfileUpdate) AddDeclarationIDs(ids ...uuid.UUID) *ProfileUpdate {
+	_u.mutation.AddDeclarationIDs(ids...)
+	return _u
+}
+
+// AddDeclarations adds the "declarations" edges to the DiseaseDeclaration entity.
+func (_u *ProfileUpdate) AddDeclarations(v ...*DiseaseDeclaration) *ProfileUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddDeclarationIDs(ids...)
+}
+
 // AddDoseIDs adds the "doses" edge to the DoseRecord entity by IDs.
 func (_u *ProfileUpdate) AddDoseIDs(ids ...uuid.UUID) *ProfileUpdate {
 	_u.mutation.AddDoseIDs(ids...)
@@ -181,6 +217,33 @@ func (_u *ProfileUpdate) RemoveAccounts(v ...*Account) *ProfileUpdate {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveAccountIDs(ids...)
+}
+
+// ClearPregnancy clears the "pregnancy" edge to the PregnancyStatus entity.
+func (_u *ProfileUpdate) ClearPregnancy() *ProfileUpdate {
+	_u.mutation.ClearPregnancy()
+	return _u
+}
+
+// ClearDeclarations clears all "declarations" edges to the DiseaseDeclaration entity.
+func (_u *ProfileUpdate) ClearDeclarations() *ProfileUpdate {
+	_u.mutation.ClearDeclarations()
+	return _u
+}
+
+// RemoveDeclarationIDs removes the "declarations" edge to DiseaseDeclaration entities by IDs.
+func (_u *ProfileUpdate) RemoveDeclarationIDs(ids ...uuid.UUID) *ProfileUpdate {
+	_u.mutation.RemoveDeclarationIDs(ids...)
+	return _u
+}
+
+// RemoveDeclarations removes "declarations" edges to DiseaseDeclaration entities.
+func (_u *ProfileUpdate) RemoveDeclarations(v ...*DiseaseDeclaration) *ProfileUpdate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveDeclarationIDs(ids...)
 }
 
 // ClearDoses clears all "doses" edges to the DoseRecord entity.
@@ -347,6 +410,80 @@ func (_u *ProfileUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 		createE.defaults()
 		_, specE := createE.createSpec()
 		edge.Target.Fields = specE.Fields
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.PregnancyCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   profile.PregnancyTable,
+			Columns: []string{profile.PregnancyColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(pregnancystatus.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.PregnancyIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   profile.PregnancyTable,
+			Columns: []string{profile.PregnancyColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(pregnancystatus.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.DeclarationsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   profile.DeclarationsTable,
+			Columns: []string{profile.DeclarationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(diseasedeclaration.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedDeclarationsIDs(); len(nodes) > 0 && !_u.mutation.DeclarationsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   profile.DeclarationsTable,
+			Columns: []string{profile.DeclarationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(diseasedeclaration.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.DeclarationsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   profile.DeclarationsTable,
+			Columns: []string{profile.DeclarationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(diseasedeclaration.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	if _u.mutation.DosesCleared() {
@@ -525,6 +662,40 @@ func (_u *ProfileUpdateOne) AddAccounts(v ...*Account) *ProfileUpdateOne {
 	return _u.AddAccountIDs(ids...)
 }
 
+// SetPregnancyID sets the "pregnancy" edge to the PregnancyStatus entity by ID.
+func (_u *ProfileUpdateOne) SetPregnancyID(id uuid.UUID) *ProfileUpdateOne {
+	_u.mutation.SetPregnancyID(id)
+	return _u
+}
+
+// SetNillablePregnancyID sets the "pregnancy" edge to the PregnancyStatus entity by ID if the given value is not nil.
+func (_u *ProfileUpdateOne) SetNillablePregnancyID(id *uuid.UUID) *ProfileUpdateOne {
+	if id != nil {
+		_u = _u.SetPregnancyID(*id)
+	}
+	return _u
+}
+
+// SetPregnancy sets the "pregnancy" edge to the PregnancyStatus entity.
+func (_u *ProfileUpdateOne) SetPregnancy(v *PregnancyStatus) *ProfileUpdateOne {
+	return _u.SetPregnancyID(v.ID)
+}
+
+// AddDeclarationIDs adds the "declarations" edge to the DiseaseDeclaration entity by IDs.
+func (_u *ProfileUpdateOne) AddDeclarationIDs(ids ...uuid.UUID) *ProfileUpdateOne {
+	_u.mutation.AddDeclarationIDs(ids...)
+	return _u
+}
+
+// AddDeclarations adds the "declarations" edges to the DiseaseDeclaration entity.
+func (_u *ProfileUpdateOne) AddDeclarations(v ...*DiseaseDeclaration) *ProfileUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.AddDeclarationIDs(ids...)
+}
+
 // AddDoseIDs adds the "doses" edge to the DoseRecord entity by IDs.
 func (_u *ProfileUpdateOne) AddDoseIDs(ids ...uuid.UUID) *ProfileUpdateOne {
 	_u.mutation.AddDoseIDs(ids...)
@@ -564,6 +735,33 @@ func (_u *ProfileUpdateOne) RemoveAccounts(v ...*Account) *ProfileUpdateOne {
 		ids[i] = v[i].ID
 	}
 	return _u.RemoveAccountIDs(ids...)
+}
+
+// ClearPregnancy clears the "pregnancy" edge to the PregnancyStatus entity.
+func (_u *ProfileUpdateOne) ClearPregnancy() *ProfileUpdateOne {
+	_u.mutation.ClearPregnancy()
+	return _u
+}
+
+// ClearDeclarations clears all "declarations" edges to the DiseaseDeclaration entity.
+func (_u *ProfileUpdateOne) ClearDeclarations() *ProfileUpdateOne {
+	_u.mutation.ClearDeclarations()
+	return _u
+}
+
+// RemoveDeclarationIDs removes the "declarations" edge to DiseaseDeclaration entities by IDs.
+func (_u *ProfileUpdateOne) RemoveDeclarationIDs(ids ...uuid.UUID) *ProfileUpdateOne {
+	_u.mutation.RemoveDeclarationIDs(ids...)
+	return _u
+}
+
+// RemoveDeclarations removes "declarations" edges to DiseaseDeclaration entities.
+func (_u *ProfileUpdateOne) RemoveDeclarations(v ...*DiseaseDeclaration) *ProfileUpdateOne {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _u.RemoveDeclarationIDs(ids...)
 }
 
 // ClearDoses clears all "doses" edges to the DoseRecord entity.
@@ -760,6 +958,80 @@ func (_u *ProfileUpdateOne) sqlSave(ctx context.Context) (_node *Profile, err er
 		createE.defaults()
 		_, specE := createE.createSpec()
 		edge.Target.Fields = specE.Fields
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.PregnancyCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   profile.PregnancyTable,
+			Columns: []string{profile.PregnancyColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(pregnancystatus.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.PregnancyIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   profile.PregnancyTable,
+			Columns: []string{profile.PregnancyColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(pregnancystatus.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Add = append(_spec.Edges.Add, edge)
+	}
+	if _u.mutation.DeclarationsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   profile.DeclarationsTable,
+			Columns: []string{profile.DeclarationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(diseasedeclaration.FieldID, field.TypeUUID),
+			},
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.RemovedDeclarationsIDs(); len(nodes) > 0 && !_u.mutation.DeclarationsCleared() {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   profile.DeclarationsTable,
+			Columns: []string{profile.DeclarationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(diseasedeclaration.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges.Clear = append(_spec.Edges.Clear, edge)
+	}
+	if nodes := _u.mutation.DeclarationsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   profile.DeclarationsTable,
+			Columns: []string{profile.DeclarationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(diseasedeclaration.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
 		_spec.Edges.Add = append(_spec.Edges.Add, edge)
 	}
 	if _u.mutation.DosesCleared() {

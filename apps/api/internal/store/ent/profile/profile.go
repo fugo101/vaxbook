@@ -29,10 +29,16 @@ const (
 	FieldHistoryStatusAt = "history_status_at"
 	// EdgeAccounts holds the string denoting the accounts edge name in mutations.
 	EdgeAccounts = "accounts"
+	// EdgePregnancy holds the string denoting the pregnancy edge name in mutations.
+	EdgePregnancy = "pregnancy"
+	// EdgeDeclarations holds the string denoting the declarations edge name in mutations.
+	EdgeDeclarations = "declarations"
 	// EdgeDoses holds the string denoting the doses edge name in mutations.
 	EdgeDoses = "doses"
 	// EdgeMemberships holds the string denoting the memberships edge name in mutations.
 	EdgeMemberships = "memberships"
+	// PregnancyStatusFieldID holds the string denoting the ID field of the PregnancyStatus.
+	PregnancyStatusFieldID = "profile_id"
 	// Table holds the table name of the profile in the database.
 	Table = "profiles"
 	// AccountsTable is the table that holds the accounts relation/edge. The primary key declared below.
@@ -40,6 +46,20 @@ const (
 	// AccountsInverseTable is the table name for the Account entity.
 	// It exists in this package in order to avoid circular dependency with the "account" package.
 	AccountsInverseTable = "accounts"
+	// PregnancyTable is the table that holds the pregnancy relation/edge.
+	PregnancyTable = "pregnancy_statuses"
+	// PregnancyInverseTable is the table name for the PregnancyStatus entity.
+	// It exists in this package in order to avoid circular dependency with the "pregnancystatus" package.
+	PregnancyInverseTable = "pregnancy_statuses"
+	// PregnancyColumn is the table column denoting the pregnancy relation/edge.
+	PregnancyColumn = "profile_id"
+	// DeclarationsTable is the table that holds the declarations relation/edge.
+	DeclarationsTable = "disease_declarations"
+	// DeclarationsInverseTable is the table name for the DiseaseDeclaration entity.
+	// It exists in this package in order to avoid circular dependency with the "diseasedeclaration" package.
+	DeclarationsInverseTable = "disease_declarations"
+	// DeclarationsColumn is the table column denoting the declarations relation/edge.
+	DeclarationsColumn = "profile_id"
 	// DosesTable is the table that holds the doses relation/edge.
 	DosesTable = "dose_records"
 	// DosesInverseTable is the table name for the DoseRecord entity.
@@ -215,6 +235,27 @@ func ByAccounts(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 	}
 }
 
+// ByPregnancyField orders the results by pregnancy field.
+func ByPregnancyField(field string, opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newPregnancyStep(), sql.OrderByField(field, opts...))
+	}
+}
+
+// ByDeclarationsCount orders the results by declarations count.
+func ByDeclarationsCount(opts ...sql.OrderTermOption) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborsCount(s, newDeclarationsStep(), opts...)
+	}
+}
+
+// ByDeclarations orders the results by declarations terms.
+func ByDeclarations(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
+	return func(s *sql.Selector) {
+		sqlgraph.OrderByNeighborTerms(s, newDeclarationsStep(), append([]sql.OrderTerm{term}, terms...)...)
+	}
+}
+
 // ByDosesCount orders the results by doses count.
 func ByDosesCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -247,6 +288,20 @@ func newAccountsStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(AccountsInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.M2M, true, AccountsTable, AccountsPrimaryKey...),
+	)
+}
+func newPregnancyStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(PregnancyInverseTable, PregnancyStatusFieldID),
+		sqlgraph.Edge(sqlgraph.O2O, false, PregnancyTable, PregnancyColumn),
+	)
+}
+func newDeclarationsStep() *sqlgraph.Step {
+	return sqlgraph.NewStep(
+		sqlgraph.From(Table, FieldID),
+		sqlgraph.To(DeclarationsInverseTable, FieldID),
+		sqlgraph.Edge(sqlgraph.O2M, false, DeclarationsTable, DeclarationsColumn),
 	)
 }
 func newDosesStep() *sqlgraph.Step {

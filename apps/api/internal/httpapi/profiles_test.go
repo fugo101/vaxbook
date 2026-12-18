@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -120,13 +119,15 @@ func (h *harness) count(table, where string, args ...any) int {
 }
 
 // counts is the number of rows of each profile table.
-func (h *harness) counts() [4]int {
+func (h *harness) counts() [6]int {
 	h.t.Helper()
-	return [4]int{
+	return [6]int{
 		h.count("profiles", "true"),
 		h.count("profile_memberships", "true"),
 		h.count("dose_records", "true"),
 		h.count("dose_record_diseases", "true"),
+		h.count("disease_declarations", "true"),
+		h.count("pregnancy_statuses", "true"),
 	}
 }
 
@@ -154,6 +155,8 @@ func TestProfileRoutesCheckMembership(t *testing.T) {
 	myDose := h.createDose(token, mine.ID, dose("2021-01-15"))
 	theirs := h.createProfile(other, child("B"))
 	theirDose := h.createDose(other, theirs.ID, dose("2021-01-15"))
+	h.seedDeclaration(theirs.ID, "pertussis")
+	h.seedPlanning(theirs.ID)
 	missing := newV7(t)
 
 	type route struct {
@@ -169,6 +172,10 @@ func TestProfileRoutesCheckMembership(t *testing.T) {
 		{"list doses", http.MethodGet, "/api/v1/profiles/{p}/doses", nil, http.StatusOK},
 		{"create dose", http.MethodPost, "/api/v1/profiles/{p}/doses", dose("2022-01-15"), http.StatusCreated},
 		{"update dose", http.MethodPut, "/api/v1/profiles/{p}/doses/{d}", dose("2021-02-15"), http.StatusOK},
+		{"put pregnancy", http.MethodPut, "/api/v1/profiles/{p}/pregnancy", obj{"status": "planning"}, http.StatusCreated},
+		{"put declaration", http.MethodPut, "/api/v1/profiles/{p}/declarations/pertussis", obj{"kind": "unknown"}, http.StatusCreated},
+		{"delete pregnancy", http.MethodDelete, "/api/v1/profiles/{p}/pregnancy", nil, http.StatusNoContent},
+		{"delete declaration", http.MethodDelete, "/api/v1/profiles/{p}/declarations/pertussis", nil, http.StatusNoContent},
 		{"delete dose", http.MethodDelete, "/api/v1/profiles/{p}/doses/{d}", nil, http.StatusNoContent},
 		{"delete profile", http.MethodDelete, "/api/v1/profiles/{p}", nil, http.StatusNoContent},
 	}
@@ -226,6 +233,16 @@ func TestProfileRoutesCheckMembership(t *testing.T) {
 	if p := requireProblem(t, rec, http.StatusBadRequest); p.Detail != "invalid parameter profileId" {
 		t.Errorf("malformed path ID: detail %q, want %q", p.Detail, "invalid parameter profileId")
 	}
+
+	pathWithBadDisease := "/api/v1/profiles/" + theirs.ID + "/declarations/Not-a-disease-ID"
+	for _, r := range []route{
+		{method: http.MethodPut, body: obj{"kind": "unknown"}},
+		{method: http.MethodDelete},
+	} {
+		if p := requireProblem(t, h.send(other, r.method, pathWithBadDisease, r.body), http.StatusBadRequest); p.Detail != "invalid parameter diseaseId" {
+			t.Errorf("%s malformed disease ID: detail %q, want invalid parameter diseaseId", r.method, p.Detail)
+		}
+	}
 }
 
 // TestSecondSelfProfileGets409: an account has at most one "Me" profile
@@ -279,7 +296,7 @@ func TestConcurrentSelfProfilesCreateOne(t *testing.T) {
 		t.Fatalf("statuses %d and %d, want 201 and 409; bodies %s %s", recs[0].Code, recs[1].Code, recs[0].Body, recs[1].Body)
 	}
 	requireProblem(t, recs[1], http.StatusConflict)
-	if got := h.counts(); got != [4]int{1, 1, 0, 0} {
+	if got := h.counts(); got != [6]int{1, 1, 0, 0, 0, 0} {
 		t.Errorf("rows %v, want one profile and one membership", got)
 	}
 }
@@ -347,7 +364,26 @@ func TestBundleRoundTripsThroughTheEngine(t *testing.T) {
 		h.createDose(token, p.ID, d)
 	}
 
-	rec := h.send(token, http.MethodGet, "/api/v1/profiles/"+p.ID+"/bundle", nil)
+	path := "/api/v1/profiles/" + p.ID
+	empty := h.send(token, http.MethodGet, path+"/bundle", nil)
+	if empty.Code != http.StatusOK || !strings.Contains(empty.Body.String(), `"declarations":[]`) || strings.Contains(empty.Body.String(), `"pregnancy"`) {
+		t.Fatalf("bundle before any status writes: %d %s", empty.Code, empty.Body)
+	}
+	h.seedDeclaration(p.ID, "removed-disease")
+	for _, put := range []struct {
+		resource string
+		body     obj
+	}{
+		{"pregnancy", obj{"status": "pregnant", "dueDate": "2027-01-01"}},
+		{"declarations/pertussis", obj{"kind": "postponedUntil", "until": "2026-12-01"}},
+		{"declarations/measles", obj{"kind": "unknown"}},
+	} {
+		if rec := h.send(token, http.MethodPut, path+"/"+put.resource, put.body); rec.Code != http.StatusCreated {
+			t.Fatalf("put %s: %d %s", put.resource, rec.Code, rec.Body)
+		}
+	}
+
+	rec := h.send(token, http.MethodGet, path+"/bundle", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("bundle: %d %s", rec.Code, rec.Body)
 	}
@@ -376,6 +412,16 @@ func TestBundleRoundTripsThroughTheEngine(t *testing.T) {
 	}
 	if len(in.Doses) != 4 {
 		t.Errorf("bundle has %d doses, want 4", len(in.Doses))
+	}
+	if got := in.Profile.Pregnancy; got == nil || got.Status != engine.PregnancyPregnant ||
+		got.DueDate.String() != "2027-01-01" || got.SetAt.String() != "2026-11-22" {
+		t.Errorf("bundle pregnancy %+v", got)
+	}
+	if got := in.Declarations; len(got) != 3 ||
+		got[0].Disease != "measles" || got[1].Disease != "pertussis" || got[2].Disease != "removed-disease" {
+		t.Errorf("bundle declarations %+v, want measles, pertussis, removed-disease", got)
+	} else if got[1].Kind != engine.DeclaredPostponedUntil || got[1].Until.String() != "2026-12-01" || got[1].CreatedAt.String() != "2026-11-22" {
+		t.Errorf("bundle pertussis declaration %+v", got[1])
 	}
 	if ps := h.ruleSet.Engine.Validate(in); len(ps) != 0 {
 		t.Errorf("Validate: %+v", ps)
@@ -449,15 +495,7 @@ func TestDoseDiseasesUseByteOrder(t *testing.T) {
 // product and a free product name together give MUTUALLY_EXCLUSIVE.
 func (h *harness) useProducts() {
 	h.t.Helper()
-	b, err := os.ReadFile("../../../../engine/testdata/rulesets/illustrative-products.json")
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	rs, err := rulesource.Load(b, config.EnvDev)
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	h.ruleSet = rs
+	h.useRuleSet("illustrative-products")
 }
 
 // TestWritesAreCheckedByEngineValidate: a write is refused for the first
@@ -471,45 +509,58 @@ func TestWritesAreCheckedByEngineValidate(t *testing.T) {
 	token, _ := h.account("a@example.com")
 	// Today is 2026-11-21 in Vietnam.
 	p := h.createProfile(token, child("A"))
-	dosePath := "/api/v1/profiles/" + p.ID + "/doses"
+	path := "/api/v1/profiles/" + p.ID
+	dosePath := path + "/doses"
+	pregnancyPath := path + "/pregnancy"
+	declarationPath := path + "/declarations/pertussis"
+	h.seedDeclaration(p.ID, "aaa-removed-disease")
 	day := func(v string) obj { return obj{"value": v, "precision": "day"} }
 	before := h.counts()
 	for _, c := range []struct {
-		name   string
-		path   string
-		body   obj
-		detail string
+		name, method, path string
+		body               obj
+		detail             string
 	}{
-		{"birth in the future", "/api/v1/profiles", with(child("B"), "birth", day("2026-11-22")), "DATE_IN_FUTURE at /birth/value"},
-		{"duplicate disease", dosePath, obj{"diseases": []string{"pertussis", "pertussis"}, "date": day("2021-01-15")}, "DUPLICATE_VALUE at /diseases/1"},
-		{"unknown disease", dosePath, obj{"diseases": []string{"measles"}, "date": day("2021-01-15")}, "UNKNOWN_DISEASE at /diseases/0"},
-		{"product and free product", dosePath, obj{"diseases": []string{"pertussis"}, "product": "hexaxim", "freeProduct": "x", "date": day("2021-01-15")}, "MUTUALLY_EXCLUSIVE at /freeProduct"},
-		{"unknown product", dosePath, obj{"diseases": []string{"pertussis"}, "product": "nope", "date": day("2021-01-15")}, "UNKNOWN_PRODUCT at /product"},
-		{"day date of tomorrow", dosePath, obj{"diseases": []string{"pertussis"}, "date": day("2026-11-22")}, "DATE_IN_FUTURE at /date/value"},
-		{"date before birth", dosePath, obj{"diseases": []string{"pertussis"}, "date": day("2020-04-30")}, "DATE_BEFORE_BIRTH at /date/value"},
-		{"unparseable date", dosePath, obj{"diseases": []string{"pertussis"}, "date": day("2021-02-30")}, "INVALID_DATE at /date/value"},
-		{"dose number key not a disease of the record", dosePath, obj{"diseases": []string{"pertussis"}, "date": day("2021-01-15"), "doseNumbers": obj{"secret/key~x": 1}}, "UNKNOWN_REFERENCE at /doseNumbers"},
+		{"birth in the future", http.MethodPost, "/api/v1/profiles", with(child("B"), "birth", day("2026-11-22")), "DATE_IN_FUTURE at /birth/value"},
+		{"duplicate disease", http.MethodPost, dosePath, obj{"diseases": []string{"pertussis", "pertussis"}, "date": day("2021-01-15")}, "DUPLICATE_VALUE at /diseases/1"},
+		{"unknown disease", http.MethodPost, dosePath, obj{"diseases": []string{"measles"}, "date": day("2021-01-15")}, "UNKNOWN_DISEASE at /diseases/0"},
+		{"product and free product", http.MethodPost, dosePath, obj{"diseases": []string{"pertussis"}, "product": "hexaxim", "freeProduct": "x", "date": day("2021-01-15")}, "MUTUALLY_EXCLUSIVE at /freeProduct"},
+		{"unknown product", http.MethodPost, dosePath, obj{"diseases": []string{"pertussis"}, "product": "nope", "date": day("2021-01-15")}, "UNKNOWN_PRODUCT at /product"},
+		{"day date of tomorrow", http.MethodPost, dosePath, obj{"diseases": []string{"pertussis"}, "date": day("2026-11-22")}, "DATE_IN_FUTURE at /date/value"},
+		{"date before birth", http.MethodPost, dosePath, obj{"diseases": []string{"pertussis"}, "date": day("2020-04-30")}, "DATE_BEFORE_BIRTH at /date/value"},
+		{"unparseable date", http.MethodPost, dosePath, obj{"diseases": []string{"pertussis"}, "date": day("2021-02-30")}, "INVALID_DATE at /date/value"},
+		{"dose number key not a disease of the record", http.MethodPost, dosePath, obj{"diseases": []string{"pertussis"}, "date": day("2021-01-15"), "doseNumbers": obj{"secret/key~x": 1}}, "UNKNOWN_REFERENCE at /doseNumbers"},
+		{"pregnant without due date", http.MethodPut, pregnancyPath, obj{"status": "pregnant"}, "REQUIRED at /dueDate"},
+		{"pregnant due today", http.MethodPut, pregnancyPath, obj{"status": "pregnant", "dueDate": "2026-11-21"}, "OUT_OF_RANGE at /dueDate"},
+		{"pregnant due after window", http.MethodPut, pregnancyPath, obj{"status": "pregnant", "dueDate": "2027-09-22"}, "OUT_OF_RANGE at /dueDate"},
+		{"planning with due date", http.MethodPut, pregnancyPath, obj{"status": "planning", "dueDate": "2027-01-01"}, "UNEXPECTED_VALUE at /dueDate"},
+		{"postponed without until", http.MethodPut, declarationPath, obj{"kind": "postponedUntil"}, "REQUIRED at /until"},
+		{"postponed until today", http.MethodPut, declarationPath, obj{"kind": "postponedUntil", "until": "2026-11-21"}, "OUT_OF_RANGE at /until"},
+		{"unknown with until", http.MethodPut, declarationPath, obj{"kind": "unknown", "until": "2026-12-01"}, "UNEXPECTED_VALUE at /until"},
 	} {
-		got := requireProblem(t, h.send(token, http.MethodPost, c.path, c.body), http.StatusBadRequest)
-		if got.Detail != c.detail {
-			t.Errorf("%s: detail %q, want %q", c.name, got.Detail, c.detail)
-		}
-		if strings.Contains(got.Detail, "secret") {
-			t.Errorf("%s: detail quotes the caller's key: %q", c.name, got.Detail)
-		}
-		if rows := h.counts(); rows != before {
-			t.Errorf("%s: rows %v, want %v", c.name, rows, before)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			got := requireProblem(t, h.send(token, c.method, c.path, c.body), http.StatusBadRequest)
+			if got.Detail != c.detail {
+				t.Errorf("detail %q, want %q", got.Detail, c.detail)
+			}
+			if strings.Contains(got.Detail, "secret") {
+				t.Errorf("detail quotes the caller's key: %q", got.Detail)
+			}
+			if rows := h.counts(); rows != before {
+				t.Errorf("rows %v, want %v", rows, before)
+			}
+		})
 	}
 	h.createDose(token, p.ID, obj{"diseases": []string{"pertussis"}, "date": obj{"value": "2026-11", "precision": "month"}})
 
-	// Stored data the snapshot no longer fits: a product it lacks, and a
-	// disease it lacks (an input-scoped UNKNOWN_DISEASE).
+	// A stored pregnancy outside the engine input range and dose references
+	// to a product and a disease absent from the snapshot.
 	stale, unknownDisease := newV7(t), newV7(t)
 	for _, q := range []struct {
 		sql  string
 		args []any
 	}{
+		{`INSERT INTO pregnancy_statuses (profile_id, status, due_date, set_at) VALUES ($1, 'pregnant', '1899-12-31', $2)`, []any{p.ID, h.clock.Now()}},
 		{`INSERT INTO dose_records (id, profile_id, product_id, date_value, date_precision, record_source) VALUES ($1, $2, 'gone', '2021-01-15', 'day', 'self')`, []any{stale, p.ID}},
 		{`INSERT INTO dose_record_diseases (id, dose_record_id, disease_id) VALUES ($1, $2, 'pertussis')`, []any{newV7(t), stale}},
 		{`INSERT INTO dose_records (id, profile_id, date_value, date_precision, record_source) VALUES ($1, $2, '2021-02-15', 'day', 'self')`, []any{unknownDisease, p.ID}},
@@ -520,7 +571,7 @@ func TestWritesAreCheckedByEngineValidate(t *testing.T) {
 		}
 	}
 	if rec := h.send(token, http.MethodPut, "/api/v1/profiles/"+p.ID, child("A renamed")); rec.Code != http.StatusOK {
-		t.Errorf("nickname update with stale doses: %d %s", rec.Code, rec.Body)
+		t.Errorf("nickname update with stale doses and an out-of-range pregnancy date: %d %s", rec.Code, rec.Body)
 	}
 	h.createDose(token, p.ID, obj{"diseases": []string{"rota"}, "product": "rotarix", "date": day("2021-03-15")})
 	got := requireProblem(t, h.send(token, http.MethodPut, dosePath+"/"+stale, obj{"diseases": []string{"pertussis"}, "product": "gone", "date": day("2021-01-16")}), http.StatusBadRequest)
@@ -537,7 +588,7 @@ func TestHistoryStatusAtIsWrittenByTheServer(t *testing.T) {
 	h := newHarness(t)
 	token, _ := h.account("a@example.com")
 	requireProblem(t, h.send(token, http.MethodPost, "/api/v1/profiles", with(child("A"), "historyStatusAt", "2020-01-01")), http.StatusBadRequest)
-	if got := h.counts(); got != [4]int{} {
+	if got := h.counts(); got != [6]int{} {
 		t.Fatalf("rows %v after a refused create", got)
 	}
 	statusAt := func(id string) string {
@@ -568,7 +619,7 @@ func TestHistoryStatusAtIsWrittenByTheServer(t *testing.T) {
 	}
 }
 
-// TestWritesNeedStoreHealthDataConsent: every profile or dose write needs the
+// TestWritesNeedStoreHealthDataConsent: every profile resource write needs the
 // storeHealthData grant (F02.3); reads do not.
 func TestWritesNeedStoreHealthDataConsent(t *testing.T) {
 	t.Parallel()
@@ -589,6 +640,8 @@ func TestWritesNeedStoreHealthDataConsent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	h.seedDeclaration(pid, "pertussis")
+	h.seedPlanning(pid)
 	writes := []struct {
 		name, method, path string
 		body               obj
@@ -598,6 +651,10 @@ func TestWritesNeedStoreHealthDataConsent(t *testing.T) {
 		{"update profile", http.MethodPut, "/api/v1/profiles/" + pid, child("A2"), http.StatusOK},
 		{"create dose", http.MethodPost, "/api/v1/profiles/" + pid + "/doses", dose("2022-01-15"), http.StatusCreated},
 		{"update dose", http.MethodPut, "/api/v1/profiles/" + pid + "/doses/" + did, dose("2021-02-15"), http.StatusOK},
+		{"put pregnancy", http.MethodPut, "/api/v1/profiles/" + pid + "/pregnancy", obj{"status": "pregnant", "dueDate": "2027-01-01"}, http.StatusOK},
+		{"put declaration", http.MethodPut, "/api/v1/profiles/" + pid + "/declarations/pertussis", obj{"kind": "declined"}, http.StatusOK},
+		{"delete pregnancy", http.MethodDelete, "/api/v1/profiles/" + pid + "/pregnancy", nil, http.StatusNoContent},
+		{"delete declaration", http.MethodDelete, "/api/v1/profiles/" + pid + "/declarations/pertussis", nil, http.StatusNoContent},
 		{"delete dose", http.MethodDelete, "/api/v1/profiles/" + pid + "/doses/" + did, nil, http.StatusNoContent},
 		{"delete profile", http.MethodDelete, "/api/v1/profiles/" + pid, nil, http.StatusNoContent},
 	}
@@ -629,6 +686,11 @@ func TestWritesNeedStoreHealthDataConsent(t *testing.T) {
 // relation, and a wait for a row lock is a wait on a transaction ID.
 func (h *harness) waitForLockWait() {
 	h.t.Helper()
+	h.waitForLockWaits(1)
+}
+
+func (h *harness) waitForLockWaits(want int) {
+	h.t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		var n int
@@ -636,11 +698,11 @@ func (h *harness) waitForLockWait() {
 			WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`).Scan(&n); err != nil {
 			h.t.Fatal(err)
 		}
-		if n > 0 {
+		if n >= want {
 			return
 		}
 		if time.Now().After(deadline) {
-			h.t.Fatal("no session waits for a lock")
+			h.t.Fatalf("%d sessions wait for a lock, want at least %d", n, want)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -653,6 +715,11 @@ func TestWriteWaitsForAWithdrawInProgress(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	token, acc := h.account("a@example.com")
+	p := h.createProfile(token, child("A"))
+	path := "/api/v1/profiles/" + p.ID
+	h.seedDeclaration(p.ID, "pertussis")
+	h.seedPlanning(p.ID)
+	before := h.counts()
 	tx, err := h.db.BeginTx(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -665,17 +732,31 @@ func TestWriteWaitsForAWithdrawInProgress(t *testing.T) {
 		VALUES ($1, $2, 'storeHealthData', '1', 'withdraw', $3)`, newV7(t), acc.ID, h.clock.Now().Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	var rec *httptest.ResponseRecorder
+	writes := []struct {
+		method, path string
+		body         obj
+	}{
+		{http.MethodPost, "/api/v1/profiles", child("B")},
+		{http.MethodPut, path + "/pregnancy", obj{"status": "planning"}},
+		{http.MethodDelete, path + "/pregnancy", nil},
+		{http.MethodPut, path + "/declarations/pertussis", obj{"kind": "unknown"}},
+		{http.MethodDelete, path + "/declarations/pertussis", nil},
+	}
+	recs := make([]*httptest.ResponseRecorder, len(writes))
 	var wg sync.WaitGroup
-	wg.Go(func() { rec = h.send(token, http.MethodPost, "/api/v1/profiles", child("A")) })
-	h.waitForLockWait()
+	for i, w := range writes {
+		wg.Go(func() { recs[i] = h.send(token, w.method, w.path, w.body) })
+	}
+	h.waitForLockWaits(len(writes))
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 	wg.Wait()
-	requireProblem(t, rec, http.StatusForbidden)
-	if got := h.counts(); got != [4]int{} {
-		t.Errorf("rows %v, want none", got)
+	for _, rec := range recs {
+		requireProblem(t, rec, http.StatusForbidden)
+	}
+	if got := h.counts(); got != before {
+		t.Errorf("rows %v, want %v", got, before)
 	}
 }
 
@@ -761,8 +842,8 @@ func TestAdultProfileNeedsItsConsent(t *testing.T) {
 	}
 }
 
-// TestDeletingAProfileCascades: a profile delete leaves no membership, dose
-// or dose-disease row (F01.4), and withdraws its adultProfile grant in the
+// TestDeletingAProfileCascades: a profile delete removes the profile and its
+// dependent rows (spec F01.4) and withdraws its adultProfile grant in the
 // same transaction (SAD §7.4).
 func TestDeletingAProfileCascades(t *testing.T) {
 	t.Parallel()
@@ -773,15 +854,22 @@ func TestDeletingAProfileCascades(t *testing.T) {
 	for _, p := range []profileBody{gone, kept} {
 		h.createDose(token, p.ID, obj{"diseases": []string{"pertussis", "measles"}, "date": obj{"value": "2021-01-15", "precision": "day"}, "doseNumbers": obj{"pertussis": 1}})
 		h.createDose(token, p.ID, dose("2021-03-15"))
+		h.seedDeclaration(p.ID, "pertussis")
+		h.seedPlanning(p.ID)
 	}
 	if rec := h.send(token, http.MethodDelete, "/api/v1/profiles/"+gone.ID, nil); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
 	}
-	if got := h.counts(); got != [4]int{1, 1, 2, 3} {
-		t.Errorf("rows %v, want only the other profile's [1 1 2 3]", got)
+	if got := h.counts(); got != [6]int{1, 1, 2, 3, 1, 1} {
+		t.Errorf("rows %v, want only the other profile's [1 1 2 3 1 1]", got)
 	}
 	if n := h.count("dose_records", "profile_id = $1", kept.ID); n != 2 {
 		t.Errorf("the other profile has %d doses, want 2", n)
+	}
+	for _, table := range []string{"disease_declarations", "pregnancy_statuses"} {
+		if n := h.count(table, "profile_id = $1", kept.ID); n != 1 {
+			t.Errorf("%s: the other profile has %d rows, want 1", table, n)
+		}
 	}
 
 	adult := newV7(t)
@@ -819,6 +907,14 @@ func TestDeleteWaitsForAProfileWriteInProgress(t *testing.T) {
 		VALUES ($1, $2, $3, 'adultProfile', '1', 'grant', $4)`, newV7(t), acc.ID, p.ID, h.clock.Now()); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := tx.ExecContext(t.Context(), `INSERT INTO pregnancy_statuses (profile_id, status, set_at)
+		VALUES ($1, 'planning', $2)`, p.ID, h.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(t.Context(), `INSERT INTO disease_declarations (id, profile_id, disease_id, kind, created_at)
+		VALUES ($1, $2, 'pertussis', 'unknown', $3)`, newV7(t), p.ID, h.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
 	var rec *httptest.ResponseRecorder
 	var wg sync.WaitGroup
 	wg.Go(func() { rec = h.send(token, http.MethodDelete, "/api/v1/profiles/"+p.ID, nil) })
@@ -832,6 +928,9 @@ func TestDeleteWaitsForAProfileWriteInProgress(t *testing.T) {
 	}
 	if got := h.adultRows(p.ID); !slices.Equal(got, []string{"grant 1", "withdraw 1"}) {
 		t.Errorf("adultProfile rows %q, want the grant and its withdrawal", got)
+	}
+	if got := h.counts(); got != [6]int{} {
+		t.Errorf("rows %v, want none after the waiting delete", got)
 	}
 }
 
@@ -857,6 +956,12 @@ func TestReadsAreConsistent(t *testing.T) {
 	deleteDose := func(t *testing.T, tx *sql.Tx, _, d string) {
 		exec(t, tx, `DELETE FROM dose_records WHERE id = $1`, d)
 	}
+	deleteDeclaration := func(t *testing.T, tx *sql.Tx, p, _ string) {
+		exec(t, tx, `DELETE FROM disease_declarations WHERE profile_id = $1`, p)
+	}
+	updatePregnancy := func(t *testing.T, tx *sql.Tx, p, _ string) {
+		exec(t, tx, `UPDATE pregnancy_statuses SET status = 'pregnant', due_date = '2027-01-01' WHERE profile_id = $1`, p)
+	}
 	// A birth date moved back, then a dose before the old one: a pair the
 	// stored data never held with the old birth date.
 	updateThenAddDose := func(t *testing.T, tx *sql.Tx, p, _ string) {
@@ -877,6 +982,8 @@ func TestReadsAreConsistent(t *testing.T) {
 		{"bundle, profile deleted", "/api/v1/profiles/{p}/bundle", "profiles", deleteProfile, http.StatusNotFound},
 		{"bundle, profile updated then a dose added", "/api/v1/profiles/{p}/bundle", "dose_records", updateThenAddDose, http.StatusOK},
 		{"bundle, dose deleted", "/api/v1/profiles/{p}/bundle", "dose_record_diseases", deleteDose, http.StatusOK},
+		{"bundle, declaration deleted", "/api/v1/profiles/{p}/bundle", "disease_declarations", deleteDeclaration, http.StatusOK},
+		{"bundle, pregnancy updated", "/api/v1/profiles/{p}/bundle", "pregnancy_statuses", updatePregnancy, http.StatusOK},
 		{"doses, profile deleted", "/api/v1/profiles/{p}/doses", "dose_records", deleteProfile, http.StatusNotFound},
 		{"doses, dose deleted", "/api/v1/profiles/{p}/doses", "dose_record_diseases", deleteDose, http.StatusOK},
 	} {
@@ -886,6 +993,8 @@ func TestReadsAreConsistent(t *testing.T) {
 			token, _ := h.account("a@example.com")
 			p := h.createProfile(token, child("A"))
 			d := h.createDose(token, p.ID, dose("2021-01-15"))
+			h.seedDeclaration(p.ID, "pertussis")
+			h.seedPlanning(p.ID)
 			path := strings.ReplaceAll(c.path, "{p}", p.ID)
 			before := h.send(token, http.MethodGet, path, nil)
 			if before.Code != http.StatusOK {
@@ -932,6 +1041,10 @@ func TestWithdrawingConsentDeletesProfiles(t *testing.T) {
 	h.createDose(token, kid.ID, dose("2021-01-15"))
 	adult := h.createProfile(token, adultBody)
 	h.createDose(token, adult.ID, dose("2021-01-15"))
+	for _, p := range []profileBody{kid, adult, theirs} {
+		h.seedDeclaration(p.ID, "pertussis")
+		h.seedPlanning(p.ID)
+	}
 
 	withdrawAdult := func(id string) *httptest.ResponseRecorder {
 		return h.send(token, http.MethodPost, "/api/v1/consents", obj{"kind": "adultProfile", "action": "withdraw", "profile_id": id})
@@ -943,8 +1056,8 @@ func TestWithdrawingConsentDeletesProfiles(t *testing.T) {
 	if got := decode[consentState](t, rec); got.Granted || got.Kind != "adultProfile" {
 		t.Errorf("answer %+v", got)
 	}
-	if got := h.counts(); got != [4]int{2, 2, 1, 1} {
-		t.Errorf("rows %v, want the kid's and the other account's [2 2 1 1]", got)
+	if got := h.counts(); got != [6]int{2, 2, 1, 1, 2, 2} {
+		t.Errorf("rows %v, want the kid's and the other account's [2 2 1 1 2 2]", got)
 	}
 	if n := h.count("profiles", "id = $1", adult.ID); n != 0 {
 		t.Error("the adult profile is still stored")
@@ -965,8 +1078,8 @@ func TestWithdrawingConsentDeletesProfiles(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("withdraw storeHealthData: %d %s", rec.Code, rec.Body)
 	}
-	if got := h.counts(); got != [4]int{1, 1, 0, 0} {
-		t.Errorf("rows %v, want only the other account's [1 1 0 0]", got)
+	if got := h.counts(); got != [6]int{1, 1, 0, 0, 1, 1} {
+		t.Errorf("rows %v, want only the other account's [1 1 0 0 1 1]", got)
 	}
 	if got := decode[[]profileBody](t, h.send(other, http.MethodGet, "/api/v1/profiles", nil)); len(got) != 1 || got[0].ID != theirs.ID {
 		t.Errorf("the other account lists %+v", got)

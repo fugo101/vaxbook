@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 1.5 |
-| **Date** | 2026-12-17 |
-| **Status** | Feature stage finalized (2 review rounds, Appendix A). v1.1: adjusted per SAD (see Appendix B). v1.2: engine semantics settled (Appendix C). v1.3: engine clarifications and post-S8 issues #53, #56, #62, #63, #64 (Appendix D). v1.4: engine fixes #46 and #61 (Appendix E). v1.5: engine fixes and profile consent (Appendix F), the adult-age reading of F03.5, and decision numbers frozen (#115) |
+| **Version** | 1.6 |
+| **Date** | 2026-12-18 |
+| **Status** | Feature stage finalized (2 review rounds, Appendix A). v1.1: adjusted per SAD (see Appendix B). v1.2: engine semantics settled (Appendix C). v1.3: engine clarifications and post-S8 issues #53, #56, #62, #63, #64 (Appendix D). v1.4: engine fixes #46 and #61 (Appendix E). v1.5: engine fixes and profile consent (Appendix F), the adult-age reading of F03.5, and decision numbers frozen (#115). v1.6 adds disease declarations and pregnancy status to the account API (Appendix G, #120) |
 | **Related documents** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 | **Vietnamese version** | [`feature-spec-mvp.vi.md`](feature-spec-mvp.vi.md) (reference copy; this English file prevails) |
 
@@ -261,11 +261,11 @@ Disease declarations come in **two kinds**, with different precedence:
 |---|---|
 | "Đã có miễn dịch (xét nghiệm / đã mắc)" ("Already immune (test / had the disease)") | Moves to the "Đã ghi nhận" ("Recorded") block; **cannot be chosen** for diseases with a periodic booster rule (tetanus, flu…), whatever the rule's validity window, even when dose records exist |
 | "Bác sĩ khuyên không tiêm" ("Doctor advised not to vaccinate") | Moves to the "Đã ghi nhận" ("Recorded") block |
-| "Hoãn đến [ngày]" ("Postpone until [date]") | Moves to the "Đã ghi nhận" ("Recorded") block; on that date the record expires and the item **automatically returns** to the bucket the engine computes, with an in-app banner (F08.1) |
+| "Hoãn đến [ngày]" ("Postpone until [date]") | Moves to the "Đã ghi nhận" ("Recorded") block. The selected date must be after today. On that date the record expires and the item **automatically returns** to the bucket the engine computes, with an in-app banner (F08.1) |
 | "Tôi chọn không tiêm lúc này" ("I choose not to get vaccinated at this time") | Moves to the "Đã ghi nhận" ("Recorded") block; **asks again after 12 months** (through the notification center). It stays in the block until the user answers the re-ask; it does not return automatically |
 - Recorded items do not send emails and do not count toward the attention level.
 - A record can be cancelled at any time → the item returns to the bucket assigned by the recommendation engine.
-- Both kinds are stored as the profile's disease declaration (DiseaseDeclaration, §5), with the kind and the date the declaration was created.
+- Each profile stores one declaration per disease (DiseaseDeclaration, §5). The server records the creation time and returns its Vietnam calendar day. Replacing the declaration with the same kind keeps that time and the level-5 cut-off. Changing the kind records a new time.
 
 ### F05 — Recommendation engine
 
@@ -379,13 +379,13 @@ Then, for the next dose k, with **F** = max(today, earliest allowed date) (the f
 - The pregnancy flag can be turned on when sex is Female or blank; **hidden when sex is Male**. Hiding the flag and the blank-sex note are rules of the app: the recommendation engine does not read sex, and a stored pregnant flag on a Male profile is still honoured.
 
 **F05.7 Pregnant / planning a pregnancy flags**
-- **Pregnant**: enter the estimated delivery date, within (today, today + 10 months]; the flag turns off automatically after the estimated delivery date: it counts as on while today is on or before that date. A flag date (the day the flag was turned on) after today is read as today.
+- **Pregnant**. On save, the estimated delivery date must be after today and at most 10 calendar months ahead, clamped to the last day of the target month. The flag counts as on through the estimated delivery date and turns off automatically the following day. For account profiles, the server records the flag date (`setAt`) in Vietnam time. It records a fresh date when there is no previous status, the previous status is planning or has lapsed, or the status changes. Editing the estimated delivery date while the pregnant flag is on keeps the flag date. The engine reads a flag date after today as today.
 - **Planning a pregnancy**: remind the user to reconfirm after 6 months — **only via the in-app notification center**, not via email; if the user has not reconfirmed, the flag stays unchanged and the reminder keeps showing.
 - Products have a **live vaccine** attribute (admin enters it with a source). When "Đang mang thai" ("Pregnant") is on:
   - Live vaccine products are removed from the products listed for an item. If no product remains and the item is in 🔴/🟠/🟡, it moves into the block **"Hoãn trong thai kỳ — hỏi bác sĩ"** ("Postponed during pregnancy — ask a doctor") and **no reminder email is sent** (F05.11 layer 8). If non-live products remain, the item stays in its bucket listing only those. While pregnant, a live product is also never the basis of an item's dates: the next-dose dates, the cap and the series used are computed from the non-live series alone. A candidate series (F05.3) whose product is live is ignored for them, whether or not a dose of it was given, as long as some non-live candidate series at the next dose still offers a non-live product (its product is not retired, or, for a generic series, it lists a non-live product) and is not out of age. Otherwise (for example every non-live candidate is out of age or its product is retired, or the doses given name a live product, so only that product's series are candidates) the item keeps the dates of the live series, and then it moves to "Hoãn trong thai kỳ — hỏi bác sĩ" ("Postponed during pregnancy — ask a doctor") as above. A date is therefore never shown that a remaining non-live product's rule rejects. An item is a live-vaccine item when every product it lists is live; an item with no listed product (a generic series that lists no product, a retired product's series, or a booster) is never postponed or noted. No explanation on the item names a live product's series (the safest-series, start-age and alternative-plan notes leave them out).
   - A live-vaccine item in the "Chưa tới lịch tiêm" ("Not yet scheduled") block or in ✅ "Đang theo phác đồ" ("On series") whose expected month is on or before the estimated delivery date shows "sau sinh — hỏi bác sĩ" ("after delivery — ask a doctor") instead of the month. When the date of birth is a range, the test runs per birth date: the earliest expected date over the birth dates whose products are all live is the one compared. The note's reason is `POSTPARTUM_ASK_DOCTOR`.
   - If a live vaccine was recorded in the 3 months before the flag was turned on, or since, up to today → show "hỏi bác sĩ" ("ask a doctor") on that disease (reason `LIVE_VACCINE_BEFORE_PREGNANCY`). The window is [flag date - 3 months, today]. A dose counts when it may be live (a live product, or no product or an off-catalog product while some catalog product of the disease is live, retired ones included) and its date may fall in the window (an undated dose included), so an unknown product or date is never less cautious than a known one.
-  - When the flag turns off automatically, these items return to the normal buckets with the note "sau sinh — hỏi bác sĩ" ("after delivery — ask a doctor"). The note (reason `POSTPARTUM_ASK_DOCTOR`) lasts **3 months after the estimated delivery date**, or until the disease has a dose record dated certainly after the estimated delivery date (an undated record or one whose date may fall before it keeps the note); the 3 months is a display constant (F05.2), not a medical value.
+  - When the flag turns off automatically, these items return to the normal buckets with the note "sau sinh — hỏi bác sĩ" ("after delivery — ask a doctor"). The note (reason `POSTPARTUM_ASK_DOCTOR`) lasts **3 months after the estimated delivery date**, or until the disease has a dose record dated certainly after the estimated delivery date (an undated record or one whose date may fall before it keeps the note); the 3 months is a display constant (F05.2), not a medical value. Explicitly clearing the flag removes the pregnancy status and its derived notes, including "sau sinh — hỏi bác sĩ" ("after delivery — ask a doctor").
 - Vaccines commonly considered during pregnancy (tetanus, pertussis, influenza, RSV) are shown in a separate block **"Trong thai kỳ — hỏi bác sĩ về thời điểm"** ("During pregnancy — ask a doctor about timing"): not placed in the 5 buckets, no due date, no email; the TCMR label follows the product's label (F05.11 layer 4). An information-only disease on this list stays in the "Chỉ lưu trữ" ("Record only") block, with the note "Trong thai kỳ — hỏi bác sĩ về thời điểm" ("During pregnancy — ask a doctor about timing").
 - The "before pregnancy" rule (MMR, varicella ≥ 3 months) applies when the "Dự định mang thai" ("Planning a pregnancy") flag is on. It only adds the note "nên tiêm xong ít nhất 3 tháng trước khi mang thai" ("should be completed at least 3 months before pregnancy") to the disease's normal assessment when it has a next dose (not to ✅ completed or ⚪), with the lead time taken from the rule; it never creates 🔴 by itself. Emails never mention pregnancy or planning a pregnancy (F08).
 - **Do not** give specific gestational-week milestones until there is a verified official source.
@@ -611,9 +611,8 @@ Account ──< ProfileMembership >── Profile
                                      ├──< DiseaseDeclaration (disease, created at,
                                      │      kind = history: unknown / confirmed not vaccinated
                                      │      | acknowledged: already immune / doctor advised against vaccination /
-                                     │        postponed until date / chose not to vaccinate + ask-again date;
-                                     │      reason = level 5 / doesn't remember childhood / quick button / user-recorded)
-                                     ├── PregnancyStatus (pregnant + estimated delivery date / planning + reconfirm date)
+                                     │        postponed until date / chose not to vaccinate)
+                                     ├── PregnancyStatus (pregnant + estimated delivery date / planning, flag date)
                                      └── (nickname, date of birth + precision, sex,
                                           history status = not finished entering / doesn't remember childhood / not vaccinated / finished entering,
                                           with the time it was selected)
@@ -647,6 +646,7 @@ Key points:
 - All medical data (`DoseRecord`, `PregnancyStatus`, flags…) is attached to `profile_id`, **never** to `account_id`.
 - A dose record is linked to a **disease** via `DoseRecordDisease` (required ≥ 1); the product is optional.
 - `DiseaseDeclaration` has two kinds with different precedence (F04.6): a **history** declaration yields to the disease's dose records and overrides the history status; an **acknowledged** declaration wins while active, even when dose records exist. The creation date bounds which milestones a "chưa rõ" ("unknown") declaration covers (F04.2).
+- The reminders feature adds the declaration re-ask date and pregnancy reconfirmation date (F08.1).
 - A recommendation always references the `RuleSetVersion` used to compute it.
 - Every catalog entity has a **stable ID that is never reused** across versions, so users' dose records can always reference it.
 - Date of birth and dose dates are always stored **with their precision**.
@@ -879,3 +879,11 @@ This appendix records engine fixes since v1.4 and profile rules for province and
 | F9 | Suspension sees an additional-dose rule that set a dose aside or made one possibly additional during a later-version check | #97, PR #100 | F11.8 |
 
 F11.4 adds the two Vietnamese admin messages for the new validation errors. The other cases reuse the existing messages and English glosses.
+
+## Appendix G — Changes in v1.6
+
+| Change | Basis | Sections |
+|---|---|---|
+| Store one declaration per profile and disease. Preserve the creation time when the kind stays the same. The date for "Hoãn đến [ngày]" ("Postpone until [date]") must be after today | #120 | F04.6, §5 |
+| Validate the estimated delivery date on save and record the flag date on the server. Clearing the flag removes its derived notes | #120 | F05.7, §5 |
+| Add the re-ask and reconfirmation dates with the reminders feature | #120 | §5 |

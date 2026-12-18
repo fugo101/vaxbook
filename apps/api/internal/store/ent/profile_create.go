@@ -11,7 +11,9 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/diseasedeclaration"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecord"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/pregnancystatus"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profile"
 	"github.com/google/uuid"
 )
@@ -102,6 +104,40 @@ func (_c *ProfileCreate) AddAccounts(v ...*Account) *ProfileCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddAccountIDs(ids...)
+}
+
+// SetPregnancyID sets the "pregnancy" edge to the PregnancyStatus entity by ID.
+func (_c *ProfileCreate) SetPregnancyID(id uuid.UUID) *ProfileCreate {
+	_c.mutation.SetPregnancyID(id)
+	return _c
+}
+
+// SetNillablePregnancyID sets the "pregnancy" edge to the PregnancyStatus entity by ID if the given value is not nil.
+func (_c *ProfileCreate) SetNillablePregnancyID(id *uuid.UUID) *ProfileCreate {
+	if id != nil {
+		_c = _c.SetPregnancyID(*id)
+	}
+	return _c
+}
+
+// SetPregnancy sets the "pregnancy" edge to the PregnancyStatus entity.
+func (_c *ProfileCreate) SetPregnancy(v *PregnancyStatus) *ProfileCreate {
+	return _c.SetPregnancyID(v.ID)
+}
+
+// AddDeclarationIDs adds the "declarations" edge to the DiseaseDeclaration entity by IDs.
+func (_c *ProfileCreate) AddDeclarationIDs(ids ...uuid.UUID) *ProfileCreate {
+	_c.mutation.AddDeclarationIDs(ids...)
+	return _c
+}
+
+// AddDeclarations adds the "declarations" edges to the DiseaseDeclaration entity.
+func (_c *ProfileCreate) AddDeclarations(v ...*DiseaseDeclaration) *ProfileCreate {
+	ids := make([]uuid.UUID, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddDeclarationIDs(ids...)
 }
 
 // AddDoseIDs adds the "doses" edge to the DoseRecord entity by IDs.
@@ -271,6 +307,38 @@ func (_c *ProfileCreate) createSpec() (*Profile, *sqlgraph.CreateSpec) {
 		createE.defaults()
 		_, specE := createE.createSpec()
 		edge.Target.Fields = specE.Fields
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.PregnancyIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2O,
+			Inverse: false,
+			Table:   profile.PregnancyTable,
+			Columns: []string{profile.PregnancyColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(pregnancystatus.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.DeclarationsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   profile.DeclarationsTable,
+			Columns: []string{profile.DeclarationsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(diseasedeclaration.FieldID, field.TypeUUID),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.DosesIDs(); len(nodes) > 0 {

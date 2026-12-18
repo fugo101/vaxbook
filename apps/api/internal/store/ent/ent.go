@@ -15,9 +15,11 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/consentrecord"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/diseasedeclaration"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecord"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecorddisease"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/otpchallenge"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/pregnancystatus"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profile"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profilemembership"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/session"
@@ -84,9 +86,11 @@ func checkColumn(t, c string) error {
 			account.Table:              account.ValidColumn,
 			consentrecord.Table:        consentrecord.ValidColumn,
 			disclaimeracceptance.Table: disclaimeracceptance.ValidColumn,
+			diseasedeclaration.Table:   diseasedeclaration.ValidColumn,
 			doserecord.Table:           doserecord.ValidColumn,
 			doserecorddisease.Table:    doserecorddisease.ValidColumn,
 			otpchallenge.Table:         otpchallenge.ValidColumn,
+			pregnancystatus.Table:      pregnancystatus.ValidColumn,
 			profile.Table:              profile.ValidColumn,
 			profilemembership.Table:    profilemembership.ValidColumn,
 			session.Table:              session.ValidColumn,

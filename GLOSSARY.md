@@ -55,7 +55,7 @@ What the user states about one disease for a profile that is not a dose record: 
 _Avoid_: ProfileDiseaseStatus, Disease status, Acknowledgement
 
 **Pregnancy status** — *Tình trạng mang thai*:
-A profile's "đang mang thai" ("pregnant") flag (with estimated delivery date) or "dự định mang thai" ("planning a pregnancy") flag (with a reconfirmation date). The pregnant flag turns off automatically after the estimated delivery date: the engine decides it from today, and for 3 months after that date the profile is postpartum (SAD §5.3 step 10). The planning flag never expires. The engine Input carries only the `status`, the `dueDate` and the day the pregnant flag was turned on (`setAt`); the reconfirmation date stays with the server and the web app.
+A profile's "đang mang thai" ("pregnant") flag (with estimated delivery date) or "dự định mang thai" ("planning a pregnancy") flag, which the user is asked to reconfirm from time to time (the reminders feature sets when). The pregnant flag turns off automatically after the estimated delivery date: the engine decides it from today, and for 3 months after that date the profile is postpartum (SAD §5.3 step 10). The planning flag never expires. The engine Input carries only the `status`, the `dueDate` and the day the pregnant flag was turned on (`setAt`), which the server records, never the user.
 
 ## Catalog & rule set
 

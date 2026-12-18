@@ -80,6 +80,36 @@ var (
 			},
 		},
 	}
+	// DiseaseDeclarationsColumns holds the columns for the "disease_declarations" table.
+	DiseaseDeclarationsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUUID},
+		{Name: "disease_id", Type: field.TypeString, Size: 2147483647},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"unknown", "confirmedNotVaccinated", "immune", "doctorAdvisedAgainst", "postponedUntil", "declined"}},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "until_date", Type: field.TypeTime, Nullable: true, SchemaType: map[string]string{"postgres": "date"}},
+		{Name: "profile_id", Type: field.TypeUUID},
+	}
+	// DiseaseDeclarationsTable holds the schema information for the "disease_declarations" table.
+	DiseaseDeclarationsTable = &schema.Table{
+		Name:       "disease_declarations",
+		Columns:    DiseaseDeclarationsColumns,
+		PrimaryKey: []*schema.Column{DiseaseDeclarationsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "disease_declarations_profiles_declarations",
+				Columns:    []*schema.Column{DiseaseDeclarationsColumns[5]},
+				RefColumns: []*schema.Column{ProfilesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "diseasedeclaration_profile_id_disease_id",
+				Unique:  true,
+				Columns: []*schema.Column{DiseaseDeclarationsColumns[5], DiseaseDeclarationsColumns[1]},
+			},
+		},
+	}
 	// DoseRecordsColumns holds the columns for the "dose_records" table.
 	DoseRecordsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
@@ -157,6 +187,27 @@ var (
 		Name:       "otp_challenges",
 		Columns:    OtpChallengesColumns,
 		PrimaryKey: []*schema.Column{OtpChallengesColumns[0]},
+	}
+	// PregnancyStatusesColumns holds the columns for the "pregnancy_statuses" table.
+	PregnancyStatusesColumns = []*schema.Column{
+		{Name: "profile_id", Type: field.TypeUUID},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"pregnant", "planning"}},
+		{Name: "due_date", Type: field.TypeTime, Nullable: true, SchemaType: map[string]string{"postgres": "date"}},
+		{Name: "set_at", Type: field.TypeTime},
+	}
+	// PregnancyStatusesTable holds the schema information for the "pregnancy_statuses" table.
+	PregnancyStatusesTable = &schema.Table{
+		Name:       "pregnancy_statuses",
+		Columns:    PregnancyStatusesColumns,
+		PrimaryKey: []*schema.Column{PregnancyStatusesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "pregnancy_statuses_profiles_pregnancy",
+				Columns:    []*schema.Column{PregnancyStatusesColumns[0]},
+				RefColumns: []*schema.Column{ProfilesColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
 	}
 	// ProfilesColumns holds the columns for the "profiles" table.
 	ProfilesColumns = []*schema.Column{
@@ -256,9 +307,11 @@ var (
 		AccountsTable,
 		ConsentRecordsTable,
 		DisclaimerAcceptancesTable,
+		DiseaseDeclarationsTable,
 		DoseRecordsTable,
 		DoseRecordDiseasesTable,
 		OtpChallengesTable,
+		PregnancyStatusesTable,
 		ProfilesTable,
 		ProfileMembershipsTable,
 		SessionsTable,
@@ -268,8 +321,13 @@ var (
 func init() {
 	ConsentRecordsTable.ForeignKeys[0].RefTable = AccountsTable
 	DisclaimerAcceptancesTable.ForeignKeys[0].RefTable = AccountsTable
+	DiseaseDeclarationsTable.ForeignKeys[0].RefTable = ProfilesTable
 	DoseRecordsTable.ForeignKeys[0].RefTable = ProfilesTable
 	DoseRecordDiseasesTable.ForeignKeys[0].RefTable = DoseRecordsTable
+	PregnancyStatusesTable.ForeignKeys[0].RefTable = ProfilesTable
+	PregnancyStatusesTable.Annotation = &entsql.Annotation{
+		Table: "pregnancy_statuses",
+	}
 	ProfileMembershipsTable.ForeignKeys[0].RefTable = AccountsTable
 	ProfileMembershipsTable.ForeignKeys[1].RefTable = ProfilesTable
 	SessionsTable.ForeignKeys[0].RefTable = AccountsTable

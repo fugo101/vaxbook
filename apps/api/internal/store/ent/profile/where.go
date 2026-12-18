@@ -344,6 +344,52 @@ func HasAccountsWith(preds ...predicate.Account) predicate.Profile {
 	})
 }
 
+// HasPregnancy applies the HasEdge predicate on the "pregnancy" edge.
+func HasPregnancy() predicate.Profile {
+	return predicate.Profile(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, PregnancyTable, PregnancyColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasPregnancyWith applies the HasEdge predicate on the "pregnancy" edge with a given conditions (other predicates).
+func HasPregnancyWith(preds ...predicate.PregnancyStatus) predicate.Profile {
+	return predicate.Profile(func(s *sql.Selector) {
+		step := newPregnancyStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasDeclarations applies the HasEdge predicate on the "declarations" edge.
+func HasDeclarations() predicate.Profile {
+	return predicate.Profile(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, DeclarationsTable, DeclarationsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasDeclarationsWith applies the HasEdge predicate on the "declarations" edge with a given conditions (other predicates).
+func HasDeclarationsWith(preds ...predicate.DiseaseDeclaration) predicate.Profile {
+	return predicate.Profile(func(s *sql.Selector) {
+		step := newDeclarationsStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
 // HasDoses applies the HasEdge predicate on the "doses" edge.
 func HasDoses() predicate.Profile {
 	return predicate.Profile(func(s *sql.Selector) {

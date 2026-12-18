@@ -14,10 +14,12 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/consentrecord"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/diseasedeclaration"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecord"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecorddisease"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/otpchallenge"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/predicate"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/pregnancystatus"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profile"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profilemembership"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/session"
@@ -36,9 +38,11 @@ const (
 	TypeAccount              = "Account"
 	TypeConsentRecord        = "ConsentRecord"
 	TypeDisclaimerAcceptance = "DisclaimerAcceptance"
+	TypeDiseaseDeclaration   = "DiseaseDeclaration"
 	TypeDoseRecord           = "DoseRecord"
 	TypeDoseRecordDisease    = "DoseRecordDisease"
 	TypeOtpChallenge         = "OtpChallenge"
+	TypePregnancyStatus      = "PregnancyStatus"
 	TypeProfile              = "Profile"
 	TypeProfileMembership    = "ProfileMembership"
 	TypeSession              = "Session"
@@ -1859,6 +1863,630 @@ func (m *DisclaimerAcceptanceMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown DisclaimerAcceptance edge %s", name)
+}
+
+// DiseaseDeclarationMutation represents an operation that mutates the DiseaseDeclaration nodes in the graph.
+type DiseaseDeclarationMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *uuid.UUID
+	disease_id     *string
+	kind           *diseasedeclaration.Kind
+	created_at     *time.Time
+	until_date     *time.Time
+	clearedFields  map[string]struct{}
+	profile        *uuid.UUID
+	clearedprofile bool
+	done           bool
+	oldValue       func(context.Context) (*DiseaseDeclaration, error)
+	predicates     []predicate.DiseaseDeclaration
+}
+
+var _ ent.Mutation = (*DiseaseDeclarationMutation)(nil)
+
+// diseasedeclarationOption allows management of the mutation configuration using functional options.
+type diseasedeclarationOption func(*DiseaseDeclarationMutation)
+
+// newDiseaseDeclarationMutation creates new mutation for the DiseaseDeclaration entity.
+func newDiseaseDeclarationMutation(c config, op Op, opts ...diseasedeclarationOption) *DiseaseDeclarationMutation {
+	m := &DiseaseDeclarationMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeDiseaseDeclaration,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withDiseaseDeclarationID sets the ID field of the mutation.
+func withDiseaseDeclarationID(id uuid.UUID) diseasedeclarationOption {
+	return func(m *DiseaseDeclarationMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *DiseaseDeclaration
+		)
+		m.oldValue = func(ctx context.Context) (*DiseaseDeclaration, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().DiseaseDeclaration.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withDiseaseDeclaration sets the old DiseaseDeclaration of the mutation.
+func withDiseaseDeclaration(node *DiseaseDeclaration) diseasedeclarationOption {
+	return func(m *DiseaseDeclarationMutation) {
+		m.oldValue = func(context.Context) (*DiseaseDeclaration, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m DiseaseDeclarationMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m DiseaseDeclarationMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of DiseaseDeclaration entities.
+func (m *DiseaseDeclarationMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *DiseaseDeclarationMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *DiseaseDeclarationMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().DiseaseDeclaration.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetProfileID sets the "profile_id" field.
+func (m *DiseaseDeclarationMutation) SetProfileID(u uuid.UUID) {
+	m.profile = &u
+}
+
+// ProfileID returns the value of the "profile_id" field in the mutation.
+func (m *DiseaseDeclarationMutation) ProfileID() (r uuid.UUID, exists bool) {
+	v := m.profile
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProfileID returns the old "profile_id" field's value of the DiseaseDeclaration entity.
+// If the DiseaseDeclaration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DiseaseDeclarationMutation) OldProfileID(ctx context.Context) (v uuid.UUID, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProfileID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProfileID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProfileID: %w", err)
+	}
+	return oldValue.ProfileID, nil
+}
+
+// ResetProfileID resets all changes to the "profile_id" field.
+func (m *DiseaseDeclarationMutation) ResetProfileID() {
+	m.profile = nil
+}
+
+// SetDiseaseID sets the "disease_id" field.
+func (m *DiseaseDeclarationMutation) SetDiseaseID(s string) {
+	m.disease_id = &s
+}
+
+// DiseaseID returns the value of the "disease_id" field in the mutation.
+func (m *DiseaseDeclarationMutation) DiseaseID() (r string, exists bool) {
+	v := m.disease_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDiseaseID returns the old "disease_id" field's value of the DiseaseDeclaration entity.
+// If the DiseaseDeclaration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DiseaseDeclarationMutation) OldDiseaseID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDiseaseID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDiseaseID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDiseaseID: %w", err)
+	}
+	return oldValue.DiseaseID, nil
+}
+
+// ResetDiseaseID resets all changes to the "disease_id" field.
+func (m *DiseaseDeclarationMutation) ResetDiseaseID() {
+	m.disease_id = nil
+}
+
+// SetKind sets the "kind" field.
+func (m *DiseaseDeclarationMutation) SetKind(d diseasedeclaration.Kind) {
+	m.kind = &d
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *DiseaseDeclarationMutation) Kind() (r diseasedeclaration.Kind, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the DiseaseDeclaration entity.
+// If the DiseaseDeclaration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DiseaseDeclarationMutation) OldKind(ctx context.Context) (v diseasedeclaration.Kind, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *DiseaseDeclarationMutation) ResetKind() {
+	m.kind = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *DiseaseDeclarationMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *DiseaseDeclarationMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the DiseaseDeclaration entity.
+// If the DiseaseDeclaration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DiseaseDeclarationMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *DiseaseDeclarationMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUntilDate sets the "until_date" field.
+func (m *DiseaseDeclarationMutation) SetUntilDate(t time.Time) {
+	m.until_date = &t
+}
+
+// UntilDate returns the value of the "until_date" field in the mutation.
+func (m *DiseaseDeclarationMutation) UntilDate() (r time.Time, exists bool) {
+	v := m.until_date
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUntilDate returns the old "until_date" field's value of the DiseaseDeclaration entity.
+// If the DiseaseDeclaration object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DiseaseDeclarationMutation) OldUntilDate(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUntilDate is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUntilDate requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUntilDate: %w", err)
+	}
+	return oldValue.UntilDate, nil
+}
+
+// ClearUntilDate clears the value of the "until_date" field.
+func (m *DiseaseDeclarationMutation) ClearUntilDate() {
+	m.until_date = nil
+	m.clearedFields[diseasedeclaration.FieldUntilDate] = struct{}{}
+}
+
+// UntilDateCleared returns if the "until_date" field was cleared in this mutation.
+func (m *DiseaseDeclarationMutation) UntilDateCleared() bool {
+	_, ok := m.clearedFields[diseasedeclaration.FieldUntilDate]
+	return ok
+}
+
+// ResetUntilDate resets all changes to the "until_date" field.
+func (m *DiseaseDeclarationMutation) ResetUntilDate() {
+	m.until_date = nil
+	delete(m.clearedFields, diseasedeclaration.FieldUntilDate)
+}
+
+// ClearProfile clears the "profile" edge to the Profile entity.
+func (m *DiseaseDeclarationMutation) ClearProfile() {
+	m.clearedprofile = true
+	m.clearedFields[diseasedeclaration.FieldProfileID] = struct{}{}
+}
+
+// ProfileCleared reports if the "profile" edge to the Profile entity was cleared.
+func (m *DiseaseDeclarationMutation) ProfileCleared() bool {
+	return m.clearedprofile
+}
+
+// ProfileIDs returns the "profile" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ProfileID instead. It exists only for internal usage by the builders.
+func (m *DiseaseDeclarationMutation) ProfileIDs() (ids []uuid.UUID) {
+	if id := m.profile; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetProfile resets all changes to the "profile" edge.
+func (m *DiseaseDeclarationMutation) ResetProfile() {
+	m.profile = nil
+	m.clearedprofile = false
+}
+
+// Where appends a list predicates to the DiseaseDeclarationMutation builder.
+func (m *DiseaseDeclarationMutation) Where(ps ...predicate.DiseaseDeclaration) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the DiseaseDeclarationMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *DiseaseDeclarationMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.DiseaseDeclaration, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *DiseaseDeclarationMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *DiseaseDeclarationMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (DiseaseDeclaration).
+func (m *DiseaseDeclarationMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *DiseaseDeclarationMutation) Fields() []string {
+	fields := make([]string, 0, 5)
+	if m.profile != nil {
+		fields = append(fields, diseasedeclaration.FieldProfileID)
+	}
+	if m.disease_id != nil {
+		fields = append(fields, diseasedeclaration.FieldDiseaseID)
+	}
+	if m.kind != nil {
+		fields = append(fields, diseasedeclaration.FieldKind)
+	}
+	if m.created_at != nil {
+		fields = append(fields, diseasedeclaration.FieldCreatedAt)
+	}
+	if m.until_date != nil {
+		fields = append(fields, diseasedeclaration.FieldUntilDate)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *DiseaseDeclarationMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case diseasedeclaration.FieldProfileID:
+		return m.ProfileID()
+	case diseasedeclaration.FieldDiseaseID:
+		return m.DiseaseID()
+	case diseasedeclaration.FieldKind:
+		return m.Kind()
+	case diseasedeclaration.FieldCreatedAt:
+		return m.CreatedAt()
+	case diseasedeclaration.FieldUntilDate:
+		return m.UntilDate()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *DiseaseDeclarationMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case diseasedeclaration.FieldProfileID:
+		return m.OldProfileID(ctx)
+	case diseasedeclaration.FieldDiseaseID:
+		return m.OldDiseaseID(ctx)
+	case diseasedeclaration.FieldKind:
+		return m.OldKind(ctx)
+	case diseasedeclaration.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case diseasedeclaration.FieldUntilDate:
+		return m.OldUntilDate(ctx)
+	}
+	return nil, fmt.Errorf("unknown DiseaseDeclaration field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DiseaseDeclarationMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case diseasedeclaration.FieldProfileID:
+		v, ok := value.(uuid.UUID)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProfileID(v)
+		return nil
+	case diseasedeclaration.FieldDiseaseID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDiseaseID(v)
+		return nil
+	case diseasedeclaration.FieldKind:
+		v, ok := value.(diseasedeclaration.Kind)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
+		return nil
+	case diseasedeclaration.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case diseasedeclaration.FieldUntilDate:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUntilDate(v)
+		return nil
+	}
+	return fmt.Errorf("unknown DiseaseDeclaration field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *DiseaseDeclarationMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *DiseaseDeclarationMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DiseaseDeclarationMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown DiseaseDeclaration numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *DiseaseDeclarationMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(diseasedeclaration.FieldUntilDate) {
+		fields = append(fields, diseasedeclaration.FieldUntilDate)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *DiseaseDeclarationMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *DiseaseDeclarationMutation) ClearField(name string) error {
+	switch name {
+	case diseasedeclaration.FieldUntilDate:
+		m.ClearUntilDate()
+		return nil
+	}
+	return fmt.Errorf("unknown DiseaseDeclaration nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *DiseaseDeclarationMutation) ResetField(name string) error {
+	switch name {
+	case diseasedeclaration.FieldProfileID:
+		m.ResetProfileID()
+		return nil
+	case diseasedeclaration.FieldDiseaseID:
+		m.ResetDiseaseID()
+		return nil
+	case diseasedeclaration.FieldKind:
+		m.ResetKind()
+		return nil
+	case diseasedeclaration.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case diseasedeclaration.FieldUntilDate:
+		m.ResetUntilDate()
+		return nil
+	}
+	return fmt.Errorf("unknown DiseaseDeclaration field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *DiseaseDeclarationMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.profile != nil {
+		edges = append(edges, diseasedeclaration.EdgeProfile)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *DiseaseDeclarationMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case diseasedeclaration.EdgeProfile:
+		if id := m.profile; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *DiseaseDeclarationMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *DiseaseDeclarationMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *DiseaseDeclarationMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.clearedprofile {
+		edges = append(edges, diseasedeclaration.EdgeProfile)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *DiseaseDeclarationMutation) EdgeCleared(name string) bool {
+	switch name {
+	case diseasedeclaration.EdgeProfile:
+		return m.clearedprofile
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *DiseaseDeclarationMutation) ClearEdge(name string) error {
+	switch name {
+	case diseasedeclaration.EdgeProfile:
+		m.ClearProfile()
+		return nil
+	}
+	return fmt.Errorf("unknown DiseaseDeclaration unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *DiseaseDeclarationMutation) ResetEdge(name string) error {
+	switch name {
+	case diseasedeclaration.EdgeProfile:
+		m.ResetProfile()
+		return nil
+	}
+	return fmt.Errorf("unknown DiseaseDeclaration edge %s", name)
 }
 
 // DoseRecordMutation represents an operation that mutates the DoseRecord nodes in the graph.
@@ -4072,28 +4700,562 @@ func (m *OtpChallengeMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown OtpChallenge edge %s", name)
 }
 
+// PregnancyStatusMutation represents an operation that mutates the PregnancyStatus nodes in the graph.
+type PregnancyStatusMutation struct {
+	config
+	op             Op
+	typ            string
+	id             *uuid.UUID
+	status         *pregnancystatus.Status
+	due_date       *time.Time
+	set_at         *time.Time
+	clearedFields  map[string]struct{}
+	profile        *uuid.UUID
+	clearedprofile bool
+	done           bool
+	oldValue       func(context.Context) (*PregnancyStatus, error)
+	predicates     []predicate.PregnancyStatus
+}
+
+var _ ent.Mutation = (*PregnancyStatusMutation)(nil)
+
+// pregnancystatusOption allows management of the mutation configuration using functional options.
+type pregnancystatusOption func(*PregnancyStatusMutation)
+
+// newPregnancyStatusMutation creates new mutation for the PregnancyStatus entity.
+func newPregnancyStatusMutation(c config, op Op, opts ...pregnancystatusOption) *PregnancyStatusMutation {
+	m := &PregnancyStatusMutation{
+		config:        c,
+		op:            op,
+		typ:           TypePregnancyStatus,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withPregnancyStatusID sets the ID field of the mutation.
+func withPregnancyStatusID(id uuid.UUID) pregnancystatusOption {
+	return func(m *PregnancyStatusMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *PregnancyStatus
+		)
+		m.oldValue = func(ctx context.Context) (*PregnancyStatus, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().PregnancyStatus.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withPregnancyStatus sets the old PregnancyStatus of the mutation.
+func withPregnancyStatus(node *PregnancyStatus) pregnancystatusOption {
+	return func(m *PregnancyStatusMutation) {
+		m.oldValue = func(context.Context) (*PregnancyStatus, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m PregnancyStatusMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m PregnancyStatusMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of PregnancyStatus entities.
+func (m *PregnancyStatusMutation) SetID(id uuid.UUID) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *PregnancyStatusMutation) ID() (id uuid.UUID, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *PregnancyStatusMutation) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []uuid.UUID{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().PregnancyStatus.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetStatus sets the "status" field.
+func (m *PregnancyStatusMutation) SetStatus(pr pregnancystatus.Status) {
+	m.status = &pr
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *PregnancyStatusMutation) Status() (r pregnancystatus.Status, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the PregnancyStatus entity.
+// If the PregnancyStatus object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PregnancyStatusMutation) OldStatus(ctx context.Context) (v pregnancystatus.Status, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *PregnancyStatusMutation) ResetStatus() {
+	m.status = nil
+}
+
+// SetDueDate sets the "due_date" field.
+func (m *PregnancyStatusMutation) SetDueDate(t time.Time) {
+	m.due_date = &t
+}
+
+// DueDate returns the value of the "due_date" field in the mutation.
+func (m *PregnancyStatusMutation) DueDate() (r time.Time, exists bool) {
+	v := m.due_date
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDueDate returns the old "due_date" field's value of the PregnancyStatus entity.
+// If the PregnancyStatus object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PregnancyStatusMutation) OldDueDate(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDueDate is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDueDate requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDueDate: %w", err)
+	}
+	return oldValue.DueDate, nil
+}
+
+// ClearDueDate clears the value of the "due_date" field.
+func (m *PregnancyStatusMutation) ClearDueDate() {
+	m.due_date = nil
+	m.clearedFields[pregnancystatus.FieldDueDate] = struct{}{}
+}
+
+// DueDateCleared returns if the "due_date" field was cleared in this mutation.
+func (m *PregnancyStatusMutation) DueDateCleared() bool {
+	_, ok := m.clearedFields[pregnancystatus.FieldDueDate]
+	return ok
+}
+
+// ResetDueDate resets all changes to the "due_date" field.
+func (m *PregnancyStatusMutation) ResetDueDate() {
+	m.due_date = nil
+	delete(m.clearedFields, pregnancystatus.FieldDueDate)
+}
+
+// SetSetAt sets the "set_at" field.
+func (m *PregnancyStatusMutation) SetSetAt(t time.Time) {
+	m.set_at = &t
+}
+
+// SetAt returns the value of the "set_at" field in the mutation.
+func (m *PregnancyStatusMutation) SetAt() (r time.Time, exists bool) {
+	v := m.set_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSetAt returns the old "set_at" field's value of the PregnancyStatus entity.
+// If the PregnancyStatus object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PregnancyStatusMutation) OldSetAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSetAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSetAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSetAt: %w", err)
+	}
+	return oldValue.SetAt, nil
+}
+
+// ResetSetAt resets all changes to the "set_at" field.
+func (m *PregnancyStatusMutation) ResetSetAt() {
+	m.set_at = nil
+}
+
+// SetProfileID sets the "profile" edge to the Profile entity by id.
+func (m *PregnancyStatusMutation) SetProfileID(id uuid.UUID) {
+	m.profile = &id
+}
+
+// ClearProfile clears the "profile" edge to the Profile entity.
+func (m *PregnancyStatusMutation) ClearProfile() {
+	m.clearedprofile = true
+}
+
+// ProfileCleared reports if the "profile" edge to the Profile entity was cleared.
+func (m *PregnancyStatusMutation) ProfileCleared() bool {
+	return m.clearedprofile
+}
+
+// ProfileID returns the "profile" edge ID in the mutation.
+func (m *PregnancyStatusMutation) ProfileID() (id uuid.UUID, exists bool) {
+	if m.profile != nil {
+		return *m.profile, true
+	}
+	return
+}
+
+// ProfileIDs returns the "profile" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// ProfileID instead. It exists only for internal usage by the builders.
+func (m *PregnancyStatusMutation) ProfileIDs() (ids []uuid.UUID) {
+	if id := m.profile; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetProfile resets all changes to the "profile" edge.
+func (m *PregnancyStatusMutation) ResetProfile() {
+	m.profile = nil
+	m.clearedprofile = false
+}
+
+// Where appends a list predicates to the PregnancyStatusMutation builder.
+func (m *PregnancyStatusMutation) Where(ps ...predicate.PregnancyStatus) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the PregnancyStatusMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *PregnancyStatusMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.PregnancyStatus, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *PregnancyStatusMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *PregnancyStatusMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (PregnancyStatus).
+func (m *PregnancyStatusMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *PregnancyStatusMutation) Fields() []string {
+	fields := make([]string, 0, 3)
+	if m.status != nil {
+		fields = append(fields, pregnancystatus.FieldStatus)
+	}
+	if m.due_date != nil {
+		fields = append(fields, pregnancystatus.FieldDueDate)
+	}
+	if m.set_at != nil {
+		fields = append(fields, pregnancystatus.FieldSetAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *PregnancyStatusMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case pregnancystatus.FieldStatus:
+		return m.Status()
+	case pregnancystatus.FieldDueDate:
+		return m.DueDate()
+	case pregnancystatus.FieldSetAt:
+		return m.SetAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *PregnancyStatusMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case pregnancystatus.FieldStatus:
+		return m.OldStatus(ctx)
+	case pregnancystatus.FieldDueDate:
+		return m.OldDueDate(ctx)
+	case pregnancystatus.FieldSetAt:
+		return m.OldSetAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown PregnancyStatus field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PregnancyStatusMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case pregnancystatus.FieldStatus:
+		v, ok := value.(pregnancystatus.Status)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
+		return nil
+	case pregnancystatus.FieldDueDate:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDueDate(v)
+		return nil
+	case pregnancystatus.FieldSetAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSetAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown PregnancyStatus field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *PregnancyStatusMutation) AddedFields() []string {
+	return nil
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *PregnancyStatusMutation) AddedField(name string) (ent.Value, bool) {
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PregnancyStatusMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	}
+	return fmt.Errorf("unknown PregnancyStatus numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *PregnancyStatusMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(pregnancystatus.FieldDueDate) {
+		fields = append(fields, pregnancystatus.FieldDueDate)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *PregnancyStatusMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *PregnancyStatusMutation) ClearField(name string) error {
+	switch name {
+	case pregnancystatus.FieldDueDate:
+		m.ClearDueDate()
+		return nil
+	}
+	return fmt.Errorf("unknown PregnancyStatus nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *PregnancyStatusMutation) ResetField(name string) error {
+	switch name {
+	case pregnancystatus.FieldStatus:
+		m.ResetStatus()
+		return nil
+	case pregnancystatus.FieldDueDate:
+		m.ResetDueDate()
+		return nil
+	case pregnancystatus.FieldSetAt:
+		m.ResetSetAt()
+		return nil
+	}
+	return fmt.Errorf("unknown PregnancyStatus field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *PregnancyStatusMutation) AddedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.profile != nil {
+		edges = append(edges, pregnancystatus.EdgeProfile)
+	}
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *PregnancyStatusMutation) AddedIDs(name string) []ent.Value {
+	switch name {
+	case pregnancystatus.EdgeProfile:
+		if id := m.profile; id != nil {
+			return []ent.Value{*id}
+		}
+	}
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *PregnancyStatusMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 1)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *PregnancyStatusMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *PregnancyStatusMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 1)
+	if m.clearedprofile {
+		edges = append(edges, pregnancystatus.EdgeProfile)
+	}
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *PregnancyStatusMutation) EdgeCleared(name string) bool {
+	switch name {
+	case pregnancystatus.EdgeProfile:
+		return m.clearedprofile
+	}
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *PregnancyStatusMutation) ClearEdge(name string) error {
+	switch name {
+	case pregnancystatus.EdgeProfile:
+		m.ClearProfile()
+		return nil
+	}
+	return fmt.Errorf("unknown PregnancyStatus unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *PregnancyStatusMutation) ResetEdge(name string) error {
+	switch name {
+	case pregnancystatus.EdgeProfile:
+		m.ResetProfile()
+		return nil
+	}
+	return fmt.Errorf("unknown PregnancyStatus edge %s", name)
+}
+
 // ProfileMutation represents an operation that mutates the Profile nodes in the graph.
 type ProfileMutation struct {
 	config
-	op                Op
-	typ               string
-	id                *uuid.UUID
-	nickname          *string
-	birth_value       *string
-	birth_precision   *profile.BirthPrecision
-	sex               *profile.Sex
-	history_status    *profile.HistoryStatus
-	history_status_at *time.Time
-	clearedFields     map[string]struct{}
-	accounts          map[uuid.UUID]struct{}
-	removedaccounts   map[uuid.UUID]struct{}
-	clearedaccounts   bool
-	doses             map[uuid.UUID]struct{}
-	removeddoses      map[uuid.UUID]struct{}
-	cleareddoses      bool
-	done              bool
-	oldValue          func(context.Context) (*Profile, error)
-	predicates        []predicate.Profile
+	op                  Op
+	typ                 string
+	id                  *uuid.UUID
+	nickname            *string
+	birth_value         *string
+	birth_precision     *profile.BirthPrecision
+	sex                 *profile.Sex
+	history_status      *profile.HistoryStatus
+	history_status_at   *time.Time
+	clearedFields       map[string]struct{}
+	accounts            map[uuid.UUID]struct{}
+	removedaccounts     map[uuid.UUID]struct{}
+	clearedaccounts     bool
+	pregnancy           *uuid.UUID
+	clearedpregnancy    bool
+	declarations        map[uuid.UUID]struct{}
+	removeddeclarations map[uuid.UUID]struct{}
+	cleareddeclarations bool
+	doses               map[uuid.UUID]struct{}
+	removeddoses        map[uuid.UUID]struct{}
+	cleareddoses        bool
+	done                bool
+	oldValue            func(context.Context) (*Profile, error)
+	predicates          []predicate.Profile
 }
 
 var _ ent.Mutation = (*ProfileMutation)(nil)
@@ -4496,6 +5658,99 @@ func (m *ProfileMutation) ResetAccounts() {
 	m.removedaccounts = nil
 }
 
+// SetPregnancyID sets the "pregnancy" edge to the PregnancyStatus entity by id.
+func (m *ProfileMutation) SetPregnancyID(id uuid.UUID) {
+	m.pregnancy = &id
+}
+
+// ClearPregnancy clears the "pregnancy" edge to the PregnancyStatus entity.
+func (m *ProfileMutation) ClearPregnancy() {
+	m.clearedpregnancy = true
+}
+
+// PregnancyCleared reports if the "pregnancy" edge to the PregnancyStatus entity was cleared.
+func (m *ProfileMutation) PregnancyCleared() bool {
+	return m.clearedpregnancy
+}
+
+// PregnancyID returns the "pregnancy" edge ID in the mutation.
+func (m *ProfileMutation) PregnancyID() (id uuid.UUID, exists bool) {
+	if m.pregnancy != nil {
+		return *m.pregnancy, true
+	}
+	return
+}
+
+// PregnancyIDs returns the "pregnancy" edge IDs in the mutation.
+// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
+// PregnancyID instead. It exists only for internal usage by the builders.
+func (m *ProfileMutation) PregnancyIDs() (ids []uuid.UUID) {
+	if id := m.pregnancy; id != nil {
+		ids = append(ids, *id)
+	}
+	return
+}
+
+// ResetPregnancy resets all changes to the "pregnancy" edge.
+func (m *ProfileMutation) ResetPregnancy() {
+	m.pregnancy = nil
+	m.clearedpregnancy = false
+}
+
+// AddDeclarationIDs adds the "declarations" edge to the DiseaseDeclaration entity by ids.
+func (m *ProfileMutation) AddDeclarationIDs(ids ...uuid.UUID) {
+	if m.declarations == nil {
+		m.declarations = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		m.declarations[ids[i]] = struct{}{}
+	}
+}
+
+// ClearDeclarations clears the "declarations" edge to the DiseaseDeclaration entity.
+func (m *ProfileMutation) ClearDeclarations() {
+	m.cleareddeclarations = true
+}
+
+// DeclarationsCleared reports if the "declarations" edge to the DiseaseDeclaration entity was cleared.
+func (m *ProfileMutation) DeclarationsCleared() bool {
+	return m.cleareddeclarations
+}
+
+// RemoveDeclarationIDs removes the "declarations" edge to the DiseaseDeclaration entity by IDs.
+func (m *ProfileMutation) RemoveDeclarationIDs(ids ...uuid.UUID) {
+	if m.removeddeclarations == nil {
+		m.removeddeclarations = make(map[uuid.UUID]struct{})
+	}
+	for i := range ids {
+		delete(m.declarations, ids[i])
+		m.removeddeclarations[ids[i]] = struct{}{}
+	}
+}
+
+// RemovedDeclarations returns the removed IDs of the "declarations" edge to the DiseaseDeclaration entity.
+func (m *ProfileMutation) RemovedDeclarationsIDs() (ids []uuid.UUID) {
+	for id := range m.removeddeclarations {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// DeclarationsIDs returns the "declarations" edge IDs in the mutation.
+func (m *ProfileMutation) DeclarationsIDs() (ids []uuid.UUID) {
+	for id := range m.declarations {
+		ids = append(ids, id)
+	}
+	return
+}
+
+// ResetDeclarations resets all changes to the "declarations" edge.
+func (m *ProfileMutation) ResetDeclarations() {
+	m.declarations = nil
+	m.cleareddeclarations = false
+	m.removeddeclarations = nil
+}
+
 // AddDoseIDs adds the "doses" edge to the DoseRecord entity by ids.
 func (m *ProfileMutation) AddDoseIDs(ids ...uuid.UUID) {
 	if m.doses == nil {
@@ -4783,9 +6038,15 @@ func (m *ProfileMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *ProfileMutation) AddedEdges() []string {
-	edges := make([]string, 0, 2)
+	edges := make([]string, 0, 4)
 	if m.accounts != nil {
 		edges = append(edges, profile.EdgeAccounts)
+	}
+	if m.pregnancy != nil {
+		edges = append(edges, profile.EdgePregnancy)
+	}
+	if m.declarations != nil {
+		edges = append(edges, profile.EdgeDeclarations)
 	}
 	if m.doses != nil {
 		edges = append(edges, profile.EdgeDoses)
@@ -4803,6 +6064,16 @@ func (m *ProfileMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case profile.EdgePregnancy:
+		if id := m.pregnancy; id != nil {
+			return []ent.Value{*id}
+		}
+	case profile.EdgeDeclarations:
+		ids := make([]ent.Value, 0, len(m.declarations))
+		for id := range m.declarations {
+			ids = append(ids, id)
+		}
+		return ids
 	case profile.EdgeDoses:
 		ids := make([]ent.Value, 0, len(m.doses))
 		for id := range m.doses {
@@ -4815,9 +6086,12 @@ func (m *ProfileMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *ProfileMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 2)
+	edges := make([]string, 0, 4)
 	if m.removedaccounts != nil {
 		edges = append(edges, profile.EdgeAccounts)
+	}
+	if m.removeddeclarations != nil {
+		edges = append(edges, profile.EdgeDeclarations)
 	}
 	if m.removeddoses != nil {
 		edges = append(edges, profile.EdgeDoses)
@@ -4835,6 +6109,12 @@ func (m *ProfileMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
+	case profile.EdgeDeclarations:
+		ids := make([]ent.Value, 0, len(m.removeddeclarations))
+		for id := range m.removeddeclarations {
+			ids = append(ids, id)
+		}
+		return ids
 	case profile.EdgeDoses:
 		ids := make([]ent.Value, 0, len(m.removeddoses))
 		for id := range m.removeddoses {
@@ -4847,9 +6127,15 @@ func (m *ProfileMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *ProfileMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 2)
+	edges := make([]string, 0, 4)
 	if m.clearedaccounts {
 		edges = append(edges, profile.EdgeAccounts)
+	}
+	if m.clearedpregnancy {
+		edges = append(edges, profile.EdgePregnancy)
+	}
+	if m.cleareddeclarations {
+		edges = append(edges, profile.EdgeDeclarations)
 	}
 	if m.cleareddoses {
 		edges = append(edges, profile.EdgeDoses)
@@ -4863,6 +6149,10 @@ func (m *ProfileMutation) EdgeCleared(name string) bool {
 	switch name {
 	case profile.EdgeAccounts:
 		return m.clearedaccounts
+	case profile.EdgePregnancy:
+		return m.clearedpregnancy
+	case profile.EdgeDeclarations:
+		return m.cleareddeclarations
 	case profile.EdgeDoses:
 		return m.cleareddoses
 	}
@@ -4873,6 +6163,9 @@ func (m *ProfileMutation) EdgeCleared(name string) bool {
 // if that edge is not defined in the schema.
 func (m *ProfileMutation) ClearEdge(name string) error {
 	switch name {
+	case profile.EdgePregnancy:
+		m.ClearPregnancy()
+		return nil
 	}
 	return fmt.Errorf("unknown Profile unique edge %s", name)
 }
@@ -4883,6 +6176,12 @@ func (m *ProfileMutation) ResetEdge(name string) error {
 	switch name {
 	case profile.EdgeAccounts:
 		m.ResetAccounts()
+		return nil
+	case profile.EdgePregnancy:
+		m.ResetPregnancy()
+		return nil
+	case profile.EdgeDeclarations:
+		m.ResetDeclarations()
 		return nil
 	case profile.EdgeDoses:
 		m.ResetDoses()

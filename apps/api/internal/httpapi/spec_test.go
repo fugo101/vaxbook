@@ -188,4 +188,18 @@ func TestRequestBodiesHoldNoRef(t *testing.T) {
 			t.Errorf("%s.%s is not a copy of %s:\n got %s\nwant %s", c.body, c.member, c.component, got, want)
 		}
 	}
+	for _, c := range []struct{ path, member, response string }{
+		{"/profiles/{profileId}/pregnancy", "status", "Pregnancy"},
+		{"/profiles/{profileId}/pregnancy", "dueDate", "Pregnancy"},
+		{"/profiles/{profileId}/declarations/{diseaseId}", "kind", "Declaration"},
+		{"/profiles/{profileId}/declarations/{diseaseId}", "until", "Declaration"},
+	} {
+		body := spec.Paths.Find(c.path).Put.RequestBody.Value.Content["application/json"].Schema.Value
+		got := body.Properties[c.member].Value
+		want := schemas[c.response].Value.Properties[c.member].Value
+		if !slices.Equal(got.Type.Slice(), want.Type.Slice()) || got.Format != want.Format ||
+			got.Pattern != want.Pattern || !slices.Equal(got.Enum, want.Enum) {
+			t.Errorf("PUT %s /%s disagrees with %s.%s", c.path, c.member, c.response, c.member)
+		}
+	}
 }

@@ -1,10 +1,11 @@
-// Package profiles holds an account's profiles and their dose records (SAD §4,
-// §6.1; F03, F04), and maps them to the engine input: the bundle.
+// Package profiles holds an account's profiles, dose records, declarations
+// and pregnancy statuses (SAD §4, §6.1; F03, F04, F05.7), and maps them to the
+// engine input: the bundle.
 //
 // Every write runs in one transaction that first holds the account row in share
 // mode and then checks the storeHealthData consent (consent.Has), so a
 // withdrawal in progress, which holds the row for update and deletes every
-// profile, is waited for. Every profile or dose write is checked with
+// profile, is waited for. Every create or replacement is checked with
 // engine.Validate on the profile as it would be stored, and refused for a
 // problem under the part it writes. Every read runs in one read-only REPEATABLE
 // READ transaction, so it sees one snapshot and takes no row lock.
@@ -77,7 +78,12 @@ type ProblemError struct {
 	Pointer string
 }
 
-func (e *ProblemError) Error() string { return string(e.Code) + " at " + e.Pointer }
+func (e *ProblemError) Error() string {
+	if e.Pointer == "" {
+		return string(e.Code)
+	}
+	return string(e.Code) + " at " + e.Pointer
+}
 
 // Profile is a profile as its account sees it.
 type Profile struct {
@@ -128,15 +134,16 @@ type Dose struct {
 // §4, §7.1): it has exactly the other members of engine.Input, so
 // engine.DecodeInput reads it once a caller adds them.
 type Bundle struct {
-	Profile engine.Profile      `json:"profile"`
-	Doses   []engine.DoseRecord `json:"doses"`
+	Profile      engine.Profile       `json:"profile"`
+	Doses        []engine.DoseRecord  `json:"doses"`
+	Declarations []engine.Declaration `json:"declarations"`
 }
 
 // Input is the engine input of the bundle at today with the suspensions in
 // force. Each caller adds its own: the client, the reminder job and the rule
 // change job.
 func (b Bundle) Input(today engine.Date, suspensions []engine.Suspension) engine.Input {
-	return engine.Input{Today: today, Profile: b.Profile, Doses: b.Doses, Suspensions: suspensions}
+	return engine.Input{Today: today, Profile: b.Profile, Doses: b.Doses, Declarations: b.Declarations, Suspensions: suspensions}
 }
 
 // Service is the profiles module.
@@ -409,14 +416,40 @@ func (s *Service) Bundle(ctx context.Context, accountID, profileID uuid.UUID) (B
 		if err != nil {
 			return err
 		}
-		doses, err := s.doses(ctx, c, profileID)
+		pregnancy, err := s.readPregnancy(ctx, c, profileID)
 		if err != nil {
 			return err
 		}
-		out = Bundle{Profile: s.engineProfile(p), Doses: records(doses)}
-		return nil
+		out, err = s.bundleFrom(ctx, c, p, pregnancy)
+		return err
 	})
 	return out, err
+}
+
+// bundleFrom assembles the bundle with the stored or prospective pregnancy.
+func (s *Service) bundleFrom(ctx context.Context, c *ent.Client, p *ent.Profile, pregnancy *engine.Pregnancy) (Bundle, error) {
+	doses, err := s.doses(ctx, c, p.ID)
+	if err != nil {
+		return Bundle{}, err
+	}
+	declarations, err := s.declarations(ctx, c, p.ID)
+	if err != nil {
+		return Bundle{}, err
+	}
+	return Bundle{Profile: s.engineProfile(p, pregnancy), Doses: records(doses), Declarations: declarations}, nil
+}
+
+// lockProfileStatus checks membership and serializes pregnancy and
+// declaration PUTs for the profile (SAD §6.1 "Consent and disclaimer versions").
+func lockProfileStatus(ctx context.Context, tx *ent.Tx, accountID, profileID uuid.UUID) (*ent.Profile, error) {
+	if _, err := membership(ctx, tx.Client(), accountID, profileID); err != nil {
+		return nil, err
+	}
+	p, err := tx.Profile.Query().Where(profile.ID(profileID)).ForUpdate().Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, ErrNotFound
+	}
+	return p, err
 }
 
 // Doses returns a profile's dose records, in the order of their IDs.
@@ -454,7 +487,7 @@ func (s *Service) CreateDose(ctx context.Context, eng *engine.Engine, accountID,
 			return ErrIDExists
 		}
 		all := append(records(doses), out.record())
-		if err := check(eng, engine.Input{Today: today, Profile: s.engineProfile(p), Doses: all}, "/doses/"+strconv.Itoa(len(all)-1)); err != nil {
+		if err := check(eng, engine.Input{Today: today, Profile: s.engineProfile(p, nil), Doses: all}, "/doses/"+strconv.Itoa(len(all)-1)); err != nil {
 			return err
 		}
 		err = tx.DoseRecord.Create().
@@ -509,7 +542,7 @@ func (s *Service) UpdateDose(ctx context.Context, eng *engine.Engine, accountID,
 			return ErrNotFound
 		}
 		all[i] = out.record()
-		if err := check(eng, engine.Input{Today: today, Profile: s.engineProfile(p), Doses: all}, "/doses/"+strconv.Itoa(i)); err != nil {
+		if err := check(eng, engine.Input{Today: today, Profile: s.engineProfile(p, nil), Doses: all}, "/doses/"+strconv.Itoa(i)); err != nil {
 			return err
 		}
 		u := tx.DoseRecord.UpdateOne(d).SetDatePrecision(doserecord.DatePrecision(in.Date.Precision))
@@ -597,14 +630,16 @@ func (s *Service) inTx(ctx context.Context, fn func(*ent.Tx) error) error {
 	return tx.Commit()
 }
 
-// read runs fn in a read-only REPEATABLE READ transaction: every statement sees
-// the snapshot of the first, so the membership, the profile, its consent state,
-// its dose records and their diseases are one state of the database, and a
-// delete or a write that commits while fn runs is not seen in part. It takes no
-// row lock, so it never waits for a row a write holds and no write waits for
-// it, and a read-only transaction gets no serialization failure. A row lock
-// (the profile FOR SHARE, as a dose write holds it) would not keep a dose
-// record and its diseases together: a dose delete does not lock the profile.
+// read runs fn in a read-only REPEATABLE READ transaction: every
+// statement sees the snapshot of the first, so the membership, the profile,
+// its consent state, its dose records and their diseases, its declarations
+// and its pregnancy status are one state of
+// the database, and a delete or a write that commits while fn runs is not
+// seen in part. It takes no row lock, so it never waits for a row a write
+// holds and no write waits for it, and a read-only transaction gets no
+// serialization failure. A row lock (the profile FOR SHARE, as a dose write
+// holds it) would not keep a dose record and its diseases together: a dose
+// delete does not lock the profile.
 func (s *Service) read(ctx context.Context, fn func(*ent.Client) error) error {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
@@ -724,7 +759,7 @@ func (s *Service) toProfile(ctx context.Context, c *ent.Client, accountID uuid.U
 	if err != nil {
 		return Profile{}, err
 	}
-	ep := s.engineProfile(p)
+	ep := s.engineProfile(p, nil)
 	return Profile{
 		ID:              p.ID,
 		Nickname:        p.Nickname,
@@ -741,13 +776,14 @@ func (s *Service) toProfile(ctx context.Context, c *ent.Client, accountID uuid.U
 // engineProfile maps a stored profile to the profile of the engine input:
 // this mapping and records are the bundle, which the reminder job ((f)) and
 // the rule change job ((e)) reuse.
-func (s *Service) engineProfile(p *ent.Profile) engine.Profile {
+func (s *Service) engineProfile(p *ent.Profile, pregnancy *engine.Pregnancy) engine.Profile {
 	hs := engine.HistoryStatus(p.HistoryStatus)
 	return engine.Profile{
 		Birth:           birthOf(p),
 		Sex:             (*engine.Sex)(p.Sex),
 		HistoryStatus:   &hs,
 		HistoryStatusAt: s.day(p.HistoryStatusAt),
+		Pregnancy:       pregnancy,
 	}
 }
 

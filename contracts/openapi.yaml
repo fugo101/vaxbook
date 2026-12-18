@@ -621,6 +621,186 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
+  /profiles/{profileId}/pregnancy:
+    put:
+      tags: [profiles]
+      operationId: putPregnancy
+      summary: Create or replace a pregnancy status.
+      description: |
+        The server records `setAt` and returns its Vietnam calendar day.
+        Editing the delivery date while the pregnant flag is on keeps `setAt`.
+        A first write, a status change, or a replacement of a planning or
+        lapsed status records a fresh `setAt`.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/ProfileId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [pregnant, planning]
+                  x-go-type: engine.PregnancyStatus
+                  x-go-type-import:
+                    path: github.com/fugo101/vaxbook/engine
+                dueDate:
+                  type: string
+                  format: date
+                  description: |
+                    Required only with `pregnant`. The date must be after
+                    Vietnam today and at most 10 calendar months ahead,
+                    clamped to the end of the target month.
+                  x-go-type: engine.Date
+                  x-go-type-import:
+                    path: github.com/fugo101/vaxbook/engine
+      responses:
+        "200":
+          description: The replaced pregnancy status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pregnancy"
+        "201":
+          description: The created pregnancy status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pregnancy"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags: [profiles]
+      operationId: deletePregnancy
+      summary: Clear the pregnancy status and its derived notes.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/ProfileId"
+      responses:
+        "204":
+          description: Deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /profiles/{profileId}/declarations/{diseaseId}:
+    put:
+      tags: [profiles]
+      operationId: putDeclaration
+      summary: Create or replace a disease declaration.
+      description: |
+        The server records `createdAt` and returns its Vietnam calendar day.
+        Replacing a declaration with the same kind keeps `createdAt`.
+        A disease absent from the request rule set returns 404. The `immune`
+        kind is invalid for diseases with a periodic booster rule.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/ProfileId"
+        - $ref: "#/components/parameters/DiseaseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind]
+              properties:
+                kind:
+                  type: string
+                  enum: [unknown, confirmedNotVaccinated, immune, doctorAdvisedAgainst, postponedUntil, declined]
+                  x-go-type: engine.DeclarationKind
+                  x-go-type-import:
+                    path: github.com/fugo101/vaxbook/engine
+                until:
+                  type: string
+                  format: date
+                  description: Required only with `postponedUntil`. The date must be after Vietnam today.
+                  x-go-type: engine.Date
+                  x-go-type-import:
+                    path: github.com/fugo101/vaxbook/engine
+      responses:
+        "200":
+          description: The replaced disease declaration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Declaration"
+        "201":
+          description: The created disease declaration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Declaration"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags: [profiles]
+      operationId: deleteDeclaration
+      summary: Delete a disease declaration.
+      description: A stored declaration can be deleted even if the rule set lacks the disease.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+        - $ref: "#/components/parameters/ProfileId"
+        - $ref: "#/components/parameters/DiseaseId"
+      responses:
+        "204":
+          description: Deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
 components:
   securitySchemes:
     session:
@@ -651,6 +831,14 @@ components:
       schema:
         type: string
         format: uuid
+
+    DiseaseId:
+      name: diseaseId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
 
   schemas:
     OtpRequest:
@@ -1130,6 +1318,47 @@ components:
         note:
           type: string
 
+    Pregnancy:
+      type: object
+      additionalProperties: false
+      required: [status, setAt]
+      properties:
+        status:
+          type: string
+          enum: [pregnant, planning]
+        dueDate:
+          type: string
+          format: date
+        setAt:
+          type: string
+          format: date
+          description: The Vietnam calendar day of the server-written stamp.
+      x-go-type: engine.Pregnancy
+      x-go-type-import:
+        path: github.com/fugo101/vaxbook/engine
+
+    Declaration:
+      type: object
+      additionalProperties: false
+      required: [disease, kind, createdAt]
+      properties:
+        disease:
+          type: string
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        kind:
+          type: string
+          enum: [unknown, confirmedNotVaccinated, immune, doctorAdvisedAgainst, postponedUntil, declined]
+        createdAt:
+          type: string
+          format: date
+          description: The Vietnam calendar day of the server-written stamp.
+        until:
+          type: string
+          format: date
+      x-go-type: engine.Declaration
+      x-go-type-import:
+        path: github.com/fugo101/vaxbook/engine
+
     Bundle:
       type: object
       description: |
@@ -1137,7 +1366,7 @@ components:
         (`contracts/ruleset.schema.json` `$defs/Input`) without `today` and
         `suspensions`: a nickname, a place, a lot or a note is never in it.
       additionalProperties: false
-      required: [profile, doses]
+      required: [profile, doses, declarations]
       properties:
         profile:
           type: object
@@ -1156,6 +1385,13 @@ components:
               description: |
                 The calendar day in Asia/Ho_Chi_Minh on which the server
                 recorded the history status.
+            pregnancy:
+              $ref: "#/components/schemas/Pregnancy"
+        declarations:
+          type: array
+          description: Disease declarations sorted by disease ID in byte order.
+          items:
+            $ref: "#/components/schemas/Declaration"
         doses:
           type: array
           items:

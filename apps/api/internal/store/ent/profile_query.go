@@ -14,8 +14,10 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/diseasedeclaration"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecord"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/predicate"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/pregnancystatus"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profile"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profilemembership"
 	"github.com/google/uuid"
@@ -24,14 +26,16 @@ import (
 // ProfileQuery is the builder for querying Profile entities.
 type ProfileQuery struct {
 	config
-	ctx             *QueryContext
-	order           []profile.OrderOption
-	inters          []Interceptor
-	predicates      []predicate.Profile
-	withAccounts    *AccountQuery
-	withDoses       *DoseRecordQuery
-	withMemberships *ProfileMembershipQuery
-	modifiers       []func(*sql.Selector)
+	ctx              *QueryContext
+	order            []profile.OrderOption
+	inters           []Interceptor
+	predicates       []predicate.Profile
+	withAccounts     *AccountQuery
+	withPregnancy    *PregnancyStatusQuery
+	withDeclarations *DiseaseDeclarationQuery
+	withDoses        *DoseRecordQuery
+	withMemberships  *ProfileMembershipQuery
+	modifiers        []func(*sql.Selector)
 	// intermediate query (i.e. traversal path).
 	sql  *sql.Selector
 	path func(context.Context) (*sql.Selector, error)
@@ -83,6 +87,50 @@ func (_q *ProfileQuery) QueryAccounts() *AccountQuery {
 			sqlgraph.From(profile.Table, profile.FieldID, selector),
 			sqlgraph.To(account.Table, account.FieldID),
 			sqlgraph.Edge(sqlgraph.M2M, true, profile.AccountsTable, profile.AccountsPrimaryKey...),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryPregnancy chains the current query on the "pregnancy" edge.
+func (_q *ProfileQuery) QueryPregnancy() *PregnancyStatusQuery {
+	query := (&PregnancyStatusClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(profile.Table, profile.FieldID, selector),
+			sqlgraph.To(pregnancystatus.Table, pregnancystatus.FieldID),
+			sqlgraph.Edge(sqlgraph.O2O, false, profile.PregnancyTable, profile.PregnancyColumn),
+		)
+		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
+		return fromU, nil
+	}
+	return query
+}
+
+// QueryDeclarations chains the current query on the "declarations" edge.
+func (_q *ProfileQuery) QueryDeclarations() *DiseaseDeclarationQuery {
+	query := (&DiseaseDeclarationClient{config: _q.config}).Query()
+	query.path = func(ctx context.Context) (fromU *sql.Selector, err error) {
+		if err := _q.prepareQuery(ctx); err != nil {
+			return nil, err
+		}
+		selector := _q.sqlQuery(ctx)
+		if err := selector.Err(); err != nil {
+			return nil, err
+		}
+		step := sqlgraph.NewStep(
+			sqlgraph.From(profile.Table, profile.FieldID, selector),
+			sqlgraph.To(diseasedeclaration.Table, diseasedeclaration.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, profile.DeclarationsTable, profile.DeclarationsColumn),
 		)
 		fromU = sqlgraph.SetNeighbors(_q.driver.Dialect(), step)
 		return fromU, nil
@@ -321,14 +369,16 @@ func (_q *ProfileQuery) Clone() *ProfileQuery {
 		return nil
 	}
 	return &ProfileQuery{
-		config:          _q.config,
-		ctx:             _q.ctx.Clone(),
-		order:           append([]profile.OrderOption{}, _q.order...),
-		inters:          append([]Interceptor{}, _q.inters...),
-		predicates:      append([]predicate.Profile{}, _q.predicates...),
-		withAccounts:    _q.withAccounts.Clone(),
-		withDoses:       _q.withDoses.Clone(),
-		withMemberships: _q.withMemberships.Clone(),
+		config:           _q.config,
+		ctx:              _q.ctx.Clone(),
+		order:            append([]profile.OrderOption{}, _q.order...),
+		inters:           append([]Interceptor{}, _q.inters...),
+		predicates:       append([]predicate.Profile{}, _q.predicates...),
+		withAccounts:     _q.withAccounts.Clone(),
+		withPregnancy:    _q.withPregnancy.Clone(),
+		withDeclarations: _q.withDeclarations.Clone(),
+		withDoses:        _q.withDoses.Clone(),
+		withMemberships:  _q.withMemberships.Clone(),
 		// clone intermediate query.
 		sql:  _q.sql.Clone(),
 		path: _q.path,
@@ -343,6 +393,28 @@ func (_q *ProfileQuery) WithAccounts(opts ...func(*AccountQuery)) *ProfileQuery 
 		opt(query)
 	}
 	_q.withAccounts = query
+	return _q
+}
+
+// WithPregnancy tells the query-builder to eager-load the nodes that are connected to
+// the "pregnancy" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ProfileQuery) WithPregnancy(opts ...func(*PregnancyStatusQuery)) *ProfileQuery {
+	query := (&PregnancyStatusClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withPregnancy = query
+	return _q
+}
+
+// WithDeclarations tells the query-builder to eager-load the nodes that are connected to
+// the "declarations" edge. The optional arguments are used to configure the query builder of the edge.
+func (_q *ProfileQuery) WithDeclarations(opts ...func(*DiseaseDeclarationQuery)) *ProfileQuery {
+	query := (&DiseaseDeclarationClient{config: _q.config}).Query()
+	for _, opt := range opts {
+		opt(query)
+	}
+	_q.withDeclarations = query
 	return _q
 }
 
@@ -446,8 +518,10 @@ func (_q *ProfileQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Prof
 	var (
 		nodes       = []*Profile{}
 		_spec       = _q.querySpec()
-		loadedTypes = [3]bool{
+		loadedTypes = [5]bool{
 			_q.withAccounts != nil,
+			_q.withPregnancy != nil,
+			_q.withDeclarations != nil,
 			_q.withDoses != nil,
 			_q.withMemberships != nil,
 		}
@@ -477,6 +551,19 @@ func (_q *ProfileQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*Prof
 		if err := _q.loadAccounts(ctx, query, nodes,
 			func(n *Profile) { n.Edges.Accounts = []*Account{} },
 			func(n *Profile, e *Account) { n.Edges.Accounts = append(n.Edges.Accounts, e) }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withPregnancy; query != nil {
+		if err := _q.loadPregnancy(ctx, query, nodes, nil,
+			func(n *Profile, e *PregnancyStatus) { n.Edges.Pregnancy = e }); err != nil {
+			return nil, err
+		}
+	}
+	if query := _q.withDeclarations; query != nil {
+		if err := _q.loadDeclarations(ctx, query, nodes,
+			func(n *Profile) { n.Edges.Declarations = []*DiseaseDeclaration{} },
+			func(n *Profile, e *DiseaseDeclaration) { n.Edges.Declarations = append(n.Edges.Declarations, e) }); err != nil {
 			return nil, err
 		}
 	}
@@ -555,6 +642,64 @@ func (_q *ProfileQuery) loadAccounts(ctx context.Context, query *AccountQuery, n
 		for kn := range nodes {
 			assign(kn, n)
 		}
+	}
+	return nil
+}
+func (_q *ProfileQuery) loadPregnancy(ctx context.Context, query *PregnancyStatusQuery, nodes []*Profile, init func(*Profile), assign func(*Profile, *PregnancyStatus)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*Profile)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+	}
+	query.withFKs = true
+	query.Where(predicate.PregnancyStatus(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(profile.PregnancyColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.profile_id
+		if fk == nil {
+			return fmt.Errorf(`foreign-key "profile_id" is nil for node %v`, n.ID)
+		}
+		node, ok := nodeids[*fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "profile_id" returned %v for node %v`, *fk, n.ID)
+		}
+		assign(node, n)
+	}
+	return nil
+}
+func (_q *ProfileQuery) loadDeclarations(ctx context.Context, query *DiseaseDeclarationQuery, nodes []*Profile, init func(*Profile), assign func(*Profile, *DiseaseDeclaration)) error {
+	fks := make([]driver.Value, 0, len(nodes))
+	nodeids := make(map[uuid.UUID]*Profile)
+	for i := range nodes {
+		fks = append(fks, nodes[i].ID)
+		nodeids[nodes[i].ID] = nodes[i]
+		if init != nil {
+			init(nodes[i])
+		}
+	}
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(diseasedeclaration.FieldProfileID)
+	}
+	query.Where(predicate.DiseaseDeclaration(func(s *sql.Selector) {
+		s.Where(sql.InValues(s.C(profile.DeclarationsColumn), fks...))
+	}))
+	neighbors, err := query.All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range neighbors {
+		fk := n.ProfileID
+		node, ok := nodeids[fk]
+		if !ok {
+			return fmt.Errorf(`unexpected referenced foreign-key "profile_id" returned %v for node %v`, fk, n.ID)
+		}
+		assign(node, n)
 	}
 	return nil
 }

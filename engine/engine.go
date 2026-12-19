@@ -25,11 +25,15 @@ type Engine struct {
 	boosters map[string]bool
 }
 
-// applies reports whether the declaration d is read (issue #62): its disease is
-// in the snapshot, and it is not immune on a disease with a booster rule.
-// Validate accepts the others, so that stored data that no longer fits the
-// snapshot never blanks a profile; ignoring one only removes a block, so the
-// engine advises.
+// Applies reports whether the rule set can use d, regardless of its dates
+// (SAD §5.1 "Contract"). Account writes use it to check a new declaration.
+func (e *Engine) Applies(d Declaration) bool { return e.applies(d) }
+
+// applies reports whether the declaration d is read (issue #62):
+// its disease is in the snapshot, and it is not immune on a disease with a
+// booster rule. Validate accepts the others, so that stored data that no
+// longer fits the snapshot never blanks a profile; ignoring one only removes
+// a block, so the engine advises.
 func (e *Engine) applies(d Declaration) bool {
 	return e.known[d.Disease] && (d.Kind != DeclaredImmune || !e.boosters[d.Disease])
 }

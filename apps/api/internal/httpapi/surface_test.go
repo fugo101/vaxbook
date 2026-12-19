@@ -239,6 +239,10 @@ func TestNULInABodyGets400(t *testing.T) {
 		{"freeProduct, update", http.MethodPut, dosePath, with(dose("2021-02-15"), "freeProduct", nul), "invalid field /freeProduct"},
 		{"doseNumbers key", http.MethodPost, dosesPath, with(dose("2021-02-15"), "doseNumbers", obj{"pertussis" + nul: 1}), "invalid field /doseNumbers"},
 		{"diseases item", http.MethodPost, dosesPath, with(dose("2021-02-15"), "diseases", []string{nul}), "invalid field /diseases/0"},
+		{"pregnancy status", http.MethodPut, profilePath + "/pregnancy", obj{"status": nul}, "invalid field /status"},
+		{"pregnancy due date", http.MethodPut, profilePath + "/pregnancy", obj{"status": "pregnant", "dueDate": nul}, "invalid field /dueDate"},
+		{"declaration kind", http.MethodPut, profilePath + "/declarations/pertussis", obj{"kind": nul}, "invalid field /kind"},
+		{"declaration until", http.MethodPut, profilePath + "/declarations/pertussis", obj{"kind": "postponedUntil", "until": nul}, "invalid field /until"},
 		{"a key the schema does not define", http.MethodPost, "/api/v1/profiles", with(child("B"), nul, 1), "invalid request body"},
 		{"a value under a key the schema does not define", http.MethodPost, "/api/v1/profiles", with(child("B"), marker, nul), "invalid request body"},
 		{"consent text_version, grant", http.MethodPost, "/api/v1/consents", obj{"kind": "emailReminders", "action": "grant", "text_version": nul}, "invalid field /text_version"},
@@ -315,6 +319,15 @@ func TestEveryAPIResponseIsNoStore(t *testing.T) {
 	do("grant storeHealthData", req{method: http.MethodPost, path: "/api/v1/consents", cookie: token, body: `{"kind":"storeHealthData","action":"grant","text_version":"1"}`}, http.StatusOK)
 	profile := decode[profileBody](t, do("create profile", req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"nickname":"A","birth":{"precision":"none"},"historyStatus":"finished","is_self":true}`}, http.StatusCreated))
 	do("bundle", req{method: http.MethodGet, path: "/api/v1/profiles/" + profile.ID + "/bundle", cookie: token}, http.StatusOK)
+	profilePath := "/api/v1/profiles/" + profile.ID
+	do("create pregnancy", req{method: http.MethodPut, path: profilePath + "/pregnancy", cookie: token, body: `{"status":"planning"}`}, http.StatusCreated)
+	do("replace pregnancy", req{method: http.MethodPut, path: profilePath + "/pregnancy", cookie: token, body: `{"status":"planning"}`}, http.StatusOK)
+	do("delete pregnancy", req{method: http.MethodDelete, path: profilePath + "/pregnancy", cookie: token}, http.StatusNoContent)
+	do("missing pregnancy", req{method: http.MethodDelete, path: profilePath + "/pregnancy", cookie: token}, http.StatusNotFound)
+	do("create declaration", req{method: http.MethodPut, path: profilePath + "/declarations/pertussis", cookie: token, body: `{"kind":"unknown"}`}, http.StatusCreated)
+	do("replace declaration", req{method: http.MethodPut, path: profilePath + "/declarations/pertussis", cookie: token, body: `{"kind":"declined"}`}, http.StatusOK)
+	do("delete declaration", req{method: http.MethodDelete, path: profilePath + "/declarations/pertussis", cookie: token}, http.StatusNoContent)
+	do("missing declaration", req{method: http.MethodDelete, path: profilePath + "/declarations/pertussis", cookie: token}, http.StatusNotFound)
 	do("profile not found", req{method: http.MethodGet, path: "/api/v1/profiles/" + uuid.Nil.String(), cookie: token}, http.StatusNotFound)
 	do("second self profile", req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"nickname":"A","birth":{"precision":"none"},"historyStatus":"finished","is_self":true}`}, http.StatusConflict)
 	do("delete profile", req{method: http.MethodDelete, path: "/api/v1/profiles/" + profile.ID, cookie: token}, http.StatusNoContent)

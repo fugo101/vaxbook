@@ -240,6 +240,36 @@ func (e UpdateProfileParamsXVaxBookCSRF) Valid() bool {
 	}
 }
 
+// Defines values for DeleteDeclarationParamsXVaxBookCSRF.
+const (
+	DeleteDeclarationParamsXVaxBookCSRFN1 DeleteDeclarationParamsXVaxBookCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the DeleteDeclarationParamsXVaxBookCSRF enum.
+func (e DeleteDeclarationParamsXVaxBookCSRF) Valid() bool {
+	switch e {
+	case DeleteDeclarationParamsXVaxBookCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PutDeclarationParamsXVaxBookCSRF.
+const (
+	PutDeclarationParamsXVaxBookCSRFN1 PutDeclarationParamsXVaxBookCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the PutDeclarationParamsXVaxBookCSRF enum.
+func (e PutDeclarationParamsXVaxBookCSRF) Valid() bool {
+	switch e {
+	case PutDeclarationParamsXVaxBookCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateDoseParamsXVaxBookCSRF.
 const (
 	CreateDoseParamsXVaxBookCSRFN1 CreateDoseParamsXVaxBookCSRF = "1"
@@ -279,6 +309,36 @@ const (
 func (e UpdateDoseParamsXVaxBookCSRF) Valid() bool {
 	switch e {
 	case UpdateDoseParamsXVaxBookCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeletePregnancyParamsXVaxBookCSRF.
+const (
+	DeletePregnancyParamsXVaxBookCSRFN1 DeletePregnancyParamsXVaxBookCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the DeletePregnancyParamsXVaxBookCSRF enum.
+func (e DeletePregnancyParamsXVaxBookCSRF) Valid() bool {
+	switch e {
+	case DeletePregnancyParamsXVaxBookCSRFN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PutPregnancyParamsXVaxBookCSRF.
+const (
+	PutPregnancyParamsXVaxBookCSRFN1 PutPregnancyParamsXVaxBookCSRF = "1"
+)
+
+// Valid indicates whether the value is a known member of the PutPregnancyParamsXVaxBookCSRF enum.
+func (e PutPregnancyParamsXVaxBookCSRF) Valid() bool {
+	switch e {
+	case PutPregnancyParamsXVaxBookCSRFN1:
 		return true
 	default:
 		return false
@@ -338,6 +398,9 @@ type ConsentState struct {
 	// client can ask the user to consent to the current text.
 	TextVersion *string `json:"text_version,omitempty"`
 }
+
+// Declaration defines model for Declaration.
+type Declaration = engine.Declaration
 
 // DisclaimerAcceptanceRequest defines model for DisclaimerAcceptanceRequest.
 type DisclaimerAcceptanceRequest struct {
@@ -474,6 +537,9 @@ type OtpVerify struct {
 	Email string `json:"email"`
 }
 
+// Pregnancy defines model for Pregnancy.
+type Pregnancy = engine.Pregnancy
+
 // Problem RFC 9457 problem details.
 type Problem struct {
 	Detail   *string `json:"detail,omitempty"`
@@ -585,6 +651,9 @@ type SuspensionKind string
 // Csrf defines model for Csrf.
 type Csrf string
 
+// DiseaseId defines model for DiseaseId.
+type DiseaseId = string
+
 // DoseId defines model for DoseId.
 type DoseId = openapi_types.UUID
 
@@ -690,6 +759,32 @@ type UpdateProfileParams struct {
 // UpdateProfileParamsXVaxBookCSRF defines parameters for UpdateProfile.
 type UpdateProfileParamsXVaxBookCSRF string
 
+// DeleteDeclarationParams defines parameters for DeleteDeclaration.
+type DeleteDeclarationParams struct {
+	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
+	XVaxBookCSRF DeleteDeclarationParamsXVaxBookCSRF `json:"X-VaxBook-CSRF"`
+}
+
+// DeleteDeclarationParamsXVaxBookCSRF defines parameters for DeleteDeclaration.
+type DeleteDeclarationParamsXVaxBookCSRF string
+
+// PutDeclarationJSONBody defines body for PutDeclaration for application/json ContentType.
+type PutDeclarationJSONBody struct {
+	Kind engine.DeclarationKind `json:"kind"`
+
+	// Until Required only with `postponedUntil`. The date must be after Vietnam today.
+	Until *engine.Date `json:"until,omitempty"`
+}
+
+// PutDeclarationParams defines parameters for PutDeclaration.
+type PutDeclarationParams struct {
+	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
+	XVaxBookCSRF PutDeclarationParamsXVaxBookCSRF `json:"X-VaxBook-CSRF"`
+}
+
+// PutDeclarationParamsXVaxBookCSRF defines parameters for PutDeclaration.
+type PutDeclarationParamsXVaxBookCSRF string
+
 // CreateDoseParams defines parameters for CreateDose.
 type CreateDoseParams struct {
 	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
@@ -717,6 +812,33 @@ type UpdateDoseParams struct {
 // UpdateDoseParamsXVaxBookCSRF defines parameters for UpdateDose.
 type UpdateDoseParamsXVaxBookCSRF string
 
+// DeletePregnancyParams defines parameters for DeletePregnancy.
+type DeletePregnancyParams struct {
+	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
+	XVaxBookCSRF DeletePregnancyParamsXVaxBookCSRF `json:"X-VaxBook-CSRF"`
+}
+
+// DeletePregnancyParamsXVaxBookCSRF defines parameters for DeletePregnancy.
+type DeletePregnancyParamsXVaxBookCSRF string
+
+// PutPregnancyJSONBody defines body for PutPregnancy for application/json ContentType.
+type PutPregnancyJSONBody struct {
+	// DueDate Required only with `pregnant`. The date must be after
+	// Vietnam today and at most 10 calendar months ahead,
+	// clamped to the end of the target month.
+	DueDate *engine.Date           `json:"dueDate,omitempty"`
+	Status  engine.PregnancyStatus `json:"status"`
+}
+
+// PutPregnancyParams defines parameters for PutPregnancy.
+type PutPregnancyParams struct {
+	// XVaxBookCSRF Must be `1` on every write request (SAD §8).
+	XVaxBookCSRF PutPregnancyParamsXVaxBookCSRF `json:"X-VaxBook-CSRF"`
+}
+
+// PutPregnancyParamsXVaxBookCSRF defines parameters for PutPregnancy.
+type PutPregnancyParamsXVaxBookCSRF string
+
 // RequestOtpJSONRequestBody defines body for RequestOtp for application/json ContentType.
 type RequestOtpJSONRequestBody = OtpRequest
 
@@ -735,11 +857,17 @@ type CreateProfileJSONRequestBody = ProfileCreate
 // UpdateProfileJSONRequestBody defines body for UpdateProfile for application/json ContentType.
 type UpdateProfileJSONRequestBody = ProfileUpdate
 
+// PutDeclarationJSONRequestBody defines body for PutDeclaration for application/json ContentType.
+type PutDeclarationJSONRequestBody PutDeclarationJSONBody
+
 // CreateDoseJSONRequestBody defines body for CreateDose for application/json ContentType.
 type CreateDoseJSONRequestBody = DoseCreate
 
 // UpdateDoseJSONRequestBody defines body for UpdateDose for application/json ContentType.
 type UpdateDoseJSONRequestBody = DoseUpdate
+
+// PutPregnancyJSONRequestBody defines body for PutPregnancy for application/json ContentType.
+type PutPregnancyJSONRequestBody PutPregnancyJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -779,6 +907,12 @@ type ServerInterface interface {
 	// GetProfileBundle The profile as engine input, without `today` and `suspensions`.
 	// (GET /profiles/{profileId}/bundle)
 	GetProfileBundle(w http.ResponseWriter, r *http.Request, profileId ProfileId)
+	// DeleteDeclaration Delete a disease declaration.
+	// (DELETE /profiles/{profileId}/declarations/{diseaseId})
+	DeleteDeclaration(w http.ResponseWriter, r *http.Request, profileId ProfileId, diseaseId DiseaseId, params DeleteDeclarationParams)
+	// PutDeclaration Create or replace a disease declaration.
+	// (PUT /profiles/{profileId}/declarations/{diseaseId})
+	PutDeclaration(w http.ResponseWriter, r *http.Request, profileId ProfileId, diseaseId DiseaseId, params PutDeclarationParams)
 	// ListDoses A profile's dose records, with the details the bundle leaves out.
 	// (GET /profiles/{profileId}/doses)
 	ListDoses(w http.ResponseWriter, r *http.Request, profileId ProfileId)
@@ -791,6 +925,12 @@ type ServerInterface interface {
 	// UpdateDose Replace a dose record.
 	// (PUT /profiles/{profileId}/doses/{doseId})
 	UpdateDose(w http.ResponseWriter, r *http.Request, profileId ProfileId, doseId DoseId, params UpdateDoseParams)
+	// DeletePregnancy Clear the pregnancy status and its derived notes.
+	// (DELETE /profiles/{profileId}/pregnancy)
+	DeletePregnancy(w http.ResponseWriter, r *http.Request, profileId ProfileId, params DeletePregnancyParams)
+	// PutPregnancy Create or replace a pregnancy status.
+	// (PUT /profiles/{profileId}/pregnancy)
+	PutPregnancy(w http.ResponseWriter, r *http.Request, profileId ProfileId, params PutPregnancyParams)
 	// GetRuleSetCurrent The current rule set and the suspensions in force.
 	// (GET /ruleset/current)
 	GetRuleSetCurrent(w http.ResponseWriter, r *http.Request)
@@ -1263,6 +1403,132 @@ func (siw *ServerInterfaceWrapper) GetProfileBundle(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteDeclaration operation middleware
+func (siw *ServerInterfaceWrapper) DeleteDeclaration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profileId" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profileId", r.PathValue("profileId"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profileId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "diseaseId" -------------
+	var diseaseId DiseaseId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "diseaseId", r.PathValue("diseaseId"), &diseaseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "diseaseId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteDeclarationParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-VaxBook-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-VaxBook-CSRF")]; found {
+		var XVaxBookCSRF DeleteDeclarationParamsXVaxBookCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-VaxBook-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-VaxBook-CSRF", valueList[0], &XVaxBookCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-VaxBook-CSRF", Err: err})
+			return
+		}
+
+		params.XVaxBookCSRF = XVaxBookCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-VaxBook-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-VaxBook-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteDeclaration(w, r, profileId, diseaseId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutDeclaration operation middleware
+func (siw *ServerInterfaceWrapper) PutDeclaration(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profileId" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profileId", r.PathValue("profileId"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profileId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "diseaseId" -------------
+	var diseaseId DiseaseId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "diseaseId", r.PathValue("diseaseId"), &diseaseId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "diseaseId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutDeclarationParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-VaxBook-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-VaxBook-CSRF")]; found {
+		var XVaxBookCSRF PutDeclarationParamsXVaxBookCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-VaxBook-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-VaxBook-CSRF", valueList[0], &XVaxBookCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-VaxBook-CSRF", Err: err})
+			return
+		}
+
+		params.XVaxBookCSRF = XVaxBookCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-VaxBook-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-VaxBook-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutDeclaration(w, r, profileId, diseaseId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListDoses operation middleware
 func (siw *ServerInterfaceWrapper) ListDoses(w http.ResponseWriter, r *http.Request) {
 
@@ -1469,6 +1735,114 @@ func (siw *ServerInterfaceWrapper) UpdateDose(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// DeletePregnancy operation middleware
+func (siw *ServerInterfaceWrapper) DeletePregnancy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profileId" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profileId", r.PathValue("profileId"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profileId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeletePregnancyParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-VaxBook-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-VaxBook-CSRF")]; found {
+		var XVaxBookCSRF DeletePregnancyParamsXVaxBookCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-VaxBook-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-VaxBook-CSRF", valueList[0], &XVaxBookCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-VaxBook-CSRF", Err: err})
+			return
+		}
+
+		params.XVaxBookCSRF = XVaxBookCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-VaxBook-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-VaxBook-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePregnancy(w, r, profileId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutPregnancy operation middleware
+func (siw *ServerInterfaceWrapper) PutPregnancy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profileId" -------------
+	var profileId ProfileId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profileId", r.PathValue("profileId"), &profileId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profileId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutPregnancyParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-VaxBook-CSRF" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-VaxBook-CSRF")]; found {
+		var XVaxBookCSRF PutPregnancyParamsXVaxBookCSRF
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-VaxBook-CSRF", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-VaxBook-CSRF", valueList[0], &XVaxBookCSRF, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-VaxBook-CSRF", Err: err})
+			return
+		}
+
+		params.XVaxBookCSRF = XVaxBookCSRF
+
+	} else {
+		err := fmt.Errorf("Header parameter X-VaxBook-CSRF is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-VaxBook-CSRF", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutPregnancy(w, r, profileId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRuleSetCurrent operation middleware
 func (siw *ServerInterfaceWrapper) GetRuleSetCurrent(w http.ResponseWriter, r *http.Request) {
 
@@ -1620,6 +1994,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/profiles/{profileId}/doses", wrapper.CreateDose)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/profiles/{profileId}/doses/{doseId}", wrapper.DeleteDose)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/profiles/{profileId}/doses/{doseId}", wrapper.UpdateDose)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/profiles/{profileId}/pregnancy", wrapper.DeletePregnancy)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/profiles/{profileId}/pregnancy", wrapper.PutPregnancy)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/profiles/{profileId}/declarations/{diseaseId}", wrapper.DeleteDeclaration)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/profiles/{profileId}/declarations/{diseaseId}", wrapper.PutDeclaration)
 
 	return m
 }
@@ -2884,6 +3262,255 @@ func (response GetProfileBundle500ApplicationProblemPlusJSONResponse) VisitGetPr
 	return err
 }
 
+type DeleteDeclarationRequestObject struct {
+	ProfileId ProfileId `json:"profileId"`
+	DiseaseId DiseaseId `json:"diseaseId"`
+	Params    DeleteDeclarationParams
+}
+
+type DeleteDeclarationResponseObject interface {
+	VisitDeleteDeclarationResponse(w http.ResponseWriter) error
+}
+
+type DeleteDeclaration204Response struct {
+}
+
+func (response DeleteDeclaration204Response) VisitDeleteDeclarationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteDeclaration400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteDeclaration400ApplicationProblemPlusJSONResponse) VisitDeleteDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDeclaration401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteDeclaration401ApplicationProblemPlusJSONResponse) VisitDeleteDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDeclaration403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteDeclaration403ApplicationProblemPlusJSONResponse) VisitDeleteDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDeclaration404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteDeclaration404ApplicationProblemPlusJSONResponse) VisitDeleteDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDeclaration500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteDeclaration500ApplicationProblemPlusJSONResponse) VisitDeleteDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutDeclarationRequestObject struct {
+	ProfileId ProfileId `json:"profileId"`
+	DiseaseId DiseaseId `json:"diseaseId"`
+	Params    PutDeclarationParams
+	Body      *PutDeclarationJSONRequestBody
+}
+
+type PutDeclarationResponseObject interface {
+	VisitPutDeclarationResponse(w http.ResponseWriter) error
+}
+
+type PutDeclaration200JSONResponse Declaration
+
+func (response PutDeclaration200JSONResponse) VisitPutDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutDeclaration201JSONResponse Declaration
+
+func (response PutDeclaration201JSONResponse) VisitPutDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutDeclaration400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response PutDeclaration400ApplicationProblemPlusJSONResponse) VisitPutDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutDeclaration401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response PutDeclaration401ApplicationProblemPlusJSONResponse) VisitPutDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutDeclaration403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response PutDeclaration403ApplicationProblemPlusJSONResponse) VisitPutDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutDeclaration404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response PutDeclaration404ApplicationProblemPlusJSONResponse) VisitPutDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutDeclaration413ApplicationProblemPlusJSONResponse struct {
+	ContentTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response PutDeclaration413ApplicationProblemPlusJSONResponse) VisitPutDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ContentTooLargeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutDeclaration415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response PutDeclaration415ApplicationProblemPlusJSONResponse) VisitPutDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutDeclaration500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response PutDeclaration500ApplicationProblemPlusJSONResponse) VisitPutDeclarationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListDosesRequestObject struct {
 	ProfileId ProfileId `json:"profileId"`
 }
@@ -3357,6 +3984,253 @@ func (response UpdateDose500ApplicationProblemPlusJSONResponse) VisitUpdateDoseR
 	return err
 }
 
+type DeletePregnancyRequestObject struct {
+	ProfileId ProfileId `json:"profileId"`
+	Params    DeletePregnancyParams
+}
+
+type DeletePregnancyResponseObject interface {
+	VisitDeletePregnancyResponse(w http.ResponseWriter) error
+}
+
+type DeletePregnancy204Response struct {
+}
+
+func (response DeletePregnancy204Response) VisitDeletePregnancyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePregnancy400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DeletePregnancy400ApplicationProblemPlusJSONResponse) VisitDeletePregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePregnancy401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeletePregnancy401ApplicationProblemPlusJSONResponse) VisitDeletePregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePregnancy403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DeletePregnancy403ApplicationProblemPlusJSONResponse) VisitDeletePregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePregnancy404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DeletePregnancy404ApplicationProblemPlusJSONResponse) VisitDeletePregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeletePregnancy500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response DeletePregnancy500ApplicationProblemPlusJSONResponse) VisitDeletePregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPregnancyRequestObject struct {
+	ProfileId ProfileId `json:"profileId"`
+	Params    PutPregnancyParams
+	Body      *PutPregnancyJSONRequestBody
+}
+
+type PutPregnancyResponseObject interface {
+	VisitPutPregnancyResponse(w http.ResponseWriter) error
+}
+
+type PutPregnancy200JSONResponse Pregnancy
+
+func (response PutPregnancy200JSONResponse) VisitPutPregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPregnancy201JSONResponse Pregnancy
+
+func (response PutPregnancy201JSONResponse) VisitPutPregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPregnancy400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response PutPregnancy400ApplicationProblemPlusJSONResponse) VisitPutPregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPregnancy401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response PutPregnancy401ApplicationProblemPlusJSONResponse) VisitPutPregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPregnancy403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response PutPregnancy403ApplicationProblemPlusJSONResponse) VisitPutPregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPregnancy404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response PutPregnancy404ApplicationProblemPlusJSONResponse) VisitPutPregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPregnancy413ApplicationProblemPlusJSONResponse struct {
+	ContentTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response PutPregnancy413ApplicationProblemPlusJSONResponse) VisitPutPregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ContentTooLargeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPregnancy415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response PutPregnancy415ApplicationProblemPlusJSONResponse) VisitPutPregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutPregnancy500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response PutPregnancy500ApplicationProblemPlusJSONResponse) VisitPutPregnancyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRuleSetCurrentRequestObject struct {
 }
 
@@ -3432,6 +4306,12 @@ type StrictServerInterface interface {
 	// GetProfileBundle The profile as engine input, without `today` and `suspensions`.
 	// (GET /profiles/{profileId}/bundle)
 	GetProfileBundle(ctx context.Context, request GetProfileBundleRequestObject) (GetProfileBundleResponseObject, error)
+	// DeleteDeclaration Delete a disease declaration.
+	// (DELETE /profiles/{profileId}/declarations/{diseaseId})
+	DeleteDeclaration(ctx context.Context, request DeleteDeclarationRequestObject) (DeleteDeclarationResponseObject, error)
+	// PutDeclaration Create or replace a disease declaration.
+	// (PUT /profiles/{profileId}/declarations/{diseaseId})
+	PutDeclaration(ctx context.Context, request PutDeclarationRequestObject) (PutDeclarationResponseObject, error)
 	// ListDoses A profile's dose records, with the details the bundle leaves out.
 	// (GET /profiles/{profileId}/doses)
 	ListDoses(ctx context.Context, request ListDosesRequestObject) (ListDosesResponseObject, error)
@@ -3444,6 +4324,12 @@ type StrictServerInterface interface {
 	// UpdateDose Replace a dose record.
 	// (PUT /profiles/{profileId}/doses/{doseId})
 	UpdateDose(ctx context.Context, request UpdateDoseRequestObject) (UpdateDoseResponseObject, error)
+	// DeletePregnancy Clear the pregnancy status and its derived notes.
+	// (DELETE /profiles/{profileId}/pregnancy)
+	DeletePregnancy(ctx context.Context, request DeletePregnancyRequestObject) (DeletePregnancyResponseObject, error)
+	// PutPregnancy Create or replace a pregnancy status.
+	// (PUT /profiles/{profileId}/pregnancy)
+	PutPregnancy(ctx context.Context, request PutPregnancyRequestObject) (PutPregnancyResponseObject, error)
 	// GetRuleSetCurrent The current rule set and the suspensions in force.
 	// (GET /ruleset/current)
 	GetRuleSetCurrent(ctx context.Context, request GetRuleSetCurrentRequestObject) (GetRuleSetCurrentResponseObject, error)
@@ -3843,6 +4729,69 @@ func (sh *strictHandler) GetProfileBundle(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// DeleteDeclaration operation middleware
+func (sh *strictHandler) DeleteDeclaration(w http.ResponseWriter, r *http.Request, profileId ProfileId, diseaseId DiseaseId, params DeleteDeclarationParams) {
+	var request DeleteDeclarationRequestObject
+
+	request.ProfileId = profileId
+	request.DiseaseId = diseaseId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteDeclaration(ctx, request.(DeleteDeclarationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteDeclaration")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteDeclarationResponseObject); ok {
+		if err := validResponse.VisitDeleteDeclarationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutDeclaration operation middleware
+func (sh *strictHandler) PutDeclaration(w http.ResponseWriter, r *http.Request, profileId ProfileId, diseaseId DiseaseId, params PutDeclarationParams) {
+	var request PutDeclarationRequestObject
+
+	request.ProfileId = profileId
+	request.DiseaseId = diseaseId
+	request.Params = params
+
+	var body PutDeclarationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutDeclaration(ctx, request.(PutDeclarationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutDeclaration")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutDeclarationResponseObject); ok {
+		if err := validResponse.VisitPutDeclarationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListDoses operation middleware
 func (sh *strictHandler) ListDoses(w http.ResponseWriter, r *http.Request, profileId ProfileId) {
 	var request ListDosesRequestObject
@@ -3966,6 +4915,67 @@ func (sh *strictHandler) UpdateDose(w http.ResponseWriter, r *http.Request, prof
 	}
 }
 
+// DeletePregnancy operation middleware
+func (sh *strictHandler) DeletePregnancy(w http.ResponseWriter, r *http.Request, profileId ProfileId, params DeletePregnancyParams) {
+	var request DeletePregnancyRequestObject
+
+	request.ProfileId = profileId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeletePregnancy(ctx, request.(DeletePregnancyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePregnancy")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeletePregnancyResponseObject); ok {
+		if err := validResponse.VisitDeletePregnancyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutPregnancy operation middleware
+func (sh *strictHandler) PutPregnancy(w http.ResponseWriter, r *http.Request, profileId ProfileId, params PutPregnancyParams) {
+	var request PutPregnancyRequestObject
+
+	request.ProfileId = profileId
+	request.Params = params
+
+	var body PutPregnancyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutPregnancy(ctx, request.(PutPregnancyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutPregnancy")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutPregnancyResponseObject); ok {
+		if err := validResponse.VisitPutPregnancyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetRuleSetCurrent operation middleware
 func (sh *strictHandler) GetRuleSetCurrent(w http.ResponseWriter, r *http.Request) {
 	var request GetRuleSetCurrentRequestObject
@@ -3995,117 +5005,130 @@ func (sh *strictHandler) GetRuleSetCurrent(w http.ResponseWriter, r *http.Reques
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"7H3bbhxHsuCvJGoNiNypbjZ18Ywo7AMtSpZ2LFkQJXu8bq0qWRXdncPqzNrMLJI9AoF524f9gv2BHWCB",
+	"gznP47dzgPMfni85iMjMunU1m6Qo6mI+2WJX3iIi4x6R76JUzQslQVoT7byLCq75HCxo+tdDoyf43wxM",
+	"qkVhhZLRTvSsNJYdAEu2E6YkgyPQC3ashQWm4X+VYCzb2N/dY//2tz9sDqM4EjhoBjwDHcWR5HOIdqI/",
+	"DX7gJ98odTh4uP/ycRRHOFRoyKIdq0uII5POYM5x9VRJY6OdaDuKI7socLSxWshpdHoaR3vCADfwNMNP",
+	"aamC21m9UFb9ftYaBbcWNI7+nz/zwV9Gg/tvfrcxqP53879+1b+4OmtltXbZidJzjmcrS5H1rvBCq4nI",
+	"Vy9SVL+/zzqnONgUShogxH/Ds5cOlR4BFiT9Ly+KXKQcKWGr0Oogh/nv/myQLN41lvtKwyTaif7LVk1c",
+	"W+5Xs/XCjXKLtgnr1aymIGGYkEc8F9kwOo2jh0pOcpFe+3ae7jGea+DZgsGJMNbETGlmZ8B4mqpS2urn",
+	"GTeMs3H0DMYR81gJW8ftvlLqO66n8LEAeqCyBUI1x03gEbikcxjQR6DxOFBYQzt+rPSByDKQ173XNhPJ",
+	"eXpoWNLmFDtsOyEcCOs+R6h7cI+l0owzvHdMQ6p0xrjMWthCLEll2VRzaYF+G8vEWKXhCfDczva45QlD",
+	"lgPSDscS4fFUWtCS5/sEqkdaK33dkPFYmnCRQ/aAjuTX8UdiGVgucsLfc2Ufq1Jm171JjwbEThMHmQIH",
+	"dLpBDnnuD3iMlOc56FuO8l4p9YzLhec95loPoBeMT7mQLOcWNAouJ7NoFy/B6sVgd2JBLwvEfUiVzAyz",
+	"ih1zgbJxojQe3+qFkFOcqt6eZ71CWpiCxp2cxtFryUs7U1r8Ba4Va88VIx7LDBgjlCQkvJamLAqlLWTP",
+	"IBP8Fe3443GtW4YlnokOcC9JIB8lgUhIFaBpLyyDNOcakJhOA9CdQBOa7jYdhGeZwM95/kLjWCvARDsT",
+	"nhvo20vGLTA1YQc4B+OG1iwNaKZhDvMD0Aa50QbIqZDAkpdANJ3hcsnmzlgmRzwv3baTn3766afBs2eD",
+	"vb0krv6V4J2gfyRsojQrNKQC8cGSjC+SeCyTuZJ25r5bANdJTKyNHxiQlsYkUklI2AZdNGlBQ7aJ/CuO",
+	"isYh30XV3PgPkOU82vk5yvgiiiNaI4ojXCCKI5wwerOkLMQRHadByw11pVZBfm6sVE+iDv4MqY3i6GQw",
+	"VQP/Rwe4YRNuzS8GYo7U6NW0WbQTTYWdlQfDVM23JuVUbY+2t474yYFSh1tuLtrLN6XM8osi/NEJT22+",
+	"IBwH5KoJ/TPg96ksSpuM5UaCN0Lz1JotXeZgwA4dyQ3xLiQs+SqDidly32+yY2FnqrQssQqxighE2VOa",
+	"AiSCySQ7jDMp0kPU7WKUazlP6X9ypHaUbVJZIPJHrZsJyYTtQ7K7B3QnzDK/8ioza37FDF14drBgXmNG",
+	"3UdIdrBA6teZY4nCwtysu9t79bxILh7LXGu+wH+jbKA5qsnOxE/nZP4On7m+MkBEhIu5w7TXW6Lovi0+",
+	"Lwn751ksfHoaRxMN8EKrrHS66tJKIjuHPk6HXjFF55LR8OqQsYPP0n3rOaIX1hcEP/HAdSCpme1pHM2E",
+	"sUov9i235VpgPml93B29a5dp+ZVTIUBmXLOML5Bkd43gW0/U24cz8faZkDOmJDueiXTWUHjH0mknTgdk",
+	"fh1maCF3pSokZY4h9SAJppLLdLFe2IUPUSrBybrv9+FkCdEO8l14LkNoGfdLbNkhPlzEuM0t1vBqP9oM",
+	"PXe9LJ/mRWG2eCG2hFeut8LMtOGHTgH/o5DZMs6X9XVh2Dj67j/+tWTZr7/8neXi11/+d8ms+Pf/P2fp",
+	"7Ndf/ian44htjKN9fgTsiKepkHTescy45eMoZo9Ht4d3Nh+wBOZc5C9hLiQqf37u57Nf//EvktFvTM5+",
+	"/cffU5b/+sv/SWdu3peQgjgCpCo30H1q3Mx/wHl5VubWm/M0K2m/Sk4EkhkKexTjfCwrNXrCuFR2BprR",
+	"WLbxeHRneG8zJsWnAF2ZmUSuQZZ3gIO/tE4UxVFzK70S3oO/4QO4AI/gqe2oF2RtRXGEEjDT/Lh3zUOP",
+	"66s8hwfQW9FDRS/9nXDaUws7MdMwKY3/jVRMQgNu0QyjeD3/tnBi3x6BDopWe+ldZ38yfy09KZRag7QM",
+	"hzI/dMgek9gPgON5zNRcoOUkjNdPmNLMgMyYLPPcaQluH46AFvVcDUNSTKUKC6O2nwvIwoekWTru6D4I",
+	"f/d6kNv7AeASYWNyyPZnHKH53/e/f87SGaDtbqzIc4bGwiJmQqZ5meEgSwo+Mhc/6+vfjUaj0bAC5M8B",
+	"knGEh4redHkY0UocKK1P3HkKRrZ4URnHe8TMjzNw7hI0Do33HyCwa8ywY25YECoPgmouCGbaKW1KwrAr",
+	"WAZWzHuli6eHt11Saroqdwf/w7koh28Hb95tx1/fPf2qby7v7mioEwdK5cBl8+KdJZGa/HgteSOdNak4",
+	"EE4TduQGaBFU/cVYNqFK/wvHqyHKwnU6nikDYxlW9VZi0gfIBCX9wjBBXJeUbOm9QWkucJmUS8bNYW3s",
+	"WRXcQvi/3RvrtfAL46afsAO+VlBBH8E3le6L0XuqgVvIVmlXPwiwks/bWpbHnOMmA3TEWZAI03kxPI/q",
+	"5DXWy7rel6VFKQ+lOkYceJEK2XNlf/CSnkAp5vNSOr0ntUrvZkfCQLaLPh9jEXnKWKT77LW0Ivd6kZCQ",
+	"9YqWkj7aebfurB0Eh4PHAdU19M9nJTfxfAVG8p4wac7FHPQueYC5TOFyYv+9WFQHSmcSerXjSzF3OiVk",
+	"Z3OvfsbFKwidyd4vw6DDNb9KIHbn7AWmMnCNFni/H+Lpnml7GlBZyKAAmSGM1QRdcPwAP01VnhPtt5wR",
+	"n749n6v+4VJZ6P2BXD/9v1y5awCP/JDY0AWdZQlOSY4sljRAnDCuEVWFgOA8E5pVsGYe1GO58QpMMDK+",
+	"UZkA80Tl2XP1EiabTl3tdcHdMhRfCCY8m6FR5xYxM14AUzJf7FTLkueYbXBGEiK4t8iKGksPTcYtmytj",
+	"0dmGhyLNgU8syf2ML/751/+3iXecFFvnJiNlodpQ8gP60REcvf649/M8+5jWOtfzWHZ9z+yiruexrLy2",
+	"3vfMzuF69sI3YRtTcQQyHktUapn/83u6of0sn7Mn+kqckD3kgUQh6YuaMLzv3zkTKl+uvz/uwozlxuPR",
+	"3eH2Ztx298ZsotWcbTOr2P37990NJBAbutEUslsUkI0lyrwdxlmhyH+DIzg71gqtTgnsWJV5xtCN3Yrx",
+	"sUNYUG7IWFJyCNt102M02gZ9nUvmg2NsCtawu6MRS+Y8Rx4LWYgMjSWGhvxlOwulc1787GD8JmhQFVyv",
+	"ArcdAbGMJYICXeLAa1RpjcgCaCzP1ZR5jAyjeJWM6boQXr9+unf0e5ai0SM9Q2LOeHnQjOzP+SEYhxU0",
+	"Yt29PZcT48MIre45/E8YbghUWua4ezs8rza9Vrrt3fDf3zL/3bvhpJ8BJ8XZXhfZJ6aG3mhzN9zkRpu7",
+	"0eauTJv7MrSqJ92w/jKo2jF1F738GiOhUtnHQgozg8xz7YnSU2UfzkSezZTKHOdWhctM2aZvbg8bMc7G",
+	"DE6RbY6m1KW263cSPl5iO70c40knxv7eZPXsok42H2nogez3EhhIqxcUAfZ5rYMcjiCn+GTMeH7sQxsU",
+	"JSSP2k5PlmuMZCGXAt7uEp4r0acVZOvhed63/dZF1M4X9soq9+5aT13HEXzqI8Sttdxf4ks67vo8amHG",
+	"xuHiGl+tA/RdnO9tcTn/+uqzzfnJdyCnSI+37909m8JXnMxNtWK/P4AWk8WFKThbCu9gQOfd1/0e8Gs4",
+	"Xuw21XfKF81Unos4w8vKtlwb8zJgrzXGZireHNimT1iiYFfOpcQP36wjehO4oNv/+XSuGp5XwD1DrvBy",
+	"Csfjh+z+3Xu/r3LhXRI8pWh08EQ/9HvwpaGYTu+PNQy7edtxZIXN4Qzdr8dl8/Ip0zABDTIFJjKQVkwW",
+	"ISUiHAJHU3g84QeqtDsHOZeHyXqxTb+GbVVb76f2y+T+UYrM25BS4zneRUXETQLhmZrHVdko5wxLCfPW",
+	"QD7ph0q7lsnpb7c3h2wfLEVYECokBH04bjmzJOQyr9J3xWTxFiQ/yKE3P4tnA1pHyFa6RdjQ7ounQ7YH",
+	"E17mloovrC5hyB5Rjl7IwzOM50aFTKtmLdA///p/TfVZldqxgdl6/ae5ZOImQb6CRA3zJQjE587xjFfc",
+	"xTPu+qXie15RCZ4SNlNoByqWIAySHdQ3B6oAyQvh6ki4q8eiWjOfjePGUpUS2ZLCzpiwhqkcwe5HKR27",
+	"7xlorbRh6HlwSXdj6b9x9R2Ov7OEQIX+DAMn3ohoQanj/BnLFd4fdlHnT8XAbqpIfhNVJLMbQ/fCcuf6",
+	"Q1WXEGQPGN3V1lLsKSX+IfWnMy6nsF6uzYUM1sl2r9J/0rwic0662QTof86HJBQqV4Ca9TmbnaynTsY6",
+	"jq+ZlhWYB/GAaeDZWJKYPg45sgHQEoAyiLltFtSuU2MborJfHp4h5S4XPrigLOkGEsbyRpbcyJIbWXLV",
+	"suSGy57JZcvCJapdH5N9WeawD/ahs8Mu6g+kkpCyx4uz/2R3cPve1wEgmAZqnEaQMW5ZUuo8iZmQLFfH",
+	"oFNugM3gpJtpOxrc54PJm3erMmwbdbb9eOHZXEjW+KxRHOAtUJ9d2MxFHEsq78UMwMbQhKJtiyrOVnBt",
+	"wzgjeWFmysbMKMIb2SYLZkp9hFYPZ1rl+QFPDy/gid+v1u7zw5c6Xz7zC25n3T0x5Q7Ki4LNKB0ycaXN",
+	"W+882Z662ubeyNaHyACPa8Jx52hjso9M9z8ZZtDAysWE/K5cIke2kdTTJYi4NeXnm8teUJH1emK6tRR1",
+	"jYIBLSgOqMs+2K2oXhFZfxWqgbTUwi72cZduR77vRNXcKFXqUEDd3ujt2yfK2EH4rCbtQvwRFq57hJAT",
+	"tUzerw3owYSn6F3dffEUAeb7yMSBuXSInZXkCUqoLPVoGwNhrzCARrqsr9c0qtSpYwG6tLO60dUO+1aR",
+	"yMUOFfu0D4bRBhw4BQkahaqLyFPJ/lg+VPIIJEnrnbEcsEfO81EalAkr+mskbCP4vEO8PbhGyHFyy4wl",
+	"Y4lzkyQUrHb7xsYxCImJgJyyl6lML8T7adKv748wh8AVPOI0YUzVE8xpeFLZGf4ZcoOVpwO2y/BSOBEk",
+	"VaMbB/p8fND/7gPG3WfOzVN95A7sPT2MzcHOVFYNu+f8RclunqvjZNhayicYCIkWm5Ii5Tmy6znb4BKn",
+	"gnlhFzFLhk5HHQ4TZmA6B2k3q13FvpECZxoyoSG1dKJH1NIsdMRiKdd4DVjykKczGGAvEq3yHSbVgGKq",
+	"Sd8gyqGod0b7rib608DL0sEPvh4tDlDvqAfB6VlF79mut5w9JHPFs0btZiYmE9BEBqi7GpZ8++gVCwxi",
+	"y0+XBML9PWYpOCR2G0WRHk/g50v9V6zpaboS46KOfKrJHKC37+G2ieTC7OD7bCgJ7gdS4Xeo0gPncbn3",
+	"wp6VNcJC0kgAfrt/1Lw0lkDu/A2um09fP6lGuzqcy3Pnhb8+KMON5IfwNqWyAThJobCOBnlVg9vWCRgL",
+	"vJmt6xKyyQ4BCkMwrQbhyjjLRm2bti3SuJ3phuUJpE/wbhMmnMWXSaASaVguDqGxVyZQfUFAz3lhmFXN",
+	"K13d/HZKD/lzasT4dkfOj2N86SXBwBVL0LX1u2rO08olqm8kzcPnwLg0x44rUGu1uTBGuIwkt8fSzpB/",
+	"psRZGwzF06PTrv2OEhaEj3P8woNw35K2iEmYE0HuBlhklcmL7/dfsS3s0LSlbLF1ROHwhG3s7r0cjEbb",
+	"I2/V5iIF6cqpfGhPgEZhXhDbuD0c1XKt8bc6khh5wkR5FTXUqWg03HYfemd7tBPdoT+RCjwjSer2l6up",
+	"Kp2iolyGQQUYbCEYfed+j1uNHn/u1y3rT7aoEeTpm06XwNujuz3avJhKxEdpOy20kNs9dOJ9adDDHLh2",
+	"kmoFPnqbaNX9C0/j6O5otEpLrna91WhsSEO21w9p9eaiQXfWD6pb6J3G0b3z7KyvyVxTaSI0VerSz28Q",
+	"G6acz7leYNsi3+cuiIvqIs7nkAluIV+Qys6niO8IT+Sq6iuybtJMRxl1+UTuOhp2e3QbgzWAIpspXV1l",
+	"1xuj1Q5Rhlibt3WoYCojrSO4WQ/I0s2YVQwTZ9QRObGmwri8R5rUIAeRcOwVKlmFmsaSywUDrnMBmhUg",
+	"qb0AfRUaNxAnoVncJW1fB08L39vifa5E8PctzuiSdrHuaI0kodO2km11CadL9/B2D9YcHI65k+SxL1Vl",
+	"PMs0GIPwZ9p1LWHz0DnwUnfootfh7vY5RnS7ZtK4e+e5rT3N63Dw7fvrB3fbD7733a3u5z6gb5QZMZUD",
+	"IR1qrMIb4q+Nw8qaO+pFz+qrisx3UBakp4e1yCsogU1ydbzTaoYpDPNJbMEUmgiNybimTFMwZlLmjFb0",
+	"RDxkP2olp6gCFUiNtIxP6KYjYbA9R1FeX727o1HfxXMpZZ/ivXM7O9+1G13Zws+grxOil6VCXkCUvrp2",
+	"GfpZ3P8rusePTlxcsHuXXX5+1UWz9xY3c3pXSFqWUOePxHt1k1bLkrivGU/LXzyWfKqBpKmz1clj3NQL",
+	"Gr1RQieEHWoS5BocoRY+lndHo6ofSjA2NQyc/eDsyTmQNZ6ERi1J6Cg0lu1NPyDDxlsgtT+it6WQaHR+",
+	"IZnvhwnDQvZj2wWO/qZbhmIlZPDgynX/F4cpQ7qHhgK4Re2AV/ahbx8c/Bl4YLJCSE9pWCDkrVnZvqsK",
+	"d1FTrmaI+d7mDhPWoXIsk7oXVRI3sskanaV81ykfSOvaTGO50mjCuHUAg9+ZH3zLhK13k4USOtZus4ER",
+	"LeShRpO4GTPIAQF1jD83Tj2WpK5BVvvHEWhWc2lcZyaEwzbBIawi5LSv33JYwvWSbzRAa4ir2DXMbMzU",
+	"jZ2EWegcrd5oXa0PycpnJn5aAqjTeO2apVA7WbO/M2/rzvkOCbXDZxh90pbY3dHd9SOq9tmfp6w6l734",
+	"bbd/WcNY88UkIZrYEGZVniHJs7rQYVB3xjlDun1/CWHEmrJoLM8URlMkplum0aYHZ8a9QOYp1cvssSQR",
+	"Ilw/+L4tEeO6gz52miykaIefvZU7lmHfHWHSx3XcTHXRyqfFeM7qA3XNXGiprqefEdXk97kyoy+UtzgC",
+	"6r1WXqLXqFvNXVzexxR6nJjfgn0G0bVbY69qXWR4aTK5BvjjPg1ZjmT+B+3JBxjIBCGOin9oXKKabTaR",
+	"MgePj6o97yqsfCdMUMXM+yLnXDkPfrHlhIczX6cwlbZKhZF1Pt/TPfPJozWcIVykJTQ3URc+jt6cxitE",
+	"8nOfPARsWSevKiLuju44iXwsDGzGjHs9ve5UjNRE5esuAJcpMGRdNLbcbJ5FQcVWO6+6e5Z7g8NYL+87",
+	"0c8dZxZRmZSL1jfzTauIlC89qOLgtU2EI28ZZ7OHOxCi4EL6vp4YVoxd/wQ44fMiB5bs7b569Pbp87eP",
+	"X796/fIR45ZtUWhuy2VSOhvRm3Ygvct17l/K4j4D+gHjEiuyXeyw9a5QZXrfxxkUApiUE4ERX9ebrGVh",
+	"Um/f5rM2uLxLgk4QZfcbKGt1/jUIpKRTURKMwVVhuk4GNUKOYMwK0EZJNucLPOf2H+gJHlfaseGtReee",
+	"N5YVyhhxkINPW0V0x0EFZVK5P1NDbtis0tqWEuQahTrOxA4YC9H1sUSkdl0nwZ3hodBsbxxmDGRZ0fWQ",
+	"/eifbBDuKM4fwISjsiREJCmpYiy3Oo4PXom9JjgDSQdi7VMVXbHOi6pR+yekJ7bLic6lGW5f9eJrOPwn",
+	"b4PeP5fa5947+4L1REdDtaNrhexqKh9b76r37k6dNMvB9pbazrjOvEPIGXN3N4fsx06Fwi2zgruMJaZt",
+	"uSbMcb9rK3AQZDbN9uxGNXv4h/gKvSlVCz6a7eleg8v5hZ346+MJe3SW9+MJ8drv6ucGzxftd7vKvjS3",
+	"zzVQv4NcTf11ZWTj7TSzUp9bZRhdlkDORPzoy+bgnx5xfC9hDVeMo6JcUc1OypAGahsUXOo+Tc15vHZI",
+	"dXSFOq7mSRhGXQaGTmf3zze4JCrlGk4laVMpSdp5cBSWcWxvhW4uQnQji6u326iNEtkdWbuh7wandI9a",
+	"TyQFsyht+/uQeSYsPrJyz6Uyohrri2ecG7F+6dKNxJX7lWBmFZPq+MFYVjzazxRS9Pz8jY21YiaVBeFV",
+	"3cWApAvT+DMdt5YMTZ3Qq9eoo/rXHDtiycXHQiSpq9qaqhK/N9zhiuKuW3J8MNXTHee6nZJfiOp5E/4g",
+	"/vrSccda+t4y1cN7dA19cqwvprygZrp1UL086MX0MsH4SAbPKMzvHgTcsO1eJBb6mpFsjmVlzDaKldTE",
+	"R0O6qd7O9tWlNN2W5Y/Qd0FOl0oxDY4WCtVjocBY9iSrd7LHo3ilHlK9EvZJaiN+dyvutMPib14XaTrx",
+	"uGmljcd9b1p2CuEueHWab9Ftvaseb19j7QWloB5M+Y0HIXkhQzVIhhTIisjdC9M+IoELDVeYXe1HVz64",
+	"AF3/cf3q/Y2ddk12Wrb8aurFdfOO+zGpXv9xV0eDLbV0ToW+nnDDsXSiy2UyNem97VvALA2vtTbWGKLy",
+	"Gs4RKvW1mrdKdqrbETZDCUaUVuheUErGkqavn+in/Cc/rwk1QwVooTKRsgOljMVDl/3pOC9K+8nfr8tp",
+	"sxcoj/6471mte2nqj66w870LYqtHs1Y8xejS+6jkr717V1DtbcEQVaF4f7gmJICGH7PrWl8xbE8d7PXm",
+	"UjSfYl711Drpwlk/gzuNr9SDf479BJfpqu3cmFefi2df6UBcFxKfq3XD8HD4yvyDPfriI1ob53sfXZlz",
+	"Zy00ncHrMxd+u1bKbsOSb8OsUox880BmK9uO5cCPwIRixQskTryq2u9fTWIDefGaXUL8HnoTHio/aTvh",
+	"gZ0v32EsexMe2EZfjgNu3ac4PKgfCBhLGtp+bMNYVRgclGw1/77py3/pCJAbOJ6BhngsSfEMhhu3vON/",
+	"UCxXcgqaTYQ1MeWUkK/0IFfpYXDFfqCMi5Uhebq5n68HtfHQ3zVH7h3LW8vivjgBfxPr9+w5yxhvYtr1",
+	"x7hc5N8pAlvvMtXjGup131zTtT2HXalunDbX6rRp8pYrD6Q6o7QnWjqW3uuC+E5WB+U+UcL8MJLn4wTu",
+	"fquS54uP3K2/2ivlR9F87eNs0dF8yOIm5erzlgrUZcZbRh6rIcGjqocALbA1nFQWzPu79+nJlHO79h9l",
+	"oqo0yyAXJHDI5Xk8cykj1c4tm+R8ygSlfng/v1uMfPzUx8Fl48eMh0O6NBXKueZBrs39C+uchRdhGOa9",
+	"57wwkIWB4TycTTSYWWOpPmf+9V+ZD+6dbzzzcw7PtUfRSp/1WLac1q7c2+f4b49qqqDux4Zx7PwQY/Ej",
+	"nxeuVY7zMWRVEwDk3tZ9/9GfHrnks0NnPyN0VV2F+982+the+vrGrPPRdxnXlTvo124luOd7d3KjQH2W",
+	"vvllXK7UpzrZRWfmOFVdhYXFuiTXUq/V1nm537B/TXMsqzas5BpNuhTtc5a6LTmL8iAXaTyWc34y4FP4",
+	"b3e27935eoRF5BgutfjSTrLT6DNNoi/U6bhmoP7lh7F8aoMn1Se9nL+p44qsqE4H7Q/IUjorrbrM3e6i",
+	"V9gqp29+1pe5FtpsN6nOAxWJjigbF3EqBPWyjjxxkPz3Y96F3orIKkiL8P+eQ/NfYebGn0LhceNPFdWf",
+	"vjn9zwEA",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

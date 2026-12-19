@@ -20,12 +20,16 @@ type Tx struct {
 	ConsentRecord *ConsentRecordClient
 	// DisclaimerAcceptance is the client for interacting with the DisclaimerAcceptance builders.
 	DisclaimerAcceptance *DisclaimerAcceptanceClient
+	// DiseaseDeclaration is the client for interacting with the DiseaseDeclaration builders.
+	DiseaseDeclaration *DiseaseDeclarationClient
 	// DoseRecord is the client for interacting with the DoseRecord builders.
 	DoseRecord *DoseRecordClient
 	// DoseRecordDisease is the client for interacting with the DoseRecordDisease builders.
 	DoseRecordDisease *DoseRecordDiseaseClient
 	// OtpChallenge is the client for interacting with the OtpChallenge builders.
 	OtpChallenge *OtpChallengeClient
+	// PregnancyStatus is the client for interacting with the PregnancyStatus builders.
+	PregnancyStatus *PregnancyStatusClient
 	// Profile is the client for interacting with the Profile builders.
 	Profile *ProfileClient
 	// ProfileMembership is the client for interacting with the ProfileMembership builders.
@@ -166,9 +170,11 @@ func (tx *Tx) init() {
 	tx.Account = NewAccountClient(tx.config)
 	tx.ConsentRecord = NewConsentRecordClient(tx.config)
 	tx.DisclaimerAcceptance = NewDisclaimerAcceptanceClient(tx.config)
+	tx.DiseaseDeclaration = NewDiseaseDeclarationClient(tx.config)
 	tx.DoseRecord = NewDoseRecordClient(tx.config)
 	tx.DoseRecordDisease = NewDoseRecordDiseaseClient(tx.config)
 	tx.OtpChallenge = NewOtpChallengeClient(tx.config)
+	tx.PregnancyStatus = NewPregnancyStatusClient(tx.config)
 	tx.Profile = NewProfileClient(tx.config)
 	tx.ProfileMembership = NewProfileMembershipClient(tx.config)
 	tx.Session = NewSessionClient(tx.config)

@@ -36,6 +36,11 @@ func (Profile) Edges() []ent.Edge {
 		edge.From("accounts", Account.Type).
 			Ref("profiles").
 			Through("memberships", ProfileMembership.Type),
+		edge.To("pregnancy", PregnancyStatus.Type).Unique().
+			StorageKey(edge.Column("profile_id")).
+			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("declarations", DiseaseDeclaration.Type).
+			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("doses", DoseRecord.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 	}

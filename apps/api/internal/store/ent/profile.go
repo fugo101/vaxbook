@@ -9,6 +9,7 @@ import (
 
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/pregnancystatus"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profile"
 	"github.com/google/uuid"
 )
@@ -40,13 +41,17 @@ type Profile struct {
 type ProfileEdges struct {
 	// Accounts holds the value of the accounts edge.
 	Accounts []*Account `json:"accounts,omitempty"`
+	// Pregnancy holds the value of the pregnancy edge.
+	Pregnancy *PregnancyStatus `json:"pregnancy,omitempty"`
+	// Declarations holds the value of the declarations edge.
+	Declarations []*DiseaseDeclaration `json:"declarations,omitempty"`
 	// Doses holds the value of the doses edge.
 	Doses []*DoseRecord `json:"doses,omitempty"`
 	// Memberships holds the value of the memberships edge.
 	Memberships []*ProfileMembership `json:"memberships,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [3]bool
+	loadedTypes [5]bool
 }
 
 // AccountsOrErr returns the Accounts value or an error if the edge
@@ -58,10 +63,30 @@ func (e ProfileEdges) AccountsOrErr() ([]*Account, error) {
 	return nil, &NotLoadedError{edge: "accounts"}
 }
 
+// PregnancyOrErr returns the Pregnancy value or an error if the edge
+// was not loaded in eager-loading, or loaded but was not found.
+func (e ProfileEdges) PregnancyOrErr() (*PregnancyStatus, error) {
+	if e.Pregnancy != nil {
+		return e.Pregnancy, nil
+	} else if e.loadedTypes[1] {
+		return nil, &NotFoundError{label: pregnancystatus.Label}
+	}
+	return nil, &NotLoadedError{edge: "pregnancy"}
+}
+
+// DeclarationsOrErr returns the Declarations value or an error if the edge
+// was not loaded in eager-loading.
+func (e ProfileEdges) DeclarationsOrErr() ([]*DiseaseDeclaration, error) {
+	if e.loadedTypes[2] {
+		return e.Declarations, nil
+	}
+	return nil, &NotLoadedError{edge: "declarations"}
+}
+
 // DosesOrErr returns the Doses value or an error if the edge
 // was not loaded in eager-loading.
 func (e ProfileEdges) DosesOrErr() ([]*DoseRecord, error) {
-	if e.loadedTypes[1] {
+	if e.loadedTypes[3] {
 		return e.Doses, nil
 	}
 	return nil, &NotLoadedError{edge: "doses"}
@@ -70,7 +95,7 @@ func (e ProfileEdges) DosesOrErr() ([]*DoseRecord, error) {
 // MembershipsOrErr returns the Memberships value or an error if the edge
 // was not loaded in eager-loading.
 func (e ProfileEdges) MembershipsOrErr() ([]*ProfileMembership, error) {
-	if e.loadedTypes[2] {
+	if e.loadedTypes[4] {
 		return e.Memberships, nil
 	}
 	return nil, &NotLoadedError{edge: "memberships"}
@@ -162,6 +187,16 @@ func (_m *Profile) Value(name string) (ent.Value, error) {
 // QueryAccounts queries the "accounts" edge of the Profile entity.
 func (_m *Profile) QueryAccounts() *AccountQuery {
 	return NewProfileClient(_m.config).QueryAccounts(_m)
+}
+
+// QueryPregnancy queries the "pregnancy" edge of the Profile entity.
+func (_m *Profile) QueryPregnancy() *PregnancyStatusQuery {
+	return NewProfileClient(_m.config).QueryPregnancy(_m)
+}
+
+// QueryDeclarations queries the "declarations" edge of the Profile entity.
+func (_m *Profile) QueryDeclarations() *DiseaseDeclarationQuery {
+	return NewProfileClient(_m.config).QueryDeclarations(_m)
 }
 
 // QueryDoses queries the "doses" edge of the Profile entity.

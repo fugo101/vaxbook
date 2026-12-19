@@ -45,6 +45,18 @@ func (f DisclaimerAcceptanceFunc) Mutate(ctx context.Context, m ent.Mutation) (e
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DisclaimerAcceptanceMutation", m)
 }
 
+// The DiseaseDeclarationFunc type is an adapter to allow the use of ordinary
+// function as DiseaseDeclaration mutator.
+type DiseaseDeclarationFunc func(context.Context, *ent.DiseaseDeclarationMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DiseaseDeclarationFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DiseaseDeclarationMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DiseaseDeclarationMutation", m)
+}
+
 // The DoseRecordFunc type is an adapter to allow the use of ordinary
 // function as DoseRecord mutator.
 type DoseRecordFunc func(context.Context, *ent.DoseRecordMutation) (ent.Value, error)
@@ -79,6 +91,18 @@ func (f OtpChallengeFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.OtpChallengeMutation", m)
+}
+
+// The PregnancyStatusFunc type is an adapter to allow the use of ordinary
+// function as PregnancyStatus mutator.
+type PregnancyStatusFunc func(context.Context, *ent.PregnancyStatusMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PregnancyStatusFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.PregnancyStatusMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PregnancyStatusMutation", m)
 }
 
 // The ProfileFunc type is an adapter to allow the use of ordinary

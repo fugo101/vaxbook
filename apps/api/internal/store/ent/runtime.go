@@ -8,6 +8,7 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/consentrecord"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
+	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/diseasedeclaration"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecord"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecorddisease"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/otpchallenge"
@@ -67,6 +68,19 @@ func init() {
 	disclaimeracceptanceDescID := disclaimeracceptanceMixinFields0[0].Descriptor()
 	// disclaimeracceptance.DefaultID holds the default value on creation for the id field.
 	disclaimeracceptance.DefaultID = disclaimeracceptanceDescID.Default.(func() uuid.UUID)
+	diseasedeclarationMixin := schema.DiseaseDeclaration{}.Mixin()
+	diseasedeclarationMixinFields0 := diseasedeclarationMixin[0].Fields()
+	_ = diseasedeclarationMixinFields0
+	diseasedeclarationFields := schema.DiseaseDeclaration{}.Fields()
+	_ = diseasedeclarationFields
+	// diseasedeclarationDescDiseaseID is the schema descriptor for disease_id field.
+	diseasedeclarationDescDiseaseID := diseasedeclarationFields[1].Descriptor()
+	// diseasedeclaration.DiseaseIDValidator is a validator for the "disease_id" field. It is called by the builders before save.
+	diseasedeclaration.DiseaseIDValidator = diseasedeclarationDescDiseaseID.Validators[0].(func(string) error)
+	// diseasedeclarationDescID is the schema descriptor for id field.
+	diseasedeclarationDescID := diseasedeclarationMixinFields0[0].Descriptor()
+	// diseasedeclaration.DefaultID holds the default value on creation for the id field.
+	diseasedeclaration.DefaultID = diseasedeclarationDescID.Default.(func() uuid.UUID)
 	doserecordMixin := schema.DoseRecord{}.Mixin()
 	doserecordMixinFields0 := doserecordMixin[0].Fields()
 	_ = doserecordMixinFields0

@@ -23,9 +23,10 @@ func TestWrongMethodGets405WithAllow(t *testing.T) {
 		r     req
 		allow string
 	}{
-		{req{method: http.MethodPost, path: "/api/v1/me"}, "GET, HEAD"},
-		{req{method: http.MethodDelete, path: "/api/v1/me"}, "GET, HEAD"},
-		{req{method: http.MethodOptions, path: "/api/v1/me"}, "GET, HEAD"},
+		{req{method: http.MethodPost, path: "/api/v1/me"}, "DELETE, GET, HEAD"},
+		{req{method: http.MethodPut, path: "/api/v1/me"}, "DELETE, GET, HEAD"},
+		{req{method: http.MethodOptions, path: "/api/v1/me"}, "DELETE, GET, HEAD"},
+		{req{method: http.MethodDelete, path: "/api/v1/ruleset/current"}, "GET, HEAD"},
 		{req{method: http.MethodGet, path: "/api/v1/auth/logout"}, "POST"},
 		{req{method: http.MethodPut, path: "/api/v1/auth/otp"}, "POST"},
 		{req{method: http.MethodGet, path: "/api/v1/consents"}, "POST"},
@@ -339,6 +340,8 @@ func TestEveryAPIResponseIsNoStore(t *testing.T) {
 	do("unsupported content type", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{"email":"a@example.com"}`, contentType: "text/plain"}, http.StatusUnsupportedMediaType)
 	do("body too large", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{"email":"` + strings.Repeat("a", httpapi.MaxBodyBytes) + `@example.com"}`}, http.StatusRequestEntityTooLarge)
 	do("logout", req{method: http.MethodPost, path: "/api/v1/auth/logout", cookie: token}, http.StatusNoContent)
+	second, _ := h.signIn("a@example.com")
+	do("delete account", req{method: http.MethodDelete, path: "/api/v1/me", cookie: second}, http.StatusNoContent)
 	h.mailer.fail = true
 	do("server error", req{method: http.MethodPost, path: "/api/v1/auth/otp", body: `{"email":"b@example.com"}`}, http.StatusInternalServerError)
 }

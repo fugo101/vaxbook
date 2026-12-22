@@ -547,8 +547,9 @@ func TestConcurrentGrantsWriteOneRow(t *testing.T) {
 
 // TestAccountDeletionNeedsConsentRecordsGone: consent records do not cascade
 // (SAD §6.1), so deleting an account that has them fails on the foreign key;
-// once they are deleted, the account's disclaimer acceptances and sessions go
-// with it.
+// once they are deleted, the account's disclaimer acceptances, sessions and
+// profile memberships go with it. The profile itself stays: the account
+// deletion deletes it first (TestDeletingTheAccountLeavesNothing).
 func TestAccountDeletionNeedsConsentRecordsGone(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
@@ -559,6 +560,7 @@ func TestAccountDeletionNeedsConsentRecordsGone(t *testing.T) {
 	if rec := h.acceptDisclaimer(token, "1"); rec.Code != http.StatusOK {
 		t.Fatalf("accept: %d %s", rec.Code, rec.Body)
 	}
+	h.createProfile(token, child("A"))
 
 	_, err := h.db.ExecContext(t.Context(), `DELETE FROM accounts WHERE id = $1`, acc.ID)
 	var pgErr *pgconn.PgError
@@ -572,7 +574,7 @@ func TestAccountDeletionNeedsConsentRecordsGone(t *testing.T) {
 	if _, err := h.db.ExecContext(t.Context(), `DELETE FROM accounts WHERE id = $1`, acc.ID); err != nil {
 		t.Fatalf("deleting the account once its consent records are gone: %v", err)
 	}
-	for _, table := range []string{"disclaimer_acceptances", "sessions"} {
+	for _, table := range []string{"disclaimer_acceptances", "sessions", "profile_memberships"} {
 		if rows := h.rows(`SELECT account_id::text FROM ` + table); len(rows) != 0 {
 			t.Errorf("%s still has %d rows", table, len(rows))
 		}

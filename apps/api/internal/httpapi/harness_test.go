@@ -83,7 +83,7 @@ func (h *harness) useVersions(versions consent.Versions) {
 	h.profiles = profiles.New(client, h.clock, h.consent, zone)
 	handler, err := httpapi.NewHandler(httpapi.Options{
 		AppHost:  appHost,
-		Identity: identity.New(client, h.mailer, h.clock, testPepper),
+		Identity: identity.New(client, h.mailer, h.clock, testPepper, profiles.DeleteAll, consent.DeleteRecords),
 		Consent:  h.consent,
 		Profiles: h.profiles,
 		Ping:     h.db.PingContext,

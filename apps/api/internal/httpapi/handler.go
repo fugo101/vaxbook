@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -72,6 +73,12 @@ func NewHandler(o Options) (http.Handler, error) {
 			problem.Write(w, http.StatusBadRequest, "malformed request body")
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			// The account was deleted after the request was authenticated: the
+			// answer is the one its next request gets (SAD §7.4).
+			if errors.Is(err, identity.ErrAccountGone) {
+				sessionEnded(w)
+				return
+			}
 			o.Logger.ErrorContext(r.Context(), "handler error", slog.String("route", r.Pattern), slog.String("error", err.Error()))
 			problem.Write(w, http.StatusInternalServerError, "")
 		},

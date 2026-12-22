@@ -83,7 +83,7 @@ func run() error {
 	consents := consent.New(client, clock.Real{}, consent.Current(), profiles.DeleteAll)
 	handler, err := httpapi.NewHandler(httpapi.Options{
 		AppHost:  cfg.AppHost,
-		Identity: identity.New(client, mailer, clock.Real{}, cfg.OTPPepper),
+		Identity: identity.New(client, mailer, clock.Real{}, cfg.OTPPepper, profiles.DeleteAll, consent.DeleteRecords),
 		Consent:  consents,
 		Profiles: profiles.New(client, clock.Real{}, consents, zone),
 		Ping:     db.PingContext,

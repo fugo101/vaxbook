@@ -4,6 +4,9 @@
 // Sign-up and sign-in are one flow: an Account is created the first time a code
 // for its email is verified. Codes and emails are stored only as keyed HMACs;
 // sessions only as a hash of the cookie token.
+//
+// It also owns the account row: its deletion (F01.4), and the locks the writes
+// of the other modules take on it (SAD §6.1 "Write locks").
 package identity
 
 import (
@@ -48,6 +51,9 @@ var (
 	ErrInvalidCode = errors.New("identity: invalid or expired code")
 	// ErrNoSession means the token does not name a live session.
 	ErrNoSession = errors.New("identity: no session")
+	// ErrAccountGone means the account was deleted after the request was
+	// authenticated.
+	ErrAccountGone = errors.New("identity: the account no longer exists")
 )
 
 // ResendTooSoonError means a code was sent to this email less than
@@ -70,17 +76,28 @@ type Mailer interface {
 	SendOTP(ctx context.Context, email, code string) error
 }
 
+// DeleteOwned deletes, in tx, the rows another module holds for an account.
+type DeleteOwned func(ctx context.Context, tx *ent.Tx, accountID uuid.UUID) error
+
 // Service is the identity module.
 type Service struct {
-	db     *ent.Client
-	mailer Mailer
-	clock  clock.Clock
-	pepper []byte
+	db                   *ent.Client
+	mailer               Mailer
+	clock                clock.Clock
+	pepper               []byte
+	deleteProfiles       DeleteOwned
+	deleteConsentRecords DeleteOwned
 }
 
 // New returns a Service. pepper is the HMAC key for stored emails and codes.
-func New(db *ent.Client, mailer Mailer, clk clock.Clock, pepper []byte) *Service {
-	return &Service{db: db, mailer: mailer, clock: clk, pepper: pepper}
+// DeleteAccount calls deleteProfiles and deleteConsentRecords in its
+// transaction; main passes profiles.DeleteAll and consent.DeleteRecords (those
+// packages import this one, for LockAccount).
+func New(db *ent.Client, mailer Mailer, clk clock.Clock, pepper []byte, deleteProfiles, deleteConsentRecords DeleteOwned) *Service {
+	return &Service{
+		db: db, mailer: mailer, clock: clk, pepper: pepper,
+		deleteProfiles: deleteProfiles, deleteConsentRecords: deleteConsentRecords,
+	}
 }
 
 // NormalizeEmail trims and lowercases an address and checks that it is a bare
@@ -204,7 +221,9 @@ func (s *Service) VerifyOTP(ctx context.Context, rawEmail, code string) (Account
 		if err := tx.OtpChallenge.DeleteOne(c).Exec(ctx); err != nil {
 			return err
 		}
-		acc, err = tx.Account.Query().Where(account.Email(email)).Only(ctx)
+		// The share lock waits for a deletion of the account in progress, which
+		// leaves no row: the email then gets a new account.
+		acc, err = tx.Account.Query().Where(account.Email(email)).ForShare().Only(ctx)
 		if ent.IsNotFound(err) {
 			acc, err = tx.Account.Create().SetEmail(email).SetCreatedAt(now).Save(ctx)
 		}
@@ -250,6 +269,9 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 	if err != nil {
 		return Session{}, err
 	}
+	if sess.Edges.Account == nil { // deleted since the session was read
+		return Session{}, ErrNoSession
+	}
 	out := Session{Account: toAccount(sess.Edges.Account), ExpiresAt: sess.ExpiresAt}
 	if now.Sub(sess.LastSeenAt) >= SessionTouchInterval {
 		out.ExpiresAt = now.Add(SessionIdleTTL)
@@ -276,6 +298,58 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 		return nil
 	}
 	_, err := s.db.Session.Delete().Where(session.ID(id)).Exec(ctx)
+	return err
+}
+
+// DeleteAccount hard-deletes the account in one transaction (F01.4, SAD §7.4):
+// its email's pending code, its profiles, its consent records and its row;
+// sessions, disclaimer acceptances and memberships cascade. It returns
+// ErrAccountGone when another deletion came first.
+//
+// The challenge goes before the account row is locked, the order VerifyOTP
+// takes the two in, so the two cannot deadlock. It is locked before it is
+// deleted: that waits for a RequestOTP replacing it, and the DELETE, a later
+// statement, then sees the new row. A lone DELETE would skip the old row and
+// miss the new one. Its attempt counter and resend wait go with it, as they do
+// when a code is used. That gives no free retries: the deletion needs a
+// session, ends every one, and so works once per sign-in.
+func (s *Service) DeleteAccount(ctx context.Context, acc Account) error {
+	return s.withTx(ctx, func(tx *ent.Tx) error {
+		pending := otpchallenge.EmailHash(s.mac("email", acc.Email))
+		if _, err := tx.OtpChallenge.Query().Where(pending).ForUpdate().IDs(ctx); err != nil {
+			return err
+		}
+		if _, err := tx.OtpChallenge.Delete().Where(pending).Exec(ctx); err != nil {
+			return err
+		}
+		if err := LockAccount(ctx, tx, acc.ID); err != nil {
+			return err
+		}
+		if err := s.deleteProfiles(ctx, tx, acc.ID); err != nil {
+			return err
+		}
+		if err := s.deleteConsentRecords(ctx, tx, acc.ID); err != nil {
+			return err
+		}
+		return tx.Account.DeleteOneID(acc.ID).Exec(ctx)
+	})
+}
+
+// LockAccount holds the account row for update until tx ends. It returns
+// ErrAccountGone when the account has been deleted.
+func LockAccount(ctx context.Context, tx *ent.Tx, accountID uuid.UUID) error {
+	return accountGone(tx.Account.Query().Where(account.ID(accountID)).ForUpdate().OnlyID(ctx))
+}
+
+// ShareAccount is LockAccount in share mode.
+func ShareAccount(ctx context.Context, tx *ent.Tx, accountID uuid.UUID) error {
+	return accountGone(tx.Account.Query().Where(account.ID(accountID)).ForShare().OnlyID(ctx))
+}
+
+func accountGone(_ uuid.UUID, err error) error {
+	if ent.IsNotFound(err) {
+		return ErrAccountGone
+	}
 	return err
 }
 

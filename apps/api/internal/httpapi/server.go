@@ -111,6 +111,16 @@ func (s *server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	return GetMe200JSONResponse(toMe(acc, state)), nil
 }
 
+// DeleteMe deletes the account. One another request has deleted since this one
+// was authenticated is what the caller asked for, so it is a 204 too.
+func (s *server) DeleteMe(ctx context.Context, _ DeleteMeRequestObject) (DeleteMeResponseObject, error) {
+	if err := s.identity.DeleteAccount(ctx, authFrom(ctx).session.Account); err != nil && !errors.Is(err, identity.ErrAccountGone) {
+		return nil, err
+	}
+	cleared := sessionCookie("", -1)
+	return DeleteMe204Response{Headers: DeleteMe204ResponseHeaders{SetCookie: &cleared}}, nil
+}
+
 func (s *server) RecordConsent(ctx context.Context, req RecordConsentRequestObject) (RecordConsentResponseObject, error) {
 	accountID := authFrom(ctx).session.Account.ID
 	kind := consent.Kind(req.Body.Kind)

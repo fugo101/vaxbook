@@ -161,6 +161,36 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags: [me]
+      operationId: deleteMe
+      summary: Delete the account with everything it holds.
+      description: |
+        A hard delete (F01.4), at once and in one transaction: the account
+        with its email, its profiles with everything under them, its consents,
+        disclaimer acceptances and pending sign-in code, and its sessions on
+        every device. It needs no consent. Signing in again with the same
+        email opens a new, empty account.
+      security:
+        - session: []
+      parameters:
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "204":
+          description: Deleted.
+          headers:
+            Set-Cookie:
+              description: Clears the `__Host-session` cookie.
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /ruleset/current:
     get:

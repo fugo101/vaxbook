@@ -1,13 +1,13 @@
 // Package consent records an account's consents and its disclaimer
 // acceptances (SAD §4, §6.1; F01.5, F02.2, F02.3, F03.5, F08).
 //
-// Consent records are append-only: a grant or a withdrawal adds a row, and the
-// latest row of a kind, by (at, id), is the kind's state; for adultProfile, the
-// latest row of the kind and the profile. A row is written only when the state
-// or the text version changes. Every write locks the account row first, so
-// writes for one account run one at a time; the adultProfile writes of a
-// profile write run in its transaction, which holds the account row in share
-// mode and the profile.
+// Consent records are append-only until the account is deleted
+// (DeleteRecords): a grant or a withdrawal adds a row, and the latest row of a
+// kind, by (at, id), is the kind's state; for adultProfile, the latest row of
+// the kind and the profile. A row is written only when the state or the text
+// version changes. Every write locks the account row first, so writes for one
+// account run one at a time; the adultProfile writes of a profile write run in
+// its transaction, which holds the account row in share mode and the profile.
 package consent
 
 import (
@@ -21,9 +21,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/fugo101/vaxbook/apps/api/internal/identity"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/clock"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent"
-	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/consentrecord"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/disclaimeracceptance"
 )
@@ -346,6 +346,15 @@ func (s *Service) WithdrawProfile(ctx context.Context, tx *ent.Tx, accountID, pr
 	return s.withdraw(ctx, tx, accountID, AdultProfile, &profileID, s.versions.AdultProfile)
 }
 
+// DeleteRecords deletes every consent record of the account, in tx: the
+// account deletion's, which main gives identity.New (F01.4, SAD §6.1 "Hard
+// delete"). Nothing else deletes a consent record
+// (TestConsentRecordsAreAppendOnly).
+func DeleteRecords(ctx context.Context, tx *ent.Tx, accountID uuid.UUID) error {
+	_, err := tx.ConsentRecord.Delete().Where(consentrecord.AccountID(accountID)).Exec(ctx)
+	return err
+}
+
 // record writes a record that follows last (nil for the first of its kind).
 func (s *Service) record(ctx context.Context, tx *ent.Tx, accountID uuid.UUID, kind Kind, profileID *uuid.UUID, action consentrecord.Action, textVersion string, last *ent.ConsentRecord) (*ent.ConsentRecord, error) {
 	var lastAt time.Time
@@ -402,13 +411,14 @@ func toKindState(kind Kind, last *ent.ConsentRecord, current string) KindState {
 }
 
 // withAccountLock runs fn in a transaction that first locks the account row
-// (FOR UPDATE), so the consent writes of one account are serialised.
+// (FOR UPDATE), so the consent writes of one account are serialised. It returns
+// identity.ErrAccountGone when the account has been deleted.
 func (s *Service) withAccountLock(ctx context.Context, accountID uuid.UUID, fn func(*ent.Tx) error) error {
 	tx, err := s.db.Tx(ctx)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Account.Query().Where(account.ID(accountID)).ForUpdate().OnlyID(ctx); err != nil {
+	if err := identity.LockAccount(ctx, tx, accountID); err != nil {
 		_ = tx.Rollback()
 		return err
 	}

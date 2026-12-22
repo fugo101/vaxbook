@@ -5,7 +5,8 @@
 // Every write runs in one transaction that first holds the account row in share
 // mode and then checks the storeHealthData consent (consent.Has), so a
 // withdrawal in progress, which holds the row for update and deletes every
-// profile, is waited for. Every create or replacement is checked with
+// profile, is waited for. So is a deletion of the account, after which the write
+// returns identity.ErrAccountGone. Every create or replacement is checked with
 // engine.Validate on the profile as it would be stored, and refused for a
 // problem under the part it writes. Every read runs in one read-only REPEATABLE
 // READ transaction, so it sees one snapshot and takes no row lock.
@@ -25,9 +26,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/fugo101/vaxbook/apps/api/internal/consent"
+	"github.com/fugo101/vaxbook/apps/api/internal/identity"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/clock"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent"
-	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/account"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecord"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/doserecorddisease"
 	"github.com/fugo101/vaxbook/apps/api/internal/store/ent/profile"
@@ -369,10 +370,11 @@ func (s *Service) deleteProfile(ctx context.Context, tx *ent.Tx, accountID, prof
 	return tx.Profile.DeleteOneID(profileID).Exec(ctx)
 }
 
-// DeleteAll hard-deletes every profile of the account, in tx: the
-// storeHealthData withdrawal's deletion, which main gives consent.New (F01.5).
-// In the MVP the account is the sole owner of each of its profiles (F01.4).
-// Consent withdraws the adultProfile grants itself.
+// DeleteAll hard-deletes every profile of the account, in tx: the deletion of
+// a storeHealthData withdrawal (F01.5) and of the account (F01.4), which main
+// gives consent.New and identity.New. In the MVP the account is the sole owner
+// of each of its profiles (F01.4). The caller holds the account row for update,
+// and withdraws or deletes the adultProfile grants itself.
 func DeleteAll(ctx context.Context, tx *ent.Tx, accountID uuid.UUID) error {
 	_, err := tx.Profile.Delete().
 		Where(profile.HasMembershipsWith(profilemembership.AccountID(accountID))).
@@ -387,7 +389,7 @@ func DeleteAll(ctx context.Context, tx *ent.Tx, accountID uuid.UUID) error {
 func (s *Service) RecordAdultConsent(ctx context.Context, accountID, profileID uuid.UUID, grant bool, textVersion string) (consent.KindState, error) {
 	var out consent.KindState
 	err := s.inTx(ctx, func(tx *ent.Tx) error {
-		if _, err := tx.Account.Query().Where(account.ID(accountID)).ForUpdate().OnlyID(ctx); err != nil {
+		if err := identity.LockAccount(ctx, tx, accountID); err != nil {
 			return err
 		}
 		if _, err := membership(ctx, tx.Client(), accountID, profileID); err != nil {
@@ -604,7 +606,7 @@ func (s *Service) lockForDose(ctx context.Context, tx *ent.Tx, accountID, profil
 // update, so a write waits for one in progress and then sees it.
 func (s *Service) write(ctx context.Context, accountID uuid.UUID, fn func(*ent.Tx) error) error {
 	return s.inTx(ctx, func(tx *ent.Tx) error {
-		if _, err := tx.Account.Query().Where(account.ID(accountID)).ForShare().OnlyID(ctx); err != nil {
+		if err := identity.ShareAccount(ctx, tx, accountID); err != nil {
 			return err
 		}
 		ok, err := s.consent.Has(ctx, tx, accountID, consent.StoreHealthData)

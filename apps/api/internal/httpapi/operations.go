@@ -240,8 +240,7 @@ func authenticate(w http.ResponseWriter, r *http.Request, ids *identity.Service,
 	}
 	sess, err := ids.Authenticate(r.Context(), c.Value)
 	if errors.Is(err, identity.ErrNoSession) {
-		w.Header().Add("Set-Cookie", sessionCookie("", -1))
-		problem.Write(w, http.StatusUnauthorized, "sign in required")
+		sessionEnded(w)
 		return auth{}, false
 	}
 	if err != nil {
@@ -253,6 +252,13 @@ func authenticate(w http.ResponseWriter, r *http.Request, ids *identity.Service,
 		w.Header().Add("Set-Cookie", sessionCookie(c.Value, identity.SessionIdleTTL))
 	}
 	return auth{session: sess, token: c.Value}, true
+}
+
+// sessionEnded answers 401 to a cookie whose session has ended, and clears it.
+// It replaces a cookie authenticate re-issued for the same request.
+func sessionEnded(w http.ResponseWriter) {
+	w.Header().Set("Set-Cookie", sessionCookie("", -1))
+	problem.Write(w, http.StatusUnauthorized, "sign in required")
 }
 
 // validationDetail turns a kin-openapi error into a short message that names

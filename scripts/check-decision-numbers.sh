@@ -15,6 +15,8 @@ xargs -0 sh -c '
     failed=0
     for file do
         case "$file" in
+            apps/api/internal/store/ent/schema/*)
+                ;;
             *.gen.go|apps/api/internal/store/ent/*|go.sum|*/go.sum|docs/research/*|docs/decision-index.md)
                 continue
                 ;;

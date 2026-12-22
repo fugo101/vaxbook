@@ -21,10 +21,10 @@ func (ConsentRecord) Mixin() []ent.Mixin {
 func (ConsentRecord) Fields() []ent.Field {
 	return []ent.Field{
 		field.UUID("account_id", uuid.UUID{}).Immutable(),
-		// No foreign key, so a withdraw record outlives its profile (Q280).
+		// No foreign key, so a withdraw record outlives its profile.
 		field.UUID("profile_id", uuid.UUID{}).Optional().Nillable().Immutable(),
 		// ent stores an enum as varchar with no check constraint, so a new
-		// kind needs no migration (Q226).
+		// kind needs no migration.
 		field.Enum("kind").Values("storeHealthData", "emailReminders", "adultProfile").Immutable(),
 		field.String("text_version").NotEmpty().Immutable(),
 		field.Enum("action").Values("grant", "withdraw").Immutable(),
@@ -35,9 +35,9 @@ func (ConsentRecord) Fields() []ent.Field {
 func (ConsentRecord) Edges() []ent.Edge {
 	return []ent.Edge{
 		// ent's default ON DELETE NO ACTION, not CASCADE: account deletion
-		// deletes the consent records itself (SAD §6.1, Q280). The edge has
-		// no inverse on Account, so ent generates no Account builder that
-		// could move or detach a record (Q297).
+		// deletes the consent records itself (SAD §6.1). The edge has no
+		// inverse on Account, so ent generates no Account builder that could
+		// move or detach a record.
 		edge.To("account", Account.Type).
 			Field("account_id").
 			Unique().

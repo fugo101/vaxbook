@@ -29,7 +29,7 @@ func (ProfileMembership) Fields() []ent.Field {
 		// The "Me" profile (F03.2). Set on create; only guest import will
 		// change it (F01.3).
 		field.Bool("is_self").Default(false).Immutable(),
-		// Reminders for this profile (F08), on by default (Q285).
+		// Reminders for this profile (F08), on by default.
 		field.Bool("notify_enabled").Default(true),
 	}
 }

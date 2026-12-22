@@ -189,7 +189,7 @@
       "properties": {
         "status": {"enum": ["pregnant", "planning"]},
         "dueDate": {"description": "The estimated delivery date, a calendar day in Asia/Ho_Chi_Minh.", "$ref": "#/$defs/Date"},
-        "setAt": {"description": "The calendar day in Asia/Ho_Chi_Minh on which the pregnant flag was turned on. A day after today is read as today.", "$ref": "#/$defs/Date"}
+        "setAt": {"description": "The calendar day in Asia/Ho_Chi_Minh on which the pregnant flag was turned on. The look-back of LIVE_VACCINE_BEFORE_PREGNANCY counts from the earliest of this day, dueDate minus 10 months and today.", "$ref": "#/$defs/Date"}
       }
     },
     "Declaration": {

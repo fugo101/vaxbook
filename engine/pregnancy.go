@@ -32,18 +32,22 @@ const (
 )
 
 // pregnancyContext is the pregnancy flag of a validated input as the engine
-// reads it: the state at today, and the flag's dates (zero unless the
-// status is pregnant).
+// reads it: the state at today, the estimated delivery date, and the day the
+// live-vaccine look-back counts from (both zero unless the status is
+// pregnant).
 type pregnancyContext struct {
-	state          pregnancyState
-	dueDate, setAt Date
+	state   pregnancyState
+	dueDate Date
+	// lookBackFrom is the earliest of setAt, dueDate − pregnancyMonths and
+	// today (spec F05.7, issue #117).
+	lookBackFrom Date
 }
 
 // pregnancyOf decides the pregnancy state of the flag p at today (issue #18 In
-// scope 4). Validate requires dueDate and setAt with status pregnant. A setAt
-// after today is read as today (issue #62): the true day is at most today. With
-// today ≤ dueDate in the pregnant state, setAt ≤ dueDate then always holds, so
-// a dueDate before setAt needs no handling.
+// scope 4). Validate requires dueDate and setAt with status pregnant. The
+// pregnancy may have begun before the flag was turned on, as early as
+// dueDate − pregnancyMonths, so a late setAt never shortens the look-back
+// (issue #117). A setAt after today or after dueDate needs no other handling.
 func pregnancyOf(p *Pregnancy, today Date) pregnancyContext {
 	if p == nil {
 		return pregnancyContext{}
@@ -52,7 +56,8 @@ func pregnancyOf(p *Pregnancy, today Date) pregnancyContext {
 	case PregnancyPlanning:
 		return pregnancyContext{state: statePlanning}
 	case PregnancyPregnant:
-		pg := pregnancyContext{dueDate: p.DueDate, setAt: notAfter(p.SetAt, today)}
+		from := minDate(p.SetAt, p.DueDate.AddMonths(-pregnancyMonths))
+		pg := pregnancyContext{dueDate: p.DueDate, lookBackFrom: notAfter(from, today)}
 		switch {
 		case !today.After(p.DueDate):
 			pg.state = statePregnant
@@ -74,10 +79,17 @@ func (dz diseaseModel) recordOnly() bool {
 	return dz.infoOnly || dz.pregnancyInfoOnly
 }
 
-// liveLookBackMonths is how long before setAt a live dose is in the window of
-// LIVE_VACCINE_BEFORE_PREGNANCY: [setAt − 3 months, today] (spec F05.7, SAD
-// §5.1 display constants; issue #64 part 2). It is an engine constant next to
-// postpartumMonths, not a rule field (issue #18 In scope 6).
+// pregnancyMonths is the longest time from the start of a pregnancy to dueDate
+// that the look-back assumes. It equals the spec's entry window for the
+// estimated delivery date, "at most 10 calendar months ahead" (F05.7), which
+// the API checks on save.
+const pregnancyMonths = 10
+
+// liveLookBackMonths is how long before lookBackFrom a live dose is in the
+// window of LIVE_VACCINE_BEFORE_PREGNANCY: [lookBackFrom − 3 months, today]
+// (spec F05.7, SAD §5.1 display constants; issue #64 part 2). It and
+// pregnancyMonths are engine constants next to postpartumMonths, not rule
+// fields (issue #18 In scope 6).
 const liveLookBackMonths = 3
 
 // pregnancyNotes appends the notes decided before layers 1–4 to the
@@ -91,9 +103,9 @@ const liveLookBackMonths = 3
 //
 //   - LIVE_VACCINE_BEFORE_PREGNANCY, once: the profile is pregnant at today and
 //     some record with no step-1 problem is possibly live and possibly in the
-//     window [setAt − liveLookBackMonths, today]: in the months before the flag
-//     was set, or since (issue #64 part 2); a record after today is a step-1
-//     problem, so it never counts. Possibly live: its product is a live catalog
+//     window [lookBackFrom − liveLookBackMonths, today]: in the months before
+//     the pregnancy may have begun, or since (issues #64 part 2, #117); a
+//     record after today is a step-1 problem, so it never counts. Possibly live: its product is a live catalog
 //     product (any disease, retired included), or it has no catalog product
 //     (none, or a freeProduct) while some catalog product that lists the
 //     disease is live. Possibly in the window: its date range overlaps it, or
@@ -104,7 +116,7 @@ const liveLookBackMonths = 3
 func (dz diseaseModel) pregnancyNotes(a Assessment, doses []givenDose, pc profileContext, today Date, applied []string) (Assessment, []string) {
 	switch pc.preg.state {
 	case statePregnant:
-		window := Range{Lo: pc.preg.setAt.AddMonths(-liveLookBackMonths), Hi: today}
+		window := Range{Lo: pc.preg.lookBackFrom.AddMonths(-liveLookBackMonths), Hi: today}
 		if slices.ContainsFunc(doses, func(g givenDose) bool {
 			live := dz.live[g.product] || g.product == "" && dz.hasLive
 			return len(g.problems) == 0 && live && (!g.dated || g.date.Intersects(window))

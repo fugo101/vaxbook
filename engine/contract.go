@@ -82,8 +82,9 @@ type Pregnancy struct {
 	// Asia/Ho_Chi_Minh; required with PregnancyPregnant.
 	DueDate Date `json:"dueDate,omitzero"`
 	// SetAt is the calendar day in Asia/Ho_Chi_Minh on which the pregnant
-	// flag was turned on; required with PregnancyPregnant. A day after
-	// today is read as today (issue #62).
+	// flag was turned on; required with PregnancyPregnant. The look-back of
+	// LIVE_VACCINE_BEFORE_PREGNANCY counts from the earliest of this day,
+	// DueDate − 10 months and today (issue #117), so any day is accepted.
 	SetAt Date `json:"setAt,omitzero"`
 }
 

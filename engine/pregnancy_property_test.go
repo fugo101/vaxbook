@@ -67,7 +67,9 @@ func repeatedReason(a engine.Assessment) *engine.Reason {
 
 // randomPregnancy draws the pregnancy flag of TestPropertyNoLiveProductWhilePregnant
 // at today: pregnant 60%, with dueDate in [today − 4m, today + 10m] and
-// setAt in [dueDate − 10m, min(today, dueDate)]; planning 25%; absent 15%.
+// setAt in [dueDate − 14m, min(today, dueDate)], so also before dueDate −
+// 10m, where the look-back starts at the latest (issue #117); planning 25%;
+// absent 15%.
 func randomPregnancy(rng *rand.Rand, today engine.Date) *engine.Pregnancy {
 	switch n := rng.IntN(100); {
 	case n < 60:
@@ -76,7 +78,7 @@ func randomPregnancy(rng *rand.Rand, today engine.Date) *engine.Pregnancy {
 		if due.Before(hi) {
 			hi = due
 		}
-		return &engine.Pregnancy{Status: engine.PregnancyPregnant, DueDate: due, SetAt: randomDay(rng, due.AddMonths(-10), hi)}
+		return &engine.Pregnancy{Status: engine.PregnancyPregnant, DueDate: due, SetAt: randomDay(rng, due.AddMonths(-14), hi)}
 	case n < 85:
 		return &engine.Pregnancy{Status: engine.PregnancyPlanning}
 	}
@@ -271,6 +273,78 @@ func TestPropertyNoLiveProductWhilePregnant(t *testing.T) {
 		string(engine.ReasonLiveVaccineBeforePregnancy),
 		string(engine.ReasonPrePregnancy),
 	)
+}
+
+// TestPropertyLateFlagKeepsLookBack (issue #117; SAD §5.7 "Late pregnant
+// flag"): while pregnant, turning the flag on late never hides a live dose.
+// With start = min(dueDate − 10 months, today), the output has the same bytes
+// for setAt on start and for any later setAt, days after today included; and a
+// setAt earlier than start only adds LIVE_VACCINE_BEFORE_PREGNANCY, everything
+// else staying the same. It runs on every fixture whose snapshot has a live
+// product, on randomInput with dueDate in [today, today + 11 months], so that
+// dueDate − 10 months is sometimes after today.
+//
+// Counters: a late setAt whose own window (setAt, at most today, − 3 months)
+// starts after every record of a disease that has the note, so a look-back from
+// setAt alone would lose it; and an earlier setAt that adds the note.
+func TestPropertyLateFlagKeepsLookBack(t *testing.T) {
+	t.Parallel()
+	counts := map[string]int{}
+	for _, fx := range fixtures(t) {
+		if len(liveProducts(fx.snap)) == 0 {
+			continue
+		}
+		rng := rand.New(rand.NewPCG(117, uint64(len(fx.name))))
+		for range propertyRuns {
+			in := randomInput(t, rng, fx.snap)
+			due := randomDay(rng, in.Today, in.Today.AddMonths(11))
+			start := due.AddMonths(-10)
+			if start.After(in.Today) {
+				start = in.Today
+			}
+			late, early := randomDay(rng, start, in.Today.AddMonths(2)), randomDay(rng, start.AddMonths(-24), start)
+			run := func(setAt engine.Date) (engine.Output, []byte) {
+				t.Helper()
+				flagged := cloneProfileInput(in)
+				flagged.Profile.Pregnancy = &engine.Pregnancy{Status: engine.PregnancyPregnant, DueDate: due, SetAt: setAt}
+				return evaluate(t, fx.engine, fx.snap, flagged)
+			}
+			out, want := run(start)
+			if _, got := run(late); !bytes.Equal(got, want) {
+				t.Fatalf("%s: dueDate %v: setAt %v and %v differ:\n%s\n%s\n(input %+v)", fx.name, due, start, late, want, got, in)
+			}
+			outEarly, _ := run(early)
+			lateLo := late
+			if lateLo.After(in.Today) {
+				lateLo = in.Today
+			}
+			lateLo = lateLo.AddMonths(-3)
+			for i, a := range out.Assessments {
+				b := outEarly.Assessments[i]
+				has, hasEarly := hasCode(a, engine.ReasonLiveVaccineBeforePregnancy), hasCode(b, engine.ReasonLiveVaccineBeforePregnancy)
+				rest := func(a engine.Assessment) engine.Assessment {
+					a.Reasons = slices.DeleteFunc(slices.Clone(a.Reasons), func(r engine.Reason) bool { return r.Code == engine.ReasonLiveVaccineBeforePregnancy })
+					if len(a.Reasons) == 0 {
+						a.Reasons = nil
+					}
+					return a
+				}
+				if has && !hasEarly || !reflect.DeepEqual(rest(a), rest(b)) {
+					t.Fatalf("%s %s: dueDate %v: setAt %v gives\n  %+v\nand the earlier %v gives\n  %+v\n(input %+v)", fx.name, a.Disease, due, start, a, early, b, in)
+				}
+				if hasEarly && !has {
+					counts["an earlier setAt adds the note"]++
+				}
+				if has && !slices.ContainsFunc(in.Doses, func(d engine.DoseRecord) bool {
+					_, hi, dated := testPeriod(d.Date, in.Today)
+					return slices.Contains(d.Diseases, a.Disease) && (!dated || !hi.Before(lateLo))
+				}) {
+					counts["the note needs the look-back from dueDate"]++
+				}
+			}
+		}
+	}
+	requireCounters(t, counts, "an earlier setAt adds the note", "the note needs the look-back from dueDate")
 }
 
 // withoutLive returns reasons as noLiveCandidates leaves them before its

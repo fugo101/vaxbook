@@ -846,38 +846,27 @@ func TestOptionTwoMixedStages(t *testing.T) {
 		unknownAt("late", []string{"late-adult", "late-child"}, false, safest("", "late-adult", "pl", "late-child"), forgot))
 }
 
-// TestFutureDayReadAsToday (#62): a historyStatusAt, a declaration createdAt or
-// a pregnancy setAt after today is read as today. The true day is at most
-// today, so this masks at least as much as the true day would (P1). Each row's
-// output equals the output of the same input with the member set to today, and
-// shows the hand-derived fact that reading the future day as given would lose
-// (golden README, #62 goldens). The "setAt after dueDate" row is pregnant with
-// dueDate before setAt, both after today: setAt is then read as today ≤
-// dueDate, with no special handling.
+// TestFutureDayReadAsToday (#62): a historyStatusAt or a declaration createdAt
+// after today is read as today. The true day is at most today, so this masks
+// at least as much as the true day would (P1). Each row's output equals the
+// output of the same input with the member set to today, and shows the
+// hand-derived fact that reading the future day as given would lose (golden
+// README, #62 goldens). TestLiveDoseWindowStart covers a pregnancy setAt after
+// today.
 //
 // The "today − 1" rows pin the day read at exactly today, not earlier: a
-// milestone or a live dose falls on the one day that only today's reading
-// covers, so reading the member as yesterday, which masks less, would
-// change the output.
-//   - historyStatusAt and createdAt: the two history goldens with birth
-//     2025-12-19 (day), today 2026-02-20. pertussis dose 1: E = birth + 6w
-//     = 2026-01-30, Du = birth + 2m = 2026-02-19 = today − 1. Read as today,
-//     Du < 02-20 → ⚪ [NOT_ENTERED] (pending), and ⚪ [DECLARED_UNKNOWN] for
-//     the unknown declaration; read as 02-19, Du is not before it → 🟠.
-//   - setAt: the pregnancy golden with m1 given today, 2026-06-01. Read as
-//     today, the window [2026-03-01, 2026-06-01] holds m1 →
-//     LIVE_VACCINE_BEFORE_PREGNANCY; read as 05-31, the window ends before
-//     m1 and the note is lost.
+// milestone falls on the one day that only today's reading covers, so reading
+// the member as yesterday, which masks less, would change the output. They use
+// the two history goldens with birth 2025-12-19 (day), today 2026-02-20.
+// pertussis dose 1: E = birth + 6w = 2026-01-30, Du = birth + 2m = 2026-02-19 =
+// today − 1. Read as today, Du < 02-20 → ⚪ [NOT_ENTERED] (pending), and ⚪
+// [DECLARED_UNKNOWN] for the unknown declaration; read as 02-19, Du is not
+// before it → 🟠.
 func TestFutureDayReadAsToday(t *testing.T) {
 	t.Parallel()
-	hist, preg := loadEngine(t, "illustrative-history"), loadEngine(t, "illustrative-pregnancy")
+	hist := loadEngine(t, "illustrative-history")
 	golden := func(name string) func() engine.Input {
 		return func() engine.Input { return goldenInput(t, name) }
-	}
-	dueBeforeSet := func() engine.Input {
-		in := goldenInput(t, "pregnant-future-set-at-read-as-today")
-		in.Profile.Pregnancy.DueDate = mustDate(t, "2026-08-01")
-		return in
 	}
 	statusAt := func(in *engine.Input) *engine.Date { return &in.Profile.HistoryStatusAt }
 	createdAt := func(i int) func(in *engine.Input) *engine.Date {
@@ -890,44 +879,28 @@ func TestFutureDayReadAsToday(t *testing.T) {
 			return in
 		}
 	}
-	liveToday := func() engine.Input {
-		in := goldenInput(t, "pregnant-future-set-at-read-as-today")
-		in.Doses[0].Date = dayDate("2026-06-01")
-		return in
-	}
-	setAt := func(in *engine.Input) *engine.Date { return &in.Profile.Pregnancy.SetAt }
 	due := func(a engine.Assessment) bool { return a.Bucket == engine.BucketDue }
 	masked := func(code engine.ReasonCode) func(engine.Assessment) bool {
 		return func(a engine.Assessment) bool {
 			return a.Bucket == engine.BucketUnknown && len(a.Reasons) > 0 && a.Reasons[len(a.Reasons)-1].Code == code
 		}
 	}
-	liveBefore := func(a engine.Assessment) bool {
-		return slices.ContainsFunc(a.Reasons, func(r engine.Reason) bool { return r.Code == engine.ReasonLiveVaccineBeforePregnancy })
-	}
 	for _, c := range []struct {
 		name    string
-		e       *engine.Engine
 		input   func() engine.Input
 		members []func(*engine.Input) *engine.Date
 		disease string
 		fact    string
 		holds   func(engine.Assessment) bool
 	}{
-		{"historyStatusAt", hist, golden("not-entered-future-status-day-read-as-today"),
+		{"historyStatusAt", golden("not-entered-future-status-day-read-as-today"),
 			[]func(*engine.Input) *engine.Date{statusAt}, "pertussis", "🟠, not masked by NOT_ENTERED", due},
-		{"createdAt", hist, golden("declared-unknown-future-created-at-read-as-today"),
+		{"createdAt", golden("declared-unknown-future-created-at-read-as-today"),
 			[]func(*engine.Input) *engine.Date{createdAt(0), createdAt(1)}, "pertussis", "🟠, not masked by DECLARED_UNKNOWN", due},
-		{"setAt", preg, golden("pregnant-future-set-at-read-as-today"),
-			[]func(*engine.Input) *engine.Date{setAt}, "measles", "LIVE_VACCINE_BEFORE_PREGNANCY", liveBefore},
-		{"setAt after dueDate", preg, dueBeforeSet,
-			[]func(*engine.Input) *engine.Date{setAt}, "measles", "LIVE_VACCINE_BEFORE_PREGNANCY", liveBefore},
-		{"historyStatusAt, due today − 1", hist, dueYesterday("not-entered-future-status-day-read-as-today"),
+		{"historyStatusAt, due today − 1", dueYesterday("not-entered-future-status-day-read-as-today"),
 			[]func(*engine.Input) *engine.Date{statusAt}, "pertussis", "⚪ NOT_ENTERED", masked(engine.ReasonNotEntered)},
-		{"createdAt, due today − 1", hist, dueYesterday("declared-unknown-future-created-at-read-as-today"),
+		{"createdAt, due today − 1", dueYesterday("declared-unknown-future-created-at-read-as-today"),
 			[]func(*engine.Input) *engine.Date{createdAt(0), createdAt(1)}, "pertussis", "⚪ DECLARED_UNKNOWN", masked(engine.ReasonDeclaredUnknown)},
-		{"setAt, live dose today", preg, liveToday,
-			[]func(*engine.Input) *engine.Date{setAt}, "measles", "LIVE_VACCINE_BEFORE_PREGNANCY", liveBefore},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -938,10 +911,10 @@ func TestFutureDayReadAsToday(t *testing.T) {
 				}
 				*m(&asToday) = asToday.Today
 			}
-			if got := c.e.Validate(in); got != nil {
+			if got := hist.Validate(in); got != nil {
 				t.Errorf("Validate = %v, want no problem", got)
 			}
-			got, want := historyOutput(t, c.e, in), historyOutput(t, c.e, asToday)
+			got, want := historyOutput(t, hist, in), historyOutput(t, hist, asToday)
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("output\n  %+v\nwant the output with the member read as today\n  %+v", got, want)
 			}

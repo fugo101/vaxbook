@@ -77,6 +77,15 @@ func authFrom(ctx context.Context) auth {
 //     (checkBody: 413, 415, or 400 for trailing data or U+0000);
 //  3. it validates the request against the spec (400).
 func operationMiddleware(ops operations, ids *identity.Service, logger *slog.Logger) func(http.Handler) http.Handler {
+	options := &openapi3filter.Options{
+		// Authentication is done below; the cookie scheme is not re-checked by kin-openapi.
+		AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
+	}
+	// kin-openapi's own message prints the failing value with indentation, which
+	// grows with the square of its nesting: 20 KB of JSON allocated 2.8 GB
+	// (issue #129). validationDetail does not read the message. An empty string
+	// would bring the message back.
+	options.WithCustomSchemaErrorFunc(func(*openapi3.SchemaError) string { return "schema error" })
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			op, ok := ops[r.Pattern]
@@ -110,10 +119,7 @@ func operationMiddleware(ops operations, ids *identity.Service, logger *slog.Log
 				Request:    r,
 				PathParams: params,
 				Route:      op.route,
-				Options: &openapi3filter.Options{
-					// Authentication is done above; the cookie scheme is not re-checked here.
-					AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
-				},
+				Options:    options,
 			})
 			if err != nil {
 				problem.Write(w, http.StatusBadRequest, validationDetail(err))
@@ -263,7 +269,7 @@ func sessionEnded(w http.ResponseWriter) {
 
 // validationDetail turns a kin-openapi error into a short message that names
 // the failing field, by JSON pointer (RFC 6901), or the failing parameter, and
-// nothing else: kin-openapi's own message quotes the schema and the value. An
+// nothing else: kin-openapi's errors can quote the schema and the value. An
 // unknown field is named by the object that holds it, never by its key.
 func validationDetail(err error) string {
 	var reqErr *openapi3filter.RequestError

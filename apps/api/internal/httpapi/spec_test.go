@@ -3,8 +3,10 @@ package httpapi
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -43,6 +45,55 @@ func TestNULDetailStopsAtSchema(t *testing.T) {
 			}
 			if got.Detail != c.detail {
 				t.Errorf("detail %q, want %q", got.Detail, c.detail)
+			}
+		})
+	}
+}
+
+// TestDeepBodyIsRefusedCheaply: kin-openapi must not print a failing value in
+// its error message. The message grows with the square of the nesting, so 20 KB
+// allocated 2.8 GB (issue #129). It bounds the bytes allocated, not the time.
+// It is not parallel: TotalAlloc counts the whole process.
+func TestDeepBodyIsRefusedCheaply(t *testing.T) {
+	spec, err := GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops, err := indexOperations(spec, BaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := operationMiddleware(ops, nil, slog.New(slog.DiscardHandler))(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("the body passed validation")
+	}))
+	const depth = 9990 // json.Valid refuses more than 10,000 levels
+	const maxAllocated = 32 << 20
+	nested := strings.Repeat("[", depth) + strings.Repeat("]", depth)
+	for _, c := range []struct{ name, body, detail string }{
+		{"unknown member", `{"email":"a@example.com","x":` + nested + `}`, "unknown field in request body"},
+		{"known member", `{"email":` + nested + `}`, "invalid field /email"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPost, BaseURL+"/auth/otp", strings.NewReader(c.body))
+			r.Pattern = "POST " + BaseURL + "/auth/otp"
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("X-VaxBook-CSRF", "1")
+			w := httptest.NewRecorder()
+
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			h.ServeHTTP(w, r)
+			runtime.ReadMemStats(&after)
+
+			if got := after.TotalAlloc - before.TotalAlloc; got > maxAllocated {
+				t.Errorf("a %d-byte body allocated %d bytes, want at most %d", len(c.body), got, maxAllocated)
+			}
+			var got problem.Problem
+			if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+				t.Fatal(err)
+			}
+			if w.Code != http.StatusBadRequest || got.Detail != c.detail {
+				t.Errorf("status %d, detail %q, want 400, %q", w.Code, got.Detail, c.detail)
 			}
 		})
 	}

@@ -1,5 +1,19 @@
 # Single static binary on distroless, non-root (SAD §10).
 
+FROM golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS go
+WORKDIR /src
+ENV GOTOOLCHAIN=local
+COPY go.mod go.sum ./
+
+# The engine for the browser, which the web build takes in. A stage of its own,
+# so a change to the server or the web app does not build it again.
+FROM go AS wasm
+COPY engine/ engine/
+COPY ruleset/ ruleset/
+COPY scripts/build-wasm.sh scripts/
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    sh scripts/build-wasm.sh /out
+
 # The web app, which the Go build embeds.
 FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS web
 WORKDIR /src/apps/web
@@ -11,12 +25,11 @@ RUN npm install --global --allow-scripts=pnpm "$(node -p 'require("./package.jso
 RUN --mount=type=cache,target=/pnpm-store \
     pnpm install --frozen-lockfile --filter @vaxbook/web --store-dir /pnpm-store
 COPY apps/web/ ./
+COPY --from=wasm /out src/engine/build
 RUN pnpm build
 
-FROM golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS build
-WORKDIR /src
-ENV CGO_ENABLED=0 GOTOOLCHAIN=local
-COPY go.mod go.sum ./
+FROM go AS build
+ENV CGO_ENABLED=0
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY apps/ apps/
 COPY contracts/ contracts/

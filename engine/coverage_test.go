@@ -1,8 +1,10 @@
 package engine_test
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,10 +23,10 @@ import (
 // TestGoldenCoversReasonCatalog enforces "at least one golden file per
 // code" (SAD §5.7) against reasonParams as the reason catalog: every key of
 // reasonParams appears in the reasons of some golden output. It also holds
-// reasonParams to the Reason.code enum of contracts/ruleset.schema.json,
-// read as a file, so a new code with no reasonParams row and no golden
-// cannot pass (TestSchemaEnumsMatchConstants holds the enum to the
-// constants).
+// reasonParams to the codes of the Reason branches in
+// contracts/ruleset.schema.json, read as a file, so a new code with no
+// reasonParams row and no golden cannot pass
+// (TestSchemaEnumsMatchConstants holds those codes to the constants).
 func TestGoldenCoversReasonCatalog(t *testing.T) {
 	t.Parallel()
 	seen := map[engine.ReasonCode]bool{}
@@ -58,6 +60,36 @@ func TestGoldenCoversReasonCatalog(t *testing.T) {
 		}
 	}
 
+	var enum []string
+	for _, br := range schemaReasonBranches(t) {
+		for _, code := range br.Properties.Code.Enum {
+			enum = append(enum, string(code))
+		}
+	}
+	slices.Sort(enum)
+	if onlyCatalog, onlyEnum := setDiff(catalog, enum), setDiff(enum, catalog); len(onlyCatalog)+len(onlyEnum) > 0 {
+		t.Errorf("reasonParams keys differ from the schema's reason codes: only in reasonParams %v, only in the schema %v",
+			onlyCatalog, onlyEnum)
+	}
+	t.Logf("%d of %d reason codes have a golden file; the schema has %d codes",
+		len(catalog)-len(missing), len(catalog), len(enum))
+}
+
+// reasonBranch is one oneOf branch of $defs.Reason in the schema: the codes
+// that share one shape of params. Params is false for codes without any.
+type reasonBranch struct {
+	AdditionalProperties any      `json:"additionalProperties"`
+	Required             []string `json:"required"`
+	Properties           struct {
+		Code struct {
+			Enum []engine.ReasonCode `json:"enum"`
+		} `json:"code"`
+		Params jsontext.Value `json:"params"`
+	} `json:"properties"`
+}
+
+func schemaReasonBranches(t *testing.T) []reasonBranch {
+	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "contracts", "ruleset.schema.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -65,27 +97,95 @@ func TestGoldenCoversReasonCatalog(t *testing.T) {
 	var schema struct {
 		Defs struct {
 			Reason struct {
-				Properties struct {
-					Code struct {
-						Enum []string `json:"enum"`
-					} `json:"code"`
-				} `json:"properties"`
+				OneOf []reasonBranch `json:"oneOf"`
 			} `json:"Reason"`
 		} `json:"$defs"`
 	}
 	if err := json.Unmarshal(b, &schema); err != nil {
 		t.Fatalf("decode ruleset.schema.json: %v", err)
 	}
-	enum := slices.Sorted(slices.Values(schema.Defs.Reason.Properties.Code.Enum))
-	if len(enum) == 0 {
-		t.Fatal("ruleset.schema.json: no $defs.Reason.properties.code.enum")
+	if len(schema.Defs.Reason.OneOf) == 0 {
+		t.Fatal("ruleset.schema.json: no $defs.Reason.oneOf")
 	}
-	if onlyCatalog, onlyEnum := setDiff(catalog, enum), setDiff(enum, catalog); len(onlyCatalog)+len(onlyEnum) > 0 {
-		t.Errorf("reasonParams keys differ from the schema's Reason.code enum: only in reasonParams %v, only in the schema %v",
-			onlyCatalog, onlyEnum)
+	return schema.Defs.Reason.OneOf
+}
+
+// TestSchemaReasonParams holds the params of every code in the schema to
+// reasonParams and optionalParams, in both directions (issue #140). The web
+// app's types are generated from the schema, so a wrong branch there would let
+// a page read a param that its code never has.
+func TestSchemaReasonParams(t *testing.T) {
+	t.Parallel()
+	// shape is "always a, b; optional c", which compares and prints as one value.
+	shape := func(always, optional []string) string {
+		slices.Sort(always)
+		slices.Sort(optional)
+		return fmt.Sprintf("always %v, optional %v", always, optional)
 	}
-	t.Logf("%d of %d reason codes have a golden file; the schema enum has %d codes",
-		len(catalog)-len(missing), len(catalog), len(enum))
+	got := map[engine.ReasonCode]string{}
+	for _, br := range schemaReasonBranches(t) {
+		codes := br.Properties.Code.Enum
+		if br.AdditionalProperties != false {
+			t.Errorf("branch %v: the reason allows additional properties", codes)
+		}
+		var always, optional []string
+		if string(br.Properties.Params) != "false" {
+			var params struct {
+				AdditionalProperties any      `json:"additionalProperties"`
+				Required             []string `json:"required"`
+				Properties           map[string]struct {
+					Ref string `json:"$ref"`
+				} `json:"properties"`
+			}
+			if err := json.Unmarshal(br.Properties.Params, &params); err != nil {
+				t.Fatalf("branch %v: decode params: %v", codes, err)
+			}
+			if params.AdditionalProperties != false {
+				t.Errorf("branch %v: params allow additional properties", codes)
+			}
+			// The engine omits empty params (omitzero).
+			if len(params.Required) == 0 {
+				t.Errorf("branch %v: params have no required member, so {} is valid", codes)
+			}
+			for name, m := range params.Properties {
+				// The member's type stays in one place, $defs.ReasonParams.
+				if want := "#/$defs/ReasonParams/properties/" + name; m.Ref != want {
+					t.Errorf("branch %v: param %s has $ref %q, want %q", codes, name, m.Ref, want)
+				}
+				if slices.Contains(br.Required, "params") && slices.Contains(params.Required, name) {
+					always = append(always, name)
+				} else {
+					optional = append(optional, name)
+				}
+			}
+			for _, name := range params.Required {
+				if _, ok := params.Properties[name]; !ok {
+					t.Errorf("branch %v: params require %s, which is not one of their properties", codes, name)
+				}
+			}
+		}
+		for _, code := range codes {
+			if _, ok := got[code]; ok {
+				t.Errorf("%s is in two branches of $defs.Reason", code)
+			}
+			got[code] = shape(always, optional)
+		}
+	}
+	want := map[engine.ReasonCode]string{}
+	for code, always := range reasonParams {
+		var optional []string
+		if m, ok := optionalParams[code]; ok {
+			optional = []string{m}
+		}
+		want[code] = shape(slices.Clone(always), optional)
+	}
+	codes := maps.Clone(want)
+	maps.Copy(codes, got)
+	for _, code := range slices.Sorted(maps.Keys(codes)) {
+		if got[code] != want[code] {
+			t.Errorf("%s: the schema has %q, reasonParams %q", code, got[code], want[code])
+		}
+	}
 }
 
 // setDiff returns the elements of a that are not in b.

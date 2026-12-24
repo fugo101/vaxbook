@@ -13,7 +13,7 @@ task gen                      # regenerate code from contracts/ and the ent sche
 task build                    # the web app, then dist/vaxbook with it embedded
 task migrate:diff NAME=foo    # write a goose migration for ent schema changes
 task gen:check                # what CI runs: generated code and migrations are up to date
-task bench                    # engine benchmark and WASM sizes, native and js/wasm; needs Node and brotli (not run in CI)
+task bench                    # engine benchmark, native and js/wasm, then its size and start in Chromium; needs what task e2e needs (not run in CI)
 task docker:smoke             # build the image and run CI's image smoke test on it against a throwaway Postgres
 
 cp .env.example .env.dev      # then edit; never commit real values
@@ -24,12 +24,15 @@ task run                      # starts compose.dev.yaml Postgres and the server 
 
 The web app is in `apps/web` (React, Vite, TypeScript). The binary embeds its build, so `task run` serves the app as of the last `task web:build`, and without one it serves the API only.
 
+`src/engine` runs the recommendation engine in the browser. `task build:wasm` builds it from `engine/` with Go into `src/engine/build`, which is not committed; `web:dev`, `web:build` and `e2e` run it for you. The web build makes the engine's brotli copy, which takes about 10 seconds, and fails when that copy is over the size budget (SAD §5.5).
+
 ```sh
 task web:dev                  # Vite dev server with /api and /rules proxied to `task run` on :8080
 task web:gen                  # TypeScript types from contracts/, committed in src/contracts
 task web:lint                 # type check, oxlint and oxfmt --check (pnpm format rewrites)
 task web:test                 # Vitest
 task e2e:browsers             # once: the Playwright browsers
+task build:wasm               # the engine for the browser, after a change to engine/ or ruleset/ while web:dev runs
 task e2e                      # build the binary and run Playwright against it and a throwaway Postgres
 ```
 

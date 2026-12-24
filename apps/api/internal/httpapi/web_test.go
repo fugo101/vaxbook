@@ -3,15 +3,18 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/fugo101/vaxbook/apps/api/internal/httpapi"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/config"
@@ -19,11 +22,19 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/rulesource"
 )
 
-// The tests in this file pin how the app host serves the web build (issue
-// #134).
+// The tests in this file pin how the app host serves the web build (issues #134
+// and #140).
 
-const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
+const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; " +
 	"connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// The engine as the web build has it, and its stand-in brotli copy: the server
+// sends the copy as it is.
+const (
+	enginePath = "/assets/engine-abc123.wasm"
+	engineWASM = "\x00asm\x01\x00\x00\x00plain"
+	engineBr   = "brotli"
+)
 
 const indexPage = `<!doctype html><script type="module" src="/assets/index-abc123.js"></script>`
 
@@ -31,15 +42,17 @@ const indexPage = `<!doctype html><script type="module" src="/assets/index-abc12
 func webBuild() fstest.MapFS {
 	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
 	return fstest.MapFS{
-		".gitkeep":                 file(""),
-		".vite/manifest.json":      file("{}"),
-		"index.html":               file(indexPage),
-		"favicon.svg":              file(`<svg xmlns="http://www.w3.org/2000/svg"/>`),
-		"assets/index-abc123.js":   file("export {}"),
-		"assets/index-abc123.css":  file("body{}"),
-		"assets/font-abc123.woff2": file("wOF2\x00\x01\x00\x00font"),
-		"assets/.secret":           file("secret"),
-		"assets/sub/a-abc123.js":   file("export {}"),
+		".gitkeep":                     file(""),
+		".vite/manifest.json":          file("{}"),
+		"index.html":                   file(indexPage),
+		"favicon.svg":                  file(`<svg xmlns="http://www.w3.org/2000/svg"/>`),
+		"assets/index-abc123.js":       file("export {}"),
+		"assets/index-abc123.css":      file("body{}"),
+		"assets/font-abc123.woff2":     file("wOF2\x00\x01\x00\x00font"),
+		"assets/.secret":               file("secret"),
+		"assets/engine-abc123.wasm":    file(engineWASM),
+		"assets/engine-abc123.wasm.br": file(engineBr),
+		"assets/sub/a-abc123.js":       file("export {}"),
 	}
 }
 
@@ -107,6 +120,7 @@ func requireFile(t *testing.T, rec *httptest.ResponseRecorder, method, body, con
 const (
 	htmlType = "text/html; charset=utf-8"
 	jsType   = "text/javascript; charset=utf-8"
+	wasmType = "application/wasm"
 )
 
 func TestWebServesTheBuild(t *testing.T) {
@@ -121,6 +135,7 @@ func TestWebServesTheBuild(t *testing.T) {
 		{"/assets/index-abc123.css", "assets/index-abc123.css", "text/css; charset=utf-8", immutable},
 		{"/assets/font-abc123.woff2", "assets/font-abc123.woff2", "font/woff2", immutable},
 		{"/assets/sub/a-abc123.js?v=1", "assets/sub/a-abc123.js", jsType, immutable},
+		{enginePath, "assets/engine-abc123.wasm", wasmType, immutable},
 	}
 	for _, c := range cases {
 		for _, m := range []string{http.MethodGet, http.MethodHead} {
@@ -156,6 +171,7 @@ func TestWebMissingAssetIs404(t *testing.T) {
 	for _, p := range []string{
 		"/assets/", "/assets/index-old.js", "/assets/sub", "/assets/sub/", "/assets/.secret",
 		"/assets/index-abc123.js/", "/assets/%2e%2e/index.html",
+		enginePath + ".br", // the brotli copy has no URL of its own
 	} {
 		for _, m := range []string{http.MethodGet, http.MethodHead} {
 			t.Run(m+" "+p, func(t *testing.T) {
@@ -166,6 +182,131 @@ func TestWebMissingAssetIs404(t *testing.T) {
 				}
 				requireWebHeaders(t, rec)
 			})
+		}
+	}
+}
+
+// TestWebServesTheBrotliCopy: a client that accepts brotli gets the copy made
+// at build time, any other gets the plain file, and a shared cache is told what
+// the answer depends on.
+func TestWebServesTheBrotliCopy(t *testing.T) {
+	t.Parallel()
+	h := newWebHarness(t, webBuild())
+	cases := []struct {
+		accept []string // the Accept-Encoding lines
+		br     bool
+	}{
+		{nil, false},
+		{[]string{""}, false},
+		{[]string{"identity"}, false},
+		{[]string{"gzip, deflate"}, false},
+		{[]string{"gzip, deflate, br, zstd"}, true},
+		{[]string{"BR"}, true},
+		{[]string{"gzip", "br"}, true},
+		{[]string{"br;q=0.1, gzip;q=1.0"}, true},
+		{[]string{"br ; Q=1"}, true},
+		{[]string{"br;q=0"}, false},
+		{[]string{"br;q=0.000, gzip"}, false},
+		{[]string{"br;q=nonsense"}, false},
+		{[]string{"*"}, true},
+		{[]string{"*;q=0"}, false},
+		{[]string{"*, br;q=0"}, false},
+		{[]string{"br, *;q=0"}, true},
+		{[]string{"brotli, xbr"}, false},
+	}
+	for _, c := range cases {
+		for _, m := range []string{http.MethodGet, http.MethodHead} {
+			t.Run(m+" "+strings.Join(c.accept, "|"), func(t *testing.T) {
+				rec := h.do(req{method: m, path: enginePath, header: http.Header{"Accept-Encoding": c.accept}})
+				body, encoding := engineWASM, ""
+				if c.br {
+					body, encoding = engineBr, "br"
+				}
+				requireFile(t, rec, m, body, wasmType, immutable)
+				got := rec.Result().Header
+				for name, want := range map[string]string{
+					"Content-Encoding": encoding,
+					"Content-Length":   strconv.Itoa(len(body)),
+					"Vary":             "Accept-Encoding",
+				} {
+					if got.Get(name) != want {
+						t.Errorf("%s = %q, want %q", name, got.Get(name), want)
+					}
+				}
+			})
+		}
+	}
+	// A file without a copy is the same for everyone.
+	rec := h.do(req{method: http.MethodGet, path: "/assets/index-abc123.js", header: http.Header{"Accept-Encoding": {"br"}}})
+	requireFile(t, rec, http.MethodGet, "export {}", jsType, immutable)
+	for _, name := range []string{"Content-Encoding", "Vary"} {
+		if got := rec.Result().Header.Get(name); got != "" {
+			t.Errorf("no brotli copy: %s = %q, want none", name, got)
+		}
+	}
+}
+
+// deadlineRecorder records the write deadline that a handler sets.
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+}
+
+func (r *deadlineRecorder) SetWriteDeadline(t time.Time) error {
+	r.deadline = t
+	return nil
+}
+
+// TestWebAssetsMayTakeLonger: the web app waits 3 minutes for the engine, so the
+// server must not cut it off before that. Everything else keeps the server's
+// own limit.
+func TestWebAssetsMayTakeLonger(t *testing.T) {
+	t.Parallel()
+	h := newWebHarness(t, webBuild())
+	for path, longer := range map[string]bool{enginePath: true, "/": false, "/api/v1/ruleset/current": false} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		r.Host = appHost
+		rec := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+		start := time.Now()
+		h.h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET %s = %d, want 200", path, rec.Code)
+		}
+		if got := rec.deadline.After(start.Add(3 * time.Minute)); got != longer {
+			t.Errorf("GET %s: write deadline %v, want one past 3 minutes: %t", path, rec.deadline, longer)
+		}
+	}
+}
+
+// TestWebRangeOfTheBrotliCopy: a range counts the bytes that are sent, which
+// for the copy are the compressed ones (RFC 9110, section 14).
+func TestWebRangeOfTheBrotliCopy(t *testing.T) {
+	t.Parallel()
+	h := newWebHarness(t, webBuild())
+	for accept, content := range map[string]string{"br": engineBr, "identity": engineWASM} {
+		get := func(ranges string) *httptest.ResponseRecorder {
+			return h.do(req{method: http.MethodGet, path: enginePath, header: http.Header{
+				"Accept-Encoding": {accept}, "Range": {ranges},
+			}})
+		}
+		rec := get("bytes=1-3")
+		if rec.Code != http.StatusPartialContent || rec.Body.String() != content[1:4] {
+			t.Errorf("%s: %d %q, want 206 %q", accept, rec.Code, rec.Body, content[1:4])
+		}
+		header := rec.Result().Header
+		if got, want := header.Get("Content-Range"), fmt.Sprintf("bytes 1-3/%d", len(content)); got != want {
+			t.Errorf("%s: Content-Range = %q, want %q", accept, got, want)
+		}
+		if got := header.Get("Content-Length"); got != "3" {
+			t.Errorf("%s: Content-Length = %q, want 3", accept, got)
+		}
+		rec = get("bytes=1000-")
+		header = rec.Result().Header
+		if rec.Code != http.StatusRequestedRangeNotSatisfiable || header.Get("Content-Encoding") != "" {
+			t.Errorf("%s: %d with Content-Encoding %q, want a plain 416", accept, rec.Code, header.Get("Content-Encoding"))
+		}
+		if got := header.Get("Content-Length"); got != "" && got != strconv.Itoa(rec.Body.Len()) {
+			t.Errorf("%s: 416 with Content-Length %q for %d bytes", accept, got, rec.Body.Len())
 		}
 	}
 }

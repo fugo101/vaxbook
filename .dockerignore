@@ -5,15 +5,17 @@
 !contracts/
 !engine/
 !ruleset/
+!scripts/build-wasm.sh
 apps/**/*_test.go
 engine/**/*_test.go
 ruleset/**/*_test.go
 engine/testdata/
 ruleset/testdata/
-# The image installs and builds the web app itself.
+# The image builds the engine for the browser and the web app itself.
+apps/web/src/engine/build/
 **/node_modules/
 apps/web/dist/
 apps/web/e2e/
 apps/web/test/
 apps/web/test-results/
-apps/web/playwright.config.ts
+apps/web/playwright*.config.ts

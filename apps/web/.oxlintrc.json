@@ -4,5 +4,5 @@
   "categories": { "correctness": "error", "suspicious": "error" },
   "options": { "typeAware": true },
   "rules": { "react/react-in-jsx-scope": "off", "import/no-unassigned-import": "off" },
-  "ignorePatterns": ["dist", "src/contracts/*.gen.ts"]
+  "ignorePatterns": ["dist", "src/contracts/*.gen.ts", "src/engine/build"]
 }

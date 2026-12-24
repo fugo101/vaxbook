@@ -332,8 +332,8 @@ func TestCompareGolden(t *testing.T) {
 // reasonParams lists the params members each reason code carries, all of
 // them required (SAD §5.4), except variant, the one optional member, which
 // NOT_ENTERED and FORGOT_CHILDHOOD carry only for the adult quick button
-// (optionalParams, issue #16). The schema does not tie params to codes yet,
-// so this table checks every reason of the goldens and the property tests.
+// (optionalParams, issue #16). This table checks every reason of the goldens
+// and the property tests, and TestSchemaReasonParams holds the schema to it.
 var reasonParams = map[engine.ReasonCode][]string{
 	engine.ReasonInvalidDate:                  {"dose"},
 	engine.ReasonOutOfRange:                   {"dose"},

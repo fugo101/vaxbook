@@ -1,28 +1,7 @@
-import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { expectAccessible, expectNoSidewaysScroll, open, test } from "./checks";
 
 // The acceptance criteria of issue #134, against the real binary and its CSP.
-
-// Every test watches its page: no console error, no CSP violation, no request
-// that leaves the app's origin.
-const test = base.extend<{ cleanPage: void }>({
-  cleanPage: [
-    async ({ page, baseURL }, provide) => {
-      const problems: string[] = [];
-      page.on("console", (message) => {
-        // A CSP violation is a console error in every browser.
-        if (message.type() === "error") problems.push(`console: ${message.text()}`);
-      });
-      page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
-      page.on("request", (request) => {
-        if (new URL(request.url()).origin !== baseURL) problems.push(`request: ${request.url()}`);
-      });
-      await provide();
-      expect(problems).toEqual([]);
-    },
-    { auto: true },
-  ],
-});
 
 const tagline =
   "Lưu lịch sử tiêm chủng của bạn và người thân, và xem nên cân nhắc tiêm gì tiếp theo.";
@@ -33,13 +12,6 @@ const pages = [
   { name: "home", path: "/", heading: "VaxBook" },
   { name: "not-found", path: "/khong-co-trang-nay", heading: "Không tìm thấy trang" },
 ];
-
-/** Opens path and waits for the app and its font, so checks see the final layout. */
-async function open(page: Page, path: string, heading: string) {
-  await page.goto(path);
-  await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-}
 
 test("the home page says what VaxBook is and that it is not medical advice", async ({ page }) => {
   await open(page, "/", "VaxBook");
@@ -64,29 +36,6 @@ test("an unknown path loaded directly gets the not-found page, which leads home"
   await page.getByRole("link", { name: "Về trang chủ" }).click();
   await expect(page.getByText(tagline)).toBeVisible();
 });
-
-/** Fails on a WCAG 2.2 AA violation, and on a result axe leaves to a person (ACCESSIBILITY.md). */
-async function expectAccessible(page: Page) {
-  const results = await new AxeBuilder({ page })
-    // One options() call: it replaces what withTags() would set. axe leaves
-    // target-size off unless it is turned on.
-    .options({
-      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
-      rules: { "target-size": { enabled: true } },
-    })
-    .analyze();
-  expect(results.violations).toEqual([]);
-  expect(results.incomplete).toEqual([]);
-  return results;
-}
-
-/** The chromium-320 project makes this the 320 CSS pixel check (WCAG 1.4.10). */
-async function expectNoSidewaysScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-}
 
 for (const { name, path, heading } of pages) {
   test(`axe finds no WCAG 2.2 AA violation on the ${name} page`, async ({ page }) => {

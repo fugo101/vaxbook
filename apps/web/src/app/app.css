@@ -82,6 +82,16 @@
   }
 }
 
+@layer components {
+  /* A text box or a select. The border has 3:1 contrast, which --border has not. */
+  .field {
+    @apply min-h-12 rounded-xl border-2 border-muted-foreground bg-background px-3 py-2;
+    &[aria-invalid="true"] {
+      @apply border-4 border-foreground px-2.5;
+    }
+  }
+}
+
 /*
  * The messages in index.html for an old browser or one without JavaScript. Plain
  * CSS outside any layer, because an old browser drops whole @layer blocks.

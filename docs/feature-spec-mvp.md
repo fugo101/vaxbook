@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 1.9 |
+| **Version** | 1.10 |
 | **Date** | 2026-12-24 |
-| **Status** | Feature stage finalized (2 review rounds, Appendix A). v1.1: adjusted per SAD (see Appendix B). v1.2: engine semantics settled (Appendix C). v1.3: engine clarifications and post-S8 issues #53, #56, #62, #63, #64 (Appendix D). v1.4: engine fixes #46 and #61 (Appendix E). v1.5: engine fixes and profile consent (Appendix F), the adult-age reading of F03.5, and decision numbers frozen (#115). v1.6 adds disease declarations and pregnancy status to the account API (Appendix G, #120). v1.7: turning the pregnant flag on late no longer shortens the live-vaccine look-back (Appendix H, #117). v1.8: what "Tải dữ liệu của tôi" ("Download my data") gives (Appendix I, #131). v1.9: the home page, the light theme and the browser floor (Appendix J, #134) |
+| **Status** | Feature stage finalized (2 review rounds, Appendix A). v1.1: adjusted per SAD (see Appendix B). v1.2: engine semantics settled (Appendix C). v1.3: engine clarifications and post-S8 issues #53, #56, #62, #63, #64 (Appendix D). v1.4: engine fixes #46 and #61 (Appendix E). v1.5: engine fixes and profile consent (Appendix F), the adult-age reading of F03.5, and decision numbers frozen (#115). v1.6 adds disease declarations and pregnancy status to the account API (Appendix G, #120). v1.7: turning the pregnant flag on late no longer shortens the live-vaccine look-back (Appendix H, #117). v1.8: what "Tải dữ liệu của tôi" ("Download my data") gives (Appendix I, #131). v1.9: the home page, the light theme and the browser floor (Appendix J, #134). v1.10: guest profiles on the device (Appendix K, #144) |
 | **Related documents** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 | **Vietnamese version** | [`feature-spec-mvp.vi.md`](feature-spec-mvp.vi.md) (reference copy; this English file prevails) |
 
@@ -113,6 +113,13 @@ Items covered in §6 are pre-designed so they are easy to add; the remaining ite
 - Guest data is **stored only in the browser**; guests do not receive reminder emails and have no notification center (banner only).
 - Show clearly: "Dữ liệu chỉ lưu trên thiết bị này, có thể mất nếu xoá dữ liệu trình duyệt. Trình duyệt có thể tự xoá nếu lâu không mở hoặc khi dùng chế độ ẩn danh; người khác dùng chung thiết bị có thể xem được." ("Data is stored only on this device and may be lost if browser data is cleared. The browser may clear it automatically if it is not opened for a long time or when using incognito mode; other people sharing the device can see it.")
 - Guest settings always have a **"Xoá toàn bộ dữ liệu trên thiết bị này"** ("Delete all data on this device") button (with confirmation).
+- The notice above is always visible on step 1 (F02) and on the list of profiles (F03.4). It has no close button.
+- Until the app has a settings page, the delete-all button is on the list of profiles. The confirmation asks "Xoá toàn bộ dữ liệu trên thiết bị này?" ("Delete all data on this device?") and says "Mọi hồ sơ và lịch sử tiêm trên thiết bị này sẽ bị xoá và không khôi phục được." ("Every profile and vaccination history on this device will be deleted and cannot be restored."), with the buttons "Xoá toàn bộ" ("Delete all") and "Huỷ" ("Cancel"). Afterwards nothing is left on the device, and the home page opens and says "Đã xoá toàn bộ dữ liệu trên thiết bị này." ("All data on this device was deleted.")
+- The app says that something was saved or deleted only when it was. When the data on the device cannot be written or read:
+  - A failed save keeps what was typed: "Chưa lưu được. Nội dung bạn nhập vẫn còn trên trang này. Hãy thử lại." ("Not saved. What you typed is still on this page. Try again.") A failed deletion says in its dialog "Chưa xoá được. Hãy thử lại." ("Not deleted. Try again.")
+  - A failed read shows a page "Không đọc được dữ liệu trên thiết bị này" ("The data on this device cannot be read") with the button "Thử lại" ("Try again"). The home page still opens.
+  - After a newer version of VaxBook has opened the data in another tab: "VaxBook đã có bản mới. Hãy tải lại trang để tiếp tục." ("VaxBook has a new version. Reload the page to continue.") A form puts "Chưa lưu được." ("Not saved.") or, in a delete dialog, "Chưa xoá được." ("Not deleted.") before it, and the profile form adds "Nội dung bạn nhập trên trang này sẽ mất khi tải lại." ("What you typed on this page will be lost when you reload.") A page that cannot read the data has the button "Tải lại trang" ("Reload the page"). The app never reloads by itself, so what was typed stays on the page until the user reloads.
+- No page changes by itself because of another tab: the next page opened shows the change.
 
 **F01.3 Transfer guest data to an account**
 When a guest signs up / signs in and the browser still has guest data:
@@ -133,6 +140,8 @@ When a guest signs up / signs in and the browser still has guest data:
 - System logs store only internal identifiers, not emails or nicknames.
 - **The beta phase has no backups** (SAD, ADR-0007): deleted data is gone immediately; on the other hand, a server incident can cause data loss. The "Về dữ liệu" ("About the data") page states this clearly and recommends using "Tải dữ liệu của tôi" ("Download my data") (F01.7) regularly. Once backups exist (a pre-launch condition, before public launch), this page states how long deleted data still remains in backups.
 - Both actions require re-confirmation; after deletion, data cannot be restored. The confirmation dialog has a **"Tải về trước"** ("Download first") button (F01.7).
+- For a guest, the confirmation for one profile asks "Xoá hồ sơ “Bé Na”?" ("Delete the profile “Bé Na”?") and says "Toàn bộ lịch sử tiêm của hồ sơ này sẽ bị xoá và không khôi phục được." ("All vaccination history of this profile will be deleted and cannot be restored."), with the buttons "Xoá hồ sơ" ("Delete profile") and "Huỷ" ("Cancel"). Afterwards: "Đã xoá hồ sơ “Bé Na”." ("Profile “Bé Na” was deleted.") In both delete dialogs of a guest, "Huỷ" or the Esc key changes nothing. A double click on the button that opens the dialog does not confirm it. A deleted profile does not come back when a form that was still open for it is saved: the form stays and says "Chưa lưu được vì hồ sơ này đã bị xoá." ("Not saved, because this profile was deleted.")
+- The guest dialogs get "Tải về trước" ("Download first") together with the data file (F01.7). The guest web is not offered to real users before that.
 
 **F01.5 Withdraw "Lưu dữ liệu tiêm chủng" ("Save vaccination data") consent**
 - Withdrawing consent → deletes all profiles and vaccination history on the server (as in F01.4), **keeps the account** (only the email and settings remain).
@@ -152,13 +161,17 @@ When a guest signs up / signs in and the browser still has guest data:
 
 ### F02 — Getting started (onboarding)
 
-**Home page.** It shows the name VaxBook, "Lưu lịch sử tiêm chủng của bạn và người thân, và xem nên cân nhắc tiêm gì tiếp theo." ("Store the vaccination history of you and your family, and see what to consider getting next.") and "Thông tin chỉ để tham khảo, không thay thế tư vấn của bác sĩ." ("The information is for reference only and does not replace a doctor's advice.") It has no buttons until guest profiles exist; they add the start button, which leads to step 1.
+**Home page.** It shows the name VaxBook, "Lưu lịch sử tiêm chủng của bạn và người thân, và xem nên cân nhắc tiêm gì tiếp theo." ("Store the vaccination history of you and your family, and see what to consider getting next.") and "Thông tin chỉ để tham khảo, không thay thế tư vấn của bác sĩ." ("The information is for reference only and does not replace a doctor's advice.") Its button "Bắt đầu" ("Start") leads to step 1, or to the list of profiles (F03.4) when the device already has a profile. The home page opens also when the data on the device cannot be read.
 
 1. **"Bạn muốn theo dõi lịch tiêm cho ai?"** ("Who do you want to track vaccinations for?") — multi-select: `Bản thân` ("Myself") / `Người thân (con, bố mẹ…)` ("Family members (children, parents…)").
    - The choice only determines **the next profile-creation step**; it does not create any "mode" (see F03.4).
+   - At least one choice is needed; with none, "Hãy chọn ít nhất một mục." ("Choose at least one.") shows and the step stays. The button is "Tiếp tục" ("Continue").
+   - Both choices → the "Me" profile form, then the family member form. One choice → that form only. When a "Me" profile already exists, its form is skipped.
+   - The answer is not stored.
 2. **Disclaimer** — the user must tick *"Tôi hiểu thông tin chỉ để tham khảo, không thay thế tư vấn của bác sĩ"* ("I understand the information is for reference only and does not replace a doctor's advice") before viewing personal recommendations. Applies to guests too.
    - The public version of the age schedule table (F06) and the catalog (F07) **do not require the tick**; the personalized version of F06 and the recommendations page are shown only after the tick.
    - The disclaimer text has a **version number**; when the version changes, the user (including guests) must tick again before viewing recommendations.
+   - The tick is asked before personal recommendations, not before profiles: profiles (F03) and history (F04) can be entered before it.
 3. **Data processing consent** (only with an account) — each item separate, not pre-ticked:
    - Save vaccination data (required to save on the account). The text states clearly that **this is health information (sensitive data)**, and for child profiles: *"Tôi là cha mẹ / người giám hộ của trẻ em mà tôi tạo hồ sơ"* ("I am the parent / guardian of the children I create profiles for").
    - Receive reminder emails (optional).
@@ -176,9 +189,20 @@ When a guest signs up / signs in and the browser still has guest data:
 | Pregnancy flag | No | See F05.7 |
 | History status | Yes | See F03.6 (the option "Không nhớ lịch sử thời nhỏ" ("I don't remember my childhood history") → F04.5) |
 
+- **Birth date.** It is chosen as "Đủ ngày, tháng, năm" ("Full date"), "Chỉ tháng và năm" ("Month and year only"), "Chỉ năm" ("Year only") or "Không nhập" ("Not entered"), and typed. Changing the choice and back keeps what was typed, and a box that is not shown is not checked. A day or month may be typed without a leading zero. The boxes have the hint "Năm gồm 4 chữ số." ("The year has 4 digits.")
+- **Refused birth dates:** a day that does not exist, a year outside 1900 to 2199, and a date wholly after today (the current month and the current year are accepted). "Today" is the date in Vietnam.
+- **Errors.** A refused save keeps every typed value and says in text what to do:
+  - an empty nickname, or one of spaces only: "Hãy nhập biệt danh." ("Enter a nickname.")
+  - an empty or half-filled date: "Hãy nhập ngày sinh, hoặc chọn “Không nhập”." ("Enter the date of birth, or choose “Not entered”.")
+  - a day that does not exist: "Ngày này không có thật. Hãy kiểm tra lại, hoặc chọn mức ít chi tiết hơn." ("This date does not exist. Check it, or choose a less detailed level.")
+  - a year that does not have 4 digits, or is before 1900: "Năm cần đủ 4 chữ số, từ 1900 trở đi." ("The year needs 4 digits, from 1900 on.")
+  - a date wholly after today, including a year after 2199: "Ngày sinh không thể sau hôm nay." ("The date of birth cannot be after today.")
+  - no history status chosen: "Hãy chọn một mục." ("Choose one.")
+- After a profile is saved the app says "Đã lưu hồ sơ “Bé Na”." ("Profile “Bé Na” was saved.")
+
 **F03.2 "Me" profile (self profile)**
 - Optional: created only when the user picks "Bản thân" ("Myself") during onboarding or adds it later in settings.
-- Each account has **at most one** profile marked "Me".
+- Each account, and the data of a guest on one device, has **at most one** profile marked "Me". A second one is refused: "Thiết bị này đã có hồ sơ của bạn." ("This device already has your profile.")
 - The "Me" profile addresses the user as "bạn" ("you"); family member profiles use the nickname ("Bé Na nên tiêm…" ("Bé Na should get…")).
 
 **F03.3 Information completeness**
@@ -190,10 +214,12 @@ When a guest signs up / signs in and the browser still has guest data:
 - **≥ 2 profiles** → family UI: a "Tổng quan gia đình" ("Family overview") page with a card per person, sorted by attention level (number of overdue / due items); has a profile switcher. ⚪ "Chưa nhập" ("Not entered") items (F03.6) and items in blocks outside the 5 buckets (F05.4a, including "Chưa tới lịch tiêm" ("Not yet scheduled")) **do not count** toward the attention level.
 - Deleting profiles down to 1 → automatically returns to the personal UI.
 - Settings has a **"Người thân"** ("Family members") section to add / edit / delete profiles.
+- Until the recommendations page exists, the app lands on the list of profiles. It holds that add / edit / delete section: "+ Thêm người thân" ("+ Add family member") and, while there is no "Me" profile, "+ Thêm hồ sơ của bạn" ("+ Add your profile").
 
 **F03.5 Confirmation when creating a profile or updating the birth date for another adult**
 - For a profile other than **"Me"**, require confirmation if the person is **aged 18 or older today** from the earliest possible birth date, or if no birth date was entered. Check on creation and when the birth date changes on a profile without this consent. Show a required, unchecked checkbox — *"Tôi là người giám hộ, hoặc đã được người này đồng ý cho lưu thông tin tiêm chủng"* ("I am the guardian, or this person has consented to storing their vaccination information").
 - Child profiles use the general confirmation in F02.3.
+- A guest is not asked: the profile stays on the device (F01.2). The question comes when the profile is moved to an account (F01.3).
 - Store **consent records per (account, profile) pair** from the MVP onward — this is also the foundation for transferring / splitting profiles later (§6).
 
 **F03.6 History status when creating a profile** (distinguishing "not entered" from "not vaccinated")
@@ -207,7 +233,7 @@ When a guest signs up / signs in and the browser still has guest data:
   2. **"Không nhớ lịch sử thời nhỏ"** ("I don't remember my childhood history") → F04.5.
   3. **"Chưa tiêm mũi nào"** ("Not vaccinated with any dose yet") → the engine treats the person as unvaccinated and calculates normally.
 - **Adult profiles past the childhood series age, with option 1 or 2** (adult: aged at least 18 today from the latest possible birth date) (option 3 is calculated normally and may show 🔴): for past milestones of diseases that are still within age and have no record, show ⚪ "Bạn đã từng tiêm chưa?" ("Have you ever been vaccinated?") (with option 1 it replaces the "Chưa nhập" ("Not entered") label; with option 2 it sits in the "Nên hỏi bác sĩ hoặc xét nghiệm" ("Ask a doctor or get tested") bucket of F04.5) with quick buttons **Đã tiêm / Chưa tiêm / Không nhớ** (Vaccinated / Not vaccinated / Don't remember). It becomes 🔴 only when the user picks "Chưa tiêm" ("Not vaccinated"). "Đã tiêm" ("Vaccinated") creates a level-4 dose record; "Không nhớ" ("Don't remember") creates a disease declaration "chưa rõ" ("unknown") (level 5); "Chưa tiêm" ("Not vaccinated") creates a disease declaration **"đã xác nhận chưa tiêm"** ("confirmed not vaccinated") → the engine calculates normally (may show 🔴). These can be cancelled like an F04.6 record. The two declarations are **history declarations** (F04.6): when that disease has dose records, the dose record data takes precedence; they in turn take precedence over the history status. Diseases that are certainly out of age (e.g. Rota, Hib for an adult) get no quick button and go to the "Không còn trong độ tuổi tiêm" ("No longer within the vaccination age") block (F05.11).
-- This option can be changed in profile settings.
+- This option can be changed in profile settings. The edit form offers the three options above, and also "Tôi đã nhập xong" ("I have finished entering") only when that is the stored status.
 
 ### F04 — Vaccination history
 
@@ -915,3 +941,16 @@ F11.4 adds the two Vietnamese admin messages for the new validation errors. The 
 | The home page shows the name VaxBook, one sentence on what VaxBook does and that the information is for reference only. It has no buttons yet | #134 | F02 |
 | Light theme only in the MVP, with a blue-teal main color and the Be Vietnam Pro font served by the app | #134 | §3.1 |
 | Browser floor: Safari and iOS 16.4, Chrome and Edge 111, Firefox 128. An older browser gets a message instead of a blank page. A page without JavaScript says it needs it. An unknown address has a not-found page | #134 | §3.1 |
+
+## Appendix K — Changes in v1.10
+
+| Change | Basis | Sections |
+|---|---|---|
+| The guest storage notice is always visible on step 1 and on the list of profiles, with no close button. The delete-all button is on that list until there is a settings page. Texts for its dialog and for storage failures | #144 | F01.2 |
+| Texts for the dialog that deletes a guest profile. "Tải về trước" ("Download first") comes with the data file, before the guest web is offered to real users | #144 | F01.4 |
+| The home page has the start button. Step 1 needs at least one choice, both give the "Me" form and then the family form, and the answer is not stored. Profiles and history can be entered before the disclaimer tick | #144 | F02 |
+| A birth date wholly after today, or outside 1900 to 2199, is refused. Error texts of the profile form | #144 | F03.1 |
+| At most one "Me" profile on the device too | #144 | F03.2 |
+| Until the recommendations page exists, the app lands on the list of profiles | #144 | F03.4 |
+| A guest is not asked for the adult-profile confirmation; it is asked at the transfer to an account | #144 | F03.5 |
+| The edit form offers "Tôi đã nhập xong" ("I have finished entering") only when it is the stored status | #144 | F03.6 |

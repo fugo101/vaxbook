@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Phiên bản** | 1.9 |
+| **Phiên bản** | 1.10 |
 | **Ngày** | 2026-12-24 |
-| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134) |
+| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134). v1.10: hồ sơ khách trên thiết bị (Phụ lục K, #144) |
 | **Tài liệu liên quan** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 
 > Tài liệu này chỉ mô tả **tính năng** (làm gì, quy tắc nghiệp vụ, phạm vi). Kiến trúc, công nghệ, hạ tầng thuộc SAD.
@@ -114,6 +114,13 @@ Các mục có trong §6 được thiết kế sẵn để bổ sung dễ; các 
 - Dữ liệu khách **chỉ lưu trên trình duyệt**; khách không nhận email nhắc lịch và không có trung tâm thông báo (chỉ banner).
 - Hiển thị rõ: "Dữ liệu chỉ lưu trên thiết bị này, có thể mất nếu xoá dữ liệu trình duyệt. Trình duyệt có thể tự xoá nếu lâu không mở hoặc khi dùng chế độ ẩn danh; người khác dùng chung thiết bị có thể xem được."
 - Cài đặt của khách luôn có nút **"Xoá toàn bộ dữ liệu trên thiết bị này"** (có xác nhận).
+- Thông báo trên luôn hiện ở bước 1 (F02) và ở danh sách hồ sơ (F03.4), không có nút đóng.
+- Khi app chưa có trang cài đặt, nút xoá toàn bộ nằm ở danh sách hồ sơ. Hộp xác nhận hỏi "Xoá toàn bộ dữ liệu trên thiết bị này?" và ghi "Mọi hồ sơ và lịch sử tiêm trên thiết bị này sẽ bị xoá và không khôi phục được.", với hai nút "Xoá toàn bộ" và "Huỷ". Xoá xong, trên thiết bị không còn gì, trang chủ mở ra và báo "Đã xoá toàn bộ dữ liệu trên thiết bị này."
+- App chỉ báo đã lưu hoặc đã xoá khi việc đó thực sự xong. Khi không ghi hoặc không đọc được dữ liệu trên thiết bị:
+  - Lưu không được thì nội dung đã nhập vẫn còn: "Chưa lưu được. Nội dung bạn nhập vẫn còn trên trang này. Hãy thử lại." Xoá không được thì hộp xác nhận báo "Chưa xoá được. Hãy thử lại."
+  - Đọc không được thì hiện trang "Không đọc được dữ liệu trên thiết bị này" với nút "Thử lại". Trang chủ vẫn mở được.
+  - Khi một bản VaxBook mới hơn đã mở dữ liệu ở thẻ (tab) khác: "VaxBook đã có bản mới. Hãy tải lại trang để tiếp tục." Biểu mẫu ghi thêm "Chưa lưu được." ở trước, hoặc "Chưa xoá được." trong hộp xoá; biểu mẫu hồ sơ còn ghi "Nội dung bạn nhập trên trang này sẽ mất khi tải lại." Trang không đọc được dữ liệu có nút "Tải lại trang". App không bao giờ tự tải lại, nên nội dung đã nhập vẫn còn trên trang cho đến khi người dùng tải lại.
+- Không trang nào tự thay đổi vì một thẻ khác: trang mở tiếp theo sẽ thấy thay đổi đó.
 
 **F01.3 Chuyển dữ liệu khách sang tài khoản**
 Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách:
@@ -134,6 +141,8 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 - Nhật ký hệ thống chỉ lưu mã định danh nội bộ, không lưu email hay biệt danh.
 - **Giai đoạn beta không có bản sao lưu** (SAD, ADR-0007): dữ liệu đã xoá mất ngay; đổi lại, sự cố máy chủ có thể làm mất dữ liệu. Trang "Về dữ liệu" nói rõ điều này và khuyên dùng "Tải dữ liệu của tôi" (F01.7) định kỳ. Khi có sao lưu (điều kiện trước public), trang này ghi thời hạn dữ liệu đã xoá còn tồn tại trong bản sao lưu.
 - Cả hai thao tác yêu cầu xác nhận lại; sau khi xoá không khôi phục được. Hộp thoại xác nhận có nút **"Tải về trước"** (F01.7).
+- Với khách, hộp xác nhận xoá một hồ sơ hỏi "Xoá hồ sơ “Bé Na”?" và ghi "Toàn bộ lịch sử tiêm của hồ sơ này sẽ bị xoá và không khôi phục được.", với hai nút "Xoá hồ sơ" và "Huỷ". Xoá xong: "Đã xoá hồ sơ “Bé Na”." Ở cả hai hộp xoá của khách, bấm "Huỷ" hoặc phím Esc thì không có gì thay đổi. Bấm đúp vào nút mở hộp thì không tính là đã xác nhận. Hồ sơ đã xoá không sống lại khi người dùng lưu một biểu mẫu còn đang mở của hồ sơ đó: biểu mẫu vẫn còn và báo "Chưa lưu được vì hồ sơ này đã bị xoá."
+- Các hộp xoá của khách có nút "Tải về trước" khi có tệp dữ liệu (F01.7). Chưa có nút đó thì chưa đưa web cho khách đến người dùng thật.
 
 **F01.5 Rút đồng ý "Lưu dữ liệu tiêm chủng"**
 - Rút đồng ý → xoá toàn bộ hồ sơ và lịch sử tiêm trên server (như F01.4), **giữ tài khoản** (chỉ còn email và cài đặt).
@@ -153,13 +162,17 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 
 ### F02 — Bắt đầu sử dụng (onboarding)
 
-**Trang chủ.** Hiện tên VaxBook, "Lưu lịch sử tiêm chủng của bạn và người thân, và xem nên cân nhắc tiêm gì tiếp theo." và "Thông tin chỉ để tham khảo, không thay thế tư vấn của bác sĩ." Chưa có nút nào cho đến khi có hồ sơ khách; phần đó thêm nút bắt đầu, dẫn tới bước 1.
+**Trang chủ.** Hiện tên VaxBook, "Lưu lịch sử tiêm chủng của bạn và người thân, và xem nên cân nhắc tiêm gì tiếp theo." và "Thông tin chỉ để tham khảo, không thay thế tư vấn của bác sĩ." Nút "Bắt đầu" dẫn tới bước 1, hoặc tới danh sách hồ sơ (F03.4) khi thiết bị đã có hồ sơ. Trang chủ vẫn mở được khi không đọc được dữ liệu trên thiết bị.
 
 1. **"Bạn muốn theo dõi lịch tiêm cho ai?"** — chọn nhiều: `Bản thân` / `Người thân (con, bố mẹ…)`.
    - Lựa chọn chỉ quyết định **bước tạo hồ sơ tiếp theo**, không tạo ra "chế độ" nào (xem F03.4).
+   - Phải chọn ít nhất một mục; không chọn gì thì hiện "Hãy chọn ít nhất một mục." và vẫn ở bước này. Nút là "Tiếp tục".
+   - Chọn cả hai → biểu mẫu hồ sơ "Tôi", rồi biểu mẫu người thân. Chọn một mục → chỉ biểu mẫu đó. Khi đã có hồ sơ "Tôi" thì bỏ qua biểu mẫu "Tôi".
+   - Câu trả lời không được lưu lại.
 2. **Miễn trừ trách nhiệm** — bắt buộc tick *"Tôi hiểu thông tin chỉ để tham khảo, không thay thế tư vấn của bác sĩ"* trước khi xem gợi ý cá nhân. Áp dụng cả với khách.
    - Bảng theo độ tuổi bản công khai (F06) và danh mục (F07) **không cần tick**; bản cá nhân hoá F06 và trang gợi ý chỉ hiển thị sau khi đã tick.
    - Văn bản miễn trừ có **số phiên bản**; khi phiên bản đổi, user (kể cả khách) phải tick lại trước khi xem gợi ý.
+   - Chỉ cần tick trước khi xem gợi ý cá nhân, không cần trước khi tạo hồ sơ: có thể nhập hồ sơ (F03) và lịch sử tiêm (F04) trước khi tick.
 3. **Đồng ý xử lý dữ liệu** (chỉ khi có tài khoản) — tách riêng từng mục, không tick sẵn:
    - Lưu dữ liệu tiêm chủng (bắt buộc để lưu trên tài khoản). Văn bản nói rõ **đây là thông tin sức khoẻ (dữ liệu nhạy cảm)**, và với hồ sơ trẻ em: *"Tôi là cha mẹ / người giám hộ của trẻ em mà tôi tạo hồ sơ"*.
    - Nhận email nhắc lịch (tuỳ chọn).
@@ -177,9 +190,20 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 | Cờ mang thai | Không | Xem F05.7 |
 | Tình trạng lịch sử tiêm | Có | Xem F03.6 (lựa chọn "Không nhớ lịch sử thời nhỏ" → F04.5) |
 
+- **Ngày sinh.** Người dùng chọn "Đủ ngày, tháng, năm", "Chỉ tháng và năm", "Chỉ năm" hoặc "Không nhập", rồi tự gõ. Đổi lựa chọn rồi đổi lại thì phần đã gõ vẫn còn, và ô đang ẩn không bị kiểm tra. Ngày và tháng gõ không cần số 0 ở đầu. Các ô có ghi chú "Năm gồm 4 chữ số."
+- **Ngày sinh bị từ chối:** ngày không có thật, năm ngoài khoảng 1900 đến 2199, và ngày sinh nằm hẳn sau hôm nay (tháng hiện tại và năm hiện tại được chấp nhận). "Hôm nay" là ngày theo giờ Việt Nam.
+- **Thông báo lỗi.** Khi không lưu được vì lỗi nhập, mọi giá trị đã gõ vẫn còn và app nói bằng chữ cần làm gì:
+  - biệt danh để trống hoặc chỉ có dấu cách: "Hãy nhập biệt danh."
+  - ngày sinh để trống hoặc điền dở: "Hãy nhập ngày sinh, hoặc chọn “Không nhập”."
+  - ngày không có thật: "Ngày này không có thật. Hãy kiểm tra lại, hoặc chọn mức ít chi tiết hơn."
+  - năm không gồm đúng 4 chữ số, hoặc trước 1900: "Năm cần đủ 4 chữ số, từ 1900 trở đi."
+  - ngày sinh nằm hẳn sau hôm nay, kể cả năm sau 2199: "Ngày sinh không thể sau hôm nay."
+  - chưa chọn tình trạng lịch sử tiêm: "Hãy chọn một mục."
+- Lưu hồ sơ xong, app báo "Đã lưu hồ sơ “Bé Na”."
+
 **F03.2 Hồ sơ "Tôi"**
 - Tuỳ chọn: chỉ tạo khi user chọn "Bản thân" ở onboarding hoặc thêm sau trong cài đặt.
-- Mỗi tài khoản có **tối đa một** hồ sơ được đánh dấu "Tôi".
+- Mỗi tài khoản, và dữ liệu khách trên một thiết bị, có **tối đa một** hồ sơ được đánh dấu "Tôi". Hồ sơ "Tôi" thứ hai bị từ chối: "Thiết bị này đã có hồ sơ của bạn."
 - Hồ sơ "Tôi" xưng "bạn"; hồ sơ người thân dùng biệt danh ("Bé Na nên tiêm…").
 
 **F03.3 Độ đầy đủ thông tin**
@@ -191,10 +215,12 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 - **≥ 2 hồ sơ** → giao diện gia đình: trang "Tổng quan gia đình" với thẻ từng người, sắp theo mức độ cần chú ý (số mục quá hạn / đến hạn); có thanh chuyển hồ sơ. Các mục ⚪ "Chưa nhập" (F03.6) và các mục ở khối ngoài 5 nhóm (F05.4a, kể cả "Chưa tới lịch tiêm") **không tính** vào mức độ cần chú ý.
 - Xoá bớt về còn 1 hồ sơ → tự quay về giao diện cá nhân.
 - Cài đặt có mục **"Người thân"** để thêm / sửa / xoá hồ sơ.
+- Khi chưa có trang gợi ý, app đưa người dùng tới danh sách hồ sơ. Danh sách này chứa phần thêm / sửa / xoá đó: "+ Thêm người thân" và, khi chưa có hồ sơ "Tôi", "+ Thêm hồ sơ của bạn".
 
 **F03.5 Xác nhận khi tạo hồ sơ hoặc đổi ngày sinh của người lớn khác**
 - Với hồ sơ **không phải "Tôi"**, cần xác nhận nếu tính từ ngày sinh sớm nhất có thể thì hôm nay người đó **từ 18 tuổi trở lên**, hoặc nếu chưa nhập ngày sinh. Kiểm tra khi tạo hồ sơ và khi đổi ngày sinh của hồ sơ chưa có bản đồng ý này. Hiện ô tick bắt buộc, không tick sẵn — *"Tôi là người giám hộ, hoặc đã được người này đồng ý cho lưu thông tin tiêm chủng"*.
 - Hồ sơ trẻ em dùng xác nhận chung ở F02.3.
+- Khách không bị hỏi xác nhận này: hồ sơ chỉ nằm trên thiết bị (F01.2). Câu hỏi được đặt ra khi chuyển hồ sơ vào tài khoản (F01.3).
 - Lưu **bản ghi đồng ý theo cặp (tài khoản, hồ sơ)** ngay từ MVP — cũng là nền cho việc chuyển / tách hồ sơ sau này (§6).
 
 **F03.6 Tình trạng lịch sử tiêm khi tạo hồ sơ** (phân biệt "chưa nhập" với "chưa tiêm")
@@ -208,7 +234,7 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
   2. **"Không nhớ lịch sử thời nhỏ"** → F04.5.
   3. **"Chưa tiêm mũi nào"** → bộ máy coi là chưa tiêm, tính bình thường.
 - **Hồ sơ người lớn đã qua tuổi phác đồ thơ ấu, ở lựa chọn 1 hoặc 2** (người lớn: hôm nay từ 18 tuổi trở lên tính từ ngày sinh muộn nhất có thể) (lựa chọn 3 tính bình thường, có thể có 🔴): với mốc đã qua của các bệnh còn trong độ tuổi tiêm và chưa có bản ghi, hiện ⚪ "Bạn đã từng tiêm chưa?" (ở lựa chọn 1 thay cho nhãn "Chưa nhập"; ở lựa chọn 2 nằm trong nhóm "Nên hỏi bác sĩ hoặc xét nghiệm" của F04.5) kèm nút nhanh **Đã tiêm / Chưa tiêm / Không nhớ**. Chỉ thành 🔴 khi user chọn "Chưa tiêm". "Đã tiêm" tạo mũi mức 4; "Không nhớ" tạo khai báo theo bệnh "chưa rõ" (mức 5); "Chưa tiêm" tạo khai báo theo bệnh **"đã xác nhận chưa tiêm"** → bộ máy tính bình thường (có thể 🔴). Huỷ được như ghi nhận F04.6. Hai khai báo này là **khai báo về lịch sử** (F04.6): khi bệnh đó có mũi tiêm thì dữ liệu mũi tiêm được ưu tiên; ngược lại, chúng được ưu tiên hơn tình trạng lịch sử. Các bệnh chắc chắn đã quá tuổi (ví dụ Rota, Hib ở người lớn) không có nút nhanh và vào khối "Không còn trong độ tuổi tiêm" (F05.11).
-- Đổi được lựa chọn này trong cài đặt hồ sơ.
+- Đổi được lựa chọn này trong cài đặt hồ sơ. Biểu mẫu sửa hồ sơ có ba lựa chọn trên, và chỉ có thêm "Tôi đã nhập xong" khi đó là tình trạng đang lưu.
 
 ### F04 — Lịch sử tiêm
 
@@ -916,3 +942,16 @@ F11.4 thêm hai thông điệp admin tiếng Việt cho các lỗi kiểm tra m�
 | Trang chủ hiện tên VaxBook, một câu nói VaxBook làm gì và lưu ý thông tin chỉ để tham khảo. Chưa có nút nào | #134 | F02 |
 | MVP chỉ có giao diện sáng, màu chính xanh mòng két, phông Be Vietnam Pro do app phục vụ | #134 | §3.1 |
 | Trình duyệt tối thiểu: Safari và iOS 16.4, Chrome và Edge 111, Firefox 128. Trình duyệt cũ hơn thấy thông báo thay vì trang trắng. Trang mở khi không có JavaScript báo rằng cần bật. Địa chỉ không tồn tại có trang báo không tìm thấy | #134 | §3.1 |
+
+## Phụ lục K — Các thay đổi trong v1.10
+
+| Thay đổi | Căn cứ | Mục |
+|---|---|---|
+| Thông báo lưu trữ cho khách luôn hiện ở bước 1 và ở danh sách hồ sơ, không có nút đóng. Nút xoá toàn bộ nằm ở danh sách đó cho đến khi có trang cài đặt. Chữ cho hộp xác nhận của nút này và cho lỗi lưu trữ | #144 | F01.2 |
+| Chữ cho hộp xoá một hồ sơ khách. Nút "Tải về trước" đến cùng tệp dữ liệu, trước khi đưa web cho khách đến người dùng thật | #144 | F01.4 |
+| Trang chủ có nút bắt đầu. Bước 1 phải chọn ít nhất một mục, chọn cả hai thì nhập hồ sơ "Tôi" rồi đến người thân, và câu trả lời không được lưu. Có thể nhập hồ sơ và lịch sử tiêm trước khi tick miễn trừ | #144 | F02 |
+| Từ chối ngày sinh nằm hẳn sau hôm nay hoặc ngoài khoảng 1900 đến 2199. Chữ báo lỗi của biểu mẫu hồ sơ | #144 | F03.1 |
+| Trên thiết bị cũng chỉ có tối đa một hồ sơ "Tôi" | #144 | F03.2 |
+| Khi chưa có trang gợi ý, app đưa người dùng tới danh sách hồ sơ | #144 | F03.4 |
+| Khách không bị hỏi xác nhận hồ sơ người lớn; câu hỏi được đặt ra khi chuyển vào tài khoản | #144 | F03.5 |
+| Biểu mẫu sửa hồ sơ chỉ có thêm "Tôi đã nhập xong" khi đó là tình trạng đang lưu | #144 | F03.6 |

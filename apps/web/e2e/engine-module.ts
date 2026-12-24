@@ -5,7 +5,6 @@ import type { EngineError } from "../src/engine/errors";
 /** What src/engine/index.ts exports, for code that imports the built file in the page. */
 export interface EngineModule {
   loadEngine: () => Promise<Engine>;
-  todayInVietnam: () => string;
   EngineError: typeof EngineError;
 }
 

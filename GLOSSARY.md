@@ -21,7 +21,7 @@ The relationship between one Account and one Profile. It carries the role (the M
 _Avoid_: Ownership, Link
 
 **Self profile** — *Hồ sơ "Tôi"*:
-The profile that the account's Membership marks as the user themselves; at most one per account.
+The profile that the account's Membership (for a guest, the profile's own record on the device) marks as the user themselves; at most one per account, or per device for a guest.
 _Avoid_: Main profile, Owner profile
 
 **History status** — *Tình trạng lịch sử tiêm*:

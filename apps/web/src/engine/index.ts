@@ -3,7 +3,6 @@ import { startRuntime } from "./runtime";
 
 export type { Engine, EngineInput } from "./engine";
 export { EngineError, type EngineErrorKind, type InputProblem } from "./errors";
-export { todayInVietnam } from "./today";
 
 /**
  * Downloads and starts the engine with the current rule set. Nothing is

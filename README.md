@@ -4,7 +4,7 @@ A neutral vaccination record for users in Vietnam. Product spec: [`docs/feature-
 
 ## Backend development
 
-You need Go 1.27 or later (`GOTOOLCHAIN=auto` fetches the exact version), Docker, Node 26 (`task test` also runs the engine tests as WASM under Node) and pnpm (`npm install -g pnpm`; it switches to the version that `apps/web/package.json` names). Go tools are pinned in `tools/go.mod`. If you have not installed [Task](https://taskfile.dev), run `go tool -modfile=tools/go.mod task <name>` instead of `task <name>`.
+You need Go 1.27 or later (`GOTOOLCHAIN=auto` fetches one that `go.mod` accepts; CI and the image use the version in the `Dockerfile`), Docker, Node 26 (`task test` also runs the engine tests as WASM under Node) and pnpm (`npm install -g pnpm`; it switches to the version that `apps/web/package.json` names). Go tools are pinned in `tools/go.mod`. If you have not installed [Task](https://taskfile.dev), run `go tool -modfile=tools/go.mod task <name>` instead of `task <name>`.
 
 ```sh
 task test                     # Go tests against a throwaway Postgres (testcontainers), the WASM engine run, web unit tests
@@ -40,10 +40,12 @@ The type generators are a package of their own, `apps/web/typegen`, on TypeScrip
 
 ### Dependency updates
 
-Dependabot (`.github/dependabot.yml`) opens PRs every Monday for `go.mod`, `tools/go.mod`, `apps/web`, GitHub Actions and the Docker images; each PR waits for owner review. Dependabot cannot bump a few values, so tests and one workflow keep them in step:
+Dependabot (`.github/dependabot.yml`) opens PRs every Monday for `go.mod`, `tools/go.mod`, `apps/web`, GitHub Actions and the Docker images; each PR waits for owner review. A version it bumps is named in one place that everything else reads, so its PR needs no other edit. The exceptions, and the versions it leaves to a person:
 
-- A red `TestGoVersionAgrees` on a golang image PR: bump the `go` line in `go.mod` and `tools/go.mod` to the same version in that PR.
-- A red `TestPostgresImageMatchesCompose` on a Postgres PR: bump `store.PostgresImage` to the same tag. A major version also needs a fresh dev volume (`task db:down -- -v`).
+- Go: the `golang` image in the `Dockerfile` names the version that ships, and CI installs that same version (`scripts/go-version.sh`). The `go` lines of `go.mod` and `tools/go.mod` are only minimums, so they may stay behind. Raise them by hand when the code needs a newer Go, and after a new minor version (1.28), because they also choose Go's compatibility defaults (`GODEBUG`). A new minor also needs a golangci-lint built with it: bump that first, or lint fails on the image PR.
+- `ent` and `oapi-codegen` come in PRs of their own that fail the generated code check: run `task gen` in that PR, review the new code and commit it.
+- `apps/web/typegen`: bump its generators by hand, then run `task web:gen`. They stay on TypeScript 5.
+- Postgres: bump the major in `compose.dev.yaml` and `store.PostgresImage` together (`TestPostgresImageMatchesCompose`), in step with production. The dev volume must then be new (`task db:down -- -v`).
 - golangci-lint: edit `.golangci-lint-version`; the Taskfile and CI both read it.
 - Node: `TestNodeVersionAgrees` keeps `ci.yml`, the Taskfile, the Dockerfile and `apps/web/package.json` (`engines`, `@types/node`) on one major. The Freshness workflow opens an issue when golangci-lint or the Node LTS major falls behind.
 - pnpm: the `packageManager` field of `apps/web/package.json` is its one source, which CI and the Dockerfile read. Bump it by hand.

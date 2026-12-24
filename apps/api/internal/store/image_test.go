@@ -8,9 +8,8 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/store"
 )
 
-// TestPostgresImageMatchesCompose: Dependabot bumps compose.dev.yaml but
-// cannot edit a Go constant, so its Postgres PR stays red here until
-// store.PostgresImage is bumped in the same PR.
+// TestPostgresImageMatchesCompose: a person bumps the Postgres major (Dependabot
+// is told to leave it alone), in compose.dev.yaml and store.PostgresImage alike.
 func TestPostgresImageMatchesCompose(t *testing.T) {
 	b, err := os.ReadFile("../../../../compose.dev.yaml")
 	if err != nil {

@@ -32,22 +32,41 @@ func pins(t *testing.T, file, pattern string) []string {
 	return out
 }
 
-// TestGoVersionAgrees: Dependabot bumps the golang image in the Dockerfile but
-// never the go directive, and the Dockerfile builds with GOTOOLCHAIN=local, so
-// a Dependabot golang PR stays red here until go.mod and tools/go.mod are
-// bumped in the same PR. CI (setup-go) reads go.mod, so this also keeps the
-// shipped binary on the Go version CI tested.
-func TestGoVersionAgrees(t *testing.T) {
-	want := pins(t, "go.mod", `(?m)^go (\S+)$`)[0]
-	for _, c := range []struct{ file, pattern string }{
-		{"tools/go.mod", `(?m)^go (\S+)$`},
-		{"Dockerfile", `(?m)^FROM golang:([^\s@]+)`},
-	} {
-		for _, got := range pins(t, c.file, c.pattern) {
-			if got != want {
-				t.Errorf("%s names Go %s but go.mod says %s; set both to the same version", c.file, got, want)
-			}
+// TestGoVersionIsSingleSource: the golang image in the Dockerfile names the Go
+// version that ships, and Dependabot bumps it. Every setup-go step takes the
+// version from there (scripts/go-version.sh), so CI tests what ships and a
+// golang image PR needs no other edit. The go lines of go.mod and tools/go.mod
+// are only minimums. They need no check here: setup-go and the golang image set
+// GOTOOLCHAIN=local, so go itself refuses a go line above the image's version.
+func TestGoVersionIsSingleSource(t *testing.T) {
+	if out, err := exec.Command("sh", filepath.Join(root, "scripts", "go-version.sh")).CombinedOutput(); err != nil {
+		t.Errorf("scripts/go-version.sh: %v: %s", err, out)
+	}
+	workflows, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	setup := regexp.MustCompile(`uses: actions/setup-go@`)
+	fromImage := regexp.MustCompile(`id: go
+ +run: sh scripts/go-version\.sh >> "\$GITHUB_OUTPUT"
+ +- uses: actions/setup-go@.*
+ +with:
+ +go-version: \$\{\{ steps\.go\.outputs\.version \}\}
+`)
+	seen := 0
+	for _, f := range workflows {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
 		}
+		steps := len(setup.FindAll(b, -1))
+		seen += steps
+		if got := len(fromImage.FindAll(b, -1)); got != steps {
+			t.Errorf("%s: %d of %d setup-go steps take the Go version from the Dockerfile; copy the two steps of ci.yml", filepath.Base(f), got, steps)
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no setup-go step found; the pattern is stale")
 	}
 }
 

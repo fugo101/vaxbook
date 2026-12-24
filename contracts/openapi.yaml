@@ -24,7 +24,8 @@ info:
     - Property names are snake_case, except that a member of the engine
       contract (`contracts/ruleset.schema.json`) keeps its contract name
       (`birth`, `historyStatus`, `doseNumbers`…), so a profile or dose
-      record reads like the engine input it maps to.
+      record reads like the engine input it maps to; the data file
+      (`GET /export`) also has `schemaVersion`.
     - A path parameter that is not a UUID gets 400 before the session is
       checked. A profile that is not the caller's gets 404, the same answer
       as a missing one.
@@ -831,6 +832,39 @@ paths:
         "500":
           $ref: "#/components/responses/InternalServerError"
 
+  /export:
+    get:
+      tags: [profiles]
+      operationId: getExport
+      summary: Every profile of the account as a data file.
+      description: |
+        "Tải dữ liệu của tôi" ("Download my data", F01.7). The file holds
+        profiles and vaccination history (SAD §6.3 names what it leaves
+        out), read from one snapshot of the database. It needs no consent
+        check and no new OTP. An account with no profiles gets an empty
+        list.
+      security:
+        - session: []
+      responses:
+        "200":
+          description: The data file.
+          headers:
+            Content-Disposition:
+              required: true
+              description: |
+                `attachment; filename="vaxbook-YYYY-MM-DD.json"`, the
+                calendar day of `exported_at` in Asia/Ho_Chi_Minh.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataFile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
 components:
   securitySchemes:
     session:
@@ -1447,6 +1481,67 @@ components:
       x-go-type: profiles.Bundle
       x-go-type-import:
         path: github.com/fugo101/vaxbook/apps/api/internal/profiles
+
+    DataFile:
+      type: object
+      description: |
+        The data file (SAD §6.3): what `GET /export` sends and what a
+        guest's download holds. Stored data is in it as stored, also when
+        the current rule set no longer accepts it.
+      additionalProperties: false
+      required: [schemaVersion, exported_at, profiles]
+      properties:
+        schemaVersion:
+          type: integer
+          description: The version of the file format; SAD §6.3 says when it goes up.
+        exported_at:
+          type: string
+          format: date-time
+        profiles:
+          type: array
+          description: Every profile, in the order of their IDs.
+          items:
+            $ref: "#/components/schemas/DataFileProfile"
+
+    DataFileProfile:
+      type: object
+      description: |
+        A profile with everything stored under it. The members it shares with
+        `Profile` mean the same.
+      additionalProperties: false
+      required: [id, nickname, is_self, birth, historyStatus, historyStatusAt, doses, declarations]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nickname:
+          type: string
+        is_self:
+          type: boolean
+        birth:
+          $ref: "#/components/schemas/BirthDate"
+        sex:
+          $ref: "#/components/schemas/Sex"
+        historyStatus:
+          $ref: "#/components/schemas/HistoryStatus"
+        historyStatusAt:
+          type: string
+          format: date
+          x-go-type: engine.Date
+          x-go-type-import:
+            path: github.com/fugo101/vaxbook/engine
+        doses:
+          type: array
+          description: The dose records, in the order of their IDs.
+          items:
+            $ref: "#/components/schemas/Dose"
+        declarations:
+          type: array
+          description: Disease declarations sorted by disease ID in byte order.
+          items:
+            $ref: "#/components/schemas/Declaration"
+        pregnancy:
+          $ref: "#/components/schemas/Pregnancy"
 
     RuleSetCurrent:
       type: object

@@ -183,11 +183,7 @@ func (s *Service) now() time.Time {
 func (s *Service) List(ctx context.Context, accountID uuid.UUID) ([]Profile, error) {
 	var out []Profile
 	err := s.read(ctx, func(c *ent.Client) error {
-		ms, err := c.ProfileMembership.Query().
-			Where(profilemembership.AccountID(accountID)).
-			WithProfile().
-			Order(ent.Asc(profilemembership.FieldProfileID)).
-			All(ctx)
+		ms, err := memberships(ctx, c, accountID)
 		if err != nil {
 			return err
 		}
@@ -652,6 +648,16 @@ func (s *Service) read(ctx context.Context, fn func(*ent.Client) error) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// memberships are the account's memberships with their profiles, in the order
+// of the profile IDs.
+func memberships(ctx context.Context, c *ent.Client, accountID uuid.UUID) ([]*ent.ProfileMembership, error) {
+	return c.ProfileMembership.Query().
+		Where(profilemembership.AccountID(accountID)).
+		WithProfile().
+		Order(ent.Asc(profilemembership.FieldProfileID)).
+		All(ctx)
 }
 
 // membership is the account's membership of the profile, or ErrNotFound.

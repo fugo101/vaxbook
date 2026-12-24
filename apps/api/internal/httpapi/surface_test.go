@@ -30,6 +30,7 @@ func TestWrongMethodGets405WithAllow(t *testing.T) {
 		{req{method: http.MethodGet, path: "/api/v1/auth/logout"}, "POST"},
 		{req{method: http.MethodPut, path: "/api/v1/auth/otp"}, "POST"},
 		{req{method: http.MethodGet, path: "/api/v1/consents"}, "POST"},
+		{req{method: http.MethodPost, path: "/api/v1/export"}, "GET, HEAD"},
 		{req{method: http.MethodGet, path: "/api/v1/disclaimer-acceptances"}, "POST"},
 		{req{method: http.MethodDelete, path: "/api/v1/profiles"}, "GET, HEAD, POST"},
 		{req{method: http.MethodPatch, path: "/api/v1/profiles/" + uuid.Nil.String()}, "DELETE, GET, HEAD, PUT"},
@@ -329,6 +330,7 @@ func TestEveryAPIResponseIsNoStore(t *testing.T) {
 	do("replace declaration", req{method: http.MethodPut, path: profilePath + "/declarations/pertussis", cookie: token, body: `{"kind":"declined"}`}, http.StatusOK)
 	do("delete declaration", req{method: http.MethodDelete, path: profilePath + "/declarations/pertussis", cookie: token}, http.StatusNoContent)
 	do("missing declaration", req{method: http.MethodDelete, path: profilePath + "/declarations/pertussis", cookie: token}, http.StatusNotFound)
+	do("export", req{method: http.MethodGet, path: "/api/v1/export", cookie: token}, http.StatusOK)
 	do("profile not found", req{method: http.MethodGet, path: "/api/v1/profiles/" + uuid.Nil.String(), cookie: token}, http.StatusNotFound)
 	do("second self profile", req{method: http.MethodPost, path: "/api/v1/profiles", cookie: token, body: `{"nickname":"A","birth":{"precision":"none"},"historyStatus":"finished","is_self":true}`}, http.StatusConflict)
 	do("delete profile", req{method: http.MethodDelete, path: "/api/v1/profiles/" + profile.ID, cookie: token}, http.StatusNoContent)

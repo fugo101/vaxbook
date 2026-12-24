@@ -935,10 +935,11 @@ func TestDeleteWaitsForAProfileWriteInProgress(t *testing.T) {
 }
 
 // TestReadsAreConsistent: each profile read (GET /profiles, the profile, its
-// bundle, its dose records) sees one state of the database, so a write that
-// commits while it runs is not seen in part (issue #112): a profile deleted
-// under it is no 500, and a bundle never pairs a profile with a dose written
-// after a profile update, nor a dose record with diseases it lost. The read is
+// bundle, its dose records, the data file) sees one state of the database, so a
+// write that commits while it runs is not seen in part (issue #112): a profile
+// deleted under it is no 500, and a bundle never pairs a profile with a dose
+// written after a profile update, nor a dose record with diseases it lost. The
+// data file reads another profile first, so its snapshot spans them. The read is
 // held at a table lock the test takes, the write commits in the test's
 // transaction, and the read must answer as it did before the write. A read
 // after the commit sees the write: a deleted profile gets 404.
@@ -986,11 +987,17 @@ func TestReadsAreConsistent(t *testing.T) {
 		{"bundle, pregnancy updated", "/api/v1/profiles/{p}/bundle", "pregnancy_statuses", updatePregnancy, http.StatusOK},
 		{"doses, profile deleted", "/api/v1/profiles/{p}/doses", "dose_records", deleteProfile, http.StatusNotFound},
 		{"doses, dose deleted", "/api/v1/profiles/{p}/doses", "dose_record_diseases", deleteDose, http.StatusOK},
+		{"export, profile deleted", "/api/v1/export", "profiles", deleteProfile, http.StatusOK},
+		{"export, profile updated then a dose added", "/api/v1/export", "dose_records", updateThenAddDose, http.StatusOK},
+		{"export, dose deleted", "/api/v1/export", "dose_record_diseases", deleteDose, http.StatusOK},
+		{"export, declaration deleted", "/api/v1/export", "disease_declarations", deleteDeclaration, http.StatusOK},
+		{"export, pregnancy updated", "/api/v1/export", "pregnancy_statuses", updatePregnancy, http.StatusOK},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			h := newHarness(t)
 			token, _ := h.account("a@example.com")
+			h.createProfile(token, child("B")) // before p in ID order
 			p := h.createProfile(token, child("A"))
 			d := h.createDose(token, p.ID, dose("2021-01-15"))
 			h.seedDeclaration(p.ID, "pertussis")
@@ -1174,13 +1181,16 @@ func TestLogsHoldNoProfileText(t *testing.T) {
 	p := h.createProfile(token, child(markers[0]))
 	h.createDose(token, p.ID, with(dose("2021-01-15"), "place", markers[1], "lot", markers[2], "note", markers[3], "freeProduct", markers[4]))
 	requireProblem(t, h.send(token, http.MethodPost, "/api/v1/profiles/"+p.ID+"/doses", obj{"diseases": []string{markers[5]}, "date": obj{"precision": "unknown"}, "note": markers[3]}), http.StatusBadRequest)
+	h.read(token, "/api/v1/export")
 	logs := h.logs.String()
 	for _, m := range markers {
 		if strings.Contains(logs, m) {
 			t.Errorf("logs contain %s:\n%s", m, logs)
 		}
 	}
-	if !strings.Contains(logs, `"route":"POST /api/v1/profiles/{profileId}/doses"`) {
-		t.Errorf("access log does not name the route:\n%s", logs)
+	for _, route := range []string{"POST /api/v1/profiles/{profileId}/doses", "GET /api/v1/export"} {
+		if !strings.Contains(logs, `"route":"`+route+`"`) {
+			t.Errorf("access log does not name %s:\n%s", route, logs)
+		}
 	}
 }

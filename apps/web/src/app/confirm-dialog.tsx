@@ -3,6 +3,9 @@ import { useFetcher } from "react-router";
 import { primaryButton, secondaryButton } from "./button";
 import { ErrorText } from "./error-text";
 
+/** How long after it opens the dialog takes no answer, in ms. */
+const doubleClick = 500;
+
 /**
  * A button that asks before the action of the page runs. The action redirects, or
  * returns why it failed, which shows in the dialog. `children` are the fields it
@@ -18,6 +21,7 @@ export function ConfirmDialog(props: {
   const id = useId();
   const opener = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const openedAt = useRef(0);
   // Not the page's own <Form>: its answer would replace the errors of that form.
   const fetcher = useFetcher<{ failure: string }>();
   return (
@@ -26,7 +30,12 @@ export function ConfirmDialog(props: {
         ref={opener}
         type="button"
         className={secondaryButton}
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => {
+          // The error of an earlier try. Not on close: that would stop a running delete.
+          if (fetcher.state === "idle") fetcher.reset();
+          openedAt.current = performance.now();
+          dialog.current?.showModal();
+        }}
       >
         {props.button}
       </button>
@@ -47,8 +56,16 @@ export function ConfirmDialog(props: {
         <p id={`${id}text`} className="mt-3">
           {props.text}
         </p>
-        {fetcher.data && <ErrorText role="alert">{fetcher.data.failure}</ErrorText>}
-        <fetcher.Form method="post" className="mt-6 flex flex-wrap gap-3">
+        {fetcher.data && <ErrorText>{fetcher.data.failure}</ErrorText>}
+        <fetcher.Form
+          method="post"
+          // The confirm button can lie over the opener, where the second click of a
+          // double click would confirm a question nobody has read.
+          onSubmit={(event) => {
+            if (performance.now() - openedAt.current < doubleClick) event.preventDefault();
+          }}
+          className="mt-6 flex flex-wrap gap-3"
+        >
           {props.children}
           {/* First, so that it is what has focus when the dialog opens. */}
           <button

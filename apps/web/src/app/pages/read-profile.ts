@@ -39,6 +39,8 @@ export function textOf(form: FormData, name: string) {
 const isKeyOf = <T extends object>(options: T, value: PropertyKey): value is keyof T =>
   Object.hasOwn(options, value);
 
+const last = { day: 31, month: 12, year: 9999 };
+
 /** The text for a refused birth date, and the boxes it is about. */
 function birthError(error: DateError, typed: DateParts, shown: (keyof DateParts)[]) {
   if (error === "INCOMPLETE") {
@@ -51,14 +53,18 @@ function birthError(error: DateError, typed: DateParts, shown: (keyof DateParts)
   if (!/^\d{4}$/.test(typed.year.trim()) || Number(typed.year) < 1900) {
     return { text: "Năm cần đủ 4 chữ số, từ 1900 trở đi.", wrong: ["year" as const] };
   }
-  return {
-    text:
-      error === "INVALID_DATE"
-        ? "Ngày này không có thật. Hãy kiểm tra lại, hoặc chọn mức ít chi tiết hơn."
-        : // Also a year after 2199, which is out of range for the engine.
-          "Ngày sinh không thể sau hôm nay.",
-    wrong: shown,
-  };
+  if (error === "INVALID_DATE") {
+    // A day or month that no date has is wrong by itself; else it is the whole date.
+    const impossible = shown.filter(
+      (part) => !(Number(typed[part]) >= 1 && Number(typed[part]) <= last[part]),
+    );
+    return {
+      text: "Ngày này không có thật. Hãy kiểm tra lại, hoặc chọn mức ít chi tiết hơn.",
+      wrong: impossible.length > 0 ? impossible : shown,
+    };
+  }
+  // Also a year after 2199, which is out of range for the engine.
+  return { text: "Ngày sinh không thể sau hôm nay.", wrong: shown };
 }
 
 /** The profile that a form holds, or what is wrong with it. */

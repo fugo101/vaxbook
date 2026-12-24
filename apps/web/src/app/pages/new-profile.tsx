@@ -1,12 +1,12 @@
 import {
   type ActionFunctionArgs,
   type LoaderFunctionArgs,
-  redirect,
   replace,
   useLoaderData,
 } from "react-router";
 import { createProfile, listProfiles, newID } from "../../guest";
 import { Page } from "../page";
+import { redirectOnward } from "../redirect-onward";
 import { announce } from "../status";
 import { failed, saveFailure } from "../store-failure";
 import { ProfileForm } from "./profile-form";
@@ -23,9 +23,11 @@ function readAddress(request: Request) {
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const { who, next } = readAddress(request);
-  if (who !== "ban-than" && who !== "nguoi-than") return redirect("/bat-dau");
+  if (who !== "ban-than" && who !== "nguoi-than") return redirectOnward(request, "/bat-dau");
   const isSelf = who === "ban-than";
-  if (isSelf && (await listProfiles()).some((profile) => profile.is_self)) return redirect(next);
+  if (isSelf && (await listProfiles()).some((profile) => profile.is_self)) {
+    return redirectOnward(request, next);
+  }
   return { id: newID(), isSelf };
 }
 

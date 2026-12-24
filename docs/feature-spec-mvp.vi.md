@@ -141,7 +141,7 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 - Nhật ký hệ thống chỉ lưu mã định danh nội bộ, không lưu email hay biệt danh.
 - **Giai đoạn beta không có bản sao lưu** (SAD, ADR-0007): dữ liệu đã xoá mất ngay; đổi lại, sự cố máy chủ có thể làm mất dữ liệu. Trang "Về dữ liệu" nói rõ điều này và khuyên dùng "Tải dữ liệu của tôi" (F01.7) định kỳ. Khi có sao lưu (điều kiện trước public), trang này ghi thời hạn dữ liệu đã xoá còn tồn tại trong bản sao lưu.
 - Cả hai thao tác yêu cầu xác nhận lại; sau khi xoá không khôi phục được. Hộp thoại xác nhận có nút **"Tải về trước"** (F01.7).
-- Với khách, hộp xác nhận xoá một hồ sơ hỏi "Xoá hồ sơ “Bé Na”?" và ghi "Toàn bộ lịch sử tiêm của hồ sơ này sẽ bị xoá và không khôi phục được.", với hai nút "Xoá hồ sơ" và "Huỷ". Xoá xong: "Đã xoá hồ sơ “Bé Na”." Ở cả hai hộp xoá của khách, bấm "Huỷ" hoặc phím Esc thì không có gì thay đổi. Hồ sơ đã xoá không sống lại khi người dùng lưu một biểu mẫu còn đang mở của hồ sơ đó: biểu mẫu vẫn còn và báo "Chưa lưu được vì hồ sơ này đã bị xoá."
+- Với khách, hộp xác nhận xoá một hồ sơ hỏi "Xoá hồ sơ “Bé Na”?" và ghi "Toàn bộ lịch sử tiêm của hồ sơ này sẽ bị xoá và không khôi phục được.", với hai nút "Xoá hồ sơ" và "Huỷ". Xoá xong: "Đã xoá hồ sơ “Bé Na”." Ở cả hai hộp xoá của khách, bấm "Huỷ" hoặc phím Esc thì không có gì thay đổi. Bấm đúp vào nút mở hộp thì không tính là đã xác nhận. Hồ sơ đã xoá không sống lại khi người dùng lưu một biểu mẫu còn đang mở của hồ sơ đó: biểu mẫu vẫn còn và báo "Chưa lưu được vì hồ sơ này đã bị xoá."
 - Các hộp xoá của khách có nút "Tải về trước" khi có tệp dữ liệu (F01.7). Chưa có nút đó thì chưa đưa web cho khách đến người dùng thật.
 
 **F01.5 Rút đồng ý "Lưu dữ liệu tiêm chủng"**
@@ -234,7 +234,7 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
   2. **"Không nhớ lịch sử thời nhỏ"** → F04.5.
   3. **"Chưa tiêm mũi nào"** → bộ máy coi là chưa tiêm, tính bình thường.
 - **Hồ sơ người lớn đã qua tuổi phác đồ thơ ấu, ở lựa chọn 1 hoặc 2** (người lớn: hôm nay từ 18 tuổi trở lên tính từ ngày sinh muộn nhất có thể) (lựa chọn 3 tính bình thường, có thể có 🔴): với mốc đã qua của các bệnh còn trong độ tuổi tiêm và chưa có bản ghi, hiện ⚪ "Bạn đã từng tiêm chưa?" (ở lựa chọn 1 thay cho nhãn "Chưa nhập"; ở lựa chọn 2 nằm trong nhóm "Nên hỏi bác sĩ hoặc xét nghiệm" của F04.5) kèm nút nhanh **Đã tiêm / Chưa tiêm / Không nhớ**. Chỉ thành 🔴 khi user chọn "Chưa tiêm". "Đã tiêm" tạo mũi mức 4; "Không nhớ" tạo khai báo theo bệnh "chưa rõ" (mức 5); "Chưa tiêm" tạo khai báo theo bệnh **"đã xác nhận chưa tiêm"** → bộ máy tính bình thường (có thể 🔴). Huỷ được như ghi nhận F04.6. Hai khai báo này là **khai báo về lịch sử** (F04.6): khi bệnh đó có mũi tiêm thì dữ liệu mũi tiêm được ưu tiên; ngược lại, chúng được ưu tiên hơn tình trạng lịch sử. Các bệnh chắc chắn đã quá tuổi (ví dụ Rota, Hib ở người lớn) không có nút nhanh và vào khối "Không còn trong độ tuổi tiêm" (F05.11).
-- Đổi được lựa chọn này trong cài đặt hồ sơ.
+- Đổi được lựa chọn này trong cài đặt hồ sơ. Biểu mẫu sửa hồ sơ có ba lựa chọn trên, và chỉ có thêm "Tôi đã nhập xong" khi đó là tình trạng đang lưu.
 
 ### F04 — Lịch sử tiêm
 
@@ -954,3 +954,4 @@ F11.4 thêm hai thông điệp admin tiếng Việt cho các lỗi kiểm tra m�
 | Trên thiết bị cũng chỉ có tối đa một hồ sơ "Tôi" | #144 | F03.2 |
 | Khi chưa có trang gợi ý, app đưa người dùng tới danh sách hồ sơ | #144 | F03.4 |
 | Khách không bị hỏi xác nhận hồ sơ người lớn; câu hỏi được đặt ra khi chuyển vào tài khoản | #144 | F03.5 |
+| Biểu mẫu sửa hồ sơ chỉ có thêm "Tôi đã nhập xong" khi đó là tình trạng đang lưu | #144 | F03.6 |

@@ -93,7 +93,7 @@ export function ProfileForm({
       </fieldset>
 
       <div>
-        {answer?.failure && <ErrorText role="alert">{answer.failure}</ErrorText>}
+        {answer?.failure && <ErrorText>{answer.failure}</ErrorText>}
         <div className="mt-4 flex flex-wrap gap-3">
           <button type="submit" className={`${primaryButton} grow sm:grow-0`}>
             Lưu

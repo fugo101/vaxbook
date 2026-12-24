@@ -1,19 +1,27 @@
 import { useEffect, useRef } from "react";
-import { type ActionFunctionArgs, data, Form, redirect, useActionData } from "react-router";
+import {
+  type ActionFunctionArgs,
+  data,
+  Form,
+  type LoaderFunctionArgs,
+  redirect,
+  useActionData,
+} from "react-router";
 import { listProfiles } from "../../guest";
 import { primaryButton } from "../button";
 import { Choice } from "../choice";
 import { ErrorText } from "../error-text";
 import { focusFirstWrong } from "../focus-first-wrong";
 import { Page } from "../page";
+import { redirectOnward } from "../redirect-onward";
 import { StorageNotice } from "./storage-notice";
 
 /**
  * With a profile on the device there is nothing to start. Asked here and not on
  * the home page, which opens also when the store does not.
  */
-export async function loader() {
-  return (await listProfiles()).length > 0 ? redirect("/ho-so") : null;
+export async function loader({ request }: LoaderFunctionArgs) {
+  return (await listProfiles()).length > 0 ? redirectOnward(request, "/ho-so") : null;
 }
 
 /** The answer only picks the next page, so it goes into the address and is not stored. */

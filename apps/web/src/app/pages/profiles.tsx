@@ -54,16 +54,14 @@ export function Component() {
         )}
       </div>
       <StorageNotice />
-      {profiles.length > 0 && (
-        <div className="mt-6">
-          <ConfirmDialog
-            button="Xoá toàn bộ dữ liệu trên thiết bị này"
-            title="Xoá toàn bộ dữ liệu trên thiết bị này?"
-            text="Mọi hồ sơ và lịch sử tiêm trên thiết bị này sẽ bị xoá và không khôi phục được."
-            confirm="Xoá toàn bộ"
-          />
-        </div>
-      )}
+      <div className="mt-6">
+        <ConfirmDialog
+          button="Xoá toàn bộ dữ liệu trên thiết bị này"
+          title="Xoá toàn bộ dữ liệu trên thiết bị này?"
+          text="Mọi hồ sơ và lịch sử tiêm trên thiết bị này sẽ bị xoá và không khôi phục được."
+          confirm="Xoá toàn bộ"
+        />
+      </div>
     </Page>
   );
 }

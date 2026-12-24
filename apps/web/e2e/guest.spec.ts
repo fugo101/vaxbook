@@ -56,6 +56,12 @@ async function addFamily(page: Page, nickname: string) {
   await expectArrival(page, list, `Đã lưu hồ sơ “${nickname}”.`);
 }
 
+/** Answers an open dialog, which takes no answer in its first half second. */
+async function confirm(dialog: Locator, name: string) {
+  await dialog.page().waitForTimeout(600);
+  await dialog.getByRole("button", { name }).click();
+}
+
 /** The records on the device. Only for a page that has opened the store already. */
 const stored = (page: Page) =>
   page.evaluate(
@@ -160,6 +166,31 @@ test.describe("getting started", () => {
     await expectArrival(page, list);
   });
 
+  test("the Back button leads out of the pages that send the user on", async ({ page }) => {
+    await open(page, "/", "VaxBook");
+    await page.getByRole("link", { name: "Bắt đầu" }).click();
+    await page.getByRole("checkbox", { name: "Bản thân" }).check();
+    await button(page, "Tiếp tục").click();
+    await expectArrival(page, meForm);
+    // Leaves the form in the history, where it has nothing to ask later.
+    await page.getByRole("link", { name: "Huỷ" }).click();
+    await expectArrival(page, list);
+    await page.getByRole("link", { name: "+ Thêm hồ sơ của bạn" }).click();
+    await expectArrival(page, meForm);
+    await fillIn(page, "Tôi");
+    await save(page);
+    await expectArrival(page, list, "Đã lưu hồ sơ “Tôi”.");
+    // Past the list, the form, step 1 and then the home page.
+    for (let back = 0; back < 3; back++) {
+      // oxlint-disable no-await-in-loop -- one after the other
+      await page.goBack();
+      await expect(page.getByRole("heading", { level: 1, name: list })).toBeVisible();
+      // oxlint-enable no-await-in-loop
+    }
+    await page.goBack();
+    await expectArrival(page, "VaxBook");
+  });
+
   test("an address without a known form leads to step 1", async ({ page }) => {
     await open(page, "/ho-so/moi?cho=ai-do", step1);
     await open(page, "/ho-so/moi", step1);
@@ -181,6 +212,7 @@ test.describe("creating a profile", () => {
   test("the form for a second family member is empty", async ({ page }) => {
     await open(page, "/ho-so", list);
     await expect(page.getByText("Chưa có hồ sơ nào.")).toBeVisible();
+    await expect(button(page, deleteEverything)).toBeVisible();
     await expect(page.getByRole("link", { name: "+ Thêm hồ sơ của bạn" })).toBeVisible();
     for (const nickname of ["Bé Na", "Bé Bi"]) {
       // oxlint-disable no-await-in-loop -- one after the other
@@ -344,6 +376,7 @@ test.describe("a refused form", () => {
     ["Đủ ngày, tháng, năm", ["", "", ""], "Ngày", incomplete],
     ["Đủ ngày, tháng, năm", ["5", " ", "2020"], "Tháng", incomplete],
     ["Đủ ngày, tháng, năm", ["31", "02", "2020"], "Ngày", notReal],
+    ["Đủ ngày, tháng, năm", ["5", "13", "2020"], "Tháng", notReal],
     ["Đủ ngày, tháng, năm", ["5", "3", "1899"], "Năm", badYear],
     ["Đủ ngày, tháng, năm", ["5", "3", "20"], "Năm", badYear],
     ["Đủ ngày, tháng, năm", ["2", "3", "2026"], "Ngày", inFuture],
@@ -385,6 +418,13 @@ test.describe("a refused form", () => {
       await expect(box(page, "Biệt danh")).toHaveValue(nickname);
     });
   }
+
+  test("announces the error also when the wrong field has focus already", async ({ page }) => {
+    await box(page, "Biệt danh").fill("");
+    await box(page, "Biệt danh").press("Enter");
+    await expect(page.getByRole("alert")).toHaveText("Hãy nhập biệt danh.");
+    await expect(box(page, "Biệt danh")).toBeFocused();
+  });
 
   test("with no history status, and then with more", async ({ page }) => {
     await page.reload();
@@ -534,7 +574,7 @@ test.describe("editing a profile", () => {
     const other = await context.newPage();
     await addFamily(other, "Bé Bi");
     await button(other, deleteEverything).click();
-    await button(other, "Xoá toàn bộ").click();
+    await confirm(other.getByRole("dialog"), "Xoá toàn bộ");
     await expectArrival(other, "VaxBook", "Đã xoá toàn bộ dữ liệu trên thiết bị này.");
 
     await adding.bringToFront();
@@ -591,7 +631,7 @@ test.describe("deleting", () => {
     await expect(dialog).toHaveAccessibleDescription(
       "Toàn bộ lịch sử tiêm của hồ sơ này sẽ bị xoá và không khôi phục được.",
     );
-    await dialog.getByRole("button", { name: "Xoá hồ sơ" }).click();
+    await confirm(dialog, "Xoá hồ sơ");
     await expectArrival(page, list, "Đã xoá hồ sơ “Bé Na”.");
     await expect(page.getByRole("listitem")).toHaveText([/^Bé Bi/]);
     expect(await stored(page)).toMatchObject([{ nickname: "Bé Bi" }]);
@@ -608,16 +648,46 @@ test.describe("deleting", () => {
     await expect(dialog).toHaveAccessibleDescription(
       "Mọi hồ sơ và lịch sử tiêm trên thiết bị này sẽ bị xoá và không khôi phục được.",
     );
-    await dialog.getByRole("button", { name: "Xoá toàn bộ" }).click();
+    await confirm(dialog, "Xoá toàn bộ");
     await expectArrival(page, "VaxBook", "Đã xoá toàn bộ dữ liệu trên thiết bị này.");
     expect(await stored(page)).toEqual([]);
     await open(page, "/ho-so", list);
     await expect(page.getByText("Chưa có hồ sơ nào.")).toBeVisible();
   });
 
+  test("a double click on the button that asks deletes nothing", async ({ page }) => {
+    // Here the confirm button lies over the one that opens the dialog.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await addFamily(page, "Bé Na");
+    // Without the status line, which moves the page down.
+    await open(page, "/ho-so", list);
+    const opener = button(page, deleteEverything);
+    const dialog = page.getByRole("dialog");
+    const below = await opener.boundingBox();
+    await opener.click();
+    const above = await dialog.getByRole("button", { name: "Xoá toàn bộ" }).boundingBox();
+    await dialog.getByRole("button", { name: "Huỷ" }).click();
+    if (!below || !above) throw new Error("a button has no box");
+    const left = Math.max(below.x, above.x);
+    const right = Math.min(below.x + below.width, above.x + above.width);
+    const top = Math.max(below.y, above.y);
+    const bottom = Math.min(below.y + below.height, above.y + above.height);
+    expect(right - left).toBeGreaterThan(2);
+    expect(bottom - top).toBeGreaterThan(2);
+
+    await page.mouse.dblclick((left + right) / 2, (top + bottom) / 2, { delay: 50 });
+    await expect(dialog).toBeVisible();
+    // Time for a deletion to show, if there was one.
+    await page.waitForTimeout(600);
+    await expect(dialog).toBeVisible();
+    expect(await stored(page)).toHaveLength(1);
+    await confirm(dialog, "Xoá toàn bộ");
+    await expectArrival(page, "VaxBook", "Đã xoá toàn bộ dữ liệu trên thiết bị này.");
+  });
+
   test("that fails says so, and works on the next try", async ({ page }) => {
     await addFamily(page, "Bé Na");
-    for (const [method, opener, confirm] of [
+    for (const [method, opener, answer] of [
       ["clear", deleteEverything, "Xoá toàn bộ"],
       ["delete", "Xoá hồ sơ", "Xoá hồ sơ"],
     ] as const) {
@@ -626,12 +696,18 @@ test.describe("deleting", () => {
       if (method === "delete") await edit(page, "Bé Na").click();
       await button(page, opener).click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("button", { name: confirm }).click();
+      await confirm(dialog, answer);
       await expect(dialog.getByRole("alert")).toHaveText("Chưa xoá được. Hãy thử lại.");
       expect(await stored(page)).toHaveLength(1);
       await repairStore(page);
-      if (method === "clear") await dialog.getByRole("button", { name: "Huỷ" }).click();
-      else await dialog.getByRole("button", { name: confirm }).click();
+      if (method === "clear") {
+        await dialog.getByRole("button", { name: "Huỷ" }).click();
+        // The next question starts without the error of the last one.
+        await button(page, opener).click();
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole("alert")).toHaveCount(0);
+        await dialog.getByRole("button", { name: "Huỷ" }).click();
+      } else await confirm(dialog, answer);
       // oxlint-enable no-await-in-loop
     }
     await expectArrival(page, list, "Đã xoá hồ sơ “Bé Na”.");
@@ -674,6 +750,20 @@ test.describe("when the store fails", () => {
     await button(page, "Thử lại").click();
     await expectArrival(page, editForm);
     await expect(box(page, "Biệt danh")).toHaveValue("Bé Na");
+  });
+
+  test("another try that finds a newer layout moves focus to that page", async ({
+    page,
+    context,
+  }) => {
+    await addFamily(page, "Bé Na");
+    await breakStore(page, "get");
+    await edit(page, "Bé Na").click();
+    await expectArrival(page, unreadable);
+    await openNewerLayout(context);
+    await page.bringToFront();
+    await button(page, "Thử lại").click();
+    await expectArrival(page, "VaxBook đã có bản mới");
   });
 
   test("another try works also after the browser closed the connection", async ({ page }) => {

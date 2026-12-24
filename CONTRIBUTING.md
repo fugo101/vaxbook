@@ -8,7 +8,7 @@ VaxBook is not medical advice, and neither is any issue or review comment here.
 
 - **Bug reports.** Something in the app, API or engine behaves differently from the spec ([`docs/feature-spec-mvp.md`](docs/feature-spec-mvp.md)) or the SAD ([`docs/sad.md`](docs/sad.md)).
 - **Catalog and rule data errors.** A product, series, dose rule or rule looks wrong. Use the "Catalog or rule data error" form. Name the Source document and give a Citation: the article, clause or page that says otherwise. A report without a source cannot be acted on, because every catalog item and rule must cite one. Catalog and rule data are editorial data, not code: they will live in the database and change only through the admin changeset flow ([SAD](docs/sad.md) §6.2, §7.3). The admin area is not built yet. Until it is, an accepted correction is recorded in the issue. Do not send a PR that edits test fixtures to change real catalog data.
-- **Accessibility.** A barrier in the web app, the emails or the admin area. Use the Bug report form with the Area "Accessibility". The target and how it is checked are in [`ACCESSIBILITY.md`](ACCESSIBILITY.md); no web UI is built yet.
+- **Accessibility.** A barrier in the web app, the emails or the admin area. Use the Bug report form with the Area "Accessibility". The target and how it is checked are in [`ACCESSIBILITY.md`](ACCESSIBILITY.md); the web app so far has only a home page and a not-found page.
 - **Documentation.** Fixes and clarifications to the README, SAD, ADRs, glossary or research notes.
 - **Code.** Fixes and features, after the issue-first step below where it applies.
 
@@ -33,7 +33,7 @@ An issue labeled `ready-for-human`, `good first issue` or `help wanted` is open 
 
 ## Development setup
 
-Follow [README › Backend development](README.md#backend-development) for the tools (Go, Docker, Node) and the `task` commands.
+Follow [README › Backend development](README.md#backend-development) and [README › Web development](README.md#web-development) for the tools (Go, Docker, Node, pnpm) and the `task` commands.
 
 Before you open a PR, run the same check as CI:
 
@@ -41,7 +41,7 @@ Before you open a PR, run the same check as CI:
 go tool -modfile=tools/go.mod task gen:check lint test
 ```
 
-This works without Task installed. `test` needs a running Docker daemon (the tests start a throwaway Postgres with testcontainers) and Node 26 (the engine tests also run as WASM). A docs-only change needs no local Go check; CI still runs the full check. Check that links resolve and that the change has no personal identifiers. `go test ./internal/repocheck` is relevant when you touch workflows, the Dockerfile or the tool pins, and `go tool -modfile=tools/go.mod task docker:smoke` (CI's image smoke test) when you touch the Dockerfile, `.dockerignore`, `apps/api/cmd` or the configuration. `.dockerignore` is an allowlist: the image build can `COPY` only the paths it lists, so a new file the image needs must be listed there.
+This works without Task installed. `test` needs a running Docker daemon (the tests start a throwaway Postgres with testcontainers), Node 26 (the engine tests also run as WASM) and pnpm. A change to `apps/web`, or to how the server serves it, also runs `go tool -modfile=tools/go.mod task e2e` (first `task e2e:browsers` once). A docs-only change needs no local Go check; CI still runs the full check. Check that links resolve and that the change has no personal identifiers. `go test ./internal/repocheck` is relevant when you touch workflows, the Dockerfile or the tool pins, and `go tool -modfile=tools/go.mod task docker:smoke` (CI's image smoke test) when you touch the Dockerfile, `.dockerignore`, `apps/api/cmd`, `apps/web` or the configuration. `.dockerignore` is an allowlist: the image build can `COPY` only the paths it lists, so a new file the image needs must be listed there.
 
 ## Branches, commits and PR titles
 
@@ -79,7 +79,7 @@ Do not commit or post operator domains, server IPs, host paths, usernames, email
 
 - Dependabot opens update PRs every Monday (README › Dependency updates). A few values it cannot bump are kept in step by tests; the README lists them.
 - GitHub Actions are pinned by full commit SHA with a version comment (`owner/repo@<sha> # vN`). Docker base images are pinned by digest. `go test ./internal/repocheck` checks the action pins. Follow the same form in any new workflow or Dockerfile stage.
-- A new Go dependency needs a reason in the PR. `engine/` and `ruleset/` take none.
+- A new Go or npm dependency needs a reason in the PR. `engine/` and `ruleset/` take none.
 
 ## Review
 

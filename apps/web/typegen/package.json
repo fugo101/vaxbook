@@ -1,0 +1,16 @@
+{
+  "name": "@vaxbook/typegen",
+  "private": true,
+  "description": "Writes src/contracts from contracts/. A package of its own because openapi-typescript needs the TypeScript 5 compiler API.",
+  "type": "module",
+  "scripts": {
+    "gen": "pnpm run gen:openapi && pnpm run gen:ruleset",
+    "gen:openapi": "openapi-typescript ../../../contracts/openapi.yaml -o ../src/contracts/openapi.gen.ts",
+    "gen:ruleset": "json2ts -i ../../../contracts/ruleset.schema.json -o ../src/contracts/ruleset.gen.ts --unreachableDefinitions"
+  },
+  "devDependencies": {
+    "json-schema-to-typescript": "16.0.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

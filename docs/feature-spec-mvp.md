@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 1.8 |
+| **Version** | 1.9 |
 | **Date** | 2026-12-24 |
-| **Status** | Feature stage finalized (2 review rounds, Appendix A). v1.1: adjusted per SAD (see Appendix B). v1.2: engine semantics settled (Appendix C). v1.3: engine clarifications and post-S8 issues #53, #56, #62, #63, #64 (Appendix D). v1.4: engine fixes #46 and #61 (Appendix E). v1.5: engine fixes and profile consent (Appendix F), the adult-age reading of F03.5, and decision numbers frozen (#115). v1.6 adds disease declarations and pregnancy status to the account API (Appendix G, #120). v1.7: turning the pregnant flag on late no longer shortens the live-vaccine look-back (Appendix H, #117). v1.8: what "Tải dữ liệu của tôi" ("Download my data") gives (Appendix I, #131) |
+| **Status** | Feature stage finalized (2 review rounds, Appendix A). v1.1: adjusted per SAD (see Appendix B). v1.2: engine semantics settled (Appendix C). v1.3: engine clarifications and post-S8 issues #53, #56, #62, #63, #64 (Appendix D). v1.4: engine fixes #46 and #61 (Appendix E). v1.5: engine fixes and profile consent (Appendix F), the adult-age reading of F03.5, and decision numbers frozen (#115). v1.6 adds disease declarations and pregnancy status to the account API (Appendix G, #120). v1.7: turning the pregnant flag on late no longer shortens the live-vaccine look-back (Appendix H, #117). v1.8: what "Tải dữ liệu của tôi" ("Download my data") gives (Appendix I, #131). v1.9: the home page, the light theme and the browser floor (Appendix J, #134) |
 | **Related documents** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 | **Vietnamese version** | [`feature-spec-mvp.vi.md`](feature-spec-mvp.vi.md) (reference copy; this English file prevails) |
 
@@ -78,6 +78,12 @@ Existing solutions (VNeID, the national immunization system, the VNVC app, the L
 
 Platform: **mobile-first** web, **Vietnamese only**, basic PWA (installable to the home screen). The web app, the admin area and, as far as applicable, the emails target **WCAG 2.2 level AA** ([`ACCESSIBILITY.md`](../ACCESSIBILITY.md)); color is never the only signal, so every bucket keeps its text label in every surface, emails and the print page included.
 
+Look and browsers:
+- **Light theme only** in the MVP. The main color is a blue-teal on a white background, away from the red, orange, yellow and green of the recommendation buckets. Text is large and clear, in Be Vietnam Pro, served by the app.
+- **Browser floor:** Safari and iOS 16.4, Chrome and Edge 111, Firefox 128. An older browser gets "Trình duyệt này quá cũ. Hãy cập nhật hoặc dùng máy khác." ("This browser is too old. Update it or use another device.") instead of a blank page.
+- A page without JavaScript says it needs it: "VaxBook cần JavaScript để chạy. Hãy bật JavaScript trong trình duyệt rồi tải lại trang." ("VaxBook needs JavaScript to run. Turn JavaScript on in your browser, then reload the page.")
+- An unknown address shows "Không tìm thấy trang" ("Page not found"), "Địa chỉ này không có trên VaxBook. Hãy kiểm tra lại đường dẫn hoặc về trang chủ." ("This address is not on VaxBook. Check the link or go to the home page.") and the link "Về trang chủ" ("Go to the home page").
+
 ### 3.2 NOT in the MVP
 Items covered in §6 are pre-designed so they are easy to add; the remaining items (center map, stock availability, vaccination packages, native app) have no pre-design yet.
 - Per-source prices & price sync (VNVC, Long Châu, …)
@@ -145,6 +151,8 @@ When a guest signs up / signs in and the browser still has guest data:
 - The "Tải về trước" ("Download first") button appears in the delete-profile, delete-account and withdraw-consent dialogs. It always downloads that file with every profile, also when one profile is being deleted; to share one person's history, use the printout (F09).
 
 ### F02 — Getting started (onboarding)
+
+**Home page.** It shows the name VaxBook, "Lưu lịch sử tiêm chủng của bạn và người thân, và xem nên cân nhắc tiêm gì tiếp theo." ("Store the vaccination history of you and your family, and see what to consider getting next.") and "Thông tin chỉ để tham khảo, không thay thế tư vấn của bác sĩ." ("The information is for reference only and does not replace a doctor's advice.") It has no buttons until guest profiles exist; they add the start button, which leads to step 1.
 
 1. **"Bạn muốn theo dõi lịch tiêm cho ai?"** ("Who do you want to track vaccinations for?") — multi-select: `Bản thân` ("Myself") / `Người thân (con, bố mẹ…)` ("Family members (children, parents…)").
    - The choice only determines **the next profile-creation step**; it does not create any "mode" (see F03.4).
@@ -899,3 +907,11 @@ F11.4 adds the two Vietnamese admin messages for the new validation errors. The 
 | Change | Basis | Sections |
 |---|---|---|
 | "Tải dữ liệu của tôi" ("Download my data") gives a file with every profile and its vaccination history that VaxBook can open again, with no email, consent records, reminder settings or disclaimer acceptance. The "Tải về trước" ("Download first") button gives the same file, also when one profile is being deleted | #131 | F01.7 |
+
+## Appendix J — Changes in v1.9
+
+| Change | Basis | Sections |
+|---|---|---|
+| The home page shows the name VaxBook, one sentence on what VaxBook does and that the information is for reference only. It has no buttons yet | #134 | F02 |
+| Light theme only in the MVP, with a blue-teal main color and the Be Vietnam Pro font served by the app | #134 | §3.1 |
+| Browser floor: Safari and iOS 16.4, Chrome and Edge 111, Firefox 128. An older browser gets a message instead of a blank page. A page without JavaScript says it needs it. An unknown address has a not-found page | #134 | §3.1 |

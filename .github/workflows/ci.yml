@@ -24,7 +24,7 @@ jobs:
       - name: Check documentation citations
         run: sh scripts/check-decision-numbers.sh
       - name: Generated code and migrations are up to date
-        run: go tool -modfile=tools/go.mod task gen:check
+        run: go tool -modfile=tools/go.mod task gen:check:go
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version-file: .golangci-lint-version
@@ -39,12 +39,47 @@ jobs:
         with:
           version-file: .golangci-lint-version
           args: ./engine/... ./ruleset/...
-      # task test ends with the WASM engine run under Node
+      # task test:go ends with the WASM engine run under Node
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       - name: Test
-        run: go tool -modfile=tools/go.mod task test
+        run: go tool -modfile=tools/go.mod task test:go
+
+  web:
+    name: Web (types, lint, test, e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # The lockfile gives this job its own cache key. With the Go job's
+          # key, this job's smaller cache could be the one saved.
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+            apps/web/pnpm-lock.yaml
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/web/package.json # names the pnpm version
+          cache: true
+          cache_dependency_path: apps/web/pnpm-lock.yaml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - name: Generated TypeScript is up to date
+        run: go tool -modfile=tools/go.mod task web:gen:check
+      - name: Types, lint and format
+        run: go tool -modfile=tools/go.mod task web:lint
+      - name: Unit tests
+        run: go tool -modfile=tools/go.mod task web:test
+      - name: Install the Playwright browsers
+        run: go tool -modfile=tools/go.mod task e2e:browsers -- --with-deps
+      # The binary with its embedded web app, against a throwaway Postgres.
+      - name: Browser tests
+        run: go tool -modfile=tools/go.mod task e2e
 
   image:
     name: Container image builds
@@ -62,7 +97,8 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       # Non-root user, prod refusal of the console mailer, migrations, /healthz,
-      # the served rule set (issue #104), healthcheck and SIGTERM (issue #101).
+      # the served rule set (issue #104), the web app (issue #134), healthcheck
+      # and SIGTERM (issue #101).
       # Locally: task docker:smoke.
       - name: Image smoke test against Postgres
         run: bash scripts/image-smoke.sh vaxbook:ci

@@ -29,7 +29,7 @@
 | 3 | **Privacy** | Minimal collection; admin and MCP never see user data | Separation by host, no user-data screens, logs contain no PII |
 | 4 | **Cheap, low-effort operation** | One binary, one database, no separate queue or worker | ADR-0001, ADR-0009, in-process scheduler |
 | 5 | **Extensible (P6)** | Add prices, push, profile sharing without a large migration | `ProfileMembership`, notification content separated from delivery channel, replaceable price source layer |
-| – | **Accessibility** | The web app, the admin area and, as far as applicable, the emails target WCAG 2.2 level AA (owner decision 2026-11-24); color is never the only signal, so every bucket keeps its text label. A target, not a conformance claim | [`ACCESSIBILITY.md`](../ACCESSIBILITY.md); semantic HTML and accessible component primitives (shadcn/ui, §12); automated axe-core checks through Playwright in CI once `apps/web` exists; manual keyboard, zoom and screen reader checks before each release |
+| – | **Accessibility** | The web app, the admin area and, as far as applicable, the emails target WCAG 2.2 level AA (owner decision 2026-11-24); color is never the only signal, so every bucket keeps its text label. A target, not a conformance claim | [`ACCESSIBILITY.md`](../ACCESSIBILITY.md); semantic HTML and accessible component primitives (shadcn/ui, §12); automated axe-core checks through Playwright in CI; manual keyboard, zoom and screen reader checks before each release |
 
 ---
 
@@ -99,7 +99,9 @@ vaxbook/
 │   │                            # notifications, feedback, editorial, admin, mcp, audit,
 │   │                            # httpapi (oapi-codegen code), store (ent + migrations),
 │   │                            # platform (config, logging, middleware, clock, problem)
-│   └── web/                     # Vite + React; src/app (user), src/admin (separate chunk)
+│   └── web/                     # Vite + React, embedded by embed.go; src/app (user), src/admin (separate
+│                                # chunk, with the admin area), src/contracts (generated types),
+│                                # typegen/ (their generators, on TypeScript 5), e2e/ (Playwright)
 ├── contracts/
 │   ├── openapi.yaml             # OpenAPI 3.1 — source of truth for the API
 │   └── ruleset.schema.json      # JSON Schema of the snapshot + engine I/O
@@ -110,15 +112,17 @@ vaxbook/
 
 - **Engine contract.** The Go structs in `engine/` and `ruleset/` are the source. `contracts/ruleset.schema.json` is written alongside them, and a test confirms every golden file is valid against the schema, so the TypeScript types (generated from the schema) do not drift from Go.
 - **Main Taskfile tasks:**
-  - `gen`: runs oapi-codegen, openapi-typescript, ent generate, and generates TS types for the engine.
+  - `gen`: runs oapi-codegen and ent generate (`gen:go`), and openapi-typescript and json-schema-to-typescript for the TypeScript types of the API and the engine (`web:gen`). The generated files are committed.
   - `build:wasm`: builds WASM, then pre-compresses it with brotli.
-  - `build`: builds the web app, embeds it in the binary with `go:embed`, producing a single binary.
-  - `test`: Go tests (including golden) and Vitest; it ends with `test:wasm`, which runs the engine and `ruleset` tests again under `GOOS=js GOARCH=wasm` with Node and logs the WASM size.
-  - `e2e`: Playwright.
+  - `build`: builds the web app (`web:build`), then the binary that embeds it with `go:embed`, producing a single binary.
+  - `test`: `test:go`, then `web:test` (Vitest). `test:go` runs the Go tests (including golden) and ends with `test:wasm`, which runs the engine and `ruleset` tests again under `GOOS=js GOARCH=wasm` with Node and logs the WASM size.
+  - `lint`: documentation citations, golangci-lint, then `web:lint` (type check, oxlint, oxfmt).
+  - `e2e`: builds the binary and runs Playwright against it and a throwaway Postgres.
+  - `web:dev`: the Vite dev server, which proxies `/api` and `/rules` to the server of `run`.
   - `migrate:diff`: generates migration files in goose format with the Atlas Go library (through ent's `NamedDiff`), against a throwaway Postgres started by testcontainers; no Atlas CLI or local database needed.
-  - `gen:check`: CI drift check for generated code, migrations and `atlas.sum`, and that `go.mod` and `tools/go.mod` are tidy.
+  - `gen:check`: drift check. `gen:check:go` covers the Go code, migrations and `atlas.sum`, and that `go.mod` and `tools/go.mod` are tidy; `web:gen:check` covers the TypeScript types. CI runs them in separate jobs, so the Go job needs no pnpm.
 - **Tools** are pinned with `tool` directives in `tools/go.mod` (same module path as `go.mod`; `-modfile` swaps the requirement list) and run as `go tool -modfile=tools/go.mod …`, so tool dependencies never bump app dependencies. golangci-lint is the exception (its project advises against `go tool`): `task lint` uses `go run …@<version>`, CI uses the official action, and both read the version from `.golangci-lint-version`. Lint loads only one platform's files, so both also lint `engine/` and `ruleset/` a second time as js/wasm, which puts the js-tagged WASM entry point under the stdlib-only rule.
-- **Dependency updates** come from Dependabot (`.github/dependabot.yml`): weekly, minor and patch grouped per ecosystem, majors separate, covering `go.mod`, `tools/go.mod`, GitHub Actions (pinned by commit SHA) and the Dockerfile and `compose.dev.yaml` images (the Dockerfile ones pinned by digest; the Dockerfile has no `# syntax=` line, so BuildKit pulls no unpinned frontend image). Values it cannot bump are kept in step by tests (Go version, Postgres image, Node major) or by a single source file (`.golangci-lint-version`); a weekly workflow opens an issue when golangci-lint or the Node LTS major falls behind.
+- **Dependency updates** come from Dependabot (`.github/dependabot.yml`): weekly, minor and patch grouped per ecosystem, majors separate, covering `go.mod`, `tools/go.mod`, the pnpm workspace in `apps/web`, GitHub Actions (pinned by commit SHA) and the Dockerfile and `compose.dev.yaml` images (the Dockerfile ones pinned by digest; the Dockerfile has no `# syntax=` line, so BuildKit pulls no unpinned frontend image). Values it cannot bump are kept in step by tests (Go version, Postgres image, Node major) or by a single source file (`.golangci-lint-version`); a weekly workflow opens an issue when golangci-lint or the Node LTS major falls behind.
 
 ---
 
@@ -719,9 +723,11 @@ The same session also decided items beyond B1–B13: the two-end comparison, the
 - `GET /rules/{version}.json` serves the published snapshot byte for byte, in the engine contract format (`contracts/ruleset.schema.json`), with `Cache-Control: public, max-age=31536000, immutable`. The immutable response has no configured ETag or range handling. An unknown file gets a no-store 404 problem with no detail.
 - Until the editorial store exists, the binary embeds the current rule set. Startup decodes and validates it before opening the database. Its version must contain one to 64 ASCII letters, digits, periods, underscores or hyphens. Only `VAXBOOK_ENV=dev` permits loading an illustrative snapshot. Every other environment refuses to start with one.
 - When a display member is first used, add it as an optional member of the snapshot schema and retain it at publish time (#104).
+- The app host serves the web build that the binary embeds (`apps/web/dist`). `/api`, `/rules`, `/healthz` and every path under them answer as the server does without a web build. Any other GET or HEAD path gets the file of that name, else `index.html`, so client routes work on reload. Other methods get 405; these paths take no write, so they have no CSRF check. Files under `/assets/` have a content hash in the name and are immutable, and a missing one is a 404. The others, `index.html` among them, are `no-cache` with an ETag. Only `VAXBOOK_ENV=dev` starts without a web build (#134).
+- A browser below the floor (spec §3.1) is caught by `/browser-check.js`, a classic script outside the bundle: an old browser cannot parse the bundle.
 - `/assets/engine.{hash}.wasm` is pre-compressed with brotli. It loads only after the user has ticked the disclaimer (F02.2).
 - The service worker caches the app shell, the WASM and the current snapshot, so guests can still use the app offline.
-- CSP needs `script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com`.
+- The web responses carry `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`: no inline script or style. The slices that load the WASM and Turnstile widen it, to `script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com` and whatever else the Turnstile widget needs.
 
 ---
 
@@ -848,7 +854,7 @@ sequenceDiagram
 
 - **OpenAPI 3.1** in `contracts/openapi.yaml`, written first, then code is generated. Go uses the oapi-codegen strict server (pinned in `tools/go.mod`; target `std-http-server`) on the standard library `net/http` `ServeMux`, **no web framework**. TS uses openapi-typescript 7 + openapi-fetch.
 - **Per-operation middleware** looks up the operation in the embedded spec by `r.Pattern` and requires a live session when the operation declares `security`. For an operation that declares a request body, a nonempty body with a missing or unsupported media type gets 415. An empty required body gets 400. A JSON body must contain exactly one complete value (`json.Valid`). Invalid JSON or trailing data gets 400 with `malformed request body`. Reject U+0000 in a string or object key with 400, including in members the handler ignores, because Postgres `text` cannot store it (PR #113). Then validate the request against the spec with kin-openapi. Give kin-openapi a constant schema-error message: its own prints the failing value, and a small, deeply nested body then allocates gigabytes (issue #129). There is no nesting limit of our own. The embedded spec supplies the security declaration that oapi-codegen does not expose.
-- **Middleware order:** recover (outermost) → request id → access log → canonical path → host routing → no-store and `X-RuleSet-Version` (`/api/v1`) → CSRF (app host) → body limit → per-operation middleware. A path that is not in canonical form (an empty, `.` or `..` segment) gets 404, never a redirect. A path no route has gets 404, and a path whose routes use other methods gets 405 with `Allow`.
+- **Middleware order:** recover (outermost) → request id → access log → canonical path → host routing → web app or backend (app host, §5.8) → no-store and `X-RuleSet-Version` (`/api/v1`) → CSRF (app host) → body limit → per-operation middleware. A path that is not in canonical form (an empty, `.` or `..` segment) gets 404, never a redirect. On `/api`, `/rules`, `/healthz` and the paths under them, a path no route has gets 404, and a path whose routes use other methods gets 405 with `Allow`. The other paths of the app host belong to the web app (§5.8), which none of the later steps run for.
 - **API headers and limits.** The app-host API header middleware sets `Cache-Control: no-store` and `X-RuleSet-Version` on canonical `/api/v1` paths, including route misses, method errors and failed CSRF checks. Canonical-path rejection runs before that middleware. Profile nicknames and dose place, lot and note use the shared 64 KiB request-body limit with no per-field maximum length.
 - **Route groups:**
   - `/api/v1`: auth, me, profiles, doses, declarations, pregnancy, consents, disclaimer-acceptances, guest-import, export, notifications, feedback, ruleset.
@@ -866,7 +872,7 @@ sequenceDiagram
   - Validation details are in English and use JSON pointers (RFC 6901) or declared parameter names. This applies to generated binding errors too. Details omit supplied values, caller-chosen keys and schema text. For an unknown field, name its containing object. A U+0000 rejection uses `invalid field <pointer>` or `invalid request body` when there is no schema-known location. Stop the pointer at the first key or array item the schema does not describe. Traverse object keys in sorted order and report the first match.
   - Engine validation uses `CODE at /pointer` and returns the bare `CODE` for a problem exactly at the written prefix. Consent details are `missing field /text_version`, `text_version is not the current version`, `missing field /profile_id` and `profile_id is only for adultProfile`. The storage-consent 403 uses `the storeHealthData consent is not granted`. A missing profile or dose, or one the caller cannot access, returns 404 with `not found`. Create conflicts use `the id already exists` or `the account already has a self profile`.
   - Pregnancy and declaration PUTs use Vietnam today. A due date outside (today, today + 10 calendar months] returns 400 `OUT_OF_RANGE at /dueDate`. A postponement date on or before today returns 400 `OUT_OF_RANGE at /until`. A supplied date for a status or kind that does not take one returns 400 `UNEXPECTED_VALUE at /dueDate` or `UNEXPECTED_VALUE at /until`. A declaration PUT for a well-formed disease ID absent from the request's rule set returns 404 with `not found`. DELETE can remove such a stored declaration. Putting `immune` for a disease with a periodic booster rule returns 400 `INVALID_VALUE at /kind`.
-- **CSRF:** every write request must carry the header `X-VaxBook-CSRF: 1`, in addition to `SameSite=Lax`.
+- **CSRF:** every write request to the API must carry the header `X-VaxBook-CSRF: 1`, in addition to `SameSite=Lax`.
 - **MCP tools** (F12): read the catalog, rules, versions, changesets, and moderated reports; create or edit changesets in Draft state; add findings; run the engine on simulated profiles; compare against source documents. There are **no** tools to publish, approve, roll back, suspend, or change finding status.
 
 ---
@@ -880,7 +886,7 @@ sequenceDiagram
 | MCP | Cloudflare Access service token plus the app's bearer token (hashed, rotatable), rate-limited |
 | Authorization | Every profile access checks `ProfileMembership`. Client-generated IDs never allow overwriting another account's profile |
 | Abuse prevention | Turnstile on the OTP request form and the error report form; rate limiting per IP (`CF-Connecting-IP`) and per email. Resend Free allows only 100 emails/day, OTP included |
-| Headers | HSTS and the security headers already come from the Traefik middleware; CSP as in §5.8; `Referrer-Policy: no-referrer`; the app-host API header middleware sets `Cache-Control: no-store` on canonical `/api/v1` paths (§8) |
+| Headers | HSTS and the security headers already come from the Traefik middleware; CSP as in §5.8; `Referrer-Policy: no-referrer`, which the web responses also set themselves, with `X-Content-Type-Options: nosniff`; the app-host API header middleware sets `Cache-Control: no-store` on canonical `/api/v1` paths (§8) |
 | Logging | `slog` as JSON, internal UUIDs only, no body logging; panic recovery logs the request ID, panic type and stack, without logging the panic value; no Sentry |
 | Secrets | `.env` on the VPS (not committed), `.env.example` in the repo. With `VAXBOOK_ENV=prod` the binary refuses an OTP pepper (`VAXBOOK_OTP_PEPPER`) below 128 bits by a Shannon estimate over its bytes, which refuses the `.env.example` placeholder and repeated patterns. Rotating the pepper (a new value from `openssl rand -base64 48` in `.env`, then a restart) invalidates pending sign-in codes only: their emails can ask for a new code at once, while sessions and accounts are unaffected, since session IDs are hashed without the pepper |
 | Encryption in transit | Browser ↔ Cloudflare uses TLS; Cloudflare ↔ VPS goes through the tunnel; inside the VPS, internal HTTP on the docker network |
@@ -905,7 +911,7 @@ sequenceDiagram
 - **Prometheus:** scrapes `/metrics` on an internal port via `<monitoring-network>`.
 - **Runtime image:** supplies the Vietnam time-zone data. Load the zone once at startup and abort if it is unavailable. The startup smoke test verifies that the image can load it.
 - **CI/CD:**
-  - GitHub Actions runs on **GitHub-hosted runners**, not on a self-hosted runner on the VPS. Steps: gen, test (including native and WASM golden tests), multi-stage build, an image smoke test (`scripts/image-smoke.sh`, `task docker:smoke` locally: the image user is not root, `VAXBOOK_ENV=prod` refuses the console mailer, and against a throwaway Postgres every migration is applied, `/healthz` answers 200, the app host serves the current rule set and the SHA-256 of its file is its checksum, `vaxbook healthcheck` exits 0 and SIGTERM exits 0), push the image to GHCR.
+  - GitHub Actions runs on **GitHub-hosted runners**, not on a self-hosted runner on the VPS. Steps: gen, test (including native and WASM golden tests), a web job (type check, lint, format check, Vitest and Playwright against the binary), multi-stage build (Node builds the web app, then Go embeds it), an image smoke test (`scripts/image-smoke.sh`, `task docker:smoke` locally: the image user is not root, `VAXBOOK_ENV=prod` refuses the console mailer, and against a throwaway Postgres every migration is applied, `/healthz` answers 200, the app host serves the current rule set and the SHA-256 of its file is its checksum, it serves the web app with its CSP and a hashed asset as immutable while an unknown API path stays a 404 problem, `vaxbook healthcheck` exits 0 and SIGTERM exits 0), push the image to GHCR.
   - release-please tags `x.y.z`.
   - Deploy: on the VPS, change the tag in `.env`, then `docker compose pull && up -d` (can be added to the operator's existing update script).
   - Rollback: change the tag back. Until the editorial store exists, the rule set is embedded in the binary and rolls back with it. After that, a binary that cannot decode the current rule set refuses to start (§5.1), so when the current rule set uses snapshot members the older binary does not know, roll the rule set back first, while the newer binary still runs, then the binary.
@@ -926,7 +932,7 @@ sequenceDiagram
 
 ---
 
-## 12. Technology and versions (checked 2026-11-10, Go/DB rows rechecked 2026-11-21)
+## 12. Technology and versions (checked 2026-11-10, Go/DB rows rechecked 2026-11-21, web rows 2026-12-24)
 
 | Part | Choice |
 |---|---|
@@ -935,8 +941,8 @@ sequenceDiagram
 | DB | **PostgreSQL 19** (GA 2026-11-19), **pgx**, **ent** and **goose** (pinned in `go.mod`), Atlas as a Go library at the version ent requires (dev only, `task migrate:diff`) |
 | MCP | **modelcontextprotocol/go-sdk 1.8.0** |
 | Email | **resend-go v4.12** |
-| Web | **React 19.3.1**, **Vite 8.3**, **React Router 8.5** (Data mode), **TanStack Query 5.107**, **openapi-typescript 7.13 + openapi-fetch 0.17**, **vite-plugin-pwa 2.0**, `idb`, **Tailwind CSS 4 + shadcn/ui** |
-| Testing | Go `testing` + golden files, **testcontainers-go** (pinned in `go.mod`; real Postgres: one migrated template database, one database per test); Vitest; Playwright |
+| Web | **TypeScript 7**, **React**, **Vite**, **React Router** (Data mode), **Tailwind CSS 4** (pinned in `apps/web/package.json`); **pnpm** (its `packageManager` field). Types come from **openapi-typescript** and **json-schema-to-typescript**, in `apps/web/typegen` with their own TypeScript 5: openapi-typescript needs that compiler API. **TanStack Query 5.108**, **openapi-fetch 0.17**, **vite-plugin-pwa 2.0**, **idb 8.0** and **shadcn/ui** components come with the slice that first uses each |
+| Testing | Go `testing` + golden files, **testcontainers-go** (pinned in `go.mod`; real Postgres: one migrated template database, one database per test); Vitest; Playwright with axe-core; **oxlint** (type-aware) and **oxfmt** for the web (typescript-eslint does not support TypeScript 7) |
 | Build | Node 26 (build only), **Taskfile** (pinned in `tools/go.mod`), **golangci-lint** (pinned in `.golangci-lint-version`), GitHub Actions, GHCR, release-please |
 
 ---

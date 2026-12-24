@@ -21,7 +21,13 @@ tasks:
     silent: true
 
   gen:
-    desc: Regenerate code from contracts/openapi.yaml and the ent schema
+    desc: Regenerate code from contracts/ and the ent schema
+    cmds:
+      - task: gen:go
+      - task: web:gen
+
+  gen:go:
+    desc: Regenerate the Go code from contracts/openapi.yaml and the ent schema
     cmds:
       - go generate ./apps/api/internal/httpapi/ ./apps/api/internal/store/ent/
 
@@ -33,9 +39,15 @@ tasks:
       - go run ./apps/api/internal/store/migrategen -name {{.NAME}}
 
   gen:check:
-    desc: Fail if generated code or migrations are out of date (CI)
+    desc: Fail if generated code or migrations are out of date
     cmds:
-      - task: gen
+      - task: gen:check:go
+      - task: web:gen:check
+
+  gen:check:go:
+    desc: The Go part of gen:check, which needs no pnpm (CI)
+    cmds:
+      - task: gen:go
       - git diff --exit-code --stat -- apps/ contracts/ go.mod go.sum tools/go.mod tools/go.sum
       # Dependabot tidies each module from its own directory; tools/go.mod is
       # read through -modfile, so a root-level tidy would not check it.
@@ -45,6 +57,14 @@ tasks:
       - go run ./apps/api/internal/store/migrategen -check
 
   test:
+    desc: Run the Go tests, the WASM engine run and the web unit tests
+    cmds:
+      - task: test:go
+        vars:
+          CLI_ARGS: "{{.CLI_ARGS}}"
+      - task: web:test
+
+  test:go:
     desc: Run Go tests (needs Docker for Postgres), then the WASM engine run (needs Node)
     cmds:
       - go test -race -count=1 ./... {{.CLI_ARGS}}
@@ -108,11 +128,12 @@ tasks:
         rm -rf "$dir"
 
   lint:
-    desc: Check documentation citations and run golangci-lint for native and js/wasm
+    desc: Check documentation citations, run golangci-lint for native and js/wasm, then check the web app
     cmds:
       - task: docs:check
       - go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}} run ./...
       - task: lint:wasm
+      - task: web:lint
 
   docs:check:
     desc: Check that rule text cites sections or issues instead of decision numbers
@@ -128,9 +149,74 @@ tasks:
       - go run -exec "env GOOS=js GOARCH=wasm" github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}} run ./engine/... ./ruleset/...
 
   build:
-    desc: Build the vaxbook binary into dist/
+    desc: Build the web app, then the vaxbook binary that embeds it, into dist/
     cmds:
+      - task: web:build
       - CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/vaxbook ./apps/api/cmd/vaxbook
+
+  web:install:
+    desc: Install the web packages exactly as the lockfile has them (needs Node and pnpm)
+    dir: apps/web
+    run: once
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  web:dev:
+    desc: Run the Vite dev server, which proxies /api and /rules to the server on :8080 (task run)
+    dir: apps/web
+    deps: [web:install]
+    cmds:
+      - pnpm dev
+
+  web:gen:
+    desc: Regenerate the TypeScript types in apps/web/src/contracts from contracts/
+    dir: apps/web
+    deps: [web:install]
+    cmds:
+      - pnpm gen
+
+  web:gen:check:
+    desc: Fail if the generated TypeScript is out of date (CI)
+    cmds:
+      - task: web:gen
+      - git diff --exit-code --stat -- apps/web/src/contracts
+      - test -z "$(git status --porcelain -- apps/web/src/contracts)" || (git status --porcelain -- apps/web/src/contracts; echo "untracked generated files"; exit 1)
+
+  web:lint:
+    desc: Type check, lint and format check the web app
+    dir: apps/web
+    deps: [web:install]
+    cmds:
+      - pnpm check
+      - pnpm lint
+      - pnpm format:check
+
+  web:test:
+    desc: Run the web unit tests
+    dir: apps/web
+    deps: [web:install]
+    cmds:
+      - pnpm test
+
+  web:build:
+    desc: Build the web app into apps/web/dist
+    dir: apps/web
+    deps: [web:install]
+    cmds:
+      - pnpm build
+
+  e2e:
+    desc: Build the binary and run Playwright against it and a throwaway Postgres (needs Docker and task e2e:browsers)
+    cmds:
+      - task: build
+      - cd apps/web && pnpm e2e {{.CLI_ARGS}}
+
+  e2e:browsers:
+    desc: Download the browsers of the Playwright tests (add -- --with-deps for their system packages)
+    dir: apps/web
+    deps: [web:install]
+    cmds:
+      - pnpm exec playwright install {{.CLI_ARGS}} chromium webkit
 
   db:up:
     desc: Start the local dev Postgres

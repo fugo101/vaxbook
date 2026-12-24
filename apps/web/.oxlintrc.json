@@ -1,0 +1,8 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react", "jsx-a11y", "import", "vitest"],
+  "categories": { "correctness": "error", "suspicious": "error" },
+  "options": { "typeAware": true },
+  "rules": { "react/react-in-jsx-scope": "off", "import/no-unassigned-import": "off" },
+  "ignorePatterns": ["dist", "src/contracts/*.gen.ts"]
+}

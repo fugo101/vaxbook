@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Phiên bản** | 1.8 |
+| **Phiên bản** | 1.9 |
 | **Ngày** | 2026-12-24 |
-| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131) |
+| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134) |
 | **Tài liệu liên quan** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 
 > Tài liệu này chỉ mô tả **tính năng** (làm gì, quy tắc nghiệp vụ, phạm vi). Kiến trúc, công nghệ, hạ tầng thuộc SAD.
@@ -79,6 +79,12 @@ Các giải pháp hiện có (VNeID, hệ thống tiêm chủng quốc gia, app 
 
 Nền tảng: web **mobile-first**, **chỉ tiếng Việt**, PWA cơ bản (cài lên màn hình chính). Web app, khu vực admin và, trong phạm vi áp dụng được, email đặt mục tiêu **WCAG 2.2 mức AA** ([`ACCESSIBILITY.md`](../ACCESSIBILITY.md)); màu sắc không bao giờ là tín hiệu duy nhất, nên mọi nhóm luôn giữ nhãn chữ ở mọi nơi hiển thị, kể cả email và trang in.
 
+Giao diện và trình duyệt:
+- MVP **chỉ có giao diện sáng**. Màu chính là xanh mòng két trên nền trắng, tránh đỏ, cam, vàng và xanh lá của các nhóm gợi ý. Chữ to, rõ, dùng phông Be Vietnam Pro do chính app phục vụ.
+- **Trình duyệt tối thiểu:** Safari và iOS 16.4, Chrome và Edge 111, Firefox 128. Trình duyệt cũ hơn thấy "Trình duyệt này quá cũ. Hãy cập nhật hoặc dùng máy khác." thay vì trang trắng.
+- Trang mở khi không có JavaScript báo rằng cần bật: "VaxBook cần JavaScript để chạy. Hãy bật JavaScript trong trình duyệt rồi tải lại trang."
+- Địa chỉ không tồn tại hiện "Không tìm thấy trang", "Địa chỉ này không có trên VaxBook. Hãy kiểm tra lại đường dẫn hoặc về trang chủ." và liên kết "Về trang chủ".
+
 ### 3.2 KHÔNG làm trong MVP
 Các mục có trong §6 được thiết kế sẵn để bổ sung dễ; các mục còn lại (bản đồ trung tâm, tình trạng còn hàng, gói tiêm, app native) chưa có thiết kế sẵn.
 - Giá theo nguồn & đồng bộ giá (VNVC, Long Châu, …)
@@ -146,6 +152,8 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 - Nút "Tải về trước" xuất hiện trong hộp thoại xoá hồ sơ, xoá tài khoản và rút đồng ý. Nút này luôn tải đúng tệp đó với mọi hồ sơ, kể cả khi chỉ xoá một hồ sơ; muốn chia sẻ lịch sử của một người thì dùng bản in (F09).
 
 ### F02 — Bắt đầu sử dụng (onboarding)
+
+**Trang chủ.** Hiện tên VaxBook, "Lưu lịch sử tiêm chủng của bạn và người thân, và xem nên cân nhắc tiêm gì tiếp theo." và "Thông tin chỉ để tham khảo, không thay thế tư vấn của bác sĩ." Chưa có nút nào cho đến khi có hồ sơ khách; phần đó thêm nút bắt đầu, dẫn tới bước 1.
 
 1. **"Bạn muốn theo dõi lịch tiêm cho ai?"** — chọn nhiều: `Bản thân` / `Người thân (con, bố mẹ…)`.
    - Lựa chọn chỉ quyết định **bước tạo hồ sơ tiếp theo**, không tạo ra "chế độ" nào (xem F03.4).
@@ -900,3 +908,11 @@ F11.4 thêm hai thông điệp admin tiếng Việt cho các lỗi kiểm tra m�
 | Thay đổi | Căn cứ | Mục |
 |---|---|---|
 | "Tải dữ liệu của tôi" cho một tệp gồm mọi hồ sơ và lịch sử tiêm mà VaxBook mở lại được, không chứa email, bản ghi đồng ý, cài đặt nhắc lịch hay xác nhận miễn trừ trách nhiệm. Nút "Tải về trước" cho đúng tệp đó, kể cả khi chỉ xoá một hồ sơ | #131 | F01.7 |
+
+## Phụ lục J — Các thay đổi trong v1.9
+
+| Thay đổi | Căn cứ | Mục |
+|---|---|---|
+| Trang chủ hiện tên VaxBook, một câu nói VaxBook làm gì và lưu ý thông tin chỉ để tham khảo. Chưa có nút nào | #134 | F02 |
+| MVP chỉ có giao diện sáng, màu chính xanh mòng két, phông Be Vietnam Pro do app phục vụ | #134 | §3.1 |
+| Trình duyệt tối thiểu: Safari và iOS 16.4, Chrome và Edge 111, Firefox 128. Trình duyệt cũ hơn thấy thông báo thay vì trang trắng. Trang mở khi không có JavaScript báo rằng cần bật. Địa chỉ không tồn tại có trang báo không tìm thấy | #134 | §3.1 |

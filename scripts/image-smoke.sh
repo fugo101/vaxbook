@@ -5,7 +5,9 @@
 # Postgres the binary applies every migration, answers /healthz with 200,
 # serves the current rule set (issue #104: /api/v1/ruleset/current answers 200
 # with X-RuleSet-Version, and the SHA-256 of the file at its url is its
-# checksum), `vaxbook healthcheck` exits 0, and SIGTERM exits 0.
+# checksum), serves the web app (issue #134: / is HTML with the CSP, the hashed
+# asset it names is immutable, and an unknown API path is still a 404 problem),
+# `vaxbook healthcheck` exits 0, and SIGTERM exits 0.
 #
 # CI runs it in the "Container image builds" job. Locally: task docker:smoke
 # (builds the image first). Needs Docker, curl and openssl.
@@ -21,7 +23,8 @@ name=vaxbook-smoke-$$
 pepper=$(openssl rand -base64 48)
 
 cleanup() {
-	docker rm -f "$name-app" "$name-db" >/dev/null 2>&1 || true
+	# -v: the Postgres image declares a volume, which would otherwise stay behind.
+	docker rm -f -v "$name-app" "$name-db" >/dev/null 2>&1 || true
 	docker network rm "$name" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -100,18 +103,45 @@ sum=$(curl -sf -m 5 -H 'Host: localhost' "http://$addr$url" | openssl dgst -sha2
 [ "$sum" = "$checksum" ] || fail "SHA-256 of $url is $sum, want the checksum $checksum"
 echo "ok: rule set $version is served, and the SHA-256 of $url is its checksum"
 
-# 6. Every migration ran.
+# 6. The app host serves the web app, and the API's misses stay problems.
+csp="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+# get PATH prints the response headers and body of GET PATH on the app host.
+get() { curl -s -m 5 -D - -H 'Host: localhost' "http://$addr$1" | tr -d '\r'; }
+# require WHAT RESPONSE STATUS HEADER_REGEX... checks the status and headers.
+require() {
+	local what=$1 response=$2 status=$3 headers pattern
+	shift 3
+	headers=$(sed '/^$/q' <<<"$response")
+	grep -qE "^HTTP/[0-9.]+ $status" <<<"$headers" || fail "$what: want $status: $headers"
+	for pattern; do
+		grep -qiE "^$pattern" <<<"$headers" || fail "$what: no header '$pattern': $headers"
+	done
+}
+page=$(get /) || fail "GET / failed"
+require "GET /" "$page" 200 'content-type: text/html'
+grep -qixF "content-security-policy: $csp" <<<"$page" || fail "GET /: not the web CSP: $page"
+asset=$(grep -oE '"/assets/[^"]+\.js"' <<<"$page" | head -n 1 | tr -d '"' || true)
+[ -n "$asset" ] || fail "GET /: the page names no script under /assets/: $page"
+# The body is not kept: a shell variable cannot hold every byte of an asset.
+headers=$(curl -s -m 5 -o /dev/null -D - -H 'Host: localhost' "http://$addr$asset" | tr -d '\r') ||
+	fail "GET $asset failed"
+require "GET $asset" "$headers" 200 'content-type: text/javascript' 'cache-control: .*immutable'
+miss=$(get /api/v1/nope) || fail "GET /api/v1/nope failed"
+require "GET /api/v1/nope" "$miss" 404 'content-type: application/problem\+json'
+echo "ok: the web app is served, $asset is immutable, and /api/v1/nope is a 404 problem"
+
+# 7. Every migration ran.
 applied=$(docker exec "$name-db" psql -U vaxbook -d vaxbook -tAc \
 	'SELECT count(*) FROM goose_db_version WHERE version_id > 0 AND is_applied' 2>&1) ||
 	fail "no goose_db_version table: $applied"
 [ "$applied" = "$migrations" ] || fail "$applied migrations applied, want $migrations"
 echo "ok: $applied migrations applied"
 
-# 7. The image's health check command exits 0.
+# 8. The image's health check command exits 0.
 docker exec "$name-app" /vaxbook healthcheck || fail "vaxbook healthcheck exited $?"
 echo "ok: vaxbook healthcheck exits 0"
 
-# 8. SIGTERM exits 0.
+# 9. SIGTERM exits 0.
 docker kill -s TERM "$name-app" >/dev/null
 for i in $(seq 30); do
 	[ "$(docker inspect -f '{{.State.Running}}' "$name-app")" = false ] && break

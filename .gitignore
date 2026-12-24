@@ -1,6 +1,13 @@
 # Build output (`task build` writes to dist/; a bare `go build ./<cmd>` at the root drops the binary here)
 dist/
 node_modules/
+# The web build is embedded in the binary; this one file keeps the directory in
+# git, so a checkout without a web build still compiles (apps/web/embed.go).
+!apps/web/dist/
+apps/web/dist/*
+!apps/web/dist/.gitkeep
+# Playwright output
+apps/web/test-results/
 /migrategen
 /vaxbook
 

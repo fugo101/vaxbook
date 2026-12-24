@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -27,6 +28,7 @@ import (
 	"github.com/fugo101/vaxbook/apps/api/internal/profiles"
 	"github.com/fugo101/vaxbook/apps/api/internal/rulesource"
 	"github.com/fugo101/vaxbook/apps/api/internal/store"
+	"github.com/fugo101/vaxbook/apps/web"
 )
 
 func main() {
@@ -48,6 +50,10 @@ func run() error {
 	// permits an illustrative snapshot (SAD §5.8 "Delivery to the browser").
 	rules, err := rulesource.Embedded(cfg.Env)
 	if err != nil {
+		return err
+	}
+	webFiles := web.Files()
+	if err := requireWeb(webFiles, cfg.Env); err != nil {
 		return err
 	}
 	// The engine's today is the calendar date in Asia/Ho_Chi_Minh (SAD
@@ -89,6 +95,7 @@ func run() error {
 		Ping:     db.PingContext,
 		Logger:   logger,
 		RuleSet:  func() *rulesource.Current { return rules },
+		Web:      webFiles,
 	})
 	if err != nil {
 		return err
@@ -131,6 +138,15 @@ func run() error {
 	}
 	if err := <-errc; err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
+	}
+	return nil
+}
+
+// requireWeb refuses to start without the web app. Only dev runs without it,
+// for work on the API alone.
+func requireWeb(files fs.FS, env config.Env) error {
+	if env != config.EnvDev && !httpapi.HasWeb(files) {
+		return errors.New("no web build is embedded (run `task build`); only VAXBOOK_ENV=dev starts without one")
 	}
 	return nil
 }

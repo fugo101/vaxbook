@@ -16,7 +16,7 @@ Third-party pages and widgets, namely the Cloudflare Access login in front of th
 
 ## Status
 
-The web app so far has a home page and a not-found page (#134). Automated checks run on both, but no manual check, screen reader test or audit has been done, and VaxBook makes **no conformance claim**. The target is how the web app is built and reviewed. An accessibility statement for the live app, with the environments it was tested in, can be added once the app ships and has been evaluated.
+The web app so far has a home page, a not-found page (#134) and the guest pages for profiles: step 1 of getting started, the list of profiles, the forms to add and edit a profile, the two delete dialogs and the storage error page (#144). Automated checks run on them, but no manual check, screen reader test or audit has been done, and VaxBook makes **no conformance claim**. The target is how the web app is built and reviewed. An accessibility statement for the live app, with the environments it was tested in, can be added once the app ships and has been evaluated.
 
 ## What the target means here
 
@@ -27,6 +27,7 @@ These are the points that matter most for this product. They add to WCAG; they d
 - **Contrast.** Text meets 4.5:1 (SC 1.4.3); UI components and states meet 3:1.
 - **Vietnamese language.** Pages use `<html lang="vi">`, and any fragment in another language carries its own `lang` (SC 3.1.1, 3.1.2). Fonts cover every Vietnamese diacritic and tone mark, and line height leaves room for stacked marks when text spacing is changed (SC 1.4.12).
 - **Keyboard and screen reader.** Everything works with a keyboard alone, with no trap, a logical focus order and a visible focus (SC 2.1.1, 2.1.2, 2.4.3, 2.4.7). Controls have accessible names, roles and values (SC 4.1.2). Results such as a save confirmation or a validation error are announced as status messages (SC 4.1.3).
+- **Page changes** (SC 2.4.2, 2.4.3). After each navigation inside the app, focus moves to the new page's heading and the document title names the page. A refused save keeps the page and moves focus to the first wrong field instead. Closing a dialog without acting returns focus to the button that opened it. "Đã lưu…" ("Saved…") and "Đã xoá…" ("Deleted…") appear in a status line.
 - **Focus not obscured** (SC 2.4.11, Focus Not Obscured (Minimum)). The "sắp đến hạn" ("due soon") banner and any sticky bar never cover the focused element entirely.
 - **Target size** (SC 2.5.8). Targets are at least 24 by 24 CSS pixels, or spaced as the criterion allows. No action needs dragging without a single-pointer alternative (SC 2.5.7).
 - **Zoom and reflow.** Text resizes to 200% (SC 1.4.4) and content reflows at 320 CSS pixels wide with no two-way scrolling (SC 1.4.10). The PWA does not lock orientation (SC 1.3.4) or block zoom.
@@ -41,13 +42,13 @@ These are the points that matter most for this product. They add to WCAG; they d
 
 ## How it is checked
 
-- **Automated checks** in CI: axe-core run through Playwright (`apps/web/e2e`) on the key pages and states, in Chromium at 320 CSS pixels and at a desktop width, and in WebKit as an iPhone. A violation of the WCAG 2.2 AA rules fails the build, and so does a result that axe marks as needing review, for a person to look at. The `target-size` rule is off by default in axe-core and is turned on. The same tests check that no page scrolls sideways. Today they cover the home page, the not-found page and the message for an old browser. The message for a browser without JavaScript has the same markup, but axe cannot run there, so only its sideways scroll is checked; a new page or state (empty, error, dialog open) adds its own checks.
+- **Automated checks** in CI: axe-core run through Playwright (`apps/web/e2e`) on the key pages and states, in Chromium at 320 CSS pixels and at a desktop width, and in WebKit as an iPhone. A violation of the WCAG 2.2 AA rules fails the build, and so does a result that axe marks as needing review, for a person to look at. The `target-size` rule is off by default in axe-core and is turned on. The same tests check that no page scrolls sideways. Today they cover the home page, the not-found page, the message for an old browser and the guest pages: step 1, the profile form empty and with errors, the list of profiles empty and with a 200-character nickname without spaces, the edit form, both open delete dialogs and the storage error page. They also check where focus goes and what the title is. The message for a browser without JavaScript has the same markup, but axe cannot run there, so only its sideways scroll is checked; a new page or state (empty, error, dialog open) adds its own checks.
 - **Manual checks**, because automated tools find only part of the problems: keyboard-only use, 200% zoom, 320-pixel reflow and a screen reader pass on the changed screens, before each release. Screen reader testing uses real devices with Vietnamese voices installed. No screen reader or voice is named as supported until it has been tested.
 - **Review.** A pull request that changes web UI or email templates is reviewed against this file.
 
 ## Known limitations
 
-None recorded yet. Only the automated checks above have run, on two pages. Problems will be listed here as they are found, including barriers in third-party pages and widgets (the Cloudflare Access login, Turnstile).
+None recorded yet. Only the automated checks above have run. Problems will be listed here as they are found, including barriers in third-party pages and widgets (the Cloudflare Access login, Turnstile).
 
 ## Reporting a barrier
 

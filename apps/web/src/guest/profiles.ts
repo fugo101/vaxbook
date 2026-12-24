@@ -1,0 +1,101 @@
+import { v7 } from "uuid";
+import type { components } from "../contracts/openapi.gen";
+import { todayInVietnam } from "../today";
+import { transaction } from "./database";
+import { GuestStoreError } from "./errors";
+
+/** A stored profile with everything under it, as the data file has it (SAD §6.3). */
+export type GuestProfile = components["schemas"]["DataFileProfile"];
+
+type Fields = Pick<GuestProfile, "nickname" | "birth" | "sex">;
+
+/** What the form for a new profile gives. */
+export type NewProfile = Fields & Pick<GuestProfile, "is_self" | "historyStatus">;
+
+/** What the form for an existing profile gives. */
+export type ProfileChanges = Fields & {
+  /**
+   * Only when the user changed it in this form, so that a form opened before
+   * another tab changed the status cannot undo that.
+   */
+  historyStatus?: GuestProfile["historyStatus"];
+};
+
+/** Text as it is stored: without U+0000, which the API refuses, and trimmed. */
+export const cleanText = (text: string) => text.replaceAll("\u0000", "").trim();
+
+/** The members of a form as they are stored. A blank optional one is left out. */
+const fields = ({ nickname, birth: { precision, value }, sex }: Fields): Fields => ({
+  nickname: cleanText(nickname),
+  birth: value ? { precision, value } : { precision },
+  ...(sex ? { sex } : {}),
+});
+
+/** A UUIDv7. A form makes one when it opens, so that saving it twice stores one record. */
+export const newID = (): string => v7();
+
+/** Every profile, in the order of their IDs. */
+export const listProfiles = (): Promise<GuestProfile[]> =>
+  transaction("readonly", (store) => store.getAll());
+
+function found(profile: GuestProfile | undefined): GuestProfile {
+  if (!profile) throw new GuestStoreError("notFound", "no such profile");
+  return profile;
+}
+
+export const getProfile = (id: string): Promise<GuestProfile> =>
+  transaction("readonly", async (store) => found(await store.get(id)));
+
+/**
+ * Stores a new profile. If the ID is already stored, an earlier call saved it, so
+ * this one changes nothing and gives the stored profile.
+ */
+export function createProfile(id: string, profile: NewProfile): Promise<GuestProfile> {
+  const created: GuestProfile = {
+    id,
+    ...fields(profile),
+    is_self: profile.is_self,
+    historyStatus: profile.historyStatus,
+    historyStatusAt: todayInVietnam(),
+    doses: [],
+    declarations: [],
+  };
+  return transaction("readwrite", async (store) => {
+    // Read in the transaction that writes, so that two tabs cannot both add "Me".
+    const all = await store.getAll();
+    const saved = all.find((other) => other.id === id);
+    if (saved) return saved;
+    if (created.is_self && all.some((other) => other.is_self)) {
+      throw new GuestStoreError("selfExists", 'there is a "Me" profile already');
+    }
+    await store.add(created);
+    return created;
+  });
+}
+
+/**
+ * Replaces the nickname, the birth date and the sex. `historyStatusAt` follows
+ * the server (`Service.Update`): a new status takes today, the same one keeps
+ * its day.
+ */
+export const updateProfile = (id: string, changes: ProfileChanges): Promise<GuestProfile> =>
+  transaction("readwrite", async (store) => {
+    const { sex: _, ...stored } = found(await store.get(id));
+    const { historyStatus } = changes;
+    const updated: GuestProfile = {
+      ...stored,
+      ...fields(changes),
+      ...(historyStatus && historyStatus !== stored.historyStatus
+        ? { historyStatus, historyStatusAt: todayInVietnam() }
+        : {}),
+    };
+    await store.put(updated);
+    return updated;
+  });
+
+/** Deletes a profile. One that is already gone is no error. */
+export const deleteProfile = (id: string): Promise<void> =>
+  transaction("readwrite", (store) => store.delete(id));
+
+/** Deletes everything stored on the device. */
+export const deleteAll = (): Promise<void> => transaction("readwrite", (store) => store.clear());

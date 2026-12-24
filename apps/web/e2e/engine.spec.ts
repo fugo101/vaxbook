@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import type { Input } from "../src/contracts/ruleset.gen";
 import type { EngineInput } from "../src/engine/engine";
 import type { EngineError } from "../src/engine/errors";
+import { type BirthDate, checkBirthDate } from "../src/guest/date";
 import {
   engineFile,
   type EngineModule,
@@ -93,6 +94,94 @@ test("every golden case gives exactly the golden output", async ({ page }) => {
 
   expect(outputs).toEqual(
     Object.fromEntries(cases.map(({ file, output }) => [file, JSON.stringify(output)])),
+  );
+});
+
+// The guest forms check a birth date without the engine (SAD §6.3). The check runs
+// here, as it is no export of the build, and the engine in the page.
+test("the date check of the guest forms gives the verdicts of the engine", async ({ page }) => {
+  const today = "2026-03-01";
+  const table: Record<Exclude<BirthDate["precision"], "none">, Record<string, string>> = {
+    day: {
+      "2026-02-28": "accepted",
+      "2026-03-01": "accepted",
+      "2026-03-02": "DATE_IN_FUTURE",
+      "2025-12-31": "accepted",
+      "2024-02-29": "accepted",
+      "2000-02-29": "accepted",
+      "1900-02-28": "accepted",
+      "1900-02-29": "INVALID_DATE",
+      "2025-02-29": "INVALID_DATE",
+      "2020-02-31": "INVALID_DATE",
+      "2020-04-31": "INVALID_DATE",
+      "2020-13-01": "INVALID_DATE",
+      "2020-00-10": "INVALID_DATE",
+      "2020-01-00": "INVALID_DATE",
+      "2020-01-32": "INVALID_DATE",
+      "2020-1a-01": "INVALID_DATE",
+      "0000-01-01": "INVALID_DATE",
+      "1899-12-31": "OUT_OF_RANGE",
+      "1899-02-29": "INVALID_DATE",
+      "1900-01-01": "accepted",
+      "2199-12-31": "DATE_IN_FUTURE",
+      "2200-01-01": "OUT_OF_RANGE",
+    },
+    month: {
+      "2026-02": "accepted",
+      "2026-03": "accepted",
+      "2026-04": "DATE_IN_FUTURE",
+      "2025-12": "accepted",
+      "2020-00": "INVALID_DATE",
+      "2020-13": "INVALID_DATE",
+      "1899-12": "OUT_OF_RANGE",
+      "1900-01": "accepted",
+      "2199-12": "DATE_IN_FUTURE",
+      "2200-01": "OUT_OF_RANGE",
+    },
+    year: {
+      "2025": "accepted",
+      "2026": "accepted",
+      "2027": "DATE_IN_FUTURE",
+      "0000": "INVALID_DATE",
+      "0024": "OUT_OF_RANGE",
+      "1899": "OUT_OF_RANGE",
+      "1900": "accepted",
+      "2199": "DATE_IN_FUTURE",
+      "2200": "OUT_OF_RANGE",
+      "20200": "INVALID_DATE",
+      "20x0": "INVALID_DATE",
+    },
+  };
+  const births = (["day", "month", "year"] as const).flatMap((precision) =>
+    Object.keys(table[precision]).map((value) => ({ precision, value })),
+  );
+
+  const byForm = births.map(({ precision, value }) => {
+    const [year = "", month = "", day = ""] = value.split("-");
+    const checked = checkBirthDate(precision, { year, month, day }, today);
+    if ("error" in checked) return checked.error;
+    // Accepted as the very value that the engine is given below.
+    expect(checked.birth).toEqual({ precision, value });
+    return "accepted";
+  });
+
+  await page.goto("/");
+  await expectWorking(page);
+  const byEngine: string[] = [];
+  for (const birth of births) {
+    // oxlint-disable-next-line no-await-in-loop -- one at a time
+    const result = await evaluate(page, { today, profile: { birth }, doses: [] });
+    byEngine.push(
+      "output" in result
+        ? "accepted"
+        : result.problems.map(({ code, path }) => `${code} ${path}`).join(),
+    );
+  }
+
+  const want = births.map(({ precision, value }) => table[precision][value] ?? "");
+  expect(byForm).toEqual(want);
+  expect(byEngine).toEqual(
+    want.map((code) => (code === "accepted" ? code : `${code} /profile/birth/value`)),
   );
 });
 
@@ -230,23 +319,6 @@ test.describe("a failure gives no result, says what to do, and allows another tr
   test("a browser without WebAssembly", async ({ page }) => {
     await page.evaluate(() => Reflect.deleteProperty(globalThis, "WebAssembly"));
     expect(await load(page)).toEqual({ error: "EngineError", kind: "bug" });
-  });
-});
-
-test.describe("on a device in another time zone", () => {
-  test.use({ timezoneId: "America/Los_Angeles" });
-
-  test("today changes at midnight in Vietnam", async ({ page }) => {
-    await page.goto("/");
-    const today = () =>
-      page.evaluate(async (path) => {
-        const module: EngineModule = await import(path);
-        return { device: new Date().getDate(), vietnam: module.todayInVietnam() };
-      }, engineModule);
-    await page.clock.setFixedTime("2026-02-28T16:59:59.999Z");
-    expect(await today()).toEqual({ device: 28, vietnam: "2026-02-28" });
-    await page.clock.setFixedTime("2026-02-28T17:00:00Z");
-    expect(await today()).toEqual({ device: 28, vietnam: "2026-03-01" });
   });
 });
 

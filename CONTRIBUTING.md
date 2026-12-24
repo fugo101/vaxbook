@@ -77,7 +77,7 @@ Do not commit or post operator domains, server IPs, host paths, usernames, email
 
 ## Dependencies and pinning
 
-- Dependabot opens update PRs every Monday (README › Dependency updates). A few values it cannot bump are kept in step by tests; the README lists them.
+- Dependabot opens update PRs every Monday (README › Dependency updates). A version it bumps is named in one place; the README lists the exceptions and the versions that a person bumps.
 - GitHub Actions are pinned by full commit SHA with a version comment (`owner/repo@<sha> # vN`). Docker base images are pinned by digest. `go test ./internal/repocheck` checks the action pins. Follow the same form in any new workflow or Dockerfile stage.
 - A new Go or npm dependency needs a reason in the PR. `engine/` and `ruleset/` take none.
 

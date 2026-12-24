@@ -2,11 +2,10 @@
 # settings and use these entries too (commit-message, labels, allow).
 # Options: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
 #
-# Dependabot cannot bump these; tests keep them in step (README > Dependency updates):
-# - the go directive in go.mod and tools/go.mod vs the golang image (internal/repocheck)
-# - store.PostgresImage vs compose.dev.yaml (apps/api/internal/store/image_test.go)
-# golangci-lint (.golangci-lint-version) and the Node major are not tracked by
-# Dependabot; .github/workflows/freshness.yml opens an issue when they fall behind.
+# A value that Dependabot bumps is named in one place, which everything else
+# reads. A value that needs a person is left alone here (README > Dependency
+# updates): the Node and Postgres majors, golangci-lint, pnpm and the generators
+# in apps/web/typegen. The Go generators get a PR of their own.
 version: 2
 
 updates:
@@ -38,7 +37,19 @@ updates:
       go:
         applies-to: version-updates
         patterns: ["*"]
+        exclude-patterns:
+          - entgo.io/ent
+          - github.com/oapi-codegen/oapi-codegen/v2
         update-types: [minor, patch]
+      # A generator bump can change committed code, so its PR needs `task gen`.
+      # On its own, it does not hold back the rest. Each has a group, because
+      # Dependabot opens one PR for each directory for a module in no group.
+      ent:
+        applies-to: version-updates
+        patterns: [entgo.io/ent]
+      oapi-codegen:
+        applies-to: version-updates
+        patterns: [github.com/oapi-codegen/oapi-codegen/v2]
     cooldown:
       default-days: 3
       semver-major-days: 7
@@ -46,12 +57,15 @@ updates:
       prefix: deps(go)
     open-pull-requests-limit: 10
 
-  # The web app and apps/web/typegen, one pnpm workspace with one lockfile.
-  # typegen stays on TypeScript 5: openapi-typescript needs its compiler API.
-  # Close a PR that raises it there (the Web job fails on it). An ignore rule
-  # cannot name one package.json, so it would hold back the app's TypeScript too.
+  # The web app. apps/web/typegen shares its workspace and lockfile but stays on
+  # TypeScript 5, whose compiler API openapi-typescript needs. Dependabot sees one
+  # TypeScript in a workspace and would set both to one version, and an ignore
+  # rule cannot name one package.json, so typegen is left out. That holds
+  # for version updates only: a security update may still change it.
   - package-ecosystem: npm
     directory: /apps/web
+    exclude-paths:
+      - typegen/**
     schedule:
       interval: weekly
       day: monday
@@ -90,8 +104,8 @@ updates:
     commit-message:
       prefix: deps(actions)
 
-  # Dockerfile: node and golang builders and distroless runtime. A golang bump
-  # also needs the go directive in go.mod and tools/go.mod (TestGoVersionAgrees).
+  # Dockerfile: node and golang builders and distroless runtime. CI takes its Go
+  # version from the golang image (scripts/go-version.sh), so a bump moves both.
   - package-ecosystem: docker
     directory: /
     schedule:
@@ -109,8 +123,8 @@ updates:
     commit-message:
       prefix: deps(docker)
 
-  # compose.dev.yaml: dev Postgres. A bump also needs store.PostgresImage
-  # (TestPostgresImageMatchesCompose); a major also needs a dev volume reset.
+  # compose.dev.yaml: dev Postgres. The tag names only the major, so this entry
+  # has nothing to bump until the file names a minor, a digest or another image.
   - package-ecosystem: docker-compose
     directory: /
     schedule:
@@ -118,6 +132,10 @@ updates:
       day: monday
       time: "06:00"
       timezone: Asia/Ho_Chi_Minh
+    ignore:
+      # The major is production's (SAD §10), and a bump needs its data moved.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
     cooldown:
       default-days: 3
     commit-message:

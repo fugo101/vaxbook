@@ -16,10 +16,15 @@ import {
 const currentRuleSet = "/api/v1/ruleset/current";
 
 /** Answers the rule set requests with a snapshot, in place of the server's. */
-async function serveRuleSet(page: Page, version: string, snapshot: string) {
+async function serveRuleSet(
+  page: Page,
+  version: string,
+  snapshot: string,
+  suspensions: unknown[] = [],
+) {
   const url = `/rules/${version}.json`;
   await page.route(currentRuleSet, (route) =>
-    route.fulfill({ json: { version, checksum: "", url, suspensions: [] } }),
+    route.fulfill({ json: { version, checksum: "", url, suspensions } }),
   );
   await page.route(url, (route) =>
     route.fulfill({ contentType: "application/json", body: snapshot }),
@@ -145,6 +150,27 @@ test.describe("a failure gives no result, says what to do, and allows another tr
     expect(await load(page)).toEqual({ error: "EngineError", kind: "reload" });
     await page.unrouteAll();
     await expectWorking(page);
+  });
+
+  test("a suspension from a newer server", async ({ page }) => {
+    const snapshot = readRuleSet("minimal-single");
+    const { version }: { version: string } = JSON.parse(snapshot);
+    for (const newer of [
+      { kind: "addedLater", id: "a" },
+      { kind: "disease", id: "a", addedLater: true },
+    ]) {
+      await serveRuleSet(page, version, snapshot, [newer]);
+      expect(await load(page)).toEqual({ error: "EngineError", kind: "reload" });
+      await page.unrouteAll();
+    }
+    await expectWorking(page);
+  });
+
+  test("an engine file that is not WebAssembly", async ({ page }) => {
+    await page.route(engineFile, (route) =>
+      route.fulfill({ contentType: "application/wasm", body: "not WebAssembly" }),
+    );
+    expect(await load(page)).toEqual({ error: "EngineError", kind: "bug" });
   });
 
   test("an engine file that a release has replaced", async ({ page }) => {

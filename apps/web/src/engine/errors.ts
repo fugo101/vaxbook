@@ -1,10 +1,9 @@
 /** One problem that the engine found in an input (`engine.Validate`, SAD §5.1). */
 export interface InputProblem {
   code: string;
-  severity: string;
   /** A JSON pointer into the input. */
   path: string;
-  params?: { disease?: string; id?: string; product?: string; value?: string };
+  params?: { disease?: string; id?: string; precision?: string; product?: string; value?: string };
 }
 
 /**
@@ -14,7 +13,8 @@ export interface InputProblem {
  * - `reload`: the server has a newer release or rule set than this page can use,
  *   so reload the page.
  * - `input`: the engine refuses this input; `problems` says why.
- * - `bug`: none of these. It is not expected to happen.
+ * - `bug`: none of these would help. The app has a fault, or the browser has no
+ *   WebAssembly.
  */
 export type EngineErrorKind = "retry" | "reload" | "input" | "bug";
 

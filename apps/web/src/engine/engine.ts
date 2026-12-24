@@ -28,7 +28,7 @@ interface CallError {
 }
 
 // The rule set is small, so a dead connection shows within this time. The
-// engine's own limit is long enough for a slow one (runtime.ts).
+// engine's own limit is long enough for a slow one (startRuntime).
 const ruleSetTimeout = 30_000;
 
 async function currentRuleSet() {
@@ -74,28 +74,53 @@ function call(run: () => string): Answer {
 const callFailed = (kind: "reload" | "bug", { kind: reason, message, problems }: CallError) =>
   new EngineError(kind, [reason, message ?? JSON.stringify(problems)].join(": "));
 
+/**
+ * The error of a call while the engine loads. An engine that cannot read what
+ * the server sent is older than the server (SAD §5.1).
+ */
+const loadFailed = (error: CallError) =>
+  callFailed(["decode", "ruleset", "input"].includes(error.kind) ? "reload" : "bug", error);
+
+/** A profile with nothing in it, which every engine accepts. */
+const emptyInput: Input = {
+  today: "2026-01-01",
+  profile: { birth: { precision: "none" } },
+  doses: [],
+};
+
 async function load(startRuntime: () => Promise<Runtime>, onStop: () => void): Promise<Engine> {
   const [runtime, { snapshot, version, suspensions }] = await Promise.all([
     startRuntime(),
     getRuleSet(),
   ]);
-  const { error } = call(() => runtime.loadRuleSet(snapshot));
-  if (error) {
-    // Both mean that this page's engine is older than the rule set (SAD §5.1).
-    const unreadable = error.kind === "decode" || error.kind === "ruleset";
-    throw callFailed(unreadable ? "reload" : "bug", error);
+  const loaded = call(() => runtime.loadRuleSet(snapshot));
+  if (loaded.error) throw loadFailed(loaded.error);
+
+  let stopped = false;
+  function evaluate(input: EngineInput): Answer {
+    // Go's memory can be in any state after a call that broke off, and Go could
+    // still answer the next one.
+    if (stopped) throw new EngineError("bug", "the engine has stopped");
+    try {
+      return call(() => runtime.evaluate(JSON.stringify(input)));
+    } catch (cause) {
+      stopped = true;
+      onStop();
+      throw cause;
+    }
   }
+
+  // The engine takes a missing list as no suspensions, so check that there is
+  // one. Then it reads the list itself, once, before any profile needs it.
+  if (!Array.isArray(suspensions)) throw new EngineError("reload", "no list of suspensions");
+  const { error } = evaluate({ ...emptyInput, suspensions });
+  if (error) throw loadFailed(error);
+
   return {
     ruleSetVersion: version,
     suspensions,
     evaluate(input) {
-      let result;
-      try {
-        result = call(() => runtime.evaluate(JSON.stringify(input)));
-      } catch (stopped) {
-        onStop();
-        throw stopped;
-      }
+      const result = evaluate(input);
       if (result.output) return result.output;
       const failure = result.error ?? { kind: "internal" };
       if (failure.kind !== "input") throw callFailed("bug", failure);

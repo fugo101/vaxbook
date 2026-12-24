@@ -297,7 +297,7 @@
       }
     },
     "Reason": {
-      "description": "One branch for each shape of params (SAD §5.4); every code is in exactly one. Checking code narrows params in the generated types, so the member types stay in ReasonParams.",
+      "description": "One branch for each shape of params (SAD §5.4); every code is in exactly one. Checking code narrows params in the generated types. The type of each param is written once, in ReasonParams.",
       "type": "object",
       "oneOf": [
         {"type": "object", "additionalProperties": false, "required": ["code"], "properties": {

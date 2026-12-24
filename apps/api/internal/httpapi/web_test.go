@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/fugo101/vaxbook/apps/api/internal/httpapi"
 	"github.com/fugo101/vaxbook/apps/api/internal/platform/config"
@@ -241,6 +242,38 @@ func TestWebServesTheBrotliCopy(t *testing.T) {
 	for _, name := range []string{"Content-Encoding", "Vary"} {
 		if got := rec.Result().Header.Get(name); got != "" {
 			t.Errorf("no brotli copy: %s = %q, want none", name, got)
+		}
+	}
+}
+
+// deadlineRecorder records the write deadline that a handler sets.
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+}
+
+func (r *deadlineRecorder) SetWriteDeadline(t time.Time) error {
+	r.deadline = t
+	return nil
+}
+
+// TestWebAssetsMayTakeLonger: the web app waits 3 minutes for the engine, so the
+// server must not cut it off before that. Everything else keeps the server's
+// own limit.
+func TestWebAssetsMayTakeLonger(t *testing.T) {
+	t.Parallel()
+	h := newWebHarness(t, webBuild())
+	for path, longer := range map[string]bool{enginePath: true, "/": false, "/api/v1/ruleset/current": false} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		r.Host = appHost
+		rec := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+		start := time.Now()
+		h.h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET %s = %d, want 200", path, rec.Code)
+		}
+		if got := rec.deadline.After(start.Add(3 * time.Minute)); got != longer {
+			t.Errorf("GET %s: write deadline %v, want one past 3 minutes: %t", path, rec.deadline, longer)
 		}
 	}
 }

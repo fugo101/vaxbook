@@ -8,13 +8,21 @@ import { EngineError } from "./errors";
 // Long enough for the whole file at about 50 kbit/s.
 const engineTimeout = 180_000;
 
+async function compile(response: Response) {
+  try {
+    return await WebAssembly.compileStreaming(response);
+  } catch (cause) {
+    if (!(cause instanceof WebAssembly.CompileError)) throw cause;
+    // The whole file arrived, so another try would give the same.
+    throw new EngineError("bug", "the browser cannot compile the engine", { cause });
+  }
+}
+
 /** Downloads the engine and starts its Go program. */
 export async function startRuntime(): Promise<Runtime> {
   // Lockdown Mode on an iPhone takes it away, and trying again would not help.
   if (!("WebAssembly" in globalThis)) throw new EngineError("bug", "no WebAssembly");
-  const module = await download(engineUrl, engineTimeout, (response) =>
-    WebAssembly.compileStreaming(response),
-  );
+  const module = await download(engineUrl, engineTimeout, compile);
   // The server has the files of its own release only.
   if (!module) throw new EngineError("reload", `GET ${engineUrl} answered 404`);
   const go = new Go();

@@ -21,6 +21,9 @@ let requested: string[];
 
 const current = (version: string) => () =>
   Response.json({ version, checksum: "", url: `/rules/${version}.json`, suspensions });
+/** The current rule set with something else in place of its suspensions. */
+const withSuspensions = (other?: unknown) => () =>
+  Response.json({ version: "v1", checksum: "", url: "/rules/v1.json", suspensions: other });
 const snapshot = (text: string) => () => new Response(text);
 const status = (code: number) => () => new Response("", { status: code });
 const offline = () => {
@@ -52,6 +55,10 @@ const working: Runtime = {
 };
 const runtime = (changes: Partial<Runtime> = {}) =>
   vi.fn<() => Promise<Runtime>>(async () => ({ ...working, ...changes }));
+
+/** An evaluate that works while the engine loads, which calls it once, and then does as told. */
+const onceLoaded = (evaluate: Runtime["evaluate"]) =>
+  vi.fn<Runtime["evaluate"]>(evaluate).mockImplementationOnce(working.evaluate);
 
 /** The EngineError that run throws or rejects with. */
 async function failure(run: () => unknown) {
@@ -127,6 +134,26 @@ describe("a failed load says what to do", () => {
     expect(error.message).toContain("because");
   });
 
+  test.each([
+    ["no list", undefined],
+    ["null", null],
+  ])("%s of suspensions: reload, and no engine without them", async (_, other) => {
+    answers["/api/v1/ruleset/current"] = [withSuspensions(other)];
+    expect((await failure(engineLoader(runtime()))).kind).toBe("reload");
+  });
+
+  test.each([
+    ["decode", "reload"],
+    ["input", "reload"],
+    ["internal", "bug"],
+  ])("the engine answers %s to the suspensions: %s", async (reason, kind) => {
+    const newer = [{ kind: "product", id: "a" }];
+    answers["/api/v1/ruleset/current"] = [withSuspensions(newer)];
+    const evaluate = vi.fn<Runtime["evaluate"]>(() => JSON.stringify({ error: { kind: reason } }));
+    expect((await failure(engineLoader(runtime({ evaluate })))).kind).toBe(kind);
+    expect(JSON.parse(evaluate.mock.calls[0]?.[0] ?? "")).toMatchObject({ suspensions: newer });
+  });
+
   test("the engine's own error is kept, and any other is a bug", async () => {
     const known = new EngineError("reload", "gone");
     expect(await failure(engineLoader(() => Promise.reject(known)))).toBe(known);
@@ -163,16 +190,17 @@ describe("a failed load says what to do", () => {
 
 describe("evaluate", () => {
   test("passes the input on and returns the output", async () => {
-    const evaluate = vi.fn<Runtime["evaluate"]>(working.evaluate);
+    const evaluate = onceLoaded(working.evaluate);
     const engine = await engineLoader(runtime({ evaluate }))();
+    evaluate.mockClear();
     expect(engine.evaluate(input)).toEqual(output);
     expect(evaluate).toHaveBeenCalledExactlyOnceWith(JSON.stringify(input));
   });
 
   test("an input error keeps the engine's problems, and the engine stays", async () => {
-    const problems = [{ code: "REQUIRED", severity: "error", path: "/today" }];
+    const problems = [{ code: "REQUIRED", path: "/today" }];
     const start = runtime({
-      evaluate: () => JSON.stringify({ error: { kind: "input", problems } }),
+      evaluate: onceLoaded(() => JSON.stringify({ error: { kind: "input", problems } })),
     });
     const loadEngine = engineLoader(start);
     const engine = await loadEngine();
@@ -183,7 +211,7 @@ describe("evaluate", () => {
   });
 
   test.each(["decode", "notLoaded", "internal"])("the engine answers %s: a bug", async (reason) => {
-    const evaluate = () => JSON.stringify({ error: { kind: reason } });
+    const evaluate = onceLoaded(() => JSON.stringify({ error: { kind: reason } }));
     const engine = await engineLoader(runtime({ evaluate }))();
     const error = await failure(() => engine.evaluate(input));
     expect(error.kind).toBe("bug");
@@ -201,7 +229,10 @@ describe("evaluate", () => {
       },
     ],
   ])("the Go program %s: a bug, and the next load starts a new one", async (_, evaluate) => {
-    const start = runtime().mockResolvedValueOnce({ ...working, evaluate });
+    const start = runtime().mockResolvedValueOnce({
+      ...working,
+      evaluate: onceLoaded(evaluate),
+    });
     const loadEngine = engineLoader(start);
     const stopped = await loadEngine();
     expect((await failure(() => stopped.evaluate(input))).kind).toBe("bug");
@@ -210,6 +241,19 @@ describe("evaluate", () => {
     // The stopped engine does not take the new one with it.
     await failure(() => stopped.evaluate(input));
     expect(await loadEngine()).toBe(engine);
+  });
+
+  // A trap leaves Go's memory in any state, and the program can still answer.
+  test("an engine that broke off once is not asked again", async () => {
+    const evaluate = onceLoaded(working.evaluate);
+    const engine = await engineLoader(runtime({ evaluate }))();
+    evaluate.mockImplementationOnce(() => {
+      throw new RangeError("Maximum call stack size exceeded");
+    });
+    expect((await failure(() => engine.evaluate(input))).kind).toBe("bug");
+    evaluate.mockClear();
+    expect((await failure(() => engine.evaluate(input))).kind).toBe("bug");
+    expect(evaluate).not.toHaveBeenCalled();
   });
 });
 

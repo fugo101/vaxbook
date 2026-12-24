@@ -121,7 +121,7 @@ export type Assessment = {
   reasons?: [Reason, ...Reason[]];
 } & Assessment1;
 /**
- * One branch for each shape of params (SAD §5.4); every code is in exactly one. Checking code narrows params in the generated types, so the member types stay in ReasonParams.
+ * One branch for each shape of params (SAD §5.4); every code is in exactly one. Checking code narrows params in the generated types. The type of each param is written once, in ReasonParams.
  *
  * This interface was referenced by `VaxBookRuleSetSnapshotAndEngineContract`'s JSON-Schema
  * via the `definition` "Reason".

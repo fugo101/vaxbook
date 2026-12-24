@@ -3,7 +3,7 @@ import { EngineError } from "./errors";
 /**
  * Gets url and reads its body, within timeout milliseconds. A 404 is undefined,
  * since what it means depends on the file. Any other failure is worth another
- * try.
+ * try, unless read throws an `EngineError` that says otherwise.
  */
 export async function download<T>(
   url: string,
@@ -16,6 +16,7 @@ export async function download<T>(
     if (response.ok) return await read(response);
     ({ status } = response);
   } catch (cause) {
+    if (cause instanceof EngineError) throw cause;
     throw new EngineError("retry", `GET ${url} failed`, { cause });
   }
   if (status === 404) return undefined;

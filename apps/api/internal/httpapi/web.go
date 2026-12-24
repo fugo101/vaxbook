@@ -22,6 +22,11 @@ const webIndex = "index.html"
 // their content.
 const webAssets = "assets/"
 
+// webAssetTimeout is the time to send a file under webAssets, in place of the
+// server's WriteTimeout, which would cut the engine off on a slow phone. It is
+// longer than the web app waits (engineTimeout in apps/web/src/engine).
+const webAssetTimeout = 210 * time.Second
+
 // webCSP allows the app's own origin only, with no inline script or style, and
 // compiling WebAssembly, which the engine needs. A slice that needs more adds
 // it (SAD §5.8 "Delivery to the browser").
@@ -117,6 +122,8 @@ func (s webSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.etag == "" {
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
+		// Only a writer without deadlines, as in a test, refuses this.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(webAssetTimeout))
 	} else {
 		h.Set("Cache-Control", "no-cache")
 		h.Set("ETag", f.etag)

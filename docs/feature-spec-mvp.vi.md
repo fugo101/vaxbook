@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Phiên bản** | 1.7 |
-| **Ngày** | 2026-12-22 |
-| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117) |
+| **Phiên bản** | 1.8 |
+| **Ngày** | 2026-12-24 |
+| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131) |
 | **Tài liệu liên quan** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 
 > Tài liệu này chỉ mô tả **tính năng** (làm gì, quy tắc nghiệp vụ, phạm vi). Kiến trúc, công nghệ, hạ tầng thuộc SAD.
@@ -142,8 +142,8 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 - Người vận hành **không khôi phục tài khoản thủ công** (khó xác minh danh tính, dễ bị giả danh để lấy dữ liệu sức khoẻ). Ghi rõ điều này ở trang "Về dữ liệu" và trong Cài đặt.
 
 **F01.7 Tải dữ liệu của tôi**
-- Xuất toàn bộ hồ sơ và lịch sử tiêm ra một **tệp có cấu trúc**; dùng được cho cả khách.
-- Nút "Tải về trước" xuất hiện trong hộp thoại xoá hồ sơ, xoá tài khoản và rút đồng ý.
+- Xuất toàn bộ hồ sơ và lịch sử tiêm ra một **tệp có cấu trúc**; dùng được cho cả khách. Tệp dành cho VaxBook đọc lại (bệnh và vaccine ghi bằng mã định danh, không ghi tên; bản để đọc là F09) và giữ đủ những gì cần để dựng lại hồ sơ: mở tệp sẽ thành dữ liệu khách (F01.2), rồi F01.3 chuyển vào tài khoản. Tệp không chứa email, bản ghi đồng ý, cài đặt nhắc lịch hay xác nhận miễn trừ trách nhiệm, nên đưa cho người khác được, và người mở tệp không vì thế mà đã đồng ý hay xác nhận gì.
+- Nút "Tải về trước" xuất hiện trong hộp thoại xoá hồ sơ, xoá tài khoản và rút đồng ý. Nút này luôn tải đúng tệp đó với mọi hồ sơ, kể cả khi chỉ xoá một hồ sơ; muốn chia sẻ lịch sử của một người thì dùng bản in (F09).
 
 ### F02 — Bắt đầu sử dụng (onboarding)
 
@@ -894,3 +894,9 @@ F11.4 thêm hai thông điệp admin tiếng Việt cho các lỗi kiểm tra m�
 | Thay đổi | Căn cứ | Mục |
 |---|---|---|
 | Khoảng nhìn lại của `LIVE_VACCINE_BEFORE_PREGNANCY` tính từ ngày sớm nhất trong ba ngày: ngày bật cờ, ngày dự sinh trừ 10 tháng và hôm nay. Bật cờ muộn không còn làm sót vaccine sống đã tiêm quanh thời điểm bắt đầu thai kỳ | #117 | F05.2, F05.7 |
+
+## Phụ lục I — Các thay đổi trong v1.8
+
+| Thay đổi | Căn cứ | Mục |
+|---|---|---|
+| "Tải dữ liệu của tôi" cho một tệp gồm mọi hồ sơ và lịch sử tiêm mà VaxBook mở lại được, không chứa email, bản ghi đồng ý, cài đặt nhắc lịch hay xác nhận miễn trừ trách nhiệm. Nút "Tải về trước" cho đúng tệp đó, kể cả khi chỉ xoá một hồ sơ | #131 | F01.7 |

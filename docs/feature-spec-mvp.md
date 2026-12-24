@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Version** | 1.7 |
-| **Date** | 2026-12-22 |
-| **Status** | Feature stage finalized (2 review rounds, Appendix A). v1.1: adjusted per SAD (see Appendix B). v1.2: engine semantics settled (Appendix C). v1.3: engine clarifications and post-S8 issues #53, #56, #62, #63, #64 (Appendix D). v1.4: engine fixes #46 and #61 (Appendix E). v1.5: engine fixes and profile consent (Appendix F), the adult-age reading of F03.5, and decision numbers frozen (#115). v1.6 adds disease declarations and pregnancy status to the account API (Appendix G, #120). v1.7: turning the pregnant flag on late no longer shortens the live-vaccine look-back (Appendix H, #117) |
+| **Version** | 1.8 |
+| **Date** | 2026-12-24 |
+| **Status** | Feature stage finalized (2 review rounds, Appendix A). v1.1: adjusted per SAD (see Appendix B). v1.2: engine semantics settled (Appendix C). v1.3: engine clarifications and post-S8 issues #53, #56, #62, #63, #64 (Appendix D). v1.4: engine fixes #46 and #61 (Appendix E). v1.5: engine fixes and profile consent (Appendix F), the adult-age reading of F03.5, and decision numbers frozen (#115). v1.6 adds disease declarations and pregnancy status to the account API (Appendix G, #120). v1.7: turning the pregnant flag on late no longer shortens the live-vaccine look-back (Appendix H, #117). v1.8: what "Tải dữ liệu của tôi" ("Download my data") gives (Appendix I, #131) |
 | **Related documents** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 | **Vietnamese version** | [`feature-spec-mvp.vi.md`](feature-spec-mvp.vi.md) (reference copy; this English file prevails) |
 
@@ -141,8 +141,8 @@ When a guest signs up / signs in and the browser still has guest data:
 - The operator **does not recover accounts manually** (identity is hard to verify, and it is easy for someone to impersonate the user to obtain health data). State this clearly on the "Về dữ liệu" ("About the data") page and in Settings.
 
 **F01.7 Download my data**
-- Export all profiles and vaccination history to a **structured file**; also available to guests.
-- The "Tải về trước" ("Download first") button appears in the delete-profile, delete-account and withdraw-consent dialogs.
+- Export all profiles and vaccination history to a **structured file**; also available to guests. The file is for VaxBook to read back (diseases and vaccines are identifiers, not names; F09 is the readable version) and keeps what rebuilding the profiles needs: it opens as guest data (F01.2), which F01.3 moves to an account. It holds no email, consent records, reminder settings or disclaimer acceptance, so it can be given to someone else, and opening it is not that person's consent or acceptance.
+- The "Tải về trước" ("Download first") button appears in the delete-profile, delete-account and withdraw-consent dialogs. It always downloads that file with every profile, also when one profile is being deleted; to share one person's history, use the printout (F09).
 
 ### F02 — Getting started (onboarding)
 
@@ -893,3 +893,9 @@ F11.4 adds the two Vietnamese admin messages for the new validation errors. The 
 | Change | Basis | Sections |
 |---|---|---|
 | The look-back of `LIVE_VACCINE_BEFORE_PREGNANCY` counts from the earliest of the flag date, the estimated delivery date - 10 months and today, so turning the flag on late never hides a live vaccine given around the start of the pregnancy | #117 | F05.2, F05.7 |
+
+## Appendix I — Changes in v1.8
+
+| Change | Basis | Sections |
+|---|---|---|
+| "Tải dữ liệu của tôi" ("Download my data") gives a file with every profile and its vaccination history that VaxBook can open again, with no email, consent records, reminder settings or disclaimer acceptance. The "Tải về trước" ("Download first") button gives the same file, also when one profile is being deleted | #131 | F01.7 |

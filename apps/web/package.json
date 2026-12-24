@@ -11,7 +11,8 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "vitest run --dir test",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "bench": "playwright test --config playwright.bench.config.ts"
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "5.3.1",

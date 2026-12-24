@@ -4,6 +4,7 @@ package repocheck_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -140,5 +141,27 @@ func TestDockerfileSyntaxFrontendIsPinned(t *testing.T) {
 		if !regexp.MustCompile(`@sha256:[0-9a-f]{64}$`).MatchString(m[1]) {
 			t.Errorf("Dockerfile syntax directive %s is not pinned by digest; remove it or pin it", m[1])
 		}
+	}
+}
+
+// TestGoLicenceShips: the binary serves wasm_exec.js, and engine.wasm has the Go
+// runtime in it. Go's licence wants its notice and text with both. Vite puts
+// apps/web/public into the web build.
+func TestGoLicenceShips(t *testing.T) {
+	goroot, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(goroot)), "LICENSE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const shipped = "apps/web/public/licenses/go-BSD-3-Clause.txt"
+	got, err := os.ReadFile(filepath.Join(root, shipped))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("%s is not the LICENSE of the Go toolchain; copy that file again", shipped)
 	}
 }

@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,10 +22,15 @@ const webIndex = "index.html"
 // their content.
 const webAssets = "assets/"
 
-// webCSP allows the app's own origin only, with no inline script or style. A
-// slice that needs more adds it (SAD §5.8 "Delivery to the browser").
-const webCSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
+// webCSP allows the app's own origin only, with no inline script or style, and
+// compiling WebAssembly, which the engine needs. A slice that needs more adds
+// it (SAD §5.8 "Delivery to the browser").
+const webCSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; font-src 'self'; " +
 	"connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// brotliSuffix marks the brotli copy that the web build makes of a file under
+// webAssets.
+const brotliSuffix = ".br"
 
 // HasWeb reports whether files hold a web build.
 func HasWeb(files fs.FS) bool {
@@ -39,6 +46,7 @@ func HasWeb(files fs.FS) bool {
 // have no modification time.
 type webFile struct {
 	content []byte
+	brotli  []byte // nil for a file without a copy
 	etag    string
 }
 
@@ -59,15 +67,20 @@ func loadWeb(files fs.FS) (webSite, error) {
 				return fs.SkipDir
 			}
 			return nil
-		case d.IsDir():
-			return nil
+		case d.IsDir() || strings.HasSuffix(name, brotliSuffix):
+			return nil // a brotli copy is read with its file, and has no URL
 		}
 		content, err := fs.ReadFile(files, name)
 		if err != nil {
 			return err
 		}
 		f := webFile{content: content}
-		if !strings.HasPrefix(name, webAssets) {
+		if strings.HasPrefix(name, webAssets) {
+			f.brotli, err = fs.ReadFile(files, name+brotliSuffix)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		} else {
 			sum := sha256.Sum256(content)
 			f.etag = `"` + hex.EncodeToString(sum[:]) + `"`
 		}
@@ -108,9 +121,44 @@ func (s webSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Cache-Control", "no-cache")
 		h.Set("ETag", f.etag)
 	}
+	content := f.content
+	if f.brotli != nil {
+		h.Set("Vary", "Accept-Encoding")
+		if acceptsBrotli(r.Header) {
+			content = f.brotli
+			h.Set("Content-Encoding", "br")
+			// ServeContent leaves the length out of an encoded answer.
+			h.Set("Content-Length", strconv.Itoa(len(content)))
+		}
+	}
 	// ServeContent sets the Content-Type from the name and answers HEAD,
 	// If-None-Match and Range.
-	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(f.content))
+	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(content))
+}
+
+// acceptsBrotli reads Accept-Encoding (RFC 9110, section 12.5.3): "br", or "*"
+// when "br" is not named, with a weight above 0.
+func acceptsBrotli(h http.Header) bool {
+	accepts := false
+	for item := range strings.SplitSeq(strings.Join(h.Values("Accept-Encoding"), ","), ",") {
+		coding, params, weighted := strings.Cut(item, ";")
+		coding = strings.TrimSpace(coding)
+		br := strings.EqualFold(coding, "br")
+		if !br && coding != "*" {
+			continue
+		}
+		ok := true
+		if weighted {
+			_, q, _ := strings.Cut(params, "=")
+			weight, err := strconv.ParseFloat(strings.TrimSpace(q), 64)
+			ok = err == nil && weight > 0
+		}
+		if br {
+			return ok
+		}
+		accepts = ok
+	}
+	return accepts
 }
 
 // backendPath reports whether p is at or under a path that is never part of

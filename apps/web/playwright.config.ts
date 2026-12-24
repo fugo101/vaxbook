@@ -12,6 +12,8 @@ export default defineConfig({
   projects: [
     {
       name: "chromium-320",
+      // The engine has no layout, so one Chromium run is enough.
+      testIgnore: "engine.spec.ts",
       use: { ...devices["Desktop Chrome"], viewport: { width: 320, height: 640 } },
     },
     { name: "chromium-desktop", use: devices["Desktop Chrome"] },

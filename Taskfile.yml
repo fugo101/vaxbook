@@ -71,7 +71,7 @@ tasks:
       - task: test:wasm
 
   test:wasm:
-    desc: Run the engine and ruleset tests under js/wasm with Node and log the WASM size
+    desc: Run the engine and ruleset tests under js/wasm with Node
     env:
       GOOS: js
       GOARCH: wasm
@@ -88,19 +88,9 @@ tasks:
       # covers lint).
       - go vet ./engine/wasm/...
       - go test -count=1 -exec="{{.WASM_EXEC}}" ./engine/... ./ruleset/...
-      # Built outside the repo so gen:check never sees a stray file.
-      - |
-        dir=$(mktemp -d)
-        go build -trimpath -ldflags="-s -w" -o "$dir/engine.wasm" ./engine/wasm
-        raw=$(wc -c < "$dir/engine.wasm" | tr -d ' ')
-        gz=$(gzip -9 -c "$dir/engine.wasm" | wc -c | tr -d ' ')
-        rm -rf "$dir"
-        line="engine.wasm: $raw bytes, $gz bytes gzip"
-        echo "$line"
-        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "$line" >> "$GITHUB_STEP_SUMMARY"; fi
 
   bench:
-    desc: Run the engine benchmark natively and under js/wasm, then print the engine.wasm sizes (not run in CI)
+    desc: Run the engine benchmark natively and under js/wasm, then measure its size and its start in Chromium (not run in CI; needs what e2e needs)
     vars:
       # Same argv and environment cap as test:wasm.
       WASM_EXEC:
@@ -108,24 +98,15 @@ tasks:
     preconditions:
       - sh: command -v node
         msg: bench needs Node 26 on PATH (README › Backend development)
-      - sh: command -v brotli
-        msg: bench needs brotli on PATH (brew install brotli)
     cmds:
       - echo "== native"
       - go test -run='^$' -bench=BenchmarkEvaluate -benchtime=3s -count=3 ./engine/
       - echo "== js/wasm (Node)"
       - GOOS=js GOARCH=wasm go test -run='^$' -bench=BenchmarkEvaluate -benchtime=3s -count=3 -exec="{{.WASM_EXEC}}" ./engine/
-      - echo "== engine.wasm sizes (-trimpath -ldflags='-s -w')"
-      # Built outside the repo so gen:check never sees a stray file. Built in
-      # the git checkout, so the binary is VCS-stamped as test:wasm's is.
-      - |
-        dir=$(mktemp -d)
-        GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$dir/engine.wasm" ./engine/wasm
-        echo "go: $(go env GOVERSION)"
-        echo "raw: $(wc -c < "$dir/engine.wasm" | tr -d ' ') bytes"
-        echo "gzip -9: $(gzip -9 -c "$dir/engine.wasm" | wc -c | tr -d ' ') bytes"
-        echo "brotli -q 11: $(brotli -q 11 -c "$dir/engine.wasm" | wc -c | tr -d ' ') bytes"
-        rm -rf "$dir"
+      - echo "== engine.wasm size (the web build prints it)"
+      - task: build
+      - echo "== start in Chromium"
+      - cd apps/web && pnpm bench
 
   lint:
     desc: Check documentation citations, run golangci-lint for native and js/wasm, then check the web app
@@ -154,6 +135,12 @@ tasks:
       - task: web:build
       - CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o dist/vaxbook ./apps/api/cmd/vaxbook
 
+  build:wasm:
+    desc: Build the engine for the browser into apps/web/src/engine/build (scripts/build-wasm.sh)
+    run: once
+    cmds:
+      - sh scripts/build-wasm.sh apps/web/src/engine/build
+
   web:install:
     desc: Install the web packages exactly as the lockfile has them (needs Node and pnpm)
     dir: apps/web
@@ -164,7 +151,7 @@ tasks:
   web:dev:
     desc: Run the Vite dev server, which proxies /api and /rules to the server on :8080 (task run)
     dir: apps/web
-    deps: [web:install]
+    deps: [web:install, build:wasm]
     cmds:
       - pnpm dev
 
@@ -199,9 +186,9 @@ tasks:
       - pnpm test
 
   web:build:
-    desc: Build the web app into apps/web/dist
+    desc: Build the web app into apps/web/dist, with the engine and its brotli copy (fails when the engine is over its size budget)
     dir: apps/web
-    deps: [web:install]
+    deps: [web:install, build:wasm]
     cmds:
       - pnpm build
 

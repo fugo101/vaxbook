@@ -120,6 +120,143 @@ export type Assessment = {
    */
   reasons?: [Reason, ...Reason[]];
 } & Assessment1;
+/**
+ * One branch for each shape of params (SAD §5.4); every code is in exactly one. Checking code narrows params in the generated types, so the member types stay in ReasonParams.
+ *
+ * This interface was referenced by `VaxBookRuleSetSnapshotAndEngineContract`'s JSON-Schema
+ * via the `definition` "Reason".
+ */
+export type Reason =
+  | {
+      code:
+        | "COMPLETE"
+        | "NO_BIRTH_DATE"
+        | "ON_TRACK"
+        | "OUT_OF_AGE"
+        | "CHECK_PRODUCT_NAME"
+        | "MIXED_PRODUCTS"
+        | "NO_SERIES_IN_EFFECT"
+        | "CATCH_UP_ASK_DOCTOR"
+        | "RULE_CHANGE_PENDING"
+        | "INFO_ONLY"
+        | "DECLARED_IMMUNE"
+        | "DECLARED_DOCTOR_ADVISED_AGAINST"
+        | "DECLARED_POSTPONED_UNTIL"
+        | "DECLARED_DECLINED"
+        | "SUSPENDED"
+        | "DECLARED_UNKNOWN"
+        | "BOOSTER_DUE"
+        | "SWITCHED_PRODUCT"
+        | "IN_PREGNANCY"
+        | "LIVE_VACCINE_BEFORE_PREGNANCY"
+        | "PRE_PREGNANCY"
+        | "PREGNANCY_DEFERRED"
+        | "POSTPARTUM_ASK_DOCTOR";
+      params?: never;
+    }
+  | {
+      code:
+        | "INVALID_DATE"
+        | "OUT_OF_RANGE"
+        | "DATE_IN_FUTURE"
+        | "DATE_BEFORE_BIRTH"
+        | "UNEXPECTED_VALUE"
+        | "UNKNOWN_PRODUCT"
+        | "PREVIOUS_DOSE_DATE_UNKNOWN"
+        | "FIRST_DOSE_DATE_ASSUMED"
+        | "DOSE_POSSIBLY_EXTRA";
+      params: {
+        dose: string;
+      };
+    }
+  | {
+      code: "OVERLAPPING_ESTIMATED_DATES" | "PRODUCT_NOT_IN_CATALOG";
+      params: {
+        doses: Doses;
+      };
+    }
+  | {
+      code: "NUMBERING_CONFLICT" | "INTERVAL_UNVERIFIABLE";
+      params: {
+        dose: string;
+        number: number;
+      };
+    }
+  | {
+      code: "DOSE_INVALID" | "DOSE_POSSIBLY_INVALID" | "DOSE_AFTER_MAX_AGE";
+      params: {
+        checks: Checks;
+        dose: string;
+        number: number;
+      };
+    }
+  | {
+      code: "IMPLIED_EARLIER_DOSES" | "OUT_OF_AGE_UNCERTAIN";
+      params: {
+        numbers: Numbers;
+      };
+    }
+  | {
+      code: "SAFEST_SERIES" | "AGE_AT_START_UNCERTAIN";
+      params: {
+        candidates: Candidates;
+      };
+    }
+  | {
+      code: "BIRTH_DATE_IMPRECISE";
+      params: {
+        hint: "birthMonth" | "fullBirthDate";
+      };
+    }
+  | {
+      code: "ALTERNATIVE_PLANS";
+      params: {
+        series: Id;
+      };
+    }
+  | {
+      code: "DUE_CAPPED_BY_MAX_AGE" | "SERIES_MAY_NOT_COMPLETE";
+      params: {
+        /**
+         * The last allowed day of the next dose: L_k for DUE_CAPPED_BY_MAX_AGE, Lim for SERIES_MAY_NOT_COMPLETE; added in engine slice S4b.
+         */
+        lastDay: string;
+      };
+    }
+  | {
+      code: "NOT_ENTERED" | "FORGOT_CHILDHOOD";
+      params?: {
+        /**
+         * The adult quick-button wording of NOT_ENTERED and FORGOT_CHILDHOOD, the one optional param; added in engine slice S5.
+         */
+        variant: "everVaccinated";
+      };
+    };
+/**
+ * Dose record IDs: in time order, at least two, for OVERLAPPING_ESTIMATED_DATES; by ID, at least one, for PRODUCT_NOT_IN_CATALOG.
+ *
+ * @minItems 1
+ */
+export type Doses = [string, ...string[]];
+/**
+ * @minItems 1
+ */
+export type Checks = [
+  "minAge" | "minInterval" | "minIntervalFromFirst" | "maxAgeStart" | "maxAgeComplete",
+  ...("minAge" | "minInterval" | "minIntervalFromFirst" | "maxAgeStart" | "maxAgeComplete")[]
+];
+/**
+ * Series positions, ascending: the implied doses for IMPLIED_EARLIER_DOSES; the doses whose exact date would decide for OUT_OF_AGE_UNCERTAIN (added in engine slice S4b).
+ *
+ * @minItems 1
+ */
+export type Numbers = [number, ...number[]];
+/**
+ * Candidate series in rule-set order (SAFEST_SERIES, AGE_AT_START_UNCERTAIN); added in engine slice S3a.
+ *
+ * @minItems 2
+ */
+export type Candidates = [SeriesRef, SeriesRef, ...SeriesRef[]];
 export type Assessment1 = {
   [k: string]: unknown;
 };
@@ -473,108 +610,6 @@ export interface NextDose {
   overdue: Date;
 }
 /**
- * This interface was referenced by `VaxBookRuleSetSnapshotAndEngineContract`'s JSON-Schema
- * via the `definition` "Reason".
- */
-export interface Reason {
-  code:
-    | "INVALID_DATE"
-    | "OUT_OF_RANGE"
-    | "DATE_IN_FUTURE"
-    | "DATE_BEFORE_BIRTH"
-    | "UNEXPECTED_VALUE"
-    | "UNKNOWN_PRODUCT"
-    | "OVERLAPPING_ESTIMATED_DATES"
-    | "NUMBERING_CONFLICT"
-    | "IMPLIED_EARLIER_DOSES"
-    | "SAFEST_SERIES"
-    | "BIRTH_DATE_IMPRECISE"
-    | "DOSE_INVALID"
-    | "DOSE_POSSIBLY_INVALID"
-    | "INTERVAL_UNVERIFIABLE"
-    | "COMPLETE"
-    | "PRODUCT_NOT_IN_CATALOG"
-    | "PREVIOUS_DOSE_DATE_UNKNOWN"
-    | "NO_BIRTH_DATE"
-    | "FIRST_DOSE_DATE_ASSUMED"
-    | "ALTERNATIVE_PLANS"
-    | "ON_TRACK"
-    | "AGE_AT_START_UNCERTAIN"
-    | "OUT_OF_AGE"
-    | "DOSE_AFTER_MAX_AGE"
-    | "CHECK_PRODUCT_NAME"
-    | "MIXED_PRODUCTS"
-    | "DUE_CAPPED_BY_MAX_AGE"
-    | "SERIES_MAY_NOT_COMPLETE"
-    | "OUT_OF_AGE_UNCERTAIN"
-    | "NO_SERIES_IN_EFFECT"
-    | "CATCH_UP_ASK_DOCTOR"
-    | "RULE_CHANGE_PENDING"
-    | "INFO_ONLY"
-    | "DECLARED_IMMUNE"
-    | "DECLARED_DOCTOR_ADVISED_AGAINST"
-    | "DECLARED_POSTPONED_UNTIL"
-    | "DECLARED_DECLINED"
-    | "SUSPENDED"
-    | "NOT_ENTERED"
-    | "FORGOT_CHILDHOOD"
-    | "DECLARED_UNKNOWN"
-    | "BOOSTER_DUE"
-    | "SWITCHED_PRODUCT"
-    | "IN_PREGNANCY"
-    | "LIVE_VACCINE_BEFORE_PREGNANCY"
-    | "PRE_PREGNANCY"
-    | "PREGNANCY_DEFERRED"
-    | "POSTPARTUM_ASK_DOCTOR"
-    | "DOSE_POSSIBLY_EXTRA";
-  params?: ReasonParams;
-}
-/**
- * Every reason parameter; each code uses the members SAD §5.4 lists for it. Typed: IDs and enums are strings, counts are integers, dates are Date strings, lists are arrays; no booleans. Members are added additively.
- *
- * This interface was referenced by `VaxBookRuleSetSnapshotAndEngineContract`'s JSON-Schema
- * via the `definition` "ReasonParams".
- */
-export interface ReasonParams {
-  /**
-   * Candidate series in rule-set order (SAFEST_SERIES, AGE_AT_START_UNCERTAIN); added in engine slice S3a.
-   *
-   * @minItems 2
-   */
-  candidates?: [SeriesRef, SeriesRef, ...SeriesRef[]];
-  /**
-   * @minItems 1
-   */
-  checks?: [
-    "minAge" | "minInterval" | "minIntervalFromFirst" | "maxAgeStart" | "maxAgeComplete",
-    ...("minAge" | "minInterval" | "minIntervalFromFirst" | "maxAgeStart" | "maxAgeComplete")[]
-  ];
-  dose?: string;
-  /**
-   * Dose record IDs: in time order, at least two, for OVERLAPPING_ESTIMATED_DATES; by ID, at least one, for PRODUCT_NOT_IN_CATALOG.
-   *
-   * @minItems 1
-   */
-  doses?: [string, ...string[]];
-  hint?: "birthMonth" | "fullBirthDate";
-  /**
-   * A civil date YYYY-MM-DD from 0001-01-01 to 9999-12-31 that exists in the proleptic Gregorian calendar. The pattern alone checks this, leap years included, so a validator that treats format as an annotation (the draft 2020-12 default) accepts exactly what the engine decodes.
-   */
-  lastDay?: string;
-  number?: number;
-  /**
-   * Series positions, ascending: the implied doses for IMPLIED_EARLIER_DOSES; the doses whose exact date would decide for OUT_OF_AGE_UNCERTAIN (added in engine slice S4b).
-   *
-   * @minItems 1
-   */
-  numbers?: [number, ...number[]];
-  series?: Id;
-  /**
-   * The adult quick-button wording of NOT_ENTERED and FORGOT_CHILDHOOD, the one optional param; added in engine slice S5.
-   */
-  variant?: "everVaccinated";
-}
-/**
  * A candidate series and its product; product is omitted for a generic series. Added in engine slice S3a.
  *
  * This interface was referenced by `VaxBookRuleSetSnapshotAndEngineContract`'s JSON-Schema
@@ -583,4 +618,28 @@ export interface ReasonParams {
 export interface SeriesRef {
   product?: Id;
   series: Id;
+}
+/**
+ * Every reason parameter and its type; which of them a code has is in the branches of Reason. Typed: IDs and enums are strings, counts are integers, dates are Date strings, lists are arrays; no booleans. Members are added additively.
+ *
+ * This interface was referenced by `VaxBookRuleSetSnapshotAndEngineContract`'s JSON-Schema
+ * via the `definition` "ReasonParams".
+ */
+export interface ReasonParams {
+  candidates?: Candidates;
+  checks?: Checks;
+  dose?: string;
+  doses?: Doses;
+  hint?: "birthMonth" | "fullBirthDate";
+  /**
+   * A civil date YYYY-MM-DD from 0001-01-01 to 9999-12-31 that exists in the proleptic Gregorian calendar. The pattern alone checks this, leap years included, so a validator that treats format as an annotation (the draft 2020-12 default) accepts exactly what the engine decodes.
+   */
+  lastDay?: string;
+  number?: number;
+  numbers?: Numbers;
+  series?: Id;
+  /**
+   * The adult quick-button wording of NOT_ENTERED and FORGOT_CHILDHOOD, the one optional param; added in engine slice S5.
+   */
+  variant?: "everVaccinated";
 }

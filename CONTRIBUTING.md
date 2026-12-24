@@ -41,7 +41,7 @@ Before you open a PR, run the same check as CI:
 go tool -modfile=tools/go.mod task gen:check lint test
 ```
 
-This works without Task installed. `test` needs a running Docker daemon (the tests start a throwaway Postgres with testcontainers), Node 26 (the engine tests also run as WASM) and pnpm. A change to `apps/web`, or to how the server serves it, also runs `go tool -modfile=tools/go.mod task e2e` (first `task e2e:browsers` once). A docs-only change needs no local Go check; CI still runs the full check. Check that links resolve and that the change has no personal identifiers. `go test ./internal/repocheck` is relevant when you touch workflows, the Dockerfile or the tool pins, and `go tool -modfile=tools/go.mod task docker:smoke` (CI's image smoke test) when you touch the Dockerfile, `.dockerignore`, `apps/api/cmd`, `apps/web` or the configuration. `.dockerignore` is an allowlist: the image build can `COPY` only the paths it lists, so a new file the image needs must be listed there.
+This works without Task installed. `test` needs a running Docker daemon (the tests start a throwaway Postgres with testcontainers), Node 26 (the engine tests also run as WASM) and pnpm. A change to `apps/web`, or to how the server serves it, also runs `go tool -modfile=tools/go.mod task e2e` (first `task e2e:browsers` once), and so does a change to `engine/` or `ruleset/`, which it checks in real browsers against every golden case and the size budget (SAD §5.5). A docs-only change needs no local Go check; CI still runs the full check. Check that links resolve and that the change has no personal identifiers. `go test ./internal/repocheck` is relevant when you touch workflows, the Dockerfile or the tool pins, and `go tool -modfile=tools/go.mod task docker:smoke` (CI's image smoke test) when you touch the Dockerfile, `.dockerignore`, `scripts/build-wasm.sh`, `apps/api/cmd`, `apps/web` or the configuration. `.dockerignore` is an allowlist: the image build can `COPY` only the paths it lists, so a new file the image needs must be listed there.
 
 ## Branches, commits and PR titles
 
@@ -83,7 +83,7 @@ Do not commit or post operator domains, server IPs, host paths, usernames, email
 
 ## Review
 
-The maintainer reviews every PR, on a best-effort basis. A PR is merged only when the required checks are green (`Conventional PR title`, `Go (gen check, lint, test, WASM test)` and `Container image builds`) and review comments are resolved. Review follows [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
+The maintainer reviews every PR, on a best-effort basis. A PR is merged only when the required checks are green (`Conventional PR title`, `Go (gen check, lint, test, WASM test)`, `Web (types, lint, test, e2e)` and `Container image builds`) and review comments are resolved. Review follows [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
 
 A change to web UI is built and reviewed against WCAG 2.2 level AA, and a change to email templates follows it as far as it applies, as described in [`ACCESSIBILITY.md`](ACCESSIBILITY.md).
 

@@ -97,8 +97,8 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       # Non-root user, prod refusal of the console mailer, migrations, /healthz,
-      # the served rule set (issue #104), the web app (issue #134), healthcheck
-      # and SIGTERM (issue #101).
+      # the served rule set (issue #104), the web app (issue #134), the engine
+      # (issue #140), healthcheck and SIGTERM (issue #101).
       # Locally: task docker:smoke.
       - name: Image smoke test against Postgres
         run: bash scripts/image-smoke.sh vaxbook:ci

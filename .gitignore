@@ -6,6 +6,8 @@ node_modules/
 !apps/web/dist/
 apps/web/dist/*
 !apps/web/dist/.gitkeep
+# The engine built for the browser (task build:wasm)
+apps/web/src/engine/build/
 # Playwright output
 apps/web/test-results/
 /migrategen

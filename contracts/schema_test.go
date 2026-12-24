@@ -198,6 +198,15 @@ func TestSchemaRejects(t *testing.T) {
 		// Neither pregnancy block has a next dose (issue #18 In scope 1).
 		"in pregnancy with next dose":       {"Assessment", `{"disease": "a", "block": "inPregnancy", "nextDose": {"number": 1, "earliest": "2026-01-01", "due": "2026-01-01", "overdue": "2026-01-08"}}`},
 		"pregnancy deferred with next dose": {"Assessment", `{"disease": "a", "block": "pregnancyDeferred", "nextDose": {"number": 1, "earliest": "2026-01-01", "due": "2026-01-01", "overdue": "2026-01-08"}}`},
+		// Each code has only its own params, and those it always has (SAD
+		// §5.4; TestSchemaReasonParams in engine holds every code to it).
+		"param on a code without any":  {"Reason", `{"code": "COMPLETE", "params": {"dose": "r1"}}`},
+		"param of another code added":  {"Reason", `{"code": "INVALID_DATE", "params": {"dose": "r1", "number": 1}}`},
+		"param of another code only":   {"Reason", `{"code": "SAFEST_SERIES", "params": {"series": "s"}}`},
+		"variant on another code":      {"Reason", `{"code": "SUSPENDED", "params": {"variant": "everVaccinated"}}`},
+		"params missing":               {"Reason", `{"code": "INVALID_DATE"}`},
+		"one param missing":            {"Reason", `{"code": "DOSE_INVALID", "params": {"checks": ["minAge"], "dose": "r1"}}`},
+		"empty params of optional one": {"Reason", `{"code": "NOT_ENTERED", "params": {}}`},
 	}
 	for name, c := range cases {
 		v, err := jsonschema.UnmarshalJSON(strings.NewReader(c.doc))
@@ -331,7 +340,9 @@ func TestMonthDayPatternMatchesParseMonthDay(t *testing.T) {
 
 // TestSchemaMatchesStructs: for every object $def, the schema's members are
 // the Go struct's JSON members, and its required list is the members the
-// decoders require (contractjson.Members: no omitempty or omitzero).
+// decoders require (contractjson.Members: no omitempty or omitzero). A union
+// (Reason) has the members of all its branches and requires those that every
+// branch requires.
 func TestSchemaMatchesStructs(t *testing.T) {
 	t.Parallel()
 	types := map[string]reflect.Type{
@@ -378,6 +389,10 @@ func TestSchemaMatchesStructs(t *testing.T) {
 		for _, r := range asSlice(def["required"]) {
 			required = append(required, r.(string))
 		}
+		closed := def["additionalProperties"] == false
+		if branches := unionBranches(def); branches != nil {
+			props, required, closed = mergeBranches(branches)
+		}
 		var members, mandatory []string
 		for _, m := range contractjson.Members(typ) {
 			members = append(members, m.Name)
@@ -393,10 +408,46 @@ func TestSchemaMatchesStructs(t *testing.T) {
 		if !slices.Equal(required, mandatory) {
 			t.Errorf("$defs/%s required %v, Go %s members without omitempty/omitzero %v", name, required, typ, mandatory)
 		}
-		if def["additionalProperties"] != false {
+		if !closed {
 			t.Errorf("$defs/%s allows additional properties", name)
 		}
 	}
+}
+
+// unionBranches returns the oneOf branches of a $def that is a union: one with
+// no properties of its own, unlike Assessment, whose oneOf only picks between
+// bucket and block.
+func unionBranches(def map[string]any) []map[string]any {
+	if def["properties"] != nil {
+		return nil
+	}
+	var out []map[string]any
+	for _, b := range asSlice(def["oneOf"]) {
+		m, _ := b.(map[string]any)
+		out = append(out, m)
+	}
+	return out
+}
+
+// mergeBranches returns the members of any branch, the required members of
+// every branch, and whether every branch is closed.
+func mergeBranches(branches []map[string]any) (props map[string]any, required []string, closed bool) {
+	props, closed = map[string]any{}, true
+	count := map[string]int{}
+	for _, b := range branches {
+		p, _ := b["properties"].(map[string]any)
+		maps.Copy(props, p)
+		for _, r := range asSlice(b["required"]) {
+			count[r.(string)]++
+		}
+		closed = closed && b["additionalProperties"] == false
+	}
+	for name, n := range count {
+		if n == len(branches) {
+			required = append(required, name)
+		}
+	}
+	return props, required, closed
 }
 
 // TestSchemaEnumsMatchConstants: every enum lists exactly the Go constants.
@@ -408,7 +459,8 @@ func TestSchemaEnumsMatchConstants(t *testing.T) {
 	t.Parallel()
 	defs := schemaDefs(t)
 	// enum reads a member's enum from the def's properties or, for a Rule
-	// member of one kind, from the allOf branch of that kind.
+	// member of one kind, from the allOf branch of that kind. For a union it
+	// lists the enums of all branches, so a value in two of them shows twice.
 	enum := func(def, member string) []string {
 		props, _ := defs[def]["properties"].(map[string]any)
 		m, _ := props[member].(map[string]any)
@@ -422,8 +474,14 @@ func TestSchemaEnumsMatchConstants(t *testing.T) {
 		if m["type"] == "array" {
 			m, _ = m["items"].(map[string]any)
 		}
+		values := asSlice(m["enum"])
+		for _, b := range unionBranches(defs[def]) {
+			p, _ := b["properties"].(map[string]any)
+			bm, _ := p[member].(map[string]any)
+			values = append(values, asSlice(bm["enum"])...)
+		}
 		var out []string
-		for _, v := range asSlice(m["enum"]) {
+		for _, v := range values {
 			out = append(out, v.(string))
 		}
 		slices.Sort(out)

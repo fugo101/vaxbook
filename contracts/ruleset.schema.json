@@ -297,16 +297,80 @@
       }
     },
     "Reason": {
+      "description": "One branch for each shape of params (SAD §5.4); every code is in exactly one. Checking code narrows params in the generated types, so the member types stay in ReasonParams.",
       "type": "object",
-      "additionalProperties": false,
-      "required": ["code"],
-      "properties": {
-        "code": {"enum": ["INVALID_DATE", "OUT_OF_RANGE", "DATE_IN_FUTURE", "DATE_BEFORE_BIRTH", "UNEXPECTED_VALUE", "UNKNOWN_PRODUCT", "OVERLAPPING_ESTIMATED_DATES", "NUMBERING_CONFLICT", "IMPLIED_EARLIER_DOSES", "SAFEST_SERIES", "BIRTH_DATE_IMPRECISE", "DOSE_INVALID", "DOSE_POSSIBLY_INVALID", "INTERVAL_UNVERIFIABLE", "COMPLETE", "PRODUCT_NOT_IN_CATALOG", "PREVIOUS_DOSE_DATE_UNKNOWN", "NO_BIRTH_DATE", "FIRST_DOSE_DATE_ASSUMED", "ALTERNATIVE_PLANS", "ON_TRACK", "AGE_AT_START_UNCERTAIN", "OUT_OF_AGE", "DOSE_AFTER_MAX_AGE", "CHECK_PRODUCT_NAME", "MIXED_PRODUCTS", "DUE_CAPPED_BY_MAX_AGE", "SERIES_MAY_NOT_COMPLETE", "OUT_OF_AGE_UNCERTAIN", "NO_SERIES_IN_EFFECT", "CATCH_UP_ASK_DOCTOR", "RULE_CHANGE_PENDING", "INFO_ONLY", "DECLARED_IMMUNE", "DECLARED_DOCTOR_ADVISED_AGAINST", "DECLARED_POSTPONED_UNTIL", "DECLARED_DECLINED", "SUSPENDED", "NOT_ENTERED", "FORGOT_CHILDHOOD", "DECLARED_UNKNOWN", "BOOSTER_DUE", "SWITCHED_PRODUCT", "IN_PREGNANCY", "LIVE_VACCINE_BEFORE_PREGNANCY", "PRE_PREGNANCY", "PREGNANCY_DEFERRED", "POSTPARTUM_ASK_DOCTOR", "DOSE_POSSIBLY_EXTRA"]},
-        "params": {"$ref": "#/$defs/ReasonParams"}
-      }
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["code"], "properties": {
+          "code": {"enum": ["COMPLETE", "NO_BIRTH_DATE", "ON_TRACK", "OUT_OF_AGE", "CHECK_PRODUCT_NAME", "MIXED_PRODUCTS", "NO_SERIES_IN_EFFECT", "CATCH_UP_ASK_DOCTOR", "RULE_CHANGE_PENDING", "INFO_ONLY", "DECLARED_IMMUNE", "DECLARED_DOCTOR_ADVISED_AGAINST", "DECLARED_POSTPONED_UNTIL", "DECLARED_DECLINED", "SUSPENDED", "DECLARED_UNKNOWN", "BOOSTER_DUE", "SWITCHED_PRODUCT", "IN_PREGNANCY", "LIVE_VACCINE_BEFORE_PREGNANCY", "PRE_PREGNANCY", "PREGNANCY_DEFERRED", "POSTPARTUM_ASK_DOCTOR"]},
+          "params": false
+        }},
+        {"type": "object", "additionalProperties": false, "required": ["code", "params"], "properties": {
+          "code": {"enum": ["INVALID_DATE", "OUT_OF_RANGE", "DATE_IN_FUTURE", "DATE_BEFORE_BIRTH", "UNEXPECTED_VALUE", "UNKNOWN_PRODUCT", "PREVIOUS_DOSE_DATE_UNKNOWN", "FIRST_DOSE_DATE_ASSUMED", "DOSE_POSSIBLY_EXTRA"]},
+          "params": {"type": "object", "additionalProperties": false, "required": ["dose"], "properties": {
+            "dose": {"$ref": "#/$defs/ReasonParams/properties/dose"}
+          }}
+        }},
+        {"type": "object", "additionalProperties": false, "required": ["code", "params"], "properties": {
+          "code": {"enum": ["OVERLAPPING_ESTIMATED_DATES", "PRODUCT_NOT_IN_CATALOG"]},
+          "params": {"type": "object", "additionalProperties": false, "required": ["doses"], "properties": {
+            "doses": {"$ref": "#/$defs/ReasonParams/properties/doses"}
+          }}
+        }},
+        {"type": "object", "additionalProperties": false, "required": ["code", "params"], "properties": {
+          "code": {"enum": ["NUMBERING_CONFLICT", "INTERVAL_UNVERIFIABLE"]},
+          "params": {"type": "object", "additionalProperties": false, "required": ["dose", "number"], "properties": {
+            "dose": {"$ref": "#/$defs/ReasonParams/properties/dose"},
+            "number": {"$ref": "#/$defs/ReasonParams/properties/number"}
+          }}
+        }},
+        {"type": "object", "additionalProperties": false, "required": ["code", "params"], "properties": {
+          "code": {"enum": ["DOSE_INVALID", "DOSE_POSSIBLY_INVALID", "DOSE_AFTER_MAX_AGE"]},
+          "params": {"type": "object", "additionalProperties": false, "required": ["checks", "dose", "number"], "properties": {
+            "checks": {"$ref": "#/$defs/ReasonParams/properties/checks"},
+            "dose": {"$ref": "#/$defs/ReasonParams/properties/dose"},
+            "number": {"$ref": "#/$defs/ReasonParams/properties/number"}
+          }}
+        }},
+        {"type": "object", "additionalProperties": false, "required": ["code", "params"], "properties": {
+          "code": {"enum": ["IMPLIED_EARLIER_DOSES", "OUT_OF_AGE_UNCERTAIN"]},
+          "params": {"type": "object", "additionalProperties": false, "required": ["numbers"], "properties": {
+            "numbers": {"$ref": "#/$defs/ReasonParams/properties/numbers"}
+          }}
+        }},
+        {"type": "object", "additionalProperties": false, "required": ["code", "params"], "properties": {
+          "code": {"enum": ["SAFEST_SERIES", "AGE_AT_START_UNCERTAIN"]},
+          "params": {"type": "object", "additionalProperties": false, "required": ["candidates"], "properties": {
+            "candidates": {"$ref": "#/$defs/ReasonParams/properties/candidates"}
+          }}
+        }},
+        {"type": "object", "additionalProperties": false, "required": ["code", "params"], "properties": {
+          "code": {"enum": ["BIRTH_DATE_IMPRECISE"]},
+          "params": {"type": "object", "additionalProperties": false, "required": ["hint"], "properties": {
+            "hint": {"$ref": "#/$defs/ReasonParams/properties/hint"}
+          }}
+        }},
+        {"type": "object", "additionalProperties": false, "required": ["code", "params"], "properties": {
+          "code": {"enum": ["ALTERNATIVE_PLANS"]},
+          "params": {"type": "object", "additionalProperties": false, "required": ["series"], "properties": {
+            "series": {"$ref": "#/$defs/ReasonParams/properties/series"}
+          }}
+        }},
+        {"type": "object", "additionalProperties": false, "required": ["code", "params"], "properties": {
+          "code": {"enum": ["DUE_CAPPED_BY_MAX_AGE", "SERIES_MAY_NOT_COMPLETE"]},
+          "params": {"type": "object", "additionalProperties": false, "required": ["lastDay"], "properties": {
+            "lastDay": {"$ref": "#/$defs/ReasonParams/properties/lastDay"}
+          }}
+        }},
+        {"type": "object", "additionalProperties": false, "required": ["code"], "properties": {
+          "code": {"enum": ["NOT_ENTERED", "FORGOT_CHILDHOOD"]},
+          "params": {"type": "object", "additionalProperties": false, "required": ["variant"], "properties": {
+            "variant": {"$ref": "#/$defs/ReasonParams/properties/variant"}
+          }}
+        }}
+      ]
     },
     "ReasonParams": {
-      "description": "Every reason parameter; each code uses the members SAD §5.4 lists for it. Typed: IDs and enums are strings, counts are integers, dates are Date strings, lists are arrays; no booleans. Members are added additively.",
+      "description": "Every reason parameter and its type; which of them a code has is in the branches of Reason. Typed: IDs and enums are strings, counts are integers, dates are Date strings, lists are arrays; no booleans. Members are added additively.",
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,

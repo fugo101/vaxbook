@@ -1,7 +1,7 @@
 name: Freshness
-# Dependabot does not track golangci-lint (.golangci-lint-version) or the Node
-# major (ci.yml node-version). This opens, or updates, one issue when either
-# falls behind.
+# Dependabot does not track golangci-lint (.golangci-lint-version), and is told
+# to leave the Node major alone (read here from ci.yml node-version). This
+# opens, or updates, one issue when either falls behind.
 on:
   schedule:
     - cron: '0 23 * * 0' # Monday 06:00 Asia/Ho_Chi_Minh, as Dependabot
@@ -39,7 +39,7 @@ jobs:
           [[ "$pinned_node" =~ ^[0-9]+$ && "$latest_node" =~ ^[0-9]+$ ]] \
             || { echo "::error::unexpected Node major: pinned '$pinned_node', latest LTS '$latest_node'"; exit 1; }
           if [ "$latest_node" -gt "$pinned_node" ]; then
-            behind+=("- Node: \`ci.yml\` uses major $pinned_node, the latest LTS major is $latest_node. Bump \`node-version\` in \`ci.yml\` and the Node mention in the Taskfile \`test:wasm\` precondition and README (\`TestNodeVersionAgrees\` checks the first two).")
+            behind+=("- Node: \`ci.yml\` uses major $pinned_node, the latest LTS major is $latest_node. Bump every \`node-version\` in \`ci.yml\`, the \`node\` image in the \`Dockerfile\`, \`engines\` and \`@types/node\` in \`apps/web/package.json\` and the Taskfile precondition messages (\`TestNodeVersionAgrees\` checks these), then the Node mentions in README, CONTRIBUTING and SAD §12.")
           fi
 
           if [ "${#behind[@]}" -eq 0 ]; then

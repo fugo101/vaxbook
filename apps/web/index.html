@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VaxBook</title>
+    <meta
+      name="description"
+      content="Lưu lịch sử tiêm chủng của bạn và người thân, và xem nên cân nhắc tiêm gì tiếp theo."
+    />
+    <meta name="theme-color" content="#e6f3f6" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <main id="unsupported" class="notice" hidden>
+      <img src="/favicon.svg" alt="VaxBook" width="56" height="56" />
+      <p>Trình duyệt này quá cũ. Hãy cập nhật hoặc dùng máy khác.</p>
+    </main>
+    <noscript>
+      <main class="notice">
+        <img src="/favicon.svg" alt="VaxBook" width="56" height="56" />
+        <p>
+          VaxBook cần JavaScript để chạy. Hãy bật JavaScript trong trình duyệt rồi tải lại trang.
+        </p>
+      </main>
+    </noscript>
+    <script src="/browser-check.js"></script>
+    <script type="module" src="/src/app/main.tsx"></script>
+  </body>
+</html>

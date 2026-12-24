@@ -46,6 +46,33 @@ updates:
       prefix: deps(go)
     open-pull-requests-limit: 10
 
+  # The web app and apps/web/typegen, one pnpm workspace with one lockfile.
+  # typegen stays on TypeScript 5: openapi-typescript needs its compiler API.
+  # Close a PR that raises it there (the Web job fails on it). An ignore rule
+  # cannot name one package.json, so it would hold back the app's TypeScript too.
+  - package-ecosystem: npm
+    directory: /apps/web
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Ho_Chi_Minh
+    ignore:
+      # Follows the Node major, which no bot bumps (TestNodeVersionAgrees).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+    groups:
+      web:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [minor, patch]
+    cooldown:
+      default-days: 3
+      semver-major-days: 7
+    commit-message:
+      prefix: deps(web)
+    open-pull-requests-limit: 10
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -63,8 +90,8 @@ updates:
     commit-message:
       prefix: deps(actions)
 
-  # Dockerfile: golang builder and distroless runtime. A golang bump also needs
-  # the go directive in go.mod and tools/go.mod (TestGoVersionAgrees).
+  # Dockerfile: node and golang builders and distroless runtime. A golang bump
+  # also needs the go directive in go.mod and tools/go.mod (TestGoVersionAgrees).
   - package-ecosystem: docker
     directory: /
     schedule:
@@ -72,6 +99,11 @@ updates:
       day: monday
       time: "06:00"
       timezone: Asia/Ho_Chi_Minh
+    ignore:
+      # The Node major is one value in several files (TestNodeVersionAgrees) and
+      # moves to LTS releases only; the Freshness workflow reports it.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
     cooldown:
       default-days: 3
     commit-message:

@@ -16,7 +16,7 @@ Third-party pages and widgets, namely the Cloudflare Access login in front of th
 
 ## Status
 
-Nothing user-facing is built yet: `apps/` holds only the API. VaxBook therefore makes **no conformance claim**, and no audit has been done. The target is how the web app will be built and reviewed. An accessibility statement for the live app, with the environments it was tested in, can be added once the app ships and has been evaluated.
+The web app so far has a home page and a not-found page (#134). Automated checks run on both, but no manual check, screen reader test or audit has been done, and VaxBook makes **no conformance claim**. The target is how the web app is built and reviewed. An accessibility statement for the live app, with the environments it was tested in, can be added once the app ships and has been evaluated.
 
 ## What the target means here
 
@@ -41,13 +41,13 @@ These are the points that matter most for this product. They add to WCAG; they d
 
 ## How it is checked
 
-- **Automated checks** in CI once `apps/web` exists: axe-core run through Playwright on the key pages and states (empty, error, dialog open, narrow mobile widths), failing the build on violations. Tool versions are the latest stable when the web app is set up. The `target-size` rule is off by default in axe-core and must be turned on. Results that axe marks as needing review go to a person.
+- **Automated checks** in CI: axe-core run through Playwright (`apps/web/e2e`) on the key pages and states, in Chromium at 320 CSS pixels and at a desktop width, and in WebKit as an iPhone. A violation of the WCAG 2.2 AA rules fails the build, and so does a result that axe marks as needing review, for a person to look at. The `target-size` rule is off by default in axe-core and is turned on. The same tests check that no page scrolls sideways. Today they cover the home page and the not-found page; a new page or state (empty, error, dialog open) adds its own checks.
 - **Manual checks**, because automated tools find only part of the problems: keyboard-only use, 200% zoom, 320-pixel reflow and a screen reader pass on the changed screens, before each release. Screen reader testing uses real devices with Vietnamese voices installed. No screen reader or voice is named as supported until it has been tested.
 - **Review.** A pull request that changes web UI or email templates is reviewed against this file.
 
 ## Known limitations
 
-None recorded yet, since there is no web UI. Problems will be listed here as they are found, including barriers in third-party pages and widgets (the Cloudflare Access login, Turnstile).
+None recorded yet. Only the automated checks above have run, on two pages. Problems will be listed here as they are found, including barriers in third-party pages and widgets (the Cloudflare Access login, Turnstile).
 
 ## Reporting a barrier
 

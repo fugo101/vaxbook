@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -50,6 +51,9 @@ type Options struct {
 	// needs it, so a request sees one rule set even when the source replaces
 	// it.
 	RuleSet func() *rulesource.Current
+	// Web holds the web build that the app host serves. Without an index.html
+	// in it, or when nil, there is no web app.
+	Web fs.FS
 }
 
 // NewHandler returns the root handler of the process (SAD §4: one process, routed
@@ -105,7 +109,17 @@ func NewHandler(o Options) (http.Handler, error) {
 	root.Handle("GET /healthz", healthz(o.Ping, o.Logger))
 	// CSRF wraps the app host only: the generated code binds the CSRF header
 	// parameter before per-operation middleware runs, so the check must come first.
-	root.Handle(o.AppHost+"/", apiHeaders(o.RuleSet, middleware.CSRF(app)))
+	appHandler := apiHeaders(o.RuleSet, middleware.CSRF(app))
+	if HasWeb(o.Web) {
+		web, err := loadWeb(o.Web)
+		if err != nil {
+			return nil, err
+		}
+		appHandler = withWeb(web, appHandler)
+	} else {
+		o.Logger.Warn("no web build: the app host serves the API only (run task build)")
+	}
+	root.Handle(o.AppHost+"/", appHandler)
 	root.Handle("/", unmatched(root))
 
 	return middleware.Chain(normalizeHost(canonicalOnly(root)), o.Logger), nil

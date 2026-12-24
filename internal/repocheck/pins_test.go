@@ -50,12 +50,28 @@ func TestGoVersionAgrees(t *testing.T) {
 	}
 }
 
-// TestNodeVersionAgrees: no bot tracks the Node major; CI and the Taskfile
-// precondition message must name the same one.
+// TestNodeVersionAgrees: the Node major is one value wherever the build names
+// it. No bot bumps it (Dependabot is told to leave its majors alone), and the
+// Freshness workflow reports when it falls behind.
 func TestNodeVersionAgrees(t *testing.T) {
-	want := pins(t, ".github/workflows/ci.yml", `node-version: '(\d+)'`)[0]
-	if got := pins(t, "Taskfile.yml", `needs Node (\d+)`)[0]; got != want {
-		t.Errorf("Taskfile.yml names Node %s but ci.yml uses %s", got, want)
+	const ci = ".github/workflows/ci.yml"
+	want := pins(t, ci, `node-version: '(\d+)'`)[0]
+	for _, c := range []struct{ file, pattern string }{
+		{ci, `node-version: *(\S+)`},
+		{"Taskfile.yml", `needs Node (\d+)`},
+		{"Dockerfile", `(?m)^FROM node:(\d+)`},
+		{"apps/web/package.json", `"node": "\^(\d+)\.`},
+		{"apps/web/package.json", `"@types/node": "(\d+)\.`},
+	} {
+		for _, got := range pins(t, c.file, c.pattern) {
+			if strings.Trim(got, "'") != want {
+				t.Errorf("%s names Node %s but ci.yml uses %s", c.file, got, want)
+			}
+		}
+	}
+	// A setup-node step without node-version would take the runner's Node.
+	if steps, named := len(pins(t, ci, `uses: (actions/setup-node)@`)), len(pins(t, ci, `node-version:( )`)); steps != named {
+		t.Errorf("ci.yml has %d setup-node steps and %d node-version lines", steps, named)
 	}
 }
 

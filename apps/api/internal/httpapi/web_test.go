@@ -22,7 +22,7 @@ import (
 // The tests in this file pin how the app host serves the web build (issue
 // #134).
 
-const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
 	"connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 const indexPage = `<!doctype html><script type="module" src="/assets/index-abc123.js"></script>`

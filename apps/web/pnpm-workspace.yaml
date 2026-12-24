@@ -1,5 +1,8 @@
 packages:
   - typegen
+# One day, pnpm's default. Named here because only an explicit value makes pnpm
+# fail, and not fall back to a newer release, when no version is old enough.
+minimumReleaseAge: 1440
 # Written by pnpm because these releases were under a day old when they were
 # locked. Remove the list once they are older (from 2026-12-26).
 minimumReleaseAgeExclude:

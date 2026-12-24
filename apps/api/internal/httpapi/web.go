@@ -22,7 +22,7 @@ const webAssets = "assets/"
 
 // webCSP allows the app's own origin only, with no inline script or style. A
 // slice that needs more adds it (SAD §5.8 "Delivery to the browser").
-const webCSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+const webCSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
 	"connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // HasWeb reports whether files hold a web build.
@@ -114,9 +114,9 @@ func (s webSite) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // backendPath reports whether p is at or under a path that is never part of
-// the web app.
+// the web app. A route added to the app host outside these needs its path here.
 func backendPath(p string) bool {
-	for _, root := range []string{"/api", "/rules", "/healthz"} {
+	for _, root := range []string{"/api", strings.TrimSuffix(rulesPath, "/"), "/healthz"} {
 		if p == root || strings.HasPrefix(p, root+"/") {
 			return true
 		}

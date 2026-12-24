@@ -65,20 +65,33 @@ test("an unknown path loaded directly gets the not-found page, which leads home"
   await expect(page.getByText(tagline)).toBeVisible();
 });
 
+/** Fails on a WCAG 2.2 AA violation, and on a result axe leaves to a person (ACCESSIBILITY.md). */
+async function expectAccessible(page: Page) {
+  const results = await new AxeBuilder({ page })
+    // One options() call: it replaces what withTags() would set. axe leaves
+    // target-size off unless it is turned on.
+    .options({
+      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+      rules: { "target-size": { enabled: true } },
+    })
+    .analyze();
+  expect(results.violations).toEqual([]);
+  expect(results.incomplete).toEqual([]);
+  return results;
+}
+
+/** The chromium-320 project makes this the 320 CSS pixel check (WCAG 1.4.10). */
+async function expectNoSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
 for (const { name, path, heading } of pages) {
   test(`axe finds no WCAG 2.2 AA violation on the ${name} page`, async ({ page }) => {
     await open(page, path, heading);
-    const results = await new AxeBuilder({ page })
-      // One options() call: it replaces what withTags() would set. axe leaves
-      // target-size off unless it is turned on.
-      .options({
-        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
-        rules: { "target-size": { enabled: true } },
-      })
-      .analyze();
-    expect(results.violations).toEqual([]);
-    // What axe cannot decide goes to a person (ACCESSIBILITY.md).
-    expect(results.incomplete).toEqual([]);
+    const results = await expectAccessible(page);
     // The not-found page has a link, so the rule had something to check.
     if (name === "not-found") {
       expect(results.passes.map((rule) => rule.id)).toContain("target-size");
@@ -87,11 +100,7 @@ for (const { name, path, heading } of pages) {
 
   test(`the ${name} page does not scroll sideways`, async ({ page }) => {
     await open(page, path, heading);
-    // The chromium-320 project is the 320 CSS pixel check (WCAG 1.4.10).
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
+    await expectNoSidewaysScroll(page);
   });
 }
 
@@ -115,6 +124,8 @@ for (const [name, removeFeature] of Object.entries(belowTheFloor)) {
     await expect(page.getByText(tooOld)).toBeVisible();
     await page.waitForLoadState("load");
     await expect(page.getByText(tagline)).toHaveCount(0);
+    await expectAccessible(page);
+    await expectNoSidewaysScroll(page);
   });
 }
 
@@ -127,5 +138,7 @@ test.describe("without JavaScript", () => {
     await expect(page.locator("noscript p")).toContainText("VaxBook cần JavaScript để chạy.");
     await expect(page.locator("noscript p")).toBeVisible();
     await expect(page.getByText(tooOld)).toBeHidden();
+    // axe needs JavaScript. The old-browser message has the same markup.
+    await expectNoSidewaysScroll(page);
   });
 });

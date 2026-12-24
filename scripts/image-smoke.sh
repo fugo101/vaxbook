@@ -104,7 +104,7 @@ sum=$(curl -sf -m 5 -H 'Host: localhost' "http://$addr$url" | openssl dgst -sha2
 echo "ok: rule set $version is served, and the SHA-256 of $url is its checksum"
 
 # 6. The app host serves the web app, and the API's misses stay problems.
-csp="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+csp="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 # get PATH prints the response headers and body of GET PATH on the app host.
 get() { curl -s -m 5 -D - -H 'Host: localhost' "http://$addr$1" | tr -d '\r'; }
 # require WHAT RESPONSE STATUS HEADER_REGEX... checks the status and headers.

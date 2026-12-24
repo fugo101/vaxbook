@@ -6,7 +6,10 @@
 # use whatever Go the runner has.
 set -eu
 cd "$(dirname "$0")/.."
-version=$(sed -nE 's/^FROM (.* )?golang:([^@[:space:]]+).*/\2/p' Dockerfile | sort -u | xargs)
+# Every golang image outside a comment counts, in whatever form it is written.
+version=$(grep -v '^[[:space:]]*#' Dockerfile |
+	grep -oE '(^|[[:space:]=/])golang([:@][^[:space:]]+)?([[:space:]]|$)' |
+	sed -E 's/^.?golang//; s/[[:space:]]//g; s/@.*//; s/^://; s/^$/untagged/' | sort -u | xargs)
 if ! echo "$version" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+'; then
 	echo "Dockerfile: want one exact golang image version (X.Y.Z), got: ${version:-none}" >&2
 	exit 1

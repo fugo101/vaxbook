@@ -3,6 +3,7 @@
 package repocheck_test
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,10 +43,6 @@ func TestGoVersionIsSingleSource(t *testing.T) {
 	if out, err := exec.Command("sh", filepath.Join(root, "scripts", "go-version.sh")).CombinedOutput(); err != nil {
 		t.Errorf("scripts/go-version.sh: %v: %s", err, out)
 	}
-	workflows, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	setup := regexp.MustCompile(`uses: actions/setup-go@`)
 	fromImage := regexp.MustCompile(`id: go
  +run: sh scripts/go-version\.sh >> "\$GITHUB_OUTPUT"
@@ -53,17 +50,34 @@ func TestGoVersionIsSingleSource(t *testing.T) {
  +with:
  +go-version: \$\{\{ steps\.go\.outputs\.version \}\}
 `)
+	runsGo := regexp.MustCompile(`(?m)^\s*(?:-\s+)?(?:run:\s*)?go (?:build|generate|run|test|tool|vet)\b`)
+	golang := regexp.MustCompile(`(?m)^[^#\n]*\bgolang[:@]`)
 	seen := 0
-	for _, f := range workflows {
+	// All of .github, so that a composite action counts too.
+	err := filepath.WalkDir(filepath.Join(root, ".github"), func(f string, d fs.DirEntry, err error) error {
+		if ext := filepath.Ext(f); err != nil || d.IsDir() || ext != ".yml" && ext != ".yaml" {
+			return err
+		}
 		b, err := os.ReadFile(f)
 		if err != nil {
-			t.Fatal(err)
+			return err
 		}
+		name := filepath.Base(f)
 		steps := len(setup.FindAll(b, -1))
 		seen += steps
 		if got := len(fromImage.FindAll(b, -1)); got != steps {
-			t.Errorf("%s: %d of %d setup-go steps take the Go version from the Dockerfile; copy the two steps of ci.yml", filepath.Base(f), got, steps)
+			t.Errorf("%s: %d of %d setup-go steps take the Go version from the Dockerfile; copy the two steps of ci.yml", name, got, steps)
 		}
+		if steps == 0 && runsGo.Match(b) {
+			t.Errorf("%s runs go without a setup-go step, so on the runner's own Go; copy the two steps of ci.yml", name)
+		}
+		if golang.Match(b) {
+			t.Errorf("%s names a golang image; only the Dockerfile does", name)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	if seen == 0 {
 		t.Fatal("no setup-go step found; the pattern is stale")

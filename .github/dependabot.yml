@@ -37,12 +37,19 @@ updates:
       go:
         applies-to: version-updates
         patterns: ["*"]
-        # A generator bump rewrites committed code, so its PR needs `task gen`.
-        # On its own, it does not hold back the rest of the group.
         exclude-patterns:
           - entgo.io/ent
           - github.com/oapi-codegen/oapi-codegen/v2
         update-types: [minor, patch]
+      # A generator bump can change committed code, so its PR needs `task gen`.
+      # On its own, it does not hold back the rest. Each has a group, because
+      # Dependabot opens one PR for each directory for a module in no group.
+      ent:
+        applies-to: version-updates
+        patterns: [entgo.io/ent]
+      oapi-codegen:
+        applies-to: version-updates
+        patterns: [github.com/oapi-codegen/oapi-codegen/v2]
     cooldown:
       default-days: 3
       semver-major-days: 7
@@ -53,7 +60,8 @@ updates:
   # The web app. apps/web/typegen shares its workspace and lockfile but stays on
   # TypeScript 5, whose compiler API openapi-typescript needs. Dependabot sees one
   # TypeScript in a workspace and would set both to one version, and an ignore
-  # rule cannot name one package.json, so typegen is left out.
+  # rule cannot name one package.json, so typegen is left out. That holds
+  # for version updates only: a security update may still change it.
   - package-ecosystem: npm
     directory: /apps/web
     exclude-paths:

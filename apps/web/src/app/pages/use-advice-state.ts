@@ -12,13 +12,24 @@ import {
   onSettled,
 } from "./advice-state";
 
+// An import has no time limit of its own. The code is small, unlike the engine.
+const codeTimeout = 30_000;
+
 // Kept from an earlier page, so that the next one has its engine at once.
 let engineModule: typeof import("../../engine") | undefined;
+
+const importEngine = () =>
+  Promise.race([
+    import("../../engine"),
+    new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error("the engine's code did not come")), codeTimeout);
+    }),
+  ]);
 
 async function load(day: string): Promise<Engine | Failure> {
   if (!engineModule) {
     try {
-      engineModule = await import("../../engine");
+      engineModule = await importEngine();
     } catch {
       return "code";
     }

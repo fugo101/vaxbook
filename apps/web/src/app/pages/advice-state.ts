@@ -3,7 +3,7 @@ import type { Engine } from "../../engine/engine";
 import { EngineError, type EngineErrorKind } from "../../engine/errors";
 import type { GuestProfile } from "../../guest";
 
-/** Why there is no advice. `code`: the browser could not import the engine's code. */
+/** Why there is no advice. `code`: the engine's code did not come. */
 export type Failure = EngineErrorKind | "code";
 
 /**

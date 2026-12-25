@@ -7,4 +7,4 @@ export const secondaryButton = `${button} text-primary hover:bg-secondary`;
 
 /** The classes of a link in bold text, large enough for a finger. */
 export const textLink =
-  "inline-flex min-h-12 min-w-12 flex-none items-center justify-center font-bold text-primary underline underline-offset-4 hover:text-foreground";
+  "inline-flex min-h-12 min-w-12 items-center justify-center font-bold text-primary underline underline-offset-4 hover:text-foreground";

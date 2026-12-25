@@ -127,6 +127,22 @@ test.describe("a failure shows its text and no group", () => {
     });
   }
 
+  test("the engine's code that never arrives", async ({ page }) => {
+    await page.clock.install({ time: christmas });
+    await storeProfile(page, child);
+    await storeAcceptance(page, "1");
+    await open(page, "/ho-so", list);
+    await page.route(engineModule, () => undefined);
+    // Not by its address: WebKit counts the code as part of loading the page.
+    await page.clock.fastForward(1000);
+    await page.getByRole("link", { name: "Gợi ý tiêm của “Bé Na”" }).click();
+    await expect(page.getByText(loadingLine)).toBeVisible();
+    await page.clock.fastForward(30_000);
+    await expect(page.getByRole("alert")).toHaveText(codeMissing);
+    await expectNoAdvice(page);
+    await expect(button(page, "Tải lại trang")).toBeVisible();
+  });
+
   test("“Thử lại” keeps the focus on the page, also when it fails again", async ({ page }) => {
     await page.route(currentRuleSet, (route) => route.abort("internetdisconnected"));
     await openAdvice(page, child);
@@ -224,7 +240,7 @@ test.describe("a new day", () => {
     await expect(page.getByText(earlierRules("25/12/2026"))).toHaveCount(0);
   });
 
-  test("counts when the page was closed over midnight", async ({ page }) => {
+  test("counts when the page was left over midnight", async ({ page }) => {
     await serve(page, "illustrative-vn");
     await openAdvice(page, child);
     await expectAdvice(page, "25/12/2026");
@@ -238,7 +254,7 @@ test.describe("a new day", () => {
     await expect(item(page, "Sởi")).toContainText(suspended);
   });
 
-  test("offline, a page closed over midnight says from which day its rules are", async ({
+  test("offline, a page left over midnight says from which day its rules are", async ({
     page,
     context,
   }) => {

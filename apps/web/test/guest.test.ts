@@ -927,7 +927,7 @@ describe("a store of version 1", () => {
 
     test("does not matter if that tab lets go in a moment", async () => {
       const call = guest.listProfiles();
-      await tasks();
+      expect(await after(900, call)).toBe("waiting");
       old.close();
       expect(await after(0, call)).toStrictEqual([storedFamily]);
     });

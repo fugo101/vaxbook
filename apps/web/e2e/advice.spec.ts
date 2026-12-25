@@ -192,6 +192,8 @@ test.describe("the disclaimer", () => {
       },
       [x, y] as const,
     );
+    // The list takes no taps at first either.
+    await page.waitForTimeout(600);
     await page.mouse.click(x, y);
     await expect(headings(page, 1)).toHaveText(disclaimerPage);
     await page.mouse.click(x, y);
@@ -597,6 +599,15 @@ test("no other page requests the engine, also after the tick", async ({ page }) 
 });
 
 test("the loading line and the day are announced", async ({ page }) => {
+  // A screen reader tells what changes in a region, not what a region comes with.
+  await page.addInitScript(() => {
+    new MutationObserver((changes) => {
+      for (const node of changes.flatMap(({ addedNodes }) => [...addedNodes])) {
+        const region = node instanceof Element && node.querySelector('[aria-live="polite"]');
+        if (region) document.documentElement.dataset.cameWith = `“${region.textContent}”`;
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
   const release = Promise.withResolvers<void>();
   await page.route(engineFile, async (route) => {
     await release.promise;
@@ -605,6 +616,7 @@ test("the loading line and the day are announced", async ({ page }) => {
   await openAdvice(page, lan);
   const announced = page.locator('[aria-live="polite"]');
   await expect(announced).toHaveText(loadingLine);
+  await expect(page.locator("html")).toHaveAttribute("data-came-with", "“”");
   await expect(headings(page, 2)).toHaveCount(0);
   await expectLinks(page);
   // What is on the device does not wait for the engine.
@@ -629,6 +641,35 @@ test("the second tap of a double tap on “Xem gợi ý” presses nothing", asy
   await expect(headings(page, 1)).toHaveText(advicePage);
   await page.mouse.click(target.x + 10, target.y + 10);
   await expectArrival(page, history);
+});
+
+test("the second tap of a double tap on the link to the list opens nothing", async ({ page }) => {
+  await openAdvice(page, lan);
+  await link(page, "Về danh sách hồ sơ").click();
+  await expect(headings(page, 1)).toHaveText(list);
+  // The first link of the list comes where the finger is.
+  const target = await adviceLink(page, "Bé Na").boundingBox();
+  if (!target) throw new Error("the link has no box");
+  await page.mouse.click(target.x + 10, target.y + 10);
+  await page.waitForTimeout(600);
+  await expect(headings(page, 1)).toHaveText(list);
+  await page.mouse.click(target.x + 10, target.y + 10);
+  await expect(headings(page, 1)).toHaveText(advicePage);
+});
+
+test("text at 200% scrolls nothing sideways", async ({ page }) => {
+  const address = await openAdvice(page, lan);
+  for (const [path, heading] of [
+    [address, advicePage],
+    [`${address}/mui-tiem`, history],
+    ["/ho-so", list],
+  ] as const) {
+    // oxlint-disable no-await-in-loop -- one after the other
+    await open(page, path, heading);
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%"));
+    await expectNoSidewaysScroll(page);
+    // oxlint-enable no-await-in-loop
+  }
 });
 
 test.describe("axe finds nothing and nothing scrolls sideways", () => {

@@ -2,10 +2,6 @@ import type { components } from "../contracts/openapi.gen";
 import type { Disease, Snapshot } from "../contracts/ruleset.gen";
 import { download } from "./download";
 
-// A file of its own, not index.ts: the build names the chunk that the engine
-// shares with the pages after it, and a "ruleset-*.js" would read as a download of
-// the rule set (e2e/engine.spec.ts).
-
 // The rule set is small, so a dead connection shows within this time. The
 // engine's own limit is long enough for a slow one (startRuntime).
 const ruleSetTimeout = 30_000;

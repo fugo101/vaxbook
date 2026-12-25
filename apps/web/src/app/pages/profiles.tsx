@@ -36,7 +36,14 @@ export function Component() {
                 <p className="font-bold wrap-anywhere">{nickname}</p>
                 <p className="text-base text-muted-foreground">{doses.length} mũi tiêm</p>
               </div>
-              <div className="flex flex-none gap-6">
+              <div className="flex flex-none flex-wrap gap-x-6">
+                <Link
+                  to={`/ho-so/${id}`}
+                  aria-label={`Gợi ý tiêm của “${nickname}”`}
+                  className={textLink}
+                >
+                  Gợi ý tiêm
+                </Link>
                 <Link
                   to={historyOf(id)}
                   aria-label={`Lịch sử tiêm của “${nickname}”`}
@@ -47,7 +54,8 @@ export function Component() {
                 <Link
                   to={`/ho-so/${id}/sua`}
                   aria-label={`Sửa hồ sơ “${nickname}”`}
-                  className={textLink}
+                  // Alone on a line of a narrow screen, the short text would stand indented.
+                  className={`${textLink} max-sm:justify-start`}
                 >
                   Sửa
                 </Link>

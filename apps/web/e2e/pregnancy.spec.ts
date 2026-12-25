@@ -7,6 +7,7 @@ import {
   breakStore,
   button,
   confirm,
+  disclaimerPage,
   edit,
   editForm,
   expectArrival,
@@ -93,7 +94,7 @@ test("each choice is stored as the contract has it, and survives a reload", asyn
   await expectForm(page, pregnant, ["", "", ""]);
   await fillDate(page, ["5", "9", "2026"]);
   await save(page);
-  await expectArrival(page, list, saved);
+  await expectArrival(page, disclaimerPage, saved);
   const dueDate = "2026-09-05";
   expect(await stored(page)).toStrictEqual([
     { ...bare, pregnancy: { status: "pregnant", dueDate, setAt: today } },
@@ -105,7 +106,7 @@ test("each choice is stored as the contract has it, and survives a reload", asyn
 
   await radio(page, planning).check();
   await save(page);
-  await expectArrival(page, list, saved);
+  await expectArrival(page, disclaimerPage, saved);
   expect(await stored(page)).toStrictEqual([
     { ...bare, pregnancy: { status: "planning", setAt: today } },
   ]);
@@ -116,7 +117,7 @@ test("each choice is stored as the contract has it, and survives a reload", asyn
 
   await radio(page, none).check();
   await save(page);
-  await expectArrival(page, list, saved);
+  await expectArrival(page, disclaimerPage, saved);
   expect(await stored(page)).toStrictEqual([bare]);
   await openEdit(page);
   await openForm(page);
@@ -143,7 +144,7 @@ test("a new due date keeps the day of the status, and a new status takes today",
     await radio(page, choice).check();
     if (typed) await fillDate(page, typed);
     await save(page);
-    await expectArrival(page, list, saved);
+    await expectArrival(page, disclaimerPage, saved);
     expect(await stored(page), now).toMatchObject([{ pregnancy: { setAt } }]);
     await openEdit(page);
     await openForm(page);
@@ -200,7 +201,7 @@ test.describe("a refused due date", () => {
       await radio(page, pregnant).check();
       await fillDate(page, typed);
       await save(page);
-      await expectArrival(page, list, saved);
+      await expectArrival(page, disclaimerPage, saved);
       expect(await stored(page)).toMatchObject([{ pregnancy: { status: "pregnant", dueDate } }]);
     });
   }
@@ -229,7 +230,7 @@ test("a due date that is not shown is neither sent nor checked, and keeps its te
       .evaluate((form: HTMLFormElement) => [...new FormData(form).keys()]);
     expect(sent).toEqual(["status"]);
     await save(page);
-    await expectArrival(page, list, saved);
+    await expectArrival(page, disclaimerPage, saved);
     expect((await stored(page))[0]?.pregnancy).toStrictEqual(pregnancy);
     await openEdit(page);
     await pregnancyLink(page).click();
@@ -283,7 +284,7 @@ test.describe("the link on the edit form", () => {
         await expectForm(page, choice, choice === pregnant ? ["28", "02", "2026"] : []);
         await radio(page, none).check();
         await save(page);
-        await expectArrival(page, list, saved);
+        await expectArrival(page, disclaimerPage, saved);
         const [profile] = await stored(page);
         expect(profile).toMatchObject(members);
         expect(profile).not.toHaveProperty("pregnancy");
@@ -298,13 +299,14 @@ test("“Huỷ” saves nothing, and Back after a save does not lead to the form
   await openWith(page);
   await radio(page, planning).check();
   await page.getByRole("link", { name: "Huỷ" }).click();
-  await expectArrival(page, editForm);
+  await expectArrival(page, disclaimerPage);
   expect((await stored(page))[0]).not.toHaveProperty("pregnancy");
+  await openEdit(page);
   await openForm(page);
   await expectForm(page, none);
   await radio(page, planning).check();
   await save(page);
-  await expectArrival(page, list, saved);
+  await expectArrival(page, disclaimerPage, saved);
   await page.goBack();
   await expectArrival(page, editForm);
 });
@@ -349,33 +351,6 @@ test("a double tap on the link or on save changes nothing beyond the one save", 
   ]);
 });
 
-test("a double tap on save does not open the dialog that deletes everything", async ({ page }) => {
-  await openWith(page);
-  // High enough to show the end of the list on every device.
-  await page.setViewportSize({ width: page.viewportSize()?.width ?? 320, height: 1200 });
-  // The list as it is after a save, with its status line.
-  await save(page);
-  await expectArrival(page, list, saved);
-  const opener = await button(page, "Xoá toàn bộ dữ liệu trên thiết bị này").boundingBox();
-  if (!opener) throw new Error("the button has no box");
-  await openEdit(page);
-  await openForm(page);
-  await radio(page, planning).check();
-  // "Lưu" where that button comes, as it does on a desktop screen with one profile.
-  await button(page, "Lưu").evaluate((element: HTMLElement, { x, y }) => {
-    Object.assign(element.style, { position: "fixed", left: `${x}px`, top: `${y}px` });
-  }, opener);
-  const [x, y] = [opener.x + 10, opener.y + 10];
-  await button(page, "Lưu").click({ position: { x: 10, y: 10 } });
-  await expect(page.getByRole("heading", { level: 1, name: list })).toBeVisible();
-  await page.mouse.click(x, y);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  // Taps count by now, and this one is on the button.
-  await page.waitForTimeout(600);
-  await page.mouse.click(x, y);
-  await expect(page.getByRole("dialog")).toBeVisible();
-});
-
 test("the forms of the profile and of a dose keep a status that another tab saved", async ({
   page,
   context,
@@ -392,7 +367,7 @@ test("the forms of the profile and of a dose keep a status that another tab save
   await radio(other, pregnant).check();
   await fillDate(other, ["5", "9", "2026"]);
   await save(other);
-  await expectArrival(other, list, saved);
+  await expectArrival(other, disclaimerPage, saved);
   const pregnancy = { status: "pregnant", dueDate: "2026-09-05", setAt: today };
 
   await dosing.bringToFront();
@@ -419,7 +394,7 @@ test("the forms of the profile and of a dose keep a status that another tab save
   await expectArrival(dosing, history, "Đã lưu mũi tiêm.");
   await radio(other, planning).check();
   await save(other);
-  await expectArrival(other, list, "Đã lưu hồ sơ “Na”.");
+  await expectArrival(other, disclaimerPage, "Đã lưu hồ sơ “Na”.");
   expect(await stored(page)).toMatchObject([
     {
       nickname: "Na",
@@ -476,7 +451,7 @@ test("a failed save keeps the form and says that it is not saved", async ({ page
   }
   await repairStore(page);
   await save(page);
-  await expectArrival(page, list, saved);
+  await expectArrival(page, disclaimerPage, saved);
   expect(await stored(page)).toMatchObject([{ pregnancy: { dueDate: "2026-09-05" } }]);
 });
 

@@ -38,9 +38,10 @@ function saveStatus(id: string, form: FormData) {
 }
 
 export async function action({ request, params }: ActionFunctionArgs) {
+  const id = params.id ?? "";
   const form = await request.formData();
   try {
-    const saved = await saveStatus(params.id ?? "", form);
+    const saved = await saveStatus(id, form);
     if ("error" in saved) {
       const dueDate = wrongDate(saved.error, form, {
         incomplete: "Hãy nhập đủ ngày, tháng, năm dự sinh.",
@@ -53,14 +54,14 @@ export async function action({ request, params }: ActionFunctionArgs) {
   } catch (error) {
     return failed(error, saveFailure);
   }
-  return replace("/ho-so");
+  return replace(`/ho-so/${id}`);
 }
 
 function PregnancyForm({ id, pregnancy }: GuestProfile) {
   const errors = useActionData<{ errors?: { dueDate: WrongDate } }>()?.errors;
   const [chosen, setChosen] = useState<string>(pregnancy?.status ?? "none");
   return (
-    <SaveForm cancel={`/ho-so/${id}/sua`}>
+    <SaveForm cancel={`/ho-so/${id}`}>
       <fieldset role="radiogroup" aria-label={title}>
         {Object.entries(statuses).map(([value, label]) => (
           <Choice

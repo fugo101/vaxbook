@@ -8,6 +8,7 @@ import {
   breakStore,
   button,
   confirm,
+  disclaimerPage,
   edit,
   editDoseForm,
   editForm,
@@ -29,13 +30,13 @@ import {
   save,
   stored,
   unreadable,
+  step1,
 } from "./guest-pages";
 
 // The acceptance criteria of issue #144, through the pages of the real binary.
 // test/guest.test.ts has the rules of the store itself, and doses.spec.ts the
 // vaccination history.
 
-const step1 = "Bạn muốn theo dõi lịch tiêm cho ai?";
 const meForm = "Tạo hồ sơ của bạn";
 const newMe = "/ho-so/moi?cho=ban-than";
 const deleteEverything = "Xoá toàn bộ dữ liệu trên thiết bị này";
@@ -799,6 +800,34 @@ test.describe("axe finds nothing and nothing scrolls sideways", () => {
   }
 });
 
+test("a double tap on save does not open the dialog that deletes everything", async ({ page }) => {
+  await addFamily(page, "Bé Na");
+  await edit(page, "Bé Na").click();
+  await expectArrival(page, editForm);
+  // High enough to show the end of the list on every device.
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 320, height: 1200 });
+  // The list as it is after a save, with its status line.
+  await save(page);
+  await expectArrival(page, list, "Đã lưu hồ sơ “Bé Na”.");
+  const opener = await button(page, deleteEverything).boundingBox();
+  if (!opener) throw new Error("the button has no box");
+  await edit(page, "Bé Na").click();
+  await expectArrival(page, editForm);
+  // "Lưu" where that button comes, as it does on a desktop screen with one profile.
+  await button(page, "Lưu").evaluate((element: HTMLElement, { x, y }) => {
+    Object.assign(element.style, { position: "fixed", left: `${x}px`, top: `${y}px` });
+  }, opener);
+  const [x, y] = [opener.x + 10, opener.y + 10];
+  await button(page, "Lưu").click({ position: { x: 10, y: 10 } });
+  await expect(page.getByRole("heading", { level: 1, name: list })).toBeVisible();
+  await page.mouse.click(x, y);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Taps count by now, and this one is on the button.
+  await page.waitForTimeout(600);
+  await page.mouse.click(x, y);
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
 test("step 1 and the list say where the data is", async ({ page }) => {
   const notice =
     "Dữ liệu chỉ lưu trên thiết bị này, có thể mất nếu xoá dữ liệu trình duyệt. Trình duyệt có thể tự xoá nếu lâu không mở hoặc khi dùng chế độ ẩn danh; người khác dùng chung thiết bị có thể xem được.";
@@ -828,7 +857,7 @@ test("only the history and the forms of a dose request the rule set, and no page
   await expect(page.getByRole("heading", { name: pregnancyForm })).toBeVisible();
   await radio(page, "Dự định mang thai").check();
   await save(page);
-  await expectArrival(page, list, "Đã lưu hồ sơ “Bé Na”.");
+  await expectArrival(page, disclaimerPage, "Đã lưu hồ sơ “Bé Na”.");
   await page.waitForLoadState("networkidle");
   expect(requested).toContain("/bat-dau");
   expect(ofTheEngine()).toEqual([]);

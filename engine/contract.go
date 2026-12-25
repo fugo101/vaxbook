@@ -795,10 +795,8 @@ const (
 	// counts: a different outOfAge, completeness or next dose number, a
 	// different bucket or block (a ⚪ reading next to a definite one, either way
 	// round), or a different next dose (present in one only, or other dates).
-	// So no definite verdict is shown: "Bổ sung ngày tiêm, tên vaccine của mũi
-	// này hoặc ngày sinh để tính lịch" ("Add this dose's date or vaccine name,
-	// or the date of birth, to work out the schedule"), one string for every
-	// case (SAD §5.4, spec F05.2), as SAD §5.3 step 2 decides ("Two readings").
+	// So no definite verdict is shown, and the text asks for what would decide
+	// it (spec F05.13), as SAD §5.3 step 2 decides ("Two readings").
 	// One reason per such record, by record ID, after the reasons of steps 2–9,
 	// step 4 and layers 5–7. Params: dose. Added for issue #56.
 	ReasonDosePossiblyExtra ReasonCode = "DOSE_POSSIBLY_EXTRA"

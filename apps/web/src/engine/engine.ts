@@ -1,4 +1,4 @@
-import type { Input, Output, Suspension } from "../contracts/ruleset.gen";
+import type { Input, Output, Snapshot, Suspension } from "../contracts/ruleset.gen";
 import { getRuleSet } from "../ruleset";
 import { downloadFailed, EngineError, type InputProblem } from "./errors";
 
@@ -8,6 +8,8 @@ export type EngineInput = Input & Required<Pick<Input, "suspensions">>;
 /** The recommendation engine with the rule set it was loaded with. */
 export interface Engine {
   readonly ruleSetVersion: string;
+  /** The rule set itself, for the names that go with an output (SAD §5.8). */
+  readonly snapshot: Snapshot;
   /** The suspensions in force, for the input of `evaluate`. */
   readonly suspensions: Suspension[];
   /** Assesses one profile, or throws an `EngineError`. */
@@ -88,8 +90,11 @@ async function load(startRuntime: () => Promise<Runtime>, onStop: () => void): P
   const { error } = evaluate({ ...emptyInput, suspensions });
   if (error) throw loadFailed(error);
 
+  // The engine has checked it.
+  const parsed: Snapshot = JSON.parse(snapshot);
   return {
     ruleSetVersion: version,
+    snapshot: parsed,
     suspensions,
     evaluate(input) {
       const result = evaluate(input);

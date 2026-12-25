@@ -1,0 +1,133 @@
+import { useEffect, useId, useRef } from "react";
+import {
+  type ActionFunctionArgs,
+  Form,
+  Link,
+  type LoaderFunctionArgs,
+  replace,
+  useActionData,
+  useLoaderData,
+} from "react-router";
+import { finishHistory, getProfile, type GuestDose } from "../../guest";
+import { primaryButton, secondaryButton, textLink } from "../button";
+import { isSecondTap } from "../double-tap";
+import { ErrorText } from "../error-text";
+import { Page } from "../page";
+import { announce } from "../status";
+import { buttonFailure, failed } from "../store-failure";
+import { Nickname } from "./nickname";
+import { historyOf } from "./save-dose";
+import { useDiseases, withMissing } from "./use-diseases";
+
+export const loader = ({ params }: LoaderFunctionArgs) => getProfile(params.id ?? "");
+
+/** "Tôi đã nhập xong" ("I have finished entering"), the only thing this page changes. */
+export async function action({ params }: ActionFunctionArgs) {
+  const id = params.id ?? "";
+  try {
+    const { nickname, historyStatus } = await finishHistory(id);
+    // Else another tab chose a status in the meantime, which stays.
+    if (historyStatus === "finished") announce(`Đã lưu hồ sơ “${nickname}”.`);
+  } catch (error) {
+    return failed(error, buttonFailure);
+  }
+  return replace(historyOf(id));
+}
+
+/** The dates as text put a day before its month, that before its year, and no date last. */
+function newestFirst(a: GuestDose, b: GuestDose) {
+  const [dateA = "", dateB = ""] = [a.date.value, b.date.value];
+  if (dateA === dateB) return a.id < b.id ? 1 : -1;
+  return dateA < dateB ? 1 : -1;
+}
+
+/** 15/03/2020, 03/2020 or 2020. */
+const dateText = ({ value }: GuestDose["date"]) =>
+  value ? value.split("-").toReversed().join("/") : "Không nhớ ngày";
+
+function Dose({ dose, names }: { dose: GuestDose; names?: string }) {
+  const id = useId();
+  return (
+    <li className="flex items-start justify-between gap-4 py-3">
+      <div className="min-w-0 wrap-anywhere">
+        <div id={`${id}what`}>
+          {names && <p className="font-bold">{names}</p>}
+          <p>{dateText(dose.date)}</p>
+        </div>
+        {dose.freeProduct && <p className="text-muted-foreground">{dose.freeProduct}</p>}
+      </div>
+      <Link
+        id={`${id}edit`}
+        to={dose.id}
+        aria-labelledby={`${id}edit ${id}what`}
+        className={`${textLink} -mt-2.5`}
+      >
+        Sửa
+      </Link>
+    </li>
+  );
+}
+
+/** The dose records of a profile (spec F04.1). */
+export function Component() {
+  const { id, nickname, historyStatus, doses } = useLoaderData<typeof loader>();
+  const failure = useActionData<{ failure?: string }>()?.failure;
+  const { diseases, notice } = useDiseases();
+  const openedAt = useRef(0);
+  useEffect(() => {
+    openedAt.current = performance.now();
+  }, []);
+
+  function namesOf({ diseases: own, doseNumbers }: GuestDose) {
+    if (!diseases) return undefined;
+    return withMissing(diseases, own)
+      .filter((disease) => own.includes(disease.id))
+      .map((disease) => {
+        const number = doseNumbers?.[disease.id];
+        return number ? `${disease.name} (mũi ${number})` : disease.name;
+      })
+      .join(", ");
+  }
+
+  const unfinished = historyStatus === "notFinished";
+  // The key moves the focus to the heading when "Tôi đã nhập xong" goes away with it.
+  return (
+    <Page key={`${id} ${unfinished}`} title="Lịch sử tiêm">
+      <Nickname>{nickname}</Nickname>
+      {doses.length > 0 && <div className="mt-6">{notice}</div>}
+      {doses.length === 0 ? (
+        <p className="mt-6">Chưa có mũi tiêm nào.</p>
+      ) : (
+        <ul className="mt-6 divide-y divide-border border-y border-border">
+          {doses.toSorted(newestFirst).map((dose) => (
+            <Dose key={dose.id} dose={dose} names={namesOf(dose)} />
+          ))}
+        </ul>
+      )}
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+        <Link to="moi" className={primaryButton}>
+          Thêm mũi tiêm
+        </Link>
+        {unfinished && (
+          <Form
+            method="post"
+            // Here comes the second tap of a double tap on "Lưu" in the form before.
+            onSubmit={(event) => {
+              if (isSecondTap(openedAt.current)) event.preventDefault();
+            }}
+          >
+            <button type="submit" className={`${secondaryButton} w-full`}>
+              Tôi đã nhập xong
+            </button>
+            {failure && <ErrorText>{failure}</ErrorText>}
+          </Form>
+        )}
+      </div>
+      <p className="mt-6">
+        <Link to="/ho-so" className={textLink}>
+          Về danh sách hồ sơ
+        </Link>
+      </p>
+    </Page>
+  );
+}

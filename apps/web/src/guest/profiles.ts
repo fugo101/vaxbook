@@ -4,8 +4,15 @@ import { todayInVietnam } from "../today";
 import { transaction } from "./database";
 import { GuestStoreError } from "./errors";
 
+/** A stored dose record. The contract leaves the dose numbers untyped (SAD §8). */
+export type GuestDose = Omit<components["schemas"]["Dose"], "doseNumbers"> & {
+  doseNumbers?: Record<string, number>;
+};
+
 /** A stored profile with everything under it, as the data file has it (SAD §6.3). */
-export type GuestProfile = components["schemas"]["DataFileProfile"];
+export type GuestProfile = Omit<components["schemas"]["DataFileProfile"], "doses"> & {
+  doses: GuestDose[];
+};
 
 type Fields = Pick<GuestProfile, "nickname" | "birth" | "sex">;
 
@@ -38,7 +45,8 @@ export const newID = (): string => v7();
 export const listProfiles = (): Promise<GuestProfile[]> =>
   transaction("readonly", (store) => store.getAll());
 
-function found(profile: GuestProfile | undefined): GuestProfile {
+/** The profile that a read gave, or the error that there is none. */
+export function found(profile: GuestProfile | undefined): GuestProfile {
   if (!profile) throw new GuestStoreError("notFound", "no such profile");
   return profile;
 }
@@ -91,6 +99,24 @@ export const updateProfile = (id: string, changes: ProfileChanges): Promise<Gues
     };
     await store.put(updated);
     return updated;
+  });
+
+/**
+ * "Tôi đã nhập xong" ("I have finished entering"). Only a status that is still
+ * `notFinished` changes, so a page opened before another tab changed it cannot
+ * undo that.
+ */
+export const finishHistory = (id: string): Promise<GuestProfile> =>
+  transaction("readwrite", async (store) => {
+    const stored = found(await store.get(id));
+    if (stored.historyStatus !== "notFinished") return stored;
+    const finished: GuestProfile = {
+      ...stored,
+      historyStatus: "finished",
+      historyStatusAt: todayInVietnam(),
+    };
+    await store.put(finished);
+    return finished;
   });
 
 /** Deletes a profile. One that is already gone is no error. */

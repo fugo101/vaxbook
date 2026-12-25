@@ -1,17 +1,17 @@
-import { type ReactNode, useEffect, useRef } from "react";
-import { Form, Link, useActionData } from "react-router";
+import type { ReactNode } from "react";
+import { useActionData } from "react-router";
 import type { GuestProfile } from "../../guest";
-import { primaryButton, secondaryButton } from "../button";
 import { Choice } from "../choice";
 import { ErrorText } from "../error-text";
-import { focusFirstWrong } from "../focus-first-wrong";
-import { BirthDateField } from "./birth-date-field";
-import { historyStatuses, type ProfileErrors } from "./read-profile";
+import { DateField } from "./date-field";
+import { historyStatuses, precisions, type ProfileErrors } from "./read-profile";
+import { SaveForm } from "./save-form";
+
+const ownBirthDate = { day: "bday-day", month: "bday-month", year: "bday-year" };
 
 /**
- * The fields of a profile (spec F03.1), empty or those of `profile`. The boxes
- * keep their own text, so a refused save leaves them as typed. Only the "Me" form
- * lets the browser fill in the user's own details (ACCESSIBILITY.md "Forms").
+ * The fields of a profile (spec F03.1), empty or those of `profile`. Only the "Me"
+ * form lets the browser fill in the user's own details (ACCESSIBILITY.md "Forms").
  */
 export function ProfileForm({
   isSelf,
@@ -22,14 +22,9 @@ export function ProfileForm({
   profile?: GuestProfile;
   children: ReactNode;
 }) {
-  const answer = useActionData<{ errors?: ProfileErrors; failure?: string }>();
-  const errors = answer?.errors ?? {};
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (answer) focusFirstWrong(form.current);
-  }, [answer]);
+  const errors = useActionData<{ errors?: ProfileErrors }>()?.errors ?? {};
   return (
-    <Form ref={form} method="post" noValidate className="mt-8 space-y-8">
+    <SaveForm cancel="/ho-so">
       {children}
       <div>
         <label htmlFor="nickname" className="font-bold">
@@ -50,7 +45,13 @@ export function ProfileForm({
         />
       </div>
 
-      <BirthDateField birth={profile?.birth} autofill={isSelf} error={errors.birth} />
+      <DateField
+        legend="Ngày sinh"
+        precisions={precisions}
+        date={profile?.birth}
+        autofill={isSelf ? ownBirthDate : undefined}
+        error={errors.birth}
+      />
 
       <div>
         <label htmlFor="sex" className="font-bold">
@@ -91,18 +92,6 @@ export function ProfileForm({
             ),
         )}
       </fieldset>
-
-      <div>
-        {answer?.failure && <ErrorText>{answer.failure}</ErrorText>}
-        <div className="mt-4 flex flex-wrap gap-3">
-          <button type="submit" className={`${primaryButton} grow sm:grow-0`}>
-            Lưu
-          </button>
-          <Link to="/ho-so" className={`${secondaryButton} grow sm:grow-0`}>
-            Huỷ
-          </Link>
-        </div>
-      </div>
-    </Form>
+    </SaveForm>
   );
 }

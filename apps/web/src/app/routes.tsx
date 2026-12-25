@@ -1,7 +1,10 @@
 import type { RouteObject } from "react-router";
 import { Layout } from "./layout";
+import * as doses from "./pages/doses";
+import * as editDose from "./pages/edit-dose";
 import * as editProfile from "./pages/edit-profile";
 import { HomePage } from "./pages/home";
+import * as newDose from "./pages/new-dose";
 import * as newProfile from "./pages/new-profile";
 import { NotFoundPage } from "./pages/not-found";
 import * as profiles from "./pages/profiles";
@@ -22,6 +25,9 @@ export const routes: RouteObject[] = [
           { path: "/ho-so", ...profiles },
           { path: "/ho-so/moi", ...newProfile },
           { path: "/ho-so/:id/sua", ...editProfile },
+          { path: "/ho-so/:id/mui-tiem", ...doses },
+          { path: "/ho-so/:id/mui-tiem/moi", ...newDose },
+          { path: "/ho-so/:id/mui-tiem/:doseId", ...editDose },
         ],
       },
       { path: "*", Component: NotFoundPage },

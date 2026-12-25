@@ -1,34 +1,42 @@
-import { type BrowserContext, expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import type { GuestProfile } from "../src/guest";
 import { expectAccessible, expectNoSidewaysScroll, open, test } from "./checks";
+import {
+  addDose,
+  addFamily,
+  box,
+  breakStore,
+  button,
+  confirm,
+  edit,
+  editDoseForm,
+  editForm,
+  expectArrival,
+  expectCancellable,
+  familyForm,
+  fillIn,
+  history,
+  list,
+  newDoseForm,
+  newFamily,
+  notSaved,
+  openNewerLayout,
+  radio,
+  repairStore,
+  rewrite,
+  save,
+  stored,
+  unreadable,
+} from "./guest-pages";
 
 // The acceptance criteria of issue #144, through the pages of the real binary.
-// test/guest.test.ts has the rules of the store itself.
+// test/guest.test.ts has the rules of the store itself, and doses.spec.ts the
+// vaccination history.
 
 const step1 = "Bạn muốn theo dõi lịch tiêm cho ai?";
-const list = "Hồ sơ tiêm chủng";
 const meForm = "Tạo hồ sơ của bạn";
-const familyForm = "Thêm người thân";
-const editForm = "Sửa hồ sơ";
-const unreadable = "Không đọc được dữ liệu trên thiết bị này";
 const newMe = "/ho-so/moi?cho=ban-than";
-const newFamily = "/ho-so/moi?cho=nguoi-than";
-const notSaved = "Chưa lưu được. Nội dung bạn nhập vẫn còn trên trang này. Hãy thử lại.";
 const deleteEverything = "Xoá toàn bộ dữ liệu trên thiết bị này";
-
-const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-const box = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
-const radio = (page: Page, name: string) => page.getByRole("radio", { name, exact: true });
-const save = (page: Page) => button(page, "Lưu").click();
-const edit = (page: Page, nickname: string) =>
-  page.getByRole("link", { name: `Sửa hồ sơ “${nickname}”` });
-
-/** The page after a navigation: focus on its heading, its title, its status line. */
-async function expectArrival(page: Page, heading: string, status = "") {
-  await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeFocused();
-  await expect(page).toHaveTitle(heading === "VaxBook" ? heading : `${heading} – VaxBook`);
-  await expect(page.getByRole("status")).toHaveText(status);
-}
 
 async function expectEmptyForm(page: Page) {
   await expect(box(page, "Biệt danh")).toHaveValue("");
@@ -39,74 +47,6 @@ async function expectEmptyForm(page: Page) {
   }
   await expect(page.getByRole("combobox", { name: /^Giới tính/ })).toHaveValue("");
   await expect(page.getByRole("radio", { checked: true })).toHaveCount(1);
-}
-
-/** Fills what the form needs, with no birth date. */
-async function fillIn(page: Page, nickname: string) {
-  await box(page, "Biệt danh").fill(nickname);
-  await radio(page, "Không nhập").check();
-  await radio(page, "Chưa tiêm mũi nào").check();
-}
-
-/** Adds a family member through the form, and ends on the list. */
-async function addFamily(page: Page, nickname: string) {
-  await open(page, newFamily, familyForm);
-  await fillIn(page, nickname);
-  await save(page);
-  await expectArrival(page, list, `Đã lưu hồ sơ “${nickname}”.`);
-}
-
-/** Answers an open dialog, which takes no answer in its first half second. */
-async function confirm(dialog: Locator, name: string) {
-  await dialog.page().waitForTimeout(600);
-  await dialog.getByRole("button", { name }).click();
-}
-
-/** The records on the device. Only for a page that has opened the store already. */
-const stored = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<GuestProfile[]>((resolve, reject) => {
-        const opening = indexedDB.open("vaxbook");
-        opening.addEventListener("error", () => reject(opening.error));
-        opening.addEventListener("success", () => {
-          const db = opening.result;
-          const reading = db.transaction("profiles").objectStore("profiles").getAll();
-          reading.addEventListener("success", () => resolve(reading.result));
-          db.close();
-        });
-      }),
-  );
-
-/** Until the repair, a call of the store does not finish, as when the disk is full. */
-const breakStore = (page: Page, method: "add" | "put" | "delete" | "clear" | "get" | "getAll") =>
-  page.evaluate((name) => {
-    const store = IDBObjectStore.prototype;
-    const real = Reflect.get(store, name);
-    Reflect.set(store, name, function (this: IDBObjectStore, ...args: unknown[]) {
-      const request = Reflect.apply(real, this, args);
-      this.transaction.abort();
-      return request;
-    });
-    Reflect.set(globalThis, "repairStore", () => Reflect.set(store, name, real));
-  }, method);
-const repairStore = (page: Page) => page.evaluate(() => Reflect.get(globalThis, "repairStore")());
-
-/** Another tab opens the store with the next layout. Resolves once nothing blocks it. */
-async function openNewerLayout(context: BrowserContext) {
-  const newer = await context.newPage();
-  await newer.goto("/");
-  await newer.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const opening = indexedDB.open("vaxbook", 2);
-        opening.addEventListener("error", () => reject(opening.error));
-        opening.addEventListener("success", () => {
-          opening.result.close();
-          resolve();
-        });
-      }),
-  );
 }
 
 test.describe("getting started", () => {
@@ -510,27 +450,9 @@ test.describe("on a device in another time zone", () => {
 
 test.describe("editing a profile", () => {
   test("offers “Tôi đã nhập xong” only where it is stored, and keeps it", async ({ page }) => {
-    await addFamily(page, "Bé Na");
     const day = "2025-01-01";
-    // No page sets this status yet.
-    await page.evaluate(
-      (historyStatusAt) =>
-        new Promise<void>((resolve) => {
-          const opening = indexedDB.open("vaxbook");
-          opening.addEventListener("success", () => {
-            const db = opening.result;
-            const change = db.transaction("profiles", "readwrite");
-            const profiles = change.objectStore("profiles");
-            const reading = profiles.getAll();
-            reading.addEventListener("success", () => {
-              profiles.put({ ...reading.result[0], historyStatus: "finished", historyStatusAt });
-            });
-            change.addEventListener("complete", () => resolve());
-            db.close();
-          });
-        }),
-      day,
-    );
+    await addFamily(page, "Bé Na");
+    await rewrite(page, { historyStatus: "finished", historyStatusAt: day });
     await edit(page, "Bé Na").click();
     await expect(radio(page, "Tôi đã nhập xong")).toBeChecked();
     await box(page, "Biệt danh").fill("Na");
@@ -596,26 +518,6 @@ test.describe("editing a profile", () => {
     await expectArrival(page, "VaxBook");
   });
 });
-
-/** Cancel and Esc close the dialog, change nothing and give the focus back. */
-async function expectCancellable(page: Page, opener: Locator, dialogName: string) {
-  const before = await stored(page);
-  const dialog = page.getByRole("dialog", { name: dialogName });
-  for (const cancel of [
-    () => dialog.getByRole("button", { name: "Huỷ" }).click(),
-    () => page.keyboard.press("Escape"),
-  ]) {
-    // oxlint-disable no-await-in-loop -- one after the other
-    await opener.click();
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Huỷ" })).toBeFocused();
-    await cancel();
-    await expect(dialog).toBeHidden();
-    await expect(opener).toBeFocused();
-    // oxlint-enable no-await-in-loop
-  }
-  expect(await stored(page)).toEqual(before);
-}
 
 test.describe("deleting", () => {
   test("one profile asks first, and leaves the others", async ({ page }) => {
@@ -904,16 +806,48 @@ test("step 1 and the list say where the data is", async ({ page }) => {
   await expect(page.getByText(notice)).toBeVisible();
 });
 
-test("no page requests the engine or the rule set", async ({ page }) => {
+test("only the history and the forms of a dose request the rule set, and no page the engine", async ({
+  page,
+}) => {
   const requested: string[] = [];
   page.on("request", (request) => requested.push(new URL(request.url()).pathname));
+  // e2e/engine.spec.ts shows that the words match what a load of the engine requests.
+  const ofTheEngine = () => requested.filter((path) => /engine|rule|\/api\//.test(path));
+
   await open(page, "/", "VaxBook");
   await open(page, "/bat-dau", step1);
+  await open(page, newMe, meForm);
   await addFamily(page, "Bé Na");
   await edit(page, "Bé Na").click();
   await expectArrival(page, editForm);
+  await page.getByRole("link", { name: "Huỷ" }).click();
+  await expectArrival(page, list);
   await page.waitForLoadState("networkidle");
   expect(requested).toContain("/bat-dau");
-  // e2e/engine.spec.ts shows that the words match what a load of the engine requests.
-  expect(requested.filter((path) => /engine|rule|\/api\//.test(path))).toEqual([]);
+  expect(ofTheEngine()).toEqual([]);
+
+  // Each of them, opened at its address, asks for it once.
+  const ruleSet = ["/api/v1/ruleset/current", expect.stringMatching(/^\/rules\/[^/]+\.json$/)];
+  await addDose(page, "Bé Na");
+  await page.getByRole("link", { name: "Sửa" }).click();
+  await expectArrival(page, editDoseForm);
+  const editAddress = new URL(page.url()).pathname;
+  for (const [address, heading] of [
+    [editAddress.replace(/\/[^/]+$/, ""), history],
+    [editAddress.replace(/[^/]+$/, "moi"), newDoseForm],
+    [editAddress, editDoseForm],
+  ] as const) {
+    // oxlint-disable no-await-in-loop -- one after the other
+    requested.length = 0;
+    await open(page, address, heading);
+    await page.waitForLoadState("networkidle");
+    expect(ofTheEngine()).toEqual(ruleSet);
+    // oxlint-enable no-await-in-loop
+  }
+  // The names stay for the life of the page.
+  await page.getByRole("link", { name: "Huỷ" }).click();
+  await expectArrival(page, history);
+  await expect(page.getByText("Ho gà")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(ofTheEngine()).toEqual(ruleSet);
 });

@@ -3,13 +3,16 @@ import { expect, type Page, test as base } from "@playwright/test";
 
 /**
  * Every test watches its pages, also those in another tab: no console error, no
- * CSP violation, no request that leaves the app's origin.
+ * CSP violation, no request that leaves the app's origin. With `requestsFail`, a
+ * request that fails is part of the test, and the browser reports it there too.
  */
-export const test = base.extend<{ cleanPage: void }>({
+export const test = base.extend<{ cleanPage: void; requestsFail: boolean }>({
+  requestsFail: [false, { option: true }],
   cleanPage: [
-    async ({ context, baseURL }, provide) => {
+    async ({ context, baseURL, requestsFail }, provide) => {
       const problems: string[] = [];
       context.on("console", (message) => {
+        if (requestsFail && message.text().startsWith("Failed to load resource")) return;
         // A CSP violation is a console error in every browser.
         if (message.type() === "error") problems.push(`console: ${message.text()}`);
       });

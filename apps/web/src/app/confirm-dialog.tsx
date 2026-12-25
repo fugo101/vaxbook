@@ -1,10 +1,8 @@
 import { type ReactNode, useId, useRef } from "react";
 import { useFetcher } from "react-router";
 import { primaryButton, secondaryButton } from "./button";
+import { isSecondTap } from "./double-tap";
 import { ErrorText } from "./error-text";
-
-/** How long after it opens the dialog takes no answer, in ms. */
-const doubleClick = 500;
 
 /**
  * A button that asks before the action of the page runs. The action redirects, or
@@ -62,7 +60,7 @@ export function ConfirmDialog(props: {
           // The confirm button can lie over the opener, where the second click of a
           // double click would confirm a question nobody has read.
           onSubmit={(event) => {
-            if (performance.now() - openedAt.current < doubleClick) event.preventDefault();
+            if (isSecondTap(openedAt.current)) event.preventDefault();
           }}
           className="mt-6 flex flex-wrap gap-3"
         >

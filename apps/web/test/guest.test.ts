@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { forceCloseDatabase, IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { openDB } from "idb";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { GuestProfile, NewProfile } from "../src/guest";
+import type { DoseInput, GuestDose, GuestProfile, NewProfile } from "../src/guest";
 
 type Guest = typeof import("../src/guest");
 
@@ -250,6 +250,282 @@ test("a new ID is a UUIDv7, later than the one before it", () => {
   expect(ids.toSorted()).toStrictEqual(ids);
 });
 
+const entered: DoseInput = {
+  diseases: ["pertussis", "measles", "pertussis"],
+  date: { precision: "day", value: "2025-03-05" },
+  // Diphtheria was unticked after its number was typed.
+  doseNumbers: { measles: 2, diphtheria: 1 },
+  freeProduct: " 6in1\u0000 ",
+  place: " VNVC ",
+  lot: "A\u00001",
+  note: "\n Sốt nhẹ ",
+};
+
+/** What `entered` stores as dose 7. */
+const storedDose: GuestDose = {
+  id: id(7),
+  diseases: ["measles", "pertussis"],
+  date: { precision: "day", value: "2025-03-05" },
+  doseNumbers: { measles: 2 },
+  freeProduct: "6in1",
+  place: "VNVC",
+  lot: "A1",
+  note: "Sốt nhẹ",
+};
+
+/** The least a form can give. */
+const bare: DoseInput = { diseases: ["measles"], date: { precision: "unknown" } };
+
+const dosesOf = async (profileId: string) => (await guest.getProfile(profileId)).doses;
+
+describe("adding a dose", () => {
+  beforeEach(async () => {
+    await guest.createProfile(id(1), family);
+  });
+
+  test("stores a whole Dose in its profile", async () => {
+    expect(await guest.createDose(id(1), id(7), entered)).toStrictEqual(storedDose);
+    expect(await records()).toStrictEqual([{ ...storedFamily, doses: [storedDose] }]);
+  });
+
+  test("leaves blank members out, and none is null", async () => {
+    // What a form could send for boxes left empty.
+    const blank: DoseInput = {
+      diseases: ["measles"],
+      date: { precision: "unknown", value: "" },
+      doseNumbers: {},
+      freeProduct: " ",
+      place: "",
+      lot: "\u0000",
+      note: "\n",
+    };
+    await guest.createDose(id(1), id(7), blank);
+    expect(await dosesOf(id(1))).toStrictEqual([{ id: id(7), ...bare }]);
+  });
+
+  test("stores no dose number when only other diseases have one", async () => {
+    await guest.createDose(id(1), id(7), { ...bare, doseNumbers: { diphtheria: 1 } });
+    expect(await dosesOf(id(1))).toStrictEqual([{ id: id(7), ...bare }]);
+  });
+
+  test("stores no member the contract does not have", async () => {
+    const extra = { ...bare, id: id(3), product: "hexaxim", addedLater: true };
+    await guest.createDose(id(1), id(7), extra);
+    expect(await dosesOf(id(1))).toStrictEqual([{ id: id(7), ...bare }]);
+  });
+
+  // The form opened first is saved last.
+  test("keeps the doses in the order of their IDs", async () => {
+    await guest.createDose(id(1), id(8), bare);
+    await guest.createDose(id(1), id(7), bare);
+    await guest.createDose(id(1), id(9), bare);
+    expect((await dosesOf(id(1))).map((dose) => dose.id)).toStrictEqual([id(7), id(8), id(9)]);
+  });
+
+  test("with the same ID again counts as saved and changes nothing", async () => {
+    await guest.createDose(id(1), id(7), entered);
+    expect(await guest.createDose(id(1), id(7), bare)).toStrictEqual(storedDose);
+    expect(await dosesOf(id(1))).toStrictEqual([storedDose]);
+  });
+
+  test("twice at once, with one ID, stores one dose", async () => {
+    await Promise.all([
+      guest.createDose(id(1), id(7), entered),
+      guest.createDose(id(1), id(7), entered),
+    ]);
+    expect(await dosesOf(id(1))).toStrictEqual([storedDose]);
+  });
+
+  test("by two connections at once keeps both", async () => {
+    const other = await openPage();
+    await Promise.all([guest.listProfiles(), other.listProfiles()]);
+    await Promise.all([
+      guest.createDose(id(1), id(8), bare),
+      other.createDose(id(1), id(7), entered),
+    ]);
+    expect(await dosesOf(id(1))).toStrictEqual([storedDose, { id: id(8), ...bare }]);
+  });
+
+  test("to a profile that another tab deleted does not bring it back", async () => {
+    const other = await openPage();
+    await other.deleteProfile(id(1));
+    await expect(guest.createDose(id(1), id(7), bare)).rejects.toMatchObject(failure("notFound"));
+    expect(await records()).toStrictEqual([]);
+  });
+});
+
+describe("reading a dose", () => {
+  beforeEach(async () => {
+    await guest.createProfile(id(1), family);
+    await guest.createDose(id(1), id(7), entered);
+  });
+
+  test("gets it, also in a page opened later", async () => {
+    const later = await openPage();
+    expect(await later.getDose(id(1), id(7))).toStrictEqual(storedDose);
+  });
+
+  test("says whether the profile or the dose is gone", async () => {
+    await expect(guest.getDose(id(2), id(7))).rejects.toMatchObject(failure("notFound"));
+    await expect(guest.getDose(id(1), id(8))).rejects.toMatchObject(failure("doseNotFound"));
+  });
+});
+
+describe("editing a dose", () => {
+  beforeEach(async () => {
+    await guest.createProfile(id(1), family);
+    await guest.createDose(id(1), id(7), entered);
+    await guest.createDose(id(1), id(8), bare);
+  });
+
+  test("replaces what the form has, of that dose only", async () => {
+    const changed: GuestDose = { id: id(7), ...bare, diseases: ["hpv"] };
+    expect(await guest.updateDose(id(1), id(7), { ...bare, diseases: ["hpv"] })).toStrictEqual(
+      changed,
+    );
+    expect(await records()).toStrictEqual([
+      { ...storedFamily, doses: [changed, { id: id(8), ...bare }] },
+    ]);
+  });
+
+  // A later ticket or a data file can bring a product.
+  const withProduct: GuestDose = { id: id(7), ...bare, product: "hexaxim" };
+
+  test("keeps the product, which the form does not show", async () => {
+    await seed({ ...storedFamily, doses: [withProduct] });
+    const got = await guest.updateDose(id(1), id(7), { ...bare, freeProduct: " ", note: "n" });
+    expect(got).toStrictEqual({ ...withProduct, note: "n" });
+    expect(await dosesOf(id(1))).toStrictEqual([got]);
+  });
+
+  test("drops the product for a typed vaccine name, as a dose has one of the two", async () => {
+    await seed({ ...storedFamily, doses: [withProduct] });
+    const got = await guest.updateDose(id(1), id(7), { ...bare, freeProduct: "Khác" });
+    expect(got).toStrictEqual({ id: id(7), ...bare, freeProduct: "Khác" });
+    expect(await dosesOf(id(1))).toStrictEqual([got]);
+  });
+
+  test("writes the doses in the order of their IDs", async () => {
+    const [seven, eight] = [
+      { id: id(7), ...bare },
+      { id: id(8), ...bare },
+    ];
+    await seed({ ...storedFamily, doses: [eight, seven] });
+    await guest.updateDose(id(1), id(7), bare);
+    expect(await dosesOf(id(1))).toStrictEqual([seven, eight]);
+  });
+
+  test("by two connections at once keeps both changes", async () => {
+    const other = await openPage();
+    await Promise.all([guest.listProfiles(), other.listProfiles()]);
+    await Promise.all([
+      guest.updateDose(id(1), id(7), { ...bare, note: "one" }),
+      other.updateDose(id(1), id(8), { ...bare, note: "two" }),
+    ]);
+    expect((await dosesOf(id(1))).map((dose) => dose.note)).toStrictEqual(["one", "two"]);
+  });
+
+  test("that another tab deleted does not bring it back", async () => {
+    const other = await openPage();
+    await other.deleteDose(id(1), id(7));
+    await expect(guest.updateDose(id(1), id(7), bare)).rejects.toMatchObject(
+      failure("doseNotFound"),
+    );
+    expect(await dosesOf(id(1))).toStrictEqual([{ id: id(8), ...bare }]);
+  });
+
+  test("of a profile that another tab deleted does not bring it back", async () => {
+    const other = await openPage();
+    await other.deleteProfile(id(1));
+    await expect(guest.updateDose(id(1), id(7), bare)).rejects.toMatchObject(failure("notFound"));
+    expect(await records()).toStrictEqual([]);
+  });
+});
+
+describe("deleting a dose", () => {
+  beforeEach(async () => {
+    await guest.createProfile(id(1), family);
+    await guest.createDose(id(1), id(7), entered);
+    await guest.createDose(id(1), id(8), bare);
+  });
+
+  test("leaves the others and the profile", async () => {
+    await guest.deleteDose(id(1), id(8));
+    expect(await records()).toStrictEqual([{ ...storedFamily, doses: [storedDose] }]);
+    // Another tab may have been first.
+    await guest.deleteDose(id(1), id(8));
+    expect(await dosesOf(id(1))).toStrictEqual([storedDose]);
+  });
+
+  test("of a deleted profile is no error, and does not bring it back", async () => {
+    await guest.deleteProfile(id(1));
+    await guest.deleteDose(id(1), id(7));
+    expect(await records()).toStrictEqual([]);
+  });
+});
+
+test("updating a profile keeps the doses, also one that the new birth date is after", async () => {
+  await guest.createProfile(id(1), family);
+  const other = await openPage();
+  await Promise.all([guest.listProfiles(), other.listProfiles()]);
+  const birth = { precision: "day", value: "2026-01-01" } as const;
+  await Promise.all([
+    other.createDose(id(1), id(7), entered),
+    guest.updateProfile(id(1), { ...family, birth }),
+  ]);
+  expect(await records()).toStrictEqual([{ ...storedFamily, birth, doses: [storedDose] }]);
+  // Saving that dose again is what the form's check refuses.
+  const typed = { day: "5", month: "3", year: "2025" };
+  expect(guest.checkDoseDate("day", typed, birth)).toStrictEqual({ error: "DATE_BEFORE_BIRTH" });
+});
+
+describe("finishing the history", () => {
+  const stored: GuestProfile = { ...full, historyStatus: "notFinished" };
+
+  test("sets the status and today's day in Vietnam, and keeps the rest", async () => {
+    await seed(stored);
+    const want: GuestProfile = {
+      ...stored,
+      historyStatus: "finished",
+      historyStatusAt: "2026-03-01",
+    };
+    expect(await guest.finishHistory(id(1))).toStrictEqual(want);
+    expect(await records()).toStrictEqual([want]);
+  });
+
+  test.each(["finished", "forgotChildhood", "notVaccinated"] as const)(
+    "changes nothing when the status is %s",
+    async (historyStatus) => {
+      const other: GuestProfile = { ...full, historyStatus };
+      await seed(other);
+      expect(await guest.finishHistory(id(1))).toStrictEqual(other);
+      expect(await records()).toStrictEqual([other]);
+    },
+  );
+
+  test("can be undone by the edit form", async () => {
+    await seed(stored);
+    await guest.finishHistory(id(1));
+    const got = await guest.updateProfile(id(1), { ...family, historyStatus: "notFinished" });
+    expect(got).toMatchObject({ historyStatus: "notFinished", historyStatusAt: "2026-03-01" });
+  });
+
+  test("by two connections, one of which adds a dose, keeps both", async () => {
+    await seed(stored);
+    const other = await openPage();
+    await Promise.all([guest.listProfiles(), other.listProfiles()]);
+    await Promise.all([other.createDose(id(1), id(7), bare), guest.finishHistory(id(1))]);
+    const got = await guest.getProfile(id(1));
+    expect(got.historyStatus).toBe("finished");
+    expect(got.doses.map((dose) => dose.id)).toStrictEqual([id(7), id(9)]);
+  });
+
+  test("does not bring back a deleted profile", async () => {
+    await expect(guest.finishHistory(id(1))).rejects.toMatchObject(failure("notFound"));
+    expect(await records()).toStrictEqual([]);
+  });
+});
+
 /**
  * The next request of this kind succeeds, and its transaction then does not
  * commit, as when the disk is full.
@@ -277,6 +553,22 @@ describe("when storage fails", () => {
     await expect(write()).rejects.toMatchObject(failure("storage"));
     expect(await records()).toStrictEqual([storedFamily]);
     await write();
+  });
+
+  test.each([
+    ["new dose", () => guest.createDose(id(1), id(8), bare)],
+    ["changed dose", () => guest.updateDose(id(1), id(7), bare)],
+    ["deleted dose", () => guest.deleteDose(id(1), id(7))],
+    ["finished history", () => guest.finishHistory(id(1))],
+  ])("a %s that does not commit is not done", async (_, write) => {
+    await guest.createProfile(id(1), family);
+    await guest.createDose(id(1), id(7), entered);
+    const before = await records();
+    failCommit("put");
+    await expect(write()).rejects.toMatchObject(failure("storage"));
+    expect(await records()).toStrictEqual(before);
+    await write();
+    expect(await records()).not.toStrictEqual(before);
   });
 
   test("a failed read says so", async () => {

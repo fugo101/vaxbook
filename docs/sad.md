@@ -123,7 +123,7 @@ vaxbook/
   - `build`: builds the web app (`web:build`), then the binary that embeds it with `go:embed`, producing a single binary.
   - `test`: `test:go`, then `web:test` (Vitest). `test:go` runs the Go tests (including golden) and ends with `test:wasm`, which runs the engine and `ruleset` tests again under `GOOS=js GOARCH=wasm` with Node.
   - `lint`: documentation citations, golangci-lint, then `web:lint` (type check, oxlint, oxfmt).
-  - `e2e`: builds the binary and runs Playwright against it and a throwaway Postgres.
+  - `e2e`: builds the binary and runs Playwright against it and a throwaway Postgres. CI splits the tests over three jobs.
   - `bench`: the engine benchmark, native and under Node, then the size and the start of the engine in Chromium (§5.5). Not run in CI.
   - `web:dev`: the Vite dev server, which proxies `/api` and `/rules` to the server of `run`.
   - `migrate:diff`: generates migration files in goose format with the Atlas Go library (through ent's `NamedDiff`), against a throwaway Postgres started by testcontainers; no Atlas CLI or local database needed.

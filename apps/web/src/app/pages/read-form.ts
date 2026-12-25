@@ -35,11 +35,11 @@ export interface WrongDate {
 
 const last = { day: 31, month: 12, year: 9999 };
 
-/** What is wrong with a refused date, in the words of spec F03.1 and F04.4. */
+/** What is wrong with a refused date, in the words of spec F03.1, F04.4 and F05.7. */
 export function wrongDate(
   error: DateError,
   form: FormData,
-  texts: { incomplete: string; inFuture: string },
+  texts: { incomplete: string; notReal?: string; outOfRange: string },
 ): WrongDate {
   const typed = typedDate(form);
   const shown = shownBoxes(form);
@@ -56,12 +56,13 @@ export function wrongDate(
       (part) => !(Number(typed[part]) >= 1 && Number(typed[part]) <= last[part]),
     );
     return {
-      text: "Ngày này không có thật. Hãy kiểm tra lại, hoặc chọn mức ít chi tiết hơn.",
+      text:
+        texts.notReal ?? "Ngày này không có thật. Hãy kiểm tra lại, hoặc chọn mức ít chi tiết hơn.",
       wrong: impossible.length > 0 ? impossible : shown,
     };
   }
   // Also a year after 2199, which is out of range for the engine.
-  return { text: texts.inFuture, wrong: shown };
+  return { text: texts.outOfRange, wrong: shown };
 }
 
 /** The answer of an action that saves nothing because of these errors. */

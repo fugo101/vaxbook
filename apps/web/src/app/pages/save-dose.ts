@@ -60,7 +60,7 @@ function readDose(
           }
         : wrongDate(checked.error, form, {
             incomplete: "Hãy nhập ngày tiêm, hoặc chọn mức ít chi tiết hơn.",
-            inFuture: "Ngày tiêm không thể sau hôm nay.",
+            outOfRange: "Ngày tiêm không thể sau hôm nay.",
           });
   }
 

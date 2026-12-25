@@ -200,7 +200,7 @@ func setDiff(a, b []string) []string {
 }
 
 // coverageRow pins one F13.2 row (keyed by its line in
-// docs/feature-spec-mvp.md, spec:620–653, because F13.2 rows have no
+// docs/feature-spec-mvp.md, spec:629–662, because F13.2 rows have no
 // numbers of their own) or one table A bug (SAD §5.6 table A) to the
 // goldens, a repo-relative fixture path or an engine test that cover it.
 type coverageRow struct {
@@ -212,45 +212,45 @@ type coverageRow struct {
 	testFunc string
 }
 
-// coverageManifest is issue #19's Manifest. spec:641 has no golden: a
-// rejected rule set produces no Output (#19 In scope 1). spec:635 is a
+// coverageManifest is issue #19's Manifest. spec:650 has no golden: a
+// rejected rule set produces no Output (#19 In scope 1). spec:644 is a
 // write-side rule; the engine ignores a stored "Đã có miễn dịch"
 // ("Already immune") declaration on a booster disease (issue #62).
 var coverageManifest = []coverageRow{
-	{row: "spec:620", what: "Newborn hepatitis B + 6in1 × 3", goldens: []string{"f13-hepb-birth-dose-6in1-complete"}},
-	{row: "spec:621", what: "Rota with unknown product", goldens: []string{"f13-rota-unknown-product-safest-series"}},
-	{row: "spec:622", what: "Rotarix dose 1 + RotaTeq dose 2 → not completed", goldens: []string{"f13-rotarix-rotateq-switched-product"}},
-	{row: "spec:623", what: "7-month-old baby not vaccinated against Rota", goldens: []string{"f13-rota-seven-months-no-dose-out-of-age"}},
-	{row: "spec:624", what: "Dose given before the minimum age / before the minimum interval", goldens: []string{"f13-dose-before-min-age", "f13-dose-before-min-interval"}},
-	{row: "spec:625", what: "Overlapping estimated vaccination dates", goldens: []string{"f13-overlapping-estimated-dates"}},
-	{row: "spec:626", what: "Gardasil 9 started at estimated age 14–15", goldens: []string{"f13-hpv-start-age-uncertain"}},
-	{row: "spec:627", what: "Pregnant + live vaccine due", goldens: []string{"f13-pregnant-live-vaccine-deferred"}},
-	{row: "spec:628", what: "Profile \"Chưa nhập xong\" (\"Not finished entering\"), 6-month-old baby, 0 records", goldens: []string{"f13-not-entered-six-month-old"}},
-	{row: "spec:629", what: "Profile \"Chưa nhập xong\" (\"Not finished entering\"), due milestone **after**", goldens: []string{"f13-not-entered-after-chosen-moment"}},
-	{row: "spec:630", what: "5-week-old baby", goldens: []string{"f13-5-week-old-upcoming"}},
-	{row: "spec:631", what: "Rollback to a version from before the suspension", goldens: []string{"f13-suspension-current-version", "f13-suspension-survives-rollback"}},
-	{row: "spec:632", what: "45-year-old adult, option 1 or 2", goldens: []string{"f13-adult-quick-button-option-1", "f13-adult-quick-button-option-2"}},
-	{row: "spec:633", what: "45-year-old adult, option 3", goldens: []string{"f13-adult-option-3-computed-normally"}},
-	{row: "spec:634", what: "≥ 1 dose given, next dose more than 6 months away", goldens: []string{"f13-on-track", "f13-no-birth-measles-dose-2"}},
-	{row: "spec:635", what: "\"Đã có miễn dịch\" (\"Already immune\") for tetanus", testFile: "engine/booster_test.go", testFunc: "TestStoredImmuneOnBoosterDiseaseIgnored"},
-	{row: "spec:636", what: "Buffer 0", goldens: []string{"f13-buffer0-due-on-due-date", "f13-buffer0-overdue-at-due-plus-7"}},
-	{row: "spec:637", what: "No dose given, first milestone more than 6 months away", goldens: []string{"f13-no-dose-not-yet-scheduled"}},
-	{row: "spec:638", what: "Series with a maximum age to complete and a first-dose-anchored milestone", goldens: []string{"f13-max-age-complete-capped", "f13-max-age-complete-capped-last-day", "f13-max-age-complete-month-birth"}},
-	{row: "spec:639", what: "RotaTeq dose 1 at 14 weeks, today 29 weeks", goldens: []string{"f13-rotateq-series-may-not-complete", "f13-rotateq-month-dose-out-of-age-uncertain"}},
-	{row: "spec:640", what: "Rotarix dose 1 + RotaTeq dose 2 given after Rotarix's maximum age to complete", goldens: []string{"f13-mixed-products-dose-after-rotarix-max-age", "f13-mixed-products-rotarix-complete-rotateq-out-of-age"}},
-	{row: "spec:641", what: "Rule set with alternative plans of different dose counts", fixture: "ruleset/testdata/validate/reject-plans-different-dose-counts.json"},
-	{row: "spec:642", what: "Rotarix dose 1 at 16 weeks 4 days", goldens: []string{"f13-rotarix-dose-1-after-max-age-start"}},
-	{row: "spec:643", what: "HPV dose 1 dated, dose 2 level 4", goldens: []string{"f13-hpv-level4-dose-2-feasible", "f13-hpv-level4-dose-2-no-feasible-placement"}},
-	{row: "spec:644", what: "No date of birth, measles dose 1 given", goldens: []string{"f13-no-birth-measles-dose-2"}},
-	{row: "spec:645", what: "Birth year only, straddling the HPV 9–14 / 15–45 years boundary", goldens: []string{"f13-hpv-birth-year-ends-choose-different-brackets"}},
-	{row: "spec:646", what: "3-year-old with one Rota dose at level 4", goldens: []string{"f13-rota-level-4-three-year-old-out-of-age"}},
-	{row: "spec:647", what: "\"Chưa nhập xong\" (\"Not finished entering\"), 1 of 3 pertussis doses", goldens: []string{"f13-not-entered-pertussis-one-of-three"}},
-	{row: "spec:648", what: "\"Không nhớ thời nhỏ\" (\"Don't remember childhood\") chosen for an infant", goldens: []string{"f13-forgot-childhood-later-milestone"}},
-	{row: "spec:649", what: "Off-catalog product, series complete", goldens: []string{"f13-off-catalog-complete"}},
-	{row: "spec:650", what: "Month-precision date of birth", goldens: []string{"f13-birth-month-upcoming-vs-not-yet-scheduled"}},
-	{row: "spec:651", what: "\"Đã có miễn dịch\" (\"Already immune\") for a disease that has dose records", goldens: []string{"f13-immune-with-dose-records-acknowledged"}},
-	{row: "spec:652", what: "Seasonal booster window passes", goldens: []string{"f13-seasonal-booster-next-season"}},
-	{row: "spec:653", what: "Pregnant, live and non-live products", goldens: []string{"f13-pregnant-live-vaccine-deferred"}},
+	{row: "spec:629", what: "Newborn hepatitis B + 6in1 × 3", goldens: []string{"f13-hepb-birth-dose-6in1-complete"}},
+	{row: "spec:630", what: "Rota with unknown product", goldens: []string{"f13-rota-unknown-product-safest-series"}},
+	{row: "spec:631", what: "Rotarix dose 1 + RotaTeq dose 2 → not completed", goldens: []string{"f13-rotarix-rotateq-switched-product"}},
+	{row: "spec:632", what: "7-month-old baby not vaccinated against Rota", goldens: []string{"f13-rota-seven-months-no-dose-out-of-age"}},
+	{row: "spec:633", what: "Dose given before the minimum age / before the minimum interval", goldens: []string{"f13-dose-before-min-age", "f13-dose-before-min-interval"}},
+	{row: "spec:634", what: "Overlapping estimated vaccination dates", goldens: []string{"f13-overlapping-estimated-dates"}},
+	{row: "spec:635", what: "Gardasil 9 started at estimated age 14–15", goldens: []string{"f13-hpv-start-age-uncertain"}},
+	{row: "spec:636", what: "Pregnant + live vaccine due", goldens: []string{"f13-pregnant-live-vaccine-deferred"}},
+	{row: "spec:637", what: "Profile \"Chưa nhập xong\" (\"Not finished entering\"), 6-month-old baby, 0 records", goldens: []string{"f13-not-entered-six-month-old"}},
+	{row: "spec:638", what: "Profile \"Chưa nhập xong\" (\"Not finished entering\"), due milestone **after**", goldens: []string{"f13-not-entered-after-chosen-moment"}},
+	{row: "spec:639", what: "5-week-old baby", goldens: []string{"f13-5-week-old-upcoming"}},
+	{row: "spec:640", what: "Rollback to a version from before the suspension", goldens: []string{"f13-suspension-current-version", "f13-suspension-survives-rollback"}},
+	{row: "spec:641", what: "45-year-old adult, option 1 or 2", goldens: []string{"f13-adult-quick-button-option-1", "f13-adult-quick-button-option-2"}},
+	{row: "spec:642", what: "45-year-old adult, option 3", goldens: []string{"f13-adult-option-3-computed-normally"}},
+	{row: "spec:643", what: "≥ 1 dose given, next dose more than 6 months away", goldens: []string{"f13-on-track", "f13-no-birth-measles-dose-2"}},
+	{row: "spec:644", what: "\"Đã có miễn dịch\" (\"Already immune\") for tetanus", testFile: "engine/booster_test.go", testFunc: "TestStoredImmuneOnBoosterDiseaseIgnored"},
+	{row: "spec:645", what: "Buffer 0", goldens: []string{"f13-buffer0-due-on-due-date", "f13-buffer0-overdue-at-due-plus-7"}},
+	{row: "spec:646", what: "No dose given, first milestone more than 6 months away", goldens: []string{"f13-no-dose-not-yet-scheduled"}},
+	{row: "spec:647", what: "Series with a maximum age to complete and a first-dose-anchored milestone", goldens: []string{"f13-max-age-complete-capped", "f13-max-age-complete-capped-last-day", "f13-max-age-complete-month-birth"}},
+	{row: "spec:648", what: "RotaTeq dose 1 at 14 weeks, today 29 weeks", goldens: []string{"f13-rotateq-series-may-not-complete", "f13-rotateq-month-dose-out-of-age-uncertain"}},
+	{row: "spec:649", what: "Rotarix dose 1 + RotaTeq dose 2 given after Rotarix's maximum age to complete", goldens: []string{"f13-mixed-products-dose-after-rotarix-max-age", "f13-mixed-products-rotarix-complete-rotateq-out-of-age"}},
+	{row: "spec:650", what: "Rule set with alternative plans of different dose counts", fixture: "ruleset/testdata/validate/reject-plans-different-dose-counts.json"},
+	{row: "spec:651", what: "Rotarix dose 1 at 16 weeks 4 days", goldens: []string{"f13-rotarix-dose-1-after-max-age-start"}},
+	{row: "spec:652", what: "HPV dose 1 dated, dose 2 level 4", goldens: []string{"f13-hpv-level4-dose-2-feasible", "f13-hpv-level4-dose-2-no-feasible-placement"}},
+	{row: "spec:653", what: "No date of birth, measles dose 1 given", goldens: []string{"f13-no-birth-measles-dose-2"}},
+	{row: "spec:654", what: "Birth year only, straddling the HPV 9–14 / 15–45 years boundary", goldens: []string{"f13-hpv-birth-year-ends-choose-different-brackets"}},
+	{row: "spec:655", what: "3-year-old with one Rota dose at level 4", goldens: []string{"f13-rota-level-4-three-year-old-out-of-age"}},
+	{row: "spec:656", what: "\"Chưa nhập xong\" (\"Not finished entering\"), 1 of 3 pertussis doses", goldens: []string{"f13-not-entered-pertussis-one-of-three"}},
+	{row: "spec:657", what: "\"Không nhớ thời nhỏ\" (\"Don't remember childhood\") chosen for an infant", goldens: []string{"f13-forgot-childhood-later-milestone"}},
+	{row: "spec:658", what: "Off-catalog product, series complete", goldens: []string{"f13-off-catalog-complete"}},
+	{row: "spec:659", what: "Month-precision date of birth", goldens: []string{"f13-birth-month-upcoming-vs-not-yet-scheduled"}},
+	{row: "spec:660", what: "\"Đã có miễn dịch\" (\"Already immune\") for a disease that has dose records", goldens: []string{"f13-immune-with-dose-records-acknowledged"}},
+	{row: "spec:661", what: "Seasonal booster window passes", goldens: []string{"f13-seasonal-booster-next-season"}},
+	{row: "spec:662", what: "Pregnant, live and non-live products", goldens: []string{"f13-pregnant-live-vaccine-deferred"}},
 	{row: "A1", what: "complete candidate treated as out of age", goldens: []string{
 		"f13-mixed-products-rotarix-complete-rotateq-out-of-age", "implied-dose-step-7-disagreement",
 		"check-product-name-max-age-disagreement", "step-7-candidates-disagree-check-product-name",
@@ -285,11 +285,11 @@ var coverageManifest = []coverageRow{
 // f13First and f13Last are the lines of the first and the last F13.2 row
 // in docs/feature-spec-mvp.md, the range of the manifest's spec:<line>
 // keys.
-const f13First, f13Last = 620, 653
+const f13First, f13Last = 629, 662
 
 // TestCoverageManifest checks coverageManifest (SAD §5.7, the "golden cases
 // for every reason code" bullet; issue #19 In scope 3): one row per F13.2
-// line spec:620–653 and per table A bug A1–A9; every named golden, fixture
+// line spec:629–662 and per table A bug A1–A9; every named golden, fixture
 // and engine test exists; every f13-* golden is mapped by some row, so a
 // new F13.2 golden must be added here; and the spec:<line> keys still name
 // the F13.2 rows of the spec (checkF13Block, issue #87).

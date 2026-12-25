@@ -21,6 +21,8 @@ import {
   newFamily,
   notSaved,
   openNewerLayout,
+  pregnancyForm,
+  pregnancyLink,
   radio,
   repairStore,
   rewrite,
@@ -820,8 +822,13 @@ test("only the history and the forms of a dose request the rule set, and no page
   await addFamily(page, "Bé Na");
   await edit(page, "Bé Na").click();
   await expectArrival(page, editForm);
-  await page.getByRole("link", { name: "Huỷ" }).click();
-  await expectArrival(page, list);
+  await pregnancyLink(page).click();
+  await expectArrival(page, pregnancyForm);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: pregnancyForm })).toBeVisible();
+  await radio(page, "Dự định mang thai").check();
+  await save(page);
+  await expectArrival(page, list, "Đã lưu hồ sơ “Bé Na”.");
   await page.waitForLoadState("networkidle");
   expect(requested).toContain("/bat-dau");
   expect(ofTheEngine()).toEqual([]);

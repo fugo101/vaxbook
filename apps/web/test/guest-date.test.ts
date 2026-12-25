@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { type BirthDate, checkBirthDate, checkDoseDate } from "../src/guest/date";
+import {
+  type BirthDate,
+  certainlyUnder10,
+  checkBirthDate,
+  checkDoseDate,
+  checkDueDate,
+} from "../src/guest/date";
 
 type Precision = Parameters<typeof checkBirthDate>[0];
 
@@ -165,5 +171,100 @@ describe("a dose date from the typed parts", () => {
       date: { precision: "day", value: "2026-03-01" },
     });
     expect(checkDoseDate("day", { ...march, day: "2" }, bornOn)).toStrictEqual(future);
+  });
+});
+
+/** A due date written as `2027-05-03`, checked as typed on \`day\`. */
+function checkDue(typedValue: string, day = today) {
+  const [year = "", month = "", date = ""] = typedValue.split("-");
+  return checkDueDate({ year, month, day: date }, day);
+}
+
+const due = (dueDate: string) => ({ dueDate });
+
+describe("a due date from the typed parts", () => {
+  // After today, and at most 10 calendar months ahead, the month end clamped.
+  test.each([
+    // The window table of TestCheckPregnancyDueDateWindow in apps/api.
+    ["2027-01-31", "2027-01-31", false],
+    ["2027-01-31", "2027-02-01", true],
+    ["2027-01-31", "2027-11-30", true],
+    ["2027-01-31", "2027-12-01", false],
+    ["2026-12-24", "2026-12-23", false],
+    ["2026-12-24", "2026-12-24", false],
+    ["2026-12-24", "2026-12-25", true],
+    ["2026-12-24", "2027-10-24", true],
+    ["2026-12-24", "2027-10-25", false],
+    // The end lands in a February.
+    ["2027-04-29", "2028-02-29", true],
+    ["2027-04-29", "2028-03-01", false],
+    ["2027-04-30", "2028-02-29", true],
+    ["2027-04-30", "2028-03-01", false],
+    ["2026-04-30", "2027-02-28", true],
+    ["2026-04-30", "2027-03-01", false],
+    // Today is 29 February.
+    ["2028-02-29", "2028-02-29", false],
+    ["2028-02-29", "2028-03-01", true],
+    ["2028-02-29", "2028-12-29", true],
+    ["2028-02-29", "2028-12-30", false],
+  ])("on %s, %s is in the window: %s", (day, dueDate, inside) => {
+    expect(checkDue(dueDate, day)).toStrictEqual(inside ? due(dueDate) : { error: "OUT_OF_RANGE" });
+  });
+
+  test("pads day and month", () => {
+    expect(checkDue("2027-3-5")).toStrictEqual(due("2027-03-05"));
+  });
+
+  test.each([
+    ["an empty date", "", "INCOMPLETE"],
+    ["a date without its day", "2027-03", "INCOMPLETE"],
+    ["31 April", "2027-04-31", "INVALID_DATE"],
+    ["29 February of a common year", "2027-02-29", "INVALID_DATE"],
+    ["a year of two digits", "27-03-05", "OUT_OF_RANGE"],
+    ["2200", "2200-01-01", "OUT_OF_RANGE"],
+  ])("refuses %s", (_, typedValue, error) => {
+    expect(checkDue(typedValue)).toStrictEqual({ error });
+  });
+
+  test("takes today in Vietnam by default", () => {
+    vi.useFakeTimers({ now: new Date("2026-02-28T18:00:00Z") });
+    const march = { day: "2", month: "3", year: "2026" };
+    expect(checkDueDate(march)).toStrictEqual(due("2026-03-02"));
+    expect(checkDueDate({ ...march, day: "1" })).toStrictEqual({ error: "OUT_OF_RANGE" });
+  });
+});
+
+describe("certainly under 10 years old", () => {
+  // The stored birth date, today, and whether even the earliest birth date it
+  // allows is under 10 then.
+  test.each([
+    ["day", "2016-12-24", "2026-12-23", true],
+    ["day", "2016-12-24", "2026-12-24", false],
+    ["day", "2016-12-24", "2026-12-25", false],
+    ["month", "2016-12", "2026-11-30", true],
+    ["month", "2016-12", "2026-12-01", false],
+    ["year", "2016", "2025-12-31", true],
+    ["year", "2016", "2026-01-01", false],
+    ["year", "2017", "2026-12-31", true],
+    // Born on 29 February: 10 on 28 February, as the engine adds months.
+    ["day", "2016-02-29", "2026-02-27", true],
+    ["day", "2016-02-29", "2026-02-28", false],
+    // Today is 29 February.
+    ["day", "2018-02-28", "2028-02-28", false],
+    ["day", "2018-03-01", "2028-02-29", true],
+    ["month", "2018-03", "2028-02-29", true],
+    ["month", "2018-02", "2028-02-29", false],
+  ] as const)("born at %s precision in %s, on %s: %s", (precision, born, day, under) => {
+    expect(certainlyUnder10({ precision, value: born }, day)).toBe(under);
+  });
+
+  test("is not known without a birth date", () => {
+    expect(certainlyUnder10({ precision: "none" }, today)).toBe(false);
+  });
+
+  test("takes today in Vietnam by default", () => {
+    vi.useFakeTimers({ now: new Date("2026-02-28T18:00:00Z") });
+    expect(certainlyUnder10({ precision: "day", value: "2016-03-01" })).toBe(false);
+    expect(certainlyUnder10({ precision: "day", value: "2016-03-02" })).toBe(true);
   });
 });

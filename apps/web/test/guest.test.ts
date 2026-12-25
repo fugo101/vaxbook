@@ -526,6 +526,191 @@ describe("finishing the history", () => {
   });
 });
 
+/** A date as typed, from its stored form. */
+function typedDay(value: string) {
+  const [year = "", month = "", day = ""] = value.split("-");
+  return { day, month, year };
+}
+
+const pregnant = (dueDate: string) => ({ status: "pregnant", dueDate: typedDay(dueDate) }) as const;
+const planning = { status: "planning" } as const;
+
+/** Saves a status of the first profile. */
+const save = (status: Parameters<Guest["savePregnancy"]>[1]) => guest.savePregnancy(id(1), status);
+const withStatus = (pregnancy: GuestProfile["pregnancy"]): GuestProfile => ({
+  ...storedFamily,
+  pregnancy,
+});
+
+// Today is 1 March 2026 in Vietnam, and still 28 February on the device.
+describe("saving a pregnancy status", () => {
+  const dueAhead: GuestProfile["pregnancy"] = {
+    status: "pregnant",
+    dueDate: "2026-09-01",
+    setAt: "2025-12-01",
+  };
+
+  beforeEach(async () => {
+    await guest.createProfile(id(1), family);
+  });
+
+  test("stores pregnant with its due date and today in Vietnam", async () => {
+    const want = withStatus({ status: "pregnant", dueDate: "2026-09-01", setAt: "2026-03-01" });
+    expect(await save(pregnant("2026-9-1"))).toStrictEqual({ profile: want });
+    expect(await records()).toStrictEqual([want]);
+  });
+
+  test("stores planning without a due date", async () => {
+    // What a form could send for boxes that are not shown.
+    const sent = { ...planning, dueDate: typedDay("2026-09-01") };
+    const want = withStatus({ status: "planning", setAt: "2026-03-01" });
+    expect(await save(sent)).toStrictEqual({ profile: want });
+    expect(await records()).toStrictEqual([want]);
+  });
+
+  test.each([
+    ["ahead", "2026-09-01"],
+    ["today", "2026-03-01"],
+  ])("keeps setAt when the stored pregnant due date is %s", async (_, dueDate) => {
+    await seed(withStatus({ status: "pregnant", dueDate, setAt: "2025-12-01" }));
+    await save(pregnant("2026-10-15"));
+    expect(await records()).toStrictEqual([
+      withStatus({ status: "pregnant", dueDate: "2026-10-15", setAt: "2025-12-01" }),
+    ]);
+  });
+
+  test.each([
+    ["no status", undefined],
+    ["planning", { status: "planning", setAt: "2025-12-01" }],
+    [
+      "a pregnant status whose due date has passed",
+      { status: "pregnant", dueDate: "2026-02-28", setAt: "2025-12-01" },
+    ],
+  ] as const)("takes a new setAt for pregnant after %s", async (_, stored) => {
+    await seed(stored ? withStatus(stored) : storedFamily);
+    await save(pregnant("2026-10-15"));
+    expect(await records()).toStrictEqual([
+      withStatus({ status: "pregnant", dueDate: "2026-10-15", setAt: "2026-03-01" }),
+    ]);
+  });
+
+  test.each([
+    ["planning", { status: "planning", setAt: "2025-12-01" }],
+    ["pregnant", dueAhead],
+  ] as const)("takes a new setAt for planning after %s", async (_, stored) => {
+    await seed(withStatus(stored));
+    await save(planning);
+    expect(await records()).toStrictEqual([
+      withStatus({ status: "planning", setAt: "2026-03-01" }),
+    ]);
+  });
+
+  test("twice, as a double tap does, is as once", async () => {
+    await seed(withStatus(dueAhead));
+    const want = withStatus({ ...dueAhead, dueDate: "2026-10-15" });
+    await Promise.all([save(pregnant("2026-10-15")), save(pregnant("2026-10-15"))]);
+    expect(await records()).toStrictEqual([want]);
+  });
+
+  test.each([
+    ["an empty date", "", "INCOMPLETE"],
+    ["31 September", "2026-09-31", "INVALID_DATE"],
+    ["today", "2026-03-01", "OUT_OF_RANGE"],
+    ["a day more than 10 months ahead", "2027-01-02", "OUT_OF_RANGE"],
+  ])("writes nothing for %s", async (_, dueDate, error) => {
+    await seed(withStatus(dueAhead));
+    expect(await save(pregnant(dueDate))).toStrictEqual({ error });
+    expect(await records()).toStrictEqual([withStatus(dueAhead)]);
+  });
+
+  test("takes setAt from the status that another tab saved in the meantime", async () => {
+    await seed(withStatus(dueAhead));
+    const other = await openPage();
+    await Promise.all([guest.listProfiles(), other.listProfiles()]);
+    await Promise.all([save(planning), other.savePregnancy(id(1), pregnant("2026-10-15"))]);
+    expect(await records()).toStrictEqual([
+      withStatus({ status: "pregnant", dueDate: "2026-10-15", setAt: "2026-03-01" }),
+    ]);
+  });
+
+  test("of a profile that another tab deleted does not bring it back", async () => {
+    const other = await openPage();
+    await other.deleteProfile(id(1));
+    await expect(save(planning)).rejects.toMatchObject(failure("notFound"));
+    await expect(save(pregnant("2026-09-01"))).rejects.toMatchObject(failure("notFound"));
+    expect(await records()).toStrictEqual([]);
+  });
+
+  test("keeps the rest of the record", async () => {
+    await seed(full);
+    await save(planning);
+    expect(await records()).toStrictEqual([
+      { ...full, pregnancy: { status: "planning", setAt: "2026-03-01" } },
+    ]);
+  });
+
+  test("by two connections, one of which adds a dose, keeps both", async () => {
+    const other = await openPage();
+    await Promise.all([guest.listProfiles(), other.listProfiles()]);
+    await Promise.all([other.createDose(id(1), id(7), entered), save(planning)]);
+    expect(await records()).toStrictEqual([
+      { ...withStatus({ status: "planning", setAt: "2026-03-01" }), doses: [storedDose] },
+    ]);
+  });
+});
+
+describe("removing a pregnancy status", () => {
+  test("removes the member and keeps the rest of the record", async () => {
+    await seed(full);
+    const { pregnancy: _, ...want } = full;
+    expect(await guest.removePregnancy(id(1))).toStrictEqual(want);
+    expect(await records()).toStrictEqual([want]);
+  });
+
+  test("changes nothing when there is none", async () => {
+    await guest.createProfile(id(1), family);
+    expect(await guest.removePregnancy(id(1))).toStrictEqual(storedFamily);
+    expect(await records()).toStrictEqual([storedFamily]);
+  });
+
+  // The new one does not take the day of the removed one.
+  test("leaves a new setAt for the next save", async () => {
+    await seed({
+      ...storedFamily,
+      pregnancy: { status: "pregnant", dueDate: "2026-09-01", setAt: "2025-12-01" },
+    });
+    await guest.removePregnancy(id(1));
+    await guest.savePregnancy(id(1), pregnant("2026-09-01"));
+    expect((await guest.getProfile(id(1))).pregnancy?.setAt).toBe("2026-03-01");
+  });
+
+  test("of a profile that another tab deleted does not bring it back", async () => {
+    await guest.createProfile(id(1), family);
+    const other = await openPage();
+    await other.deleteProfile(id(1));
+    await expect(guest.removePregnancy(id(1))).rejects.toMatchObject(failure("notFound"));
+    expect(await records()).toStrictEqual([]);
+  });
+});
+
+test("the profile form, the doses and the history button keep the pregnancy status", async () => {
+  const pregnancy = { status: "pregnant", dueDate: "2026-09-01", setAt: "2025-12-01" } as const;
+  await seed({ ...storedFamily, pregnancy });
+  const writes = [
+    () => guest.updateProfile(id(1), { ...family, nickname: "Na", sex: "male" }),
+    () => guest.createDose(id(1), id(7), entered),
+    () => guest.updateDose(id(1), id(7), bare),
+    () => guest.deleteDose(id(1), id(7)),
+    () => guest.finishHistory(id(1)),
+  ];
+  for (const write of writes) {
+    // oxlint-disable-next-line no-await-in-loop -- one after the other
+    await write();
+    // oxlint-disable-next-line no-await-in-loop -- read after its write
+    expect((await guest.getProfile(id(1))).pregnancy).toStrictEqual(pregnancy);
+  }
+});
+
 /**
  * The next request of this kind succeeds, and its transaction then does not
  * commit, as when the disk is full.
@@ -569,6 +754,18 @@ describe("when storage fails", () => {
     expect(await records()).toStrictEqual(before);
     await write();
     expect(await records()).not.toStrictEqual(before);
+  });
+
+  test.each([
+    ["saved pregnancy status", () => guest.savePregnancy(id(1), planning)],
+    ["removed pregnancy status", () => guest.removePregnancy(id(1))],
+  ])("a %s that does not commit is not done", async (_, write) => {
+    await seed(full);
+    failCommit("put");
+    await expect(write()).rejects.toMatchObject(failure("storage"));
+    expect(await records()).toStrictEqual([full]);
+    await write();
+    expect(await records()).not.toStrictEqual([full]);
   });
 
   test("a failed read says so", async () => {

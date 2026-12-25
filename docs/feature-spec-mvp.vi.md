@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Phiên bản** | 1.11 |
+| **Phiên bản** | 1.12 |
 | **Ngày** | 2026-12-25 |
-| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134). v1.10: hồ sơ khách trên thiết bị (Phụ lục K, #144). v1.11: lịch sử tiêm của khách trên thiết bị (Phụ lục L, #145) |
+| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134). v1.10: hồ sơ khách trên thiết bị (Phụ lục K, #144). v1.11: lịch sử tiêm của khách trên thiết bị (Phụ lục L, #145). v1.12: khách ghi việc đang mang thai hoặc dự định mang thai (Phụ lục M, #148) |
 | **Tài liệu liên quan** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 
 > Tài liệu này chỉ mô tả **tính năng** (làm gì, quy tắc nghiệp vụ, phạm vi). Kiến trúc, công nghệ, hạ tầng thuộc SAD.
@@ -119,7 +119,7 @@ Các mục có trong §6 được thiết kế sẵn để bổ sung dễ; các 
 - App chỉ báo đã lưu hoặc đã xoá khi việc đó thực sự xong. Khi không ghi hoặc không đọc được dữ liệu trên thiết bị:
   - Lưu không được thì nội dung đã nhập vẫn còn: "Chưa lưu được. Nội dung bạn nhập vẫn còn trên trang này. Hãy thử lại." Xoá không được thì hộp xác nhận báo "Chưa xoá được. Hãy thử lại."
   - Đọc không được thì hiện trang "Không đọc được dữ liệu trên thiết bị này" với nút "Thử lại". Trang chủ vẫn mở được.
-  - Khi một bản VaxBook mới hơn đã mở dữ liệu ở thẻ (tab) khác: "VaxBook đã có bản mới. Hãy tải lại trang để tiếp tục." Biểu mẫu ghi thêm "Chưa lưu được." ở trước, hoặc "Chưa xoá được." trong hộp xoá; biểu mẫu hồ sơ và biểu mẫu mũi tiêm còn ghi "Nội dung bạn nhập trên trang này sẽ mất khi tải lại." Trang không đọc được dữ liệu có nút "Tải lại trang". App không bao giờ tự tải lại, nên nội dung đã nhập vẫn còn trên trang cho đến khi người dùng tải lại.
+  - Khi một bản VaxBook mới hơn đã mở dữ liệu ở thẻ (tab) khác: "VaxBook đã có bản mới. Hãy tải lại trang để tiếp tục." Biểu mẫu ghi thêm "Chưa lưu được." ở trước, hoặc "Chưa xoá được." trong hộp xoá; biểu mẫu hồ sơ, mũi tiêm và mang thai còn ghi "Nội dung bạn nhập trên trang này sẽ mất khi tải lại." Trang không đọc được dữ liệu có nút "Tải lại trang". App không bao giờ tự tải lại, nên nội dung đã nhập vẫn còn trên trang cho đến khi người dùng tải lại.
 - Không trang nào tự thay đổi vì một thẻ khác: trang mở tiếp theo sẽ thấy thay đổi đó.
 
 **F01.3 Chuyển dữ liệu khách sang tài khoản**
@@ -187,7 +187,7 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 | Biệt danh | Có | Ví dụ "Tôi", "Mẹ", "Bé Na". Không cần họ tên thật |
 | Ngày sinh | Không | 4 mức: đủ ngày / tháng-năm / chỉ năm / không nhập |
 | Giới tính | Không | Nam / Nữ / để trống |
-| Cờ mang thai | Không | Xem F05.7 |
+| Cờ mang thai | Không | Không nằm trên biểu mẫu hồ sơ: có trang riêng (F05.6, F05.7) |
 | Tình trạng lịch sử tiêm | Có | Xem F03.6 (lựa chọn "Không nhớ lịch sử thời nhỏ" → F04.5) |
 
 - **Ngày sinh.** Người dùng chọn "Đủ ngày, tháng, năm", "Chỉ tháng và năm", "Chỉ năm" hoặc "Không nhập", rồi tự gõ. Đổi lựa chọn rồi đổi lại thì phần đã gõ vẫn còn, và ô đang ẩn không bị kiểm tra. Ngày và tháng gõ không cần số 0 ở đầu. Các ô có ghi chú "Năm gồm 4 chữ số."
@@ -434,10 +434,19 @@ Sau đó, với mũi kế tiếp k, đặt **F** = max(hôm nay, ngày sớm nh�
 
 **F05.6 Giới tính để trống**
 - Vẫn hiện gợi ý phụ thuộc giới tính, kèm ghi chú (ví dụ "áp dụng cho nữ").
-- Cờ mang thai bật được khi giới tính là Nữ hoặc để trống; **ẩn khi giới tính là Nam**. Việc ẩn cờ và ghi chú khi để trống giới tính là quy tắc của app: bộ máy gợi ý không đọc giới tính, và cờ mang thai đã lưu trên hồ sơ Nam vẫn được tôn trọng.
+- **Ai thấy link mang thai.** Cờ đang mang thai và cờ dự định mang thai được đặt trên một trang riêng (F05.7), mở bằng link "Mang thai" trên trang "Sửa hồ sơ". Link nằm sau "Lưu" và "Huỷ", vì nó rời biểu mẫu mà không lưu nội dung đang gõ ở đó. Link **ẩn khi giới tính là Nam**, và với trẻ **chắc chắn dưới 10 tuổi**: tính đến hôm nay theo giờ Việt Nam vẫn chưa đủ 10 tuổi, kể cả khi tính từ ngày sinh sớm nhất mà ngày sinh đã lưu cho phép (ngày đầu của tháng hoặc của năm). Ngoài các trường hợp đó, với giới tính Nữ hoặc để trống, link hiện: từ sinh nhật 10 tuổi, khi năm sinh còn cho phép trẻ đã đủ 10 tuổi, và khi không có ngày sinh. Con số 10 là lựa chọn của sản phẩm, không phải quy tắc y khoa.
+- **Khi đã có tình trạng được lưu thì link luôn hiện**, kể cả trên hồ sơ Nam hoặc hồ sơ trẻ em, để lúc nào cũng xem và xoá được tình trạng đó.
+- Việc ẩn link và ghi chú khi để trống giới tính là quy tắc của app: bộ máy gợi ý không đọc giới tính, và cờ mang thai đã lưu trên hồ sơ Nam vẫn được tôn trọng.
 
 **F05.7 Cờ mang thai / dự định mang thai**
-- **Đang mang thai**. Khi lưu, ngày dự sinh phải sau hôm nay và muộn nhất là 10 tháng lịch kể từ hôm nay. Nếu tháng đích không có ngày tương ứng thì lấy ngày cuối tháng. Cờ bật đến hết ngày dự sinh và tự tắt vào ngày kế tiếp. Với hồ sơ có tài khoản, máy chủ ghi ngày bật cờ (`setAt`) theo giờ Việt Nam. Máy chủ ghi ngày mới khi chưa có tình trạng trước đó, tình trạng trước đó là dự định mang thai hoặc đã qua ngày dự sinh, hoặc khi đổi tình trạng. Sửa ngày dự sinh khi cờ đang bật vẫn giữ ngày bật cờ. Bộ máy chỉ dùng ngày bật cờ để tính khoảng nhìn lại của `LIVE_VACCINE_BEFORE_PREGNANCY` bên dưới.
+- **Trang.** Trang có tiêu đề "Mang thai", dưới tiêu đề là biệt danh của hồ sơ. Trang có ba lựa chọn: "Không, hoặc không muốn ghi", "Đang mang thai" và "Dự định mang thai". Lựa chọn đang lưu được chọn sẵn; chưa lưu gì thì chọn sẵn lựa chọn đầu. Khi chọn "Đang mang thai", trang hỏi "Ngày dự sinh", gõ theo ngày, tháng và năm. Lưu lựa chọn đầu sẽ xoá tình trạng. Ngày dự sinh đang ẩn thì không được lưu và không bị kiểm tra.
+- **Ngày dự sinh bị từ chối.** Khi không lưu được vì lỗi nhập, phần đã gõ vẫn còn, app đánh dấu chỗ sai và nói bằng chữ cần làm gì:
+  - ngày để trống hoặc điền dở: "Hãy nhập đủ ngày, tháng, năm dự sinh."
+  - ngày không có thật: "Ngày này không có thật. Hãy kiểm tra lại."
+  - năm không gồm đúng 4 chữ số, hoặc trước 1900: "Năm cần đủ 4 chữ số, từ 1900 trở đi."
+  - ngày nằm ngoài khoảng cho phép bên dưới: "Ngày dự sinh phải sau hôm nay và không quá 10 tháng nữa."
+- **Lưu.** Lưu xong, app quay về danh sách hồ sơ và báo "Đã lưu hồ sơ “Bé Na”." Hồ sơ đã bị xoá và lỗi lưu trữ được báo như trên biểu mẫu hồ sơ (F01.2, F01.4), và hồ sơ đã xoá không sống lại. Lưu tình trạng vẫn giữ các bản ghi mũi tiêm, còn lưu hồ sơ hoặc lưu một mũi tiêm vẫn giữ tình trạng, kể cả từ biểu mẫu đã mở trước đó ở một thẻ khác. Nhấn đúp vào link hoặc vào "Lưu" không thay đổi gì ngoài một lần lưu đó.
+- **Đang mang thai**. Khi lưu, ngày dự sinh phải sau hôm nay và muộn nhất là 10 tháng lịch kể từ hôm nay. Nếu tháng đích không có ngày tương ứng thì lấy ngày cuối tháng. Cờ bật đến hết ngày dự sinh và tự tắt vào ngày kế tiếp. Ngày bật cờ (`setAt`) là ngày theo giờ Việt Nam lúc lưu tình trạng: máy chủ ghi ngày này cho hồ sơ có tài khoản, thiết bị ghi cho khách, theo cùng quy tắc. Ngày mới được ghi khi chưa có tình trạng trước đó, tình trạng trước đó là dự định mang thai hoặc đã qua ngày dự sinh, hoặc khi đổi tình trạng. Sửa ngày dự sinh khi cờ đang bật vẫn giữ ngày bật cờ. Bộ máy chỉ dùng ngày bật cờ để tính khoảng nhìn lại của `LIVE_VACCINE_BEFORE_PREGNANCY` bên dưới.
 - **Dự định mang thai**: nhắc user xác nhận lại sau 6 tháng — **chỉ qua trung tâm thông báo trong app**, không qua email; nếu user chưa xác nhận thì cờ giữ nguyên và lời nhắc vẫn hiện.
 - Sản phẩm có thuộc tính **vaccine sống** (admin nhập kèm nguồn). Khi "Đang mang thai" bật:
   - Các sản phẩm vaccine sống bị loại khỏi danh sách sản phẩm của mục. Nếu không còn sản phẩm nào và mục đang ở 🔴/🟠/🟡, mục chuyển sang khối **"Hoãn trong thai kỳ — hỏi bác sĩ"** và **không gửi email nhắc** (F05.11 tầng 8). Nếu còn sản phẩm không phải vaccine sống, mục ở nguyên nhóm và chỉ liệt kê các sản phẩm đó. Khi đang mang thai, sản phẩm vaccine sống cũng không bao giờ là căn cứ cho các ngày của mục: các ngày của mũi kế tiếp, hạn chót và phác đồ được dùng chỉ tính từ các phác đồ không phải vaccine sống. Phác đồ ứng viên (F05.3) có sản phẩm là vaccine sống bị bỏ qua khi tính các yếu tố này, dù đã tiêm mũi của nó hay chưa, miễn là còn một phác đồ ứng viên không phải vaccine sống ở mũi kế tiếp vẫn cung cấp sản phẩm không phải vaccine sống (sản phẩm của nó chưa ngừng, hoặc, với phác đồ chung, nó liệt kê một sản phẩm không phải vaccine sống) và chưa quá tuổi. Nếu không (ví dụ mọi phác đồ ứng viên không phải vaccine sống đều quá tuổi hoặc có sản phẩm đã ngừng, hoặc các mũi đã tiêm ghi tên một sản phẩm vaccine sống nên chỉ các phác đồ của sản phẩm đó là ứng viên) thì mục giữ các ngày của phác đồ vaccine sống, và khi đó mục chuyển sang "Hoãn trong thai kỳ — hỏi bác sĩ" như trên. Vì vậy không bao giờ hiển thị một ngày mà quy tắc của sản phẩm không phải vaccine sống còn lại không chấp nhận. Một mục là mục vaccine sống khi mọi sản phẩm nó liệt kê đều là vaccine sống; mục không liệt kê sản phẩm nào (phác đồ chung không liệt kê sản phẩm nào, phác đồ của sản phẩm đã ngừng, hoặc mũi nhắc lại) không bao giờ bị hoãn hay gắn ghi chú. Không lời giải thích nào trên mục nhắc tới phác đồ của sản phẩm vaccine sống (các ghi chú phác đồ an toàn nhất, nhóm tuổi bắt đầu và phương án thay thế bỏ chúng ra).
@@ -990,3 +999,12 @@ F11.4 thêm hai thông điệp admin tiếng Việt cho các lỗi kiểm tra m�
 | Tên bệnh lấy từ bộ quy tắc: hiện gì trong lúc tải, khi không tải được, và với bệnh bộ quy tắc không còn | #145 | F04.1 |
 | Chữ cho bốn độ chính xác của ngày tiêm. Mức 5 có cùng các khai báo | #145 | F04.2 |
 | Chữ báo lỗi của biểu mẫu mũi tiêm, hộp xoá và các thông báo trạng thái. Đổi ngày sinh có thể làm một mũi đã lưu nằm trước ngày sinh. Cảnh báo khi lưu có cùng trang gợi ý | #145 | F04.4 |
+
+## Phụ lục M — Các thay đổi trong v1.12
+
+| Thay đổi | Căn cứ | Mục |
+|---|---|---|
+| Biểu mẫu mang thai và biểu mẫu hồ sơ báo lỗi lưu trữ giống nhau | #148 | F01.2 |
+| Các cờ mang thai được đặt trên một trang riêng, không nằm trên biểu mẫu hồ sơ. Link tới trang đó ẩn với hồ sơ Nam và với trẻ chắc chắn dưới 10 tuổi, và luôn hiện khi đã có tình trạng được lưu | #148 | F03.1, F05.6 |
+| Trang "Mang thai": các lựa chọn, ngày dự sinh, chữ báo lỗi, những gì việc lưu vẫn giữ và app đi đâu sau khi lưu | #148 | F05.7 |
+| Với khách, thiết bị kiểm tra ngày dự sinh và ghi ngày bật cờ theo cùng quy tắc như máy chủ | #148 | F05.7 |

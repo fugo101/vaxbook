@@ -10,6 +10,7 @@ export const editForm = "Sửa hồ sơ";
 export const history = "Lịch sử tiêm";
 export const newDoseForm = "Thêm mũi tiêm";
 export const editDoseForm = "Sửa mũi tiêm";
+export const pregnancyForm = "Mang thai";
 export const unreadable = "Không đọc được dữ liệu trên thiết bị này";
 export const newFamily = "/ho-so/moi?cho=nguoi-than";
 export const notSaved = "Chưa lưu được. Nội dung bạn nhập vẫn còn trên trang này. Hãy thử lại.";
@@ -35,6 +36,13 @@ export async function fillIn(page: Page, nickname: string) {
   await radio(page, "Chưa tiêm mũi nào").check();
 }
 
+/** Types a date of day precision. */
+export async function fillDate(page: Page, [day, month, year]: readonly [string, string, string]) {
+  await box(page, "Ngày").fill(day);
+  await box(page, "Tháng").fill(month);
+  await box(page, "Năm").fill(year);
+}
+
 /** Adds a family member through the form, and ends on the list. */
 export async function addFamily(page: Page, nickname: string) {
   await open(page, newFamily, familyForm);
@@ -48,6 +56,10 @@ export async function openHistory(page: Page, nickname: string) {
   await page.getByRole("link", { name: `Lịch sử tiêm của “${nickname}”` }).click();
   await expectArrival(page, history);
 }
+
+/** The link on the edit form to the pregnancy page. */
+export const pregnancyLink = (page: Page) =>
+  page.getByRole("link", { name: "Mang thai", exact: true });
 
 export const openDoseForm = async (page: Page) => {
   await page.getByRole("link", { name: "Thêm mũi tiêm" }).click();

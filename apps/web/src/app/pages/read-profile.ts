@@ -40,7 +40,7 @@ export function readProfile(
   if ("error" in checked) {
     errors.birth = wrongDate(checked.error, form, {
       incomplete: "Hãy nhập ngày sinh, hoặc chọn “Không nhập”.",
-      inFuture: "Ngày sinh không thể sau hôm nay.",
+      outOfRange: "Ngày sinh không thể sau hôm nay.",
     });
   }
 

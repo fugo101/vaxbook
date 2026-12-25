@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useRef } from "react";
 import { useFetcher } from "react-router";
 import { primaryButton, secondaryButton } from "./button";
-import { isSecondTap } from "./double-tap";
+import { isSecondTap, useTakesTaps } from "./double-tap";
 import { ErrorText } from "./error-text";
 
 /**
@@ -20,6 +20,8 @@ export function ConfirmDialog(props: {
   const opener = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const openedAt = useRef(0);
+  // The opener can lie where "Lưu" was on the page before.
+  const ready = useTakesTaps();
   // Not the page's own <Form>: its answer would replace the errors of that form.
   const fetcher = useFetcher<{ failure: string }>();
   return (
@@ -27,7 +29,7 @@ export function ConfirmDialog(props: {
       <button
         ref={opener}
         type="button"
-        className={secondaryButton}
+        className={`${secondaryButton} ${ready ? "" : "pointer-events-none"}`}
         onClick={() => {
           // The error of an earlier try. Not on close: that would stop a running delete.
           if (fetcher.state === "idle") fetcher.reset();

@@ -14,6 +14,7 @@ import {
   editForm,
   expectArrival,
   expectCancellable,
+  fillDate,
   history,
   list,
   newDoseForm,
@@ -63,12 +64,6 @@ async function openWith(page: Page, members: Partial<GuestProfile>) {
   await openHistory(page, members.nickname ?? "Bé Na");
 }
 const storedDoses = async (page: Page) => (await stored(page)).flatMap((profile) => profile.doses);
-
-async function fillDate(page: Page, [day, month, year]: readonly [string, string, string]) {
-  await box(page, "Ngày").fill(day);
-  await box(page, "Tháng").fill(month);
-  await box(page, "Năm").fill(year);
-}
 
 async function expectEmptyForm(page: Page) {
   await expect(disease(page, "Ho gà")).toBeVisible();

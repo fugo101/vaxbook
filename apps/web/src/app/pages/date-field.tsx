@@ -12,12 +12,14 @@ const parts = [
 
 /**
  * A date at one of the `precisions`, which have their labels as values
- * (ACCESSIBILITY.md "Imprecise dates"). A box that the level does not need stays
- * in the page, hidden and disabled: it keeps its text and is not sent.
+ * (ACCESSIBILITY.md "Imprecise dates"), or a full date without them. A box that
+ * the level does not need, or every box of a `hidden` field, stays in the page,
+ * hidden and disabled: it keeps its text and is not sent.
  */
 export function DateField(props: {
   legend: string;
-  precisions: Record<string, string>;
+  precisions?: Record<string, string>;
+  hidden?: boolean;
   date?: { precision: string; value?: string };
   /** The autofill token of each box. */
   autofill?: DateParts;
@@ -29,9 +31,9 @@ export function DateField(props: {
   const [precision, setPrecision] = useState(stored);
   const shown = parts.filter(({ shownFor }) => shownFor.some((level) => level === precision));
   return (
-    <fieldset>
+    <fieldset hidden={props.hidden} disabled={props.hidden}>
       <legend className="font-bold">{props.legend}</legend>
-      {Object.entries(props.precisions).map(([level, label]) => (
+      {Object.entries(props.precisions ?? {}).map(([level, label]) => (
         <Choice
           key={level}
           type="radio"

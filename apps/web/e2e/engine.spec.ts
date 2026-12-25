@@ -1,8 +1,15 @@
 import { expect, type Page, test } from "@playwright/test";
+import type { components } from "../src/contracts/openapi.gen";
 import type { Input } from "../src/contracts/ruleset.gen";
 import type { EngineInput } from "../src/engine/engine";
 import type { EngineError } from "../src/engine/errors";
-import { type BirthDate, checkBirthDate, checkDoseDate, type DoseDate } from "../src/guest/date";
+import {
+  type BirthDate,
+  checkBirthDate,
+  checkDoseDate,
+  checkDueDate,
+  type DoseDate,
+} from "../src/guest/date";
 import {
   engineFile,
   type EngineModule,
@@ -269,6 +276,37 @@ test("the date check of a dose gives the verdicts of the engine", async ({ page 
   const want = cases.map(([, , , verdict]) => verdict);
   expect(byForm).toEqual(want);
   expect(byEngine).toEqual(want);
+});
+
+// A guest's pregnancy status goes to the engine as it is stored (SAD §6.3).
+test("the engine accepts a profile with each stored pregnancy status", async ({ page }) => {
+  const today = "2026-03-01";
+  // The last day that the form takes.
+  expect(checkDueDate({ day: "1", month: "1", year: "2027" }, today)).toEqual({
+    dueDate: "2027-01-01",
+  });
+  const statuses: components["schemas"]["Pregnancy"][] = [
+    { status: "pregnant", dueDate: "2026-03-02", setAt: today },
+    { status: "pregnant", dueDate: "2027-01-01", setAt: today },
+    // The due date has passed. The status stays until the user changes it.
+    { status: "pregnant", dueDate: "2025-06-30", setAt: "2025-01-01" },
+    { status: "planning", setAt: "2025-01-01" },
+  ];
+  const snapshot = readRuleSet("illustrative-vn");
+  const { version }: { version: string } = JSON.parse(snapshot);
+  await serveRuleSet(page, version, snapshot);
+  await page.goto("/");
+
+  for (const pregnancy of statuses) {
+    const profile: Input["profile"] = {
+      birth: { precision: "day", value: "1995-05-20" },
+      sex: "female",
+      pregnancy,
+    };
+    // oxlint-disable-next-line no-await-in-loop -- one at a time
+    const result = await evaluate(page, { today, profile, doses: [] });
+    expect(result, JSON.stringify(pregnancy)).toMatchObject({ output: { today } });
+  }
 });
 
 const ofTheEngine = (path: string) => /engine|rule|\/api\//.test(path);

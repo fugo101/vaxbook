@@ -55,7 +55,7 @@ What the user states about one disease for a profile that is not a dose record: 
 _Avoid_: ProfileDiseaseStatus, Disease status, Acknowledgement
 
 **Pregnancy status** — *Tình trạng mang thai*:
-A profile's "đang mang thai" ("pregnant") flag (with estimated delivery date) or "dự định mang thai" ("planning a pregnancy") flag, which the user is asked to reconfirm from time to time (the reminders feature sets when). The pregnant flag turns off automatically after the estimated delivery date: the engine decides it from today, and for 3 months after that date the profile is postpartum (SAD §5.3 step 10). The planning flag never expires. The engine Input carries only the `status`, the `dueDate` and the day the pregnant flag was turned on (`setAt`), which the server records, never the user.
+A profile's "đang mang thai" ("pregnant") flag (with estimated delivery date) or "dự định mang thai" ("planning a pregnancy") flag, which the user is asked to reconfirm from time to time (the reminders feature sets when). The pregnant flag turns off automatically after the estimated delivery date: the engine decides it from today, and for 3 months after that date the profile is postpartum (SAD §5.3 step 10). The planning flag never expires. The engine Input carries only the `status`, the `dueDate` and the day the pregnant flag was turned on (`setAt`), which is recorded when the status is saved, by the server or, for a guest, by the device, and is never typed by the user.
 
 **Data file** — *Tệp dữ liệu*:
 The file of all of a user's profiles and vaccination history that "Tải dữ liệu của tôi" ("Download my data") gives, for VaxBook to read back. It says nothing about the account, its consents or its settings, so it can be given to someone else.

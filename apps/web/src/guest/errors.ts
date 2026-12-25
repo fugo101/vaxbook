@@ -5,7 +5,7 @@
  * - `reload`: a newer layout of the store is open, so this page is too old and
  *   has to be reloaded.
  * - `notFound`: there is no such profile, or another tab has deleted it.
- * - `doseNotFound`: the profile is there, and the same goes for the dose.
+ * - `doseNotFound`: the profile has no such dose, or another tab has deleted it.
  * - `selfExists`: the device already has a "Me" profile (F03.2).
  */
 export type GuestStoreErrorKind = "storage" | "reload" | "notFound" | "doseNotFound" | "selfExists";

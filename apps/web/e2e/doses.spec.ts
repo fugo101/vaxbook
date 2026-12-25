@@ -578,6 +578,45 @@ test.describe("a refused form", () => {
   }
 });
 
+test("a double tap on a link to a form changes nothing in that form", async ({ page }) => {
+  const day = "2020-03-15";
+  const date = { precision: "day", value: day } as const;
+  await openWith(page, { doses: [1, 2, 3, 4].map((n) => dose(n, { diseases: ["hpv"], date })) });
+  let hits = 0;
+  for (const row of [0, 1, 2, 3, "add"] as const) {
+    // oxlint-disable no-await-in-loop -- one after the other
+    await openHistory(page, "Bé Na");
+    // With the names there already, the form has its boxes at once.
+    await expect(doses(page).first()).toContainText("HPV");
+    const adding = row === "add";
+    const link = adding
+      ? page.getByRole("link", { name: "Thêm mũi tiêm" })
+      : editDose(page).nth(row);
+    const spot = await link.boundingBox();
+    if (!spot) throw new Error("the link has no box");
+    // At its left end, where the form has the boxes themselves.
+    const [x, y] = [spot.x + 10, spot.y + spot.height / 2];
+    await page.mouse.click(x, y);
+    await expect(
+      page.getByRole("heading", { name: adding ? newDoseForm : editDoseForm }),
+    ).toBeVisible();
+    await page.mouse.click(x, y);
+
+    await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(adding ? 0 : 1);
+    await expect(disease(page, "HPV")).toBeChecked({ checked: !adding });
+    await expect(radio(page, "Đủ ngày, tháng, năm")).toBeChecked();
+    await expect(page.getByRole("textbox", { name: /^Mũi thứ mấy/ })).toHaveCount(adding ? 0 : 1);
+    // Whether that tap was on a box or its label, which take taps by now.
+    await disease(page, "HPV").click({ trial: true });
+    hits += await page.evaluate(
+      ([left, top]) => (document.elementFromPoint(left, top)?.closest("label") ? 1 : 0),
+      [x, y] as const,
+    );
+    // oxlint-enable no-await-in-loop
+  }
+  expect(hits).toBeGreaterThan(0);
+});
+
 test.describe("editing a dose", () => {
   test("changes that one, and keeps what the form does not show", async ({ page }) => {
     const other = dose(1, { freeProduct: "Prevenar", note: "khác" });

@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import type { Input } from "../src/contracts/ruleset.gen";
 import type { EngineInput } from "../src/engine/engine";
 import type { EngineError } from "../src/engine/errors";
-import { type BirthDate, checkBirthDate } from "../src/guest/date";
+import { type BirthDate, checkBirthDate, checkDoseDate, type DoseDate } from "../src/guest/date";
 import {
   engineFile,
   type EngineModule,
@@ -183,6 +183,92 @@ test("the date check of the guest forms gives the verdicts of the engine", async
   expect(byEngine).toEqual(
     want.map((code) => (code === "accepted" ? code : `${code} /profile/birth/value`)),
   );
+});
+
+/** The codes of the engine for a date it cannot use. */
+const dateCodes = new Set(["DATE_BEFORE_BIRTH", "DATE_IN_FUTURE", "INVALID_DATE", "OUT_OF_RANGE"]);
+
+/** The precision of a date written in one of the three stored forms. */
+const precisionOf = (value: string) =>
+  value.length === 10 ? "day" : value.length === 7 ? "month" : "year";
+
+// The check of a dose date too, which also compares with the birth date. The
+// engine reports a refused date as a reason of the record, not as a problem.
+test("the date check of a dose gives the verdicts of the engine", async ({ page }) => {
+  // Today, the birth date, the dose date and the verdict. The length of a date
+  // says its precision; "" is a birth date not entered, or a date not remembered.
+  const cases = [
+    ["2026-03-01", "2025-05-03", "2025-05-02", "DATE_BEFORE_BIRTH"],
+    ["2026-03-01", "2025-05-03", "2025-05-03", "accepted"],
+    ["2026-03-01", "2025-05-03", "2025-04", "DATE_BEFORE_BIRTH"],
+    ["2026-03-01", "2025-05-03", "2025-05", "accepted"],
+    ["2026-03-01", "2025-05-03", "2024", "DATE_BEFORE_BIRTH"],
+    ["2026-03-01", "2025-05-03", "2025", "accepted"],
+    ["2026-03-01", "2025-05-03", "", "accepted"],
+    ["2026-03-01", "2025-05-03", "2026-03-01", "accepted"],
+    ["2026-03-01", "2025-05-03", "2026-03-02", "DATE_IN_FUTURE"],
+    ["2026-03-01", "2025-05-03", "2026-03", "accepted"],
+    ["2026-03-01", "2025-05-03", "2026-04", "DATE_IN_FUTURE"],
+    ["2026-03-01", "2025-05-03", "2026", "accepted"],
+    ["2026-03-01", "2025-05-03", "2027", "DATE_IN_FUTURE"],
+    ["2026-03-01", "2025-05-03", "2025-02-29", "INVALID_DATE"],
+    ["2026-03-01", "2025-05-03", "1899", "OUT_OF_RANGE"],
+    ["2026-03-01", "2025-05-03", "2200-01", "OUT_OF_RANGE"],
+    ["2026-03-01", "2025-05", "2025-04-30", "DATE_BEFORE_BIRTH"],
+    ["2026-03-01", "2025-05", "2025-05-01", "accepted"],
+    ["2026-03-01", "2025-05", "2025-04", "DATE_BEFORE_BIRTH"],
+    ["2026-03-01", "2025-05", "2025-05", "accepted"],
+    ["2026-03-01", "2025-05", "2024", "DATE_BEFORE_BIRTH"],
+    ["2026-03-01", "2025-05", "2025", "accepted"],
+    ["2026-03-01", "2025", "2024-12-31", "DATE_BEFORE_BIRTH"],
+    ["2026-03-01", "2025", "2025-01-01", "accepted"],
+    ["2026-03-01", "2025", "2024-12", "DATE_BEFORE_BIRTH"],
+    ["2026-03-01", "2025", "2025-01", "accepted"],
+    ["2026-03-01", "2025", "2024", "DATE_BEFORE_BIRTH"],
+    ["2026-03-01", "2025", "2025", "accepted"],
+    ["2026-03-01", "", "1900-01-01", "accepted"],
+    ["2026-03-01", "", "2026-03-02", "DATE_IN_FUTURE"],
+    ["2025-12-31", "2025-05-03", "2025-12-31", "accepted"],
+    ["2025-12-31", "2025-05-03", "2026-01-01", "DATE_IN_FUTURE"],
+    ["2025-12-31", "2025-05-03", "2026-01", "DATE_IN_FUTURE"],
+    ["2025-12-31", "2025-05-03", "2026", "DATE_IN_FUTURE"],
+  ] as const;
+  const snapshot = readRuleSet("illustrative-vn");
+  const { version }: { version: string } = JSON.parse(snapshot);
+  await serveRuleSet(page, version, snapshot);
+  await page.goto("/");
+
+  const byForm: string[] = [];
+  const byEngine: string[] = [];
+  for (const [today, born, value] of cases) {
+    const birth: BirthDate = born
+      ? { precision: precisionOf(born), value: born }
+      : { precision: "none" };
+    const precision = value ? precisionOf(value) : "unknown";
+    const [year = "", month = "", day = ""] = value.split("-");
+    const checked = checkDoseDate(precision, { year, month, day }, birth, today);
+    const date: DoseDate = value ? { precision, value } : { precision };
+    // Accepted as the very date that the engine is given.
+    if ("date" in checked) expect(checked.date).toEqual(date);
+    byForm.push("error" in checked ? checked.error : "accepted");
+
+    // Measles has no maximum age, so no case is past it, which would hide the reason.
+    // oxlint-disable-next-line no-await-in-loop -- one at a time
+    const result = await evaluate(page, {
+      today,
+      profile: { birth },
+      doses: [{ id: "d1", diseases: ["measles"], date }],
+    });
+    const measles = result.output?.assessments.find(({ disease }) => disease === "measles");
+    const refused = measles?.reasons?.filter(({ code }) => dateCodes.has(code)) ?? [];
+    byEngine.push(
+      measles ? refused.map(({ code }) => code).join() || "accepted" : JSON.stringify(result),
+    );
+  }
+
+  const want = cases.map(([, , , verdict]) => verdict);
+  expect(byForm).toEqual(want);
+  expect(byEngine).toEqual(want);
 });
 
 const ofTheEngine = (path: string) => /engine|rule|\/api\//.test(path);

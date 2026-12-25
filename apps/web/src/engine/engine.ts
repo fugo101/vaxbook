@@ -1,7 +1,6 @@
-import type { components } from "../contracts/openapi.gen";
 import type { Input, Output, Suspension } from "../contracts/ruleset.gen";
-import { download } from "./download";
-import { EngineError, type InputProblem } from "./errors";
+import { getRuleSet } from "../ruleset";
+import { downloadFailed, EngineError, type InputProblem } from "./errors";
 
 /** An input that cannot leave out the suspensions: without them the engine would advise what an admin has suspended. */
 export type EngineInput = Input & Required<Pick<Input, "suspensions">>;
@@ -25,33 +24,6 @@ interface CallError {
   kind: "decode" | "ruleset" | "input" | "notLoaded" | "internal";
   message?: string;
   problems?: InputProblem[];
-}
-
-// The rule set is small, so a dead connection shows within this time. The
-// engine's own limit is long enough for a slow one (startRuntime).
-const ruleSetTimeout = 30_000;
-
-async function currentRuleSet() {
-  // Plain fetch: openapi-fetch would type this one request, but not the two
-  // files beside it, which need the same time limit and errors.
-  const url = "/api/v1/ruleset/current";
-  const current = await download<components["schemas"]["RuleSetCurrent"]>(
-    url,
-    ruleSetTimeout,
-    (response) => response.json(),
-  );
-  if (!current) throw new EngineError("retry", `GET ${url} answered 404`);
-  const snapshot = await download(current.url, ruleSetTimeout, (response) => response.text());
-  return { ...current, snapshot };
-}
-
-async function getRuleSet() {
-  let ruleSet = await currentRuleSet();
-  // A new version was published since the first answer, so ask once more.
-  if (ruleSet.snapshot === undefined) ruleSet = await currentRuleSet();
-  const { snapshot, url, version, suspensions } = ruleSet;
-  if (snapshot === undefined) throw new EngineError("retry", `GET ${url} answered 404 twice`);
-  return { snapshot, version, suspensions };
 }
 
 /** What a call into Go answers, as JSON. */
@@ -91,7 +63,7 @@ const emptyInput: Input = {
 async function load(startRuntime: () => Promise<Runtime>, onStop: () => void): Promise<Engine> {
   const [runtime, { snapshot, version, suspensions }] = await Promise.all([
     startRuntime(),
-    getRuleSet(),
+    getRuleSet().catch(downloadFailed),
   ]);
   const loaded = call(() => runtime.loadRuleSet(snapshot));
   if (loaded.error) throw loadFailed(loaded.error);

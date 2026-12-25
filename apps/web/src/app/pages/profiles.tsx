@@ -1,10 +1,11 @@
 import { Link, replace, useLoaderData } from "react-router";
 import { deleteAll, listProfiles } from "../../guest";
-import { secondaryButton } from "../button";
+import { secondaryButton, textLink } from "../button";
 import { ConfirmDialog } from "../confirm-dialog";
 import { Page } from "../page";
 import { announce } from "../status";
 import { deleteFailure, failed } from "../store-failure";
+import { historyOf } from "./save-dose";
 import { StorageNotice } from "./storage-notice";
 
 export const loader = listProfiles;
@@ -29,16 +30,28 @@ export function Component() {
         <p className="mt-6">Chưa có hồ sơ nào.</p>
       ) : (
         <ul className="mt-6 divide-y divide-border border-y border-border">
-          {profiles.map(({ id, nickname }) => (
-            <li key={id} className="flex items-center justify-between gap-4 py-2">
-              <span className="font-bold wrap-anywhere">{nickname}</span>
-              <Link
-                to={`/ho-so/${id}/sua`}
-                aria-label={`Sửa hồ sơ “${nickname}”`}
-                className="inline-flex min-h-12 min-w-12 flex-none items-center justify-center font-bold text-primary underline underline-offset-4 hover:text-foreground"
-              >
-                Sửa
-              </Link>
+          {profiles.map(({ id, nickname, doses }) => (
+            <li key={id} className="py-2 sm:flex sm:items-center sm:justify-between sm:gap-6">
+              <div className="min-w-0">
+                <p className="font-bold wrap-anywhere">{nickname}</p>
+                <p className="text-base text-muted-foreground">{doses.length} mũi tiêm</p>
+              </div>
+              <div className="flex flex-none gap-6">
+                <Link
+                  to={historyOf(id)}
+                  aria-label={`Lịch sử tiêm của “${nickname}”`}
+                  className={textLink}
+                >
+                  Lịch sử tiêm
+                </Link>
+                <Link
+                  to={`/ho-so/${id}/sua`}
+                  aria-label={`Sửa hồ sơ “${nickname}”`}
+                  className={textLink}
+                >
+                  Sửa
+                </Link>
+              </div>
             </li>
           ))}
         </ul>

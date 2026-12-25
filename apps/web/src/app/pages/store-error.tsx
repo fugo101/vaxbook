@@ -9,7 +9,7 @@ export function StoreErrorPage() {
   const error = useRouteError();
   const { revalidate } = useRevalidator();
   if (!(error instanceof GuestStoreError)) throw error;
-  if (error.kind === "notFound") return <NotFoundPage />;
+  if (error.kind === "notFound" || error.kind === "doseNotFound") return <NotFoundPage />;
   // The keys make each page a new one, whose heading takes the focus.
   if (error.kind === "reload") {
     return (

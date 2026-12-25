@@ -1,0 +1,103 @@
+/**
+ * The dose records of a profile, which are part of its stored record. Every write
+ * reads and writes that record in one transaction and changes one dose, so that
+ * two tabs keep what both save.
+ */
+import { transaction } from "./database";
+import { GuestStoreError } from "./errors";
+import { cleanText, found, getProfile, type GuestDose, type GuestProfile } from "./profiles";
+
+/** What the form of a dose gives. */
+export type DoseInput = Pick<
+  GuestDose,
+  "diseases" | "date" | "doseNumbers" | "freeProduct" | "place" | "lot" | "note"
+>;
+
+const optionalTexts = ["freeProduct", "place", "lot", "note"] as const;
+
+/** The members of a form as they are stored. A blank optional one is left out. */
+function fields(input: DoseInput): DoseInput {
+  const { precision, value } = input.date;
+  const diseases = [...new Set(input.diseases)].toSorted();
+  // Only a chosen disease has a number.
+  const numbers = diseases.flatMap((disease) => {
+    const number = input.doseNumbers?.[disease];
+    return number === undefined ? [] : [[disease, number] as const];
+  });
+  const dose: DoseInput = {
+    diseases,
+    date: value ? { precision, value } : { precision },
+    ...(numbers.length > 0 ? { doseNumbers: Object.fromEntries(numbers) } : {}),
+  };
+  for (const name of optionalTexts) {
+    const text = cleanText(input[name] ?? "");
+    if (text) dose[name] = text;
+  }
+  return dose;
+}
+
+/** The profile with these doses, in the order of their IDs (SAD §6.3). */
+const withDoses = (profile: GuestProfile, doses: GuestDose[]): GuestProfile => ({
+  ...profile,
+  doses: doses.toSorted((a, b) => (a.id < b.id ? -1 : 1)),
+});
+
+function foundDose({ doses }: GuestProfile, id: string): GuestDose {
+  const dose = doses.find((other) => other.id === id);
+  if (!dose) throw new GuestStoreError("doseNotFound", "no such dose");
+  return dose;
+}
+
+export const getDose = async (profileId: string, doseId: string): Promise<GuestDose> =>
+  foundDose(await getProfile(profileId), doseId);
+
+/**
+ * Stores a new dose. `doseId` is made when its form opens: if it is already
+ * stored, an earlier call saved it, so this one changes nothing and gives the
+ * stored dose.
+ */
+export function createDose(
+  profileId: string,
+  doseId: string,
+  input: DoseInput,
+): Promise<GuestDose> {
+  const created: GuestDose = { id: doseId, ...fields(input) };
+  return transaction("readwrite", async (store) => {
+    const profile = found(await store.get(profileId));
+    const saved = profile.doses.find((dose) => dose.id === doseId);
+    if (saved) return saved;
+    await store.put(withDoses(profile, [...profile.doses, created]));
+    return created;
+  });
+}
+
+/**
+ * Replaces what the form of a dose shows, and keeps any other member, such as a
+ * product. A typed vaccine name replaces the product: a dose has one of the two.
+ */
+export const updateDose = (
+  profileId: string,
+  doseId: string,
+  input: DoseInput,
+): Promise<GuestDose> =>
+  transaction("readwrite", async (store) => {
+    const profile = found(await store.get(profileId));
+    const kept = { ...foundDose(profile, doseId) };
+    // Those left blank are gone, not as they were.
+    delete kept.doseNumbers;
+    for (const name of optionalTexts) delete kept[name];
+    const updated: GuestDose = { ...kept, ...fields(input) };
+    if (updated.freeProduct) delete updated.product;
+    const others = profile.doses.filter((dose) => dose.id !== doseId);
+    await store.put(withDoses(profile, [...others, updated]));
+    return updated;
+  });
+
+/** Deletes a dose. One that is already gone, with or without its profile, is no error. */
+export const deleteDose = (profileId: string, doseId: string): Promise<void> =>
+  transaction("readwrite", async (store) => {
+    const profile = await store.get(profileId);
+    if (!profile?.doses.some((dose) => dose.id === doseId)) return;
+    const others = profile.doses.filter((dose) => dose.id !== doseId);
+    await store.put(withDoses(profile, others));
+  });

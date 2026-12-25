@@ -35,3 +35,8 @@ export class EngineError extends Error {
     this.problems = problems;
   }
 }
+
+/** Turns the failure of a download (src/ruleset) into the error of this module. */
+export function downloadFailed(cause: Error): never {
+  throw new EngineError("retry", cause.message, { cause });
+}

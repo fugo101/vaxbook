@@ -1,8 +1,8 @@
 import { useState } from "react";
-import type { BirthDate } from "../../guest";
+import type { DateParts } from "../../guest";
 import { Choice } from "../choice";
 import { ErrorText } from "../error-text";
-import { precisions, type ProfileErrors } from "./read-profile";
+import type { WrongDate } from "./read-form";
 
 const parts = [
   { name: "day", label: "Ngày", shownFor: ["day"], width: "w-18" },
@@ -11,23 +11,27 @@ const parts = [
 ] as const;
 
 /**
- * A birth date at one of four levels (ACCESSIBILITY.md "Imprecise dates"). A box
- * that the level does not need stays in the page, hidden and disabled: it keeps
- * its text and is not sent.
+ * A date at one of the `precisions`, which have their labels as values
+ * (ACCESSIBILITY.md "Imprecise dates"). A box that the level does not need stays
+ * in the page, hidden and disabled: it keeps its text and is not sent.
  */
-export function BirthDateField(props: {
-  birth?: BirthDate;
-  autofill: boolean;
-  error?: ProfileErrors["birth"];
+export function DateField(props: {
+  legend: string;
+  precisions: Record<string, string>;
+  date?: { precision: string; value?: string };
+  /** The autofill token of each box. */
+  autofill?: DateParts;
+  error?: WrongDate;
 }) {
-  const { precision: stored = "day", value = "" } = props.birth ?? {};
+  const { precision: stored = "day", value = "" } = props.date ?? {};
   const [year, month, day] = value.split("-");
   const typed = { year, month, day };
-  const [precision, setPrecision] = useState<string>(stored);
+  const [precision, setPrecision] = useState(stored);
+  const shown = parts.filter(({ shownFor }) => shownFor.some((level) => level === precision));
   return (
     <fieldset>
-      <legend className="font-bold">Ngày sinh</legend>
-      {Object.entries(precisions).map(([level, label]) => (
+      <legend className="font-bold">{props.legend}</legend>
+      {Object.entries(props.precisions).map(([level, label]) => (
         <Choice
           key={level}
           type="radio"
@@ -39,29 +43,29 @@ export function BirthDateField(props: {
           {label}
         </Choice>
       ))}
-      {props.error && <ErrorText id="birth-error">{props.error.text}</ErrorText>}
+      {props.error && <ErrorText id="date-error">{props.error.text}</ErrorText>}
       <p
-        id="birth-hint"
-        hidden={precision === "none"}
+        id="date-hint"
+        hidden={shown.length === 0}
         className="mt-2 text-base text-muted-foreground"
       >
         Năm gồm 4 chữ số.
       </p>
       <div className="mt-2 flex flex-wrap gap-4">
-        {parts.map(({ name, label, shownFor, width }) => {
-          const shown = shownFor.some((level) => level === precision);
+        {parts.map((part) => {
+          const { name, label, width } = part;
           const wrong = props.error?.wrong.includes(name);
           return (
-            <label key={name} hidden={!shown}>
+            <label key={name} hidden={!shown.includes(part)}>
               {label}
               <input
                 name={name}
-                disabled={!shown}
+                disabled={!shown.includes(part)}
                 inputMode="numeric"
-                autoComplete={props.autofill ? `bday-${name}` : "off"}
+                autoComplete={props.autofill?.[name] ?? "off"}
                 defaultValue={typed[name]}
                 aria-invalid={wrong ? true : undefined}
-                aria-describedby={wrong ? "birth-hint birth-error" : "birth-hint"}
+                aria-describedby={wrong ? "date-hint date-error" : "date-hint"}
                 className={`field mt-1 block ${width}`}
               />
             </label>

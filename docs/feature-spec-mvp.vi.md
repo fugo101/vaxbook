@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Phiên bản** | 1.10 |
-| **Ngày** | 2026-12-24 |
-| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134). v1.10: hồ sơ khách trên thiết bị (Phụ lục K, #144) |
+| **Phiên bản** | 1.11 |
+| **Ngày** | 2026-12-25 |
+| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134). v1.10: hồ sơ khách trên thiết bị (Phụ lục K, #144). v1.11: lịch sử tiêm của khách trên thiết bị (Phụ lục L, #145) |
 | **Tài liệu liên quan** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 
 > Tài liệu này chỉ mô tả **tính năng** (làm gì, quy tắc nghiệp vụ, phạm vi). Kiến trúc, công nghệ, hạ tầng thuộc SAD.
@@ -119,7 +119,7 @@ Các mục có trong §6 được thiết kế sẵn để bổ sung dễ; các 
 - App chỉ báo đã lưu hoặc đã xoá khi việc đó thực sự xong. Khi không ghi hoặc không đọc được dữ liệu trên thiết bị:
   - Lưu không được thì nội dung đã nhập vẫn còn: "Chưa lưu được. Nội dung bạn nhập vẫn còn trên trang này. Hãy thử lại." Xoá không được thì hộp xác nhận báo "Chưa xoá được. Hãy thử lại."
   - Đọc không được thì hiện trang "Không đọc được dữ liệu trên thiết bị này" với nút "Thử lại". Trang chủ vẫn mở được.
-  - Khi một bản VaxBook mới hơn đã mở dữ liệu ở thẻ (tab) khác: "VaxBook đã có bản mới. Hãy tải lại trang để tiếp tục." Biểu mẫu ghi thêm "Chưa lưu được." ở trước, hoặc "Chưa xoá được." trong hộp xoá; biểu mẫu hồ sơ còn ghi "Nội dung bạn nhập trên trang này sẽ mất khi tải lại." Trang không đọc được dữ liệu có nút "Tải lại trang". App không bao giờ tự tải lại, nên nội dung đã nhập vẫn còn trên trang cho đến khi người dùng tải lại.
+  - Khi một bản VaxBook mới hơn đã mở dữ liệu ở thẻ (tab) khác: "VaxBook đã có bản mới. Hãy tải lại trang để tiếp tục." Biểu mẫu ghi thêm "Chưa lưu được." ở trước, hoặc "Chưa xoá được." trong hộp xoá; biểu mẫu hồ sơ và biểu mẫu mũi tiêm còn ghi "Nội dung bạn nhập trên trang này sẽ mất khi tải lại." Trang không đọc được dữ liệu có nút "Tải lại trang". App không bao giờ tự tải lại, nên nội dung đã nhập vẫn còn trên trang cho đến khi người dùng tải lại.
 - Không trang nào tự thay đổi vì một thẻ khác: trang mở tiếp theo sẽ thấy thay đổi đó.
 
 **F01.3 Chuyển dữ liệu khách sang tài khoản**
@@ -141,8 +141,8 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 - Nhật ký hệ thống chỉ lưu mã định danh nội bộ, không lưu email hay biệt danh.
 - **Giai đoạn beta không có bản sao lưu** (SAD, ADR-0007): dữ liệu đã xoá mất ngay; đổi lại, sự cố máy chủ có thể làm mất dữ liệu. Trang "Về dữ liệu" nói rõ điều này và khuyên dùng "Tải dữ liệu của tôi" (F01.7) định kỳ. Khi có sao lưu (điều kiện trước public), trang này ghi thời hạn dữ liệu đã xoá còn tồn tại trong bản sao lưu.
 - Cả hai thao tác yêu cầu xác nhận lại; sau khi xoá không khôi phục được. Hộp thoại xác nhận có nút **"Tải về trước"** (F01.7).
-- Với khách, hộp xác nhận xoá một hồ sơ hỏi "Xoá hồ sơ “Bé Na”?" và ghi "Toàn bộ lịch sử tiêm của hồ sơ này sẽ bị xoá và không khôi phục được.", với hai nút "Xoá hồ sơ" và "Huỷ". Xoá xong: "Đã xoá hồ sơ “Bé Na”." Ở cả hai hộp xoá của khách, bấm "Huỷ" hoặc phím Esc thì không có gì thay đổi. Bấm đúp vào nút mở hộp thì không tính là đã xác nhận. Hồ sơ đã xoá không sống lại khi người dùng lưu một biểu mẫu còn đang mở của hồ sơ đó: biểu mẫu vẫn còn và báo "Chưa lưu được vì hồ sơ này đã bị xoá."
-- Các hộp xoá của khách có nút "Tải về trước" khi có tệp dữ liệu (F01.7). Chưa có nút đó thì chưa đưa web cho khách đến người dùng thật.
+- Với khách, hộp xác nhận xoá một hồ sơ hỏi "Xoá hồ sơ “Bé Na”?" và ghi "Toàn bộ lịch sử tiêm của hồ sơ này sẽ bị xoá và không khôi phục được.", với hai nút "Xoá hồ sơ" và "Huỷ". Xoá xong: "Đã xoá hồ sơ “Bé Na”." Ở mọi hộp xoá của khách, bấm "Huỷ" hoặc phím Esc thì không có gì thay đổi. Bấm đúp vào nút mở hộp thì không tính là đã xác nhận. Hồ sơ đã xoá không sống lại khi người dùng lưu một biểu mẫu còn đang mở của hồ sơ đó: biểu mẫu vẫn còn và báo "Chưa lưu được vì hồ sơ này đã bị xoá."
+- Các hộp xoá hồ sơ và xoá toàn bộ của khách có nút "Tải về trước" khi có tệp dữ liệu (F01.7). Chưa có nút đó thì chưa đưa web cho khách đến người dùng thật.
 
 **F01.5 Rút đồng ý "Lưu dữ liệu tiêm chủng"**
 - Rút đồng ý → xoá toàn bộ hồ sơ và lịch sử tiêm trên server (như F01.4), **giữ tài khoản** (chỉ còn email và cài đặt).
@@ -216,6 +216,7 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 - Xoá bớt về còn 1 hồ sơ → tự quay về giao diện cá nhân.
 - Cài đặt có mục **"Người thân"** để thêm / sửa / xoá hồ sơ.
 - Khi chưa có trang gợi ý, app đưa người dùng tới danh sách hồ sơ. Danh sách này chứa phần thêm / sửa / xoá đó: "+ Thêm người thân" và, khi chưa có hồ sơ "Tôi", "+ Thêm hồ sơ của bạn".
+- Danh sách cho biết mỗi hồ sơ có bao nhiêu mũi tiêm, "3 mũi tiêm", kể cả khi chưa có mũi nào ("0 mũi tiêm"), và có link "Lịch sử tiêm" dẫn tới các mũi đó (F04.1).
 
 **F03.5 Xác nhận khi tạo hồ sơ hoặc đổi ngày sinh của người lớn khác**
 - Với hồ sơ **không phải "Tôi"**, cần xác nhận nếu tính từ ngày sinh sớm nhất có thể thì hôm nay người đó **từ 18 tuổi trở lên**, hoặc nếu chưa nhập ngày sinh. Kiểm tra khi tạo hồ sơ và khi đổi ngày sinh của hồ sơ chưa có bản đồng ý này. Hiện ô tick bắt buộc, không tick sẵn — *"Tôi là người giám hộ, hoặc đã được người này đồng ý cho lưu thông tin tiêm chủng"*.
@@ -235,23 +236,31 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
   3. **"Chưa tiêm mũi nào"** → bộ máy coi là chưa tiêm, tính bình thường.
 - **Hồ sơ người lớn đã qua tuổi phác đồ thơ ấu, ở lựa chọn 1 hoặc 2** (người lớn: hôm nay từ 18 tuổi trở lên tính từ ngày sinh muộn nhất có thể) (lựa chọn 3 tính bình thường, có thể có 🔴): với mốc đã qua của các bệnh còn trong độ tuổi tiêm và chưa có bản ghi, hiện ⚪ "Bạn đã từng tiêm chưa?" (ở lựa chọn 1 thay cho nhãn "Chưa nhập"; ở lựa chọn 2 nằm trong nhóm "Nên hỏi bác sĩ hoặc xét nghiệm" của F04.5) kèm nút nhanh **Đã tiêm / Chưa tiêm / Không nhớ**. Chỉ thành 🔴 khi user chọn "Chưa tiêm". "Đã tiêm" tạo mũi mức 4; "Không nhớ" tạo khai báo theo bệnh "chưa rõ" (mức 5); "Chưa tiêm" tạo khai báo theo bệnh **"đã xác nhận chưa tiêm"** → bộ máy tính bình thường (có thể 🔴). Huỷ được như ghi nhận F04.6. Hai khai báo này là **khai báo về lịch sử** (F04.6): khi bệnh đó có mũi tiêm thì dữ liệu mũi tiêm được ưu tiên; ngược lại, chúng được ưu tiên hơn tình trạng lịch sử. Các bệnh chắc chắn đã quá tuổi (ví dụ Rota, Hib ở người lớn) không có nút nhanh và vào khối "Không còn trong độ tuổi tiêm" (F05.11).
 - Đổi được lựa chọn này trong cài đặt hồ sơ. Biểu mẫu sửa hồ sơ có ba lựa chọn trên, và chỉ có thêm "Tôi đã nhập xong" khi đó là tình trạng đang lưu.
+- Với khách, "Tôi đã nhập xong" là một nút trên trang "Lịch sử tiêm" của hồ sơ (F04.1), chỉ hiện khi hồ sơ đang "Chưa nhập xong". Nút này lưu trạng thái mới cùng ngày hôm nay theo giờ Việt Nam, và app báo "Đã lưu hồ sơ “Bé Na”." Nút không ghi đè tình trạng mà một thẻ khác vừa đổi. Lưu không được thì trang báo "Chưa lưu được. Hãy thử lại."; khi đã có bản mới thì báo như biểu mẫu (F01.2) nhưng không có câu về nội dung đã nhập, vì trang này không có gì để nhập. Biểu mẫu sửa hồ sơ đặt lại tình trạng được, nên lỡ bấm vẫn hoàn lại được.
+- Khi chưa có trang gợi ý, chỉ có nút này đưa hồ sơ ra khỏi "Chưa nhập xong": việc tự động thoát cần có gợi ý.
 
 ### F04 — Lịch sử tiêm
 
 **F04.1 Nhập một mũi tiêm**
 | Trường | Bắt buộc | Ghi chú |
 |---|---|---|
-| Bệnh | Có | Chọn một hoặc nhiều bệnh |
+| Bệnh | Có | Chọn một hoặc nhiều bệnh trong bộ quy tắc |
 | Sản phẩm | Không | Chọn sản phẩm trong danh mục → hệ thống điền sẵn các bệnh từ quan hệ sản phẩm–bệnh (ví dụ 6in1, 5in1, MMR); user được bỏ bớt hoặc thêm. Với bệnh mà sản phẩm không liệt kê, mũi đó được tính là mũi không rõ sản phẩm (F05.3) |
 | Ngày tiêm + độ chính xác | Có (độ chính xác) | Xem F04.2 |
-| Số thứ tự mũi | Không | Tự suy **theo từng bệnh** của mũi đó từ thứ tự thời gian (ví dụ mũi 6in1 đầu tiên là mũi 2 viêm gan B nhưng mũi 1 Hib); user sửa được. Số mũi user nhập lớn hơn số bản ghi → coi như có các mũi trước ở mức 4 (**mũi ngầm định**, F04.2). Các mũi mức 4 không có số thứ tự được dùng để lấp các chỗ trống dưới một số thứ tự đã nhập trước khi suy ra mũi ngầm định nào, và chỉ suy ra mũi ngầm định tới số mũi của phác đồ dài nhất được chọn cho bệnh |
-| Nơi tiêm | Không | Văn bản tự do hoặc chọn (TCMR / VNVC / Long Châu / nước ngoài / khác) |
+| Số thứ tự mũi | Không | Tự suy **theo từng bệnh** của mũi đó từ thứ tự thời gian (ví dụ mũi 6in1 đầu tiên là mũi 2 viêm gan B nhưng mũi 1 Hib); user nhập được, và bản ghi mũi tiêm chỉ hiện số do user nhập. Số mũi user nhập lớn hơn số bản ghi → coi như có các mũi trước ở mức 4 (**mũi ngầm định**, F04.2). Các mũi mức 4 không có số thứ tự được dùng để lấp các chỗ trống dưới một số thứ tự đã nhập trước khi suy ra mũi ngầm định nào, và chỉ suy ra mũi ngầm định tới số mũi của phác đồ dài nhất được chọn cho bệnh |
+| Nơi tiêm | Không | Văn bản tự do, có gợi ý TCMR, VNVC, Long Châu và "Nước ngoài" |
 | Số lô | Không | |
 | Ghi chú | Không | |
 
 - Cho phép mũi tiêm có sản phẩm **ngoài danh mục** (ví dụ tiêm ở nước ngoài): nhập tên tự do và tự chọn các bệnh tương ứng.
 - Khi nhập mũi cho bệnh **chỉ thông tin** (ví dụ dại): hiện thông báo không bỏ qua được — *"VaxBook không nhắc lịch cho bệnh này, hãy theo lịch hẹn của cơ sở y tế"*. Mũi được lưu vào lịch sử và hiện trong khối "Chỉ lưu trữ" (F05.4a).
 - **Không** upload ảnh sổ tiêm trong MVP.
+- **Các trang.** Mỗi hồ sơ có trang "Lịch sử tiêm", mở bằng link cùng tên ở danh sách hồ sơ (F03.4). Trang hiện biệt danh của hồ sơ, các mũi tiêm, "Thêm mũi tiêm" và "Về danh sách hồ sơ". Khi chưa có mũi nào, trang ghi "Chưa có mũi tiêm nào." Mỗi mũi có "Sửa", mở trang "Sửa mũi tiêm". Trang thêm và trang sửa mũi tiêm cũng hiện biệt danh, để mũi tiêm vào đúng hồ sơ.
+- **Biểu mẫu** gồm "Bệnh", kèm "Chọn mọi bệnh mà mũi này phòng.", lúc đầu chưa chọn bệnh nào; "Ngày tiêm" (F04.2); "Tên vaccine"; mỗi bệnh đã chọn có một ô số mũi không bắt buộc, "Mũi thứ mấy, Ho gà"; "Nơi tiêm"; "Số lô"; và "Ghi chú". Bỏ chọn một bệnh rồi chọn lại thì số đã gõ vẫn còn; số của bệnh đang bỏ chọn không được lưu, cũng không bị kiểm tra. Văn bản được lưu sau khi bỏ dấu cách ở hai đầu, ô để trống thì không lưu.
+- **Vaccine** hiện là tên gõ tự do, "Tên vaccine", cho mọi mũi. Việc chọn sản phẩm trong danh mục, điền sẵn bệnh theo sản phẩm, nhãn của sản phẩm đã ngừng (F11.3) và thông báo cho bệnh chỉ thông tin ở trên có sau, và phải có trước khi phát hành cho người dùng một bộ quy tắc có sản phẩm hoặc có bệnh chỉ thông tin.
+- **Danh sách** xếp mũi mới nhất lên trước, mũi không có ngày xếp cuối. Trong cùng một tháng hoặc một năm, mũi chỉ ghi tháng hoặc năm đó đứng sau các mũi có ngày cụ thể hơn. Ngày hiện dạng "15/03/2020", "03/2020", "2020" hoặc "Không nhớ ngày". Mỗi mũi hiện các bệnh, ngày tiêm và tên vaccine. Số mũi chỉ hiện khi user đã nhập, ví dụ "Ho gà (mũi 2)"; gợi ý không cho số của mũi đã ghi, và app không tự tính ra.
+- **Tên bệnh** lấy từ bộ quy tắc hiện hành. Bệnh mà bộ quy tắc không còn được ghi là "Không còn trong danh mục". Ở biểu mẫu sửa, bệnh đó vẫn được chọn dưới tên này, nên lưu lại vẫn giữ, trừ khi user bỏ chọn, và mũi tiêm xoá được. Không chọn được bệnh đó cho một mũi chưa có nó.
+- **Khi chưa có danh sách bệnh.** Mũi tiêm nằm trên thiết bị, còn danh sách bệnh phải tải về, nên các mũi đã lưu hiện ngay cùng ngày tiêm và tên vaccine, tên bệnh hiện sau. Trong lúc tải, trang ghi "Đang tải danh sách bệnh…"; khi không tải được, trang ghi "Không tải được danh sách bệnh. Dữ liệu của bạn vẫn còn trên thiết bị này." kèm "Thử lại". Biểu mẫu cũng hiện như vậy ở chỗ chọn bệnh, và thử lại không làm mất phần đã gõ. Chưa có danh sách thì chưa thêm được mũi, vì phải chọn bệnh từ danh sách. Mũi đã lưu thì vẫn sửa và lưu được khi chưa có danh sách, và giữ nguyên các bệnh cùng số mũi của nó.
 
 **F04.2 Độ chính xác ngày tiêm (5 mức)**
 | Mức | Ý nghĩa | Xử lý trong bộ máy gợi ý |
@@ -261,6 +270,8 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 | 3 | Chỉ nhớ năm | Coi là **cuối năm** (không quá hôm nay) khi tính mũi kế tiếp |
 | 4 | Không nhớ thời gian, chắc chắn đã tiêm | Tính là đã có mũi. Nếu đây có thể là mũi gần nhất thì không tính được hạn mũi sau → ⚪ "Cần kiểm tra sổ tiêm / hỏi bác sĩ", trừ khi bệnh chắc chắn đã quá tuổi (F05.11). Với mũi nhắc lại định kỳ sau một mũi cuối ở mức 4, áp dụng hành vi của quy tắc khi mũi cuối không rõ (F05.12). Mũi có ngày tiêm sau nó được tin là hợp lệ (F05.10) |
 | 5 | Không nhớ đã tiêm hay chưa | Không tạo bản ghi mũi tiêm; tạo **khai báo theo bệnh = "chưa rõ"** cho hồ sơ (một khai báo về lịch sử, F04.6; DiseaseDeclaration, §5) → gợi ý kèm ghi chú bác sĩ có thể chỉ định xét nghiệm kháng thể hoặc tiêm bù. Khai báo chỉ áp dụng cho các mốc có ngày đến hạn **trước ngày tạo khai báo**; các mốc sau được tính bình thường |
+
+Ngày của một mũi tiêm được chọn và gõ như ngày sinh (F03.1): "Đủ ngày, tháng, năm" (mức 1, được chọn sẵn), "Chỉ tháng và năm" (mức 2), "Chỉ năm" (mức 3) hoặc "Không nhớ ngày, nhưng chắc chắn đã tiêm" (mức 4). Mức 5 không phải ngày của một mũi tiêm mà là một khai báo theo bệnh, nên biểu mẫu mũi tiêm không có; mức này có khi làm khai báo (F04.6).
 
 Mọi gợi ý dựa trên dữ liệu mức 2–5, hoặc có mũi mức 4 hay mũi ngầm định ở bất kỳ đâu trong phác đồ, gắn nhãn **"⚠️ dựa trên thông tin ước lượng"**.
 
@@ -279,6 +290,18 @@ Quy ước ngày ước lượng:
 - Sửa, xoá từng mũi (xoá có xác nhận); gợi ý được tính lại ngay.
 - **Chặn lưu** khi: ngày tiêm ở tương lai; ngày tiêm chắc chắn trước ngày sinh (so theo độ chính xác của cả hai).
 - **Cho lưu kèm cảnh báo** khi: khoảng cách ngắn hơn tối thiểu; tiêm sau tuổi tối đa; số mũi user nhập mâu thuẫn với thứ tự thời gian. Hệ quả trên gợi ý xem F05.10.
+- Khi chưa có trang gợi ý, lưu mũi tiêm không có cảnh báo nào ở trên, và chưa có gợi ý để tính lại.
+- **Mũi bị từ chối.** Khi không lưu được vì lỗi nhập, mọi giá trị đã gõ vẫn còn, ô sai được đánh dấu và app nói bằng chữ cần làm gì:
+  - chưa chọn bệnh nào: "Hãy chọn ít nhất một bệnh."
+  - ngày tiêm để trống hoặc điền dở: "Hãy nhập ngày tiêm, hoặc chọn mức ít chi tiết hơn."
+  - ngày không có thật: "Ngày này không có thật. Hãy kiểm tra lại, hoặc chọn mức ít chi tiết hơn."
+  - năm không gồm đúng 4 chữ số, hoặc trước 1900: "Năm cần đủ 4 chữ số, từ 1900 trở đi."
+  - ngày tiêm nằm hẳn sau hôm nay, kể cả năm sau 2199: "Ngày tiêm không thể sau hôm nay."
+  - ngày tiêm nằm hẳn trước ngày sinh: "Ngày tiêm sớm hơn ngày sinh. Hãy kiểm tra lại ngày tiêm hoặc ngày sinh trong hồ sơ." Mũi chỉ ghi năm, đúng năm sinh, được chấp nhận; hồ sơ không nhập ngày sinh thì không mũi nào bị từ chối vì lý do này.
+  - số mũi không phải số nguyên từ 1 đến 999: "Số thứ tự mũi là số từ 1 đến 999."
+- **Đổi ngày sinh về sau** có thể làm một mũi đã lưu nằm trước ngày sinh. Hồ sơ vẫn được lưu, mũi đó được giữ và vẫn hiện; gợi ý xếp các bệnh của mũi đó là ⚪ (F05.1). Muốn lưu lại mũi đó thì phải sửa ngày tiêm hoặc ngày sinh trước, và mũi đó xoá được.
+- **Lưu và xoá.** Lưu xong, app quay về "Lịch sử tiêm" và báo "Đã lưu mũi tiêm." "Xoá mũi tiêm" trên biểu mẫu sửa hỏi "Xoá mũi tiêm này?" và ghi "Sau khi xoá không khôi phục được.", với hai nút "Xoá mũi tiêm" và "Huỷ", hoạt động như ở F01.4. Xoá xong: "Đã xoá mũi tiêm." Lỗi lưu trữ được báo như F01.2.
+- **Bấm đúp và nhiều thẻ.** Bấm đúp "Lưu" chỉ lưu một mũi, lần bấm thứ hai không làm thay đổi gì trên trang tiếp theo, và biểu mẫu cho mũi kế tiếp để trống. Bấm đúp "Sửa" hoặc "Thêm mũi tiêm" thì lần bấm thứ hai không làm thay đổi gì trong biểu mẫu vừa mở. Hai thẻ cùng thêm mũi vào một hồ sơ thì giữ cả hai. Mũi hoặc hồ sơ đã xoá ở thẻ khác không sống lại khi lưu một biểu mẫu còn đang mở của nó: biểu mẫu vẫn còn và nói thứ gì đã mất, "Chưa lưu được vì mũi tiêm này đã bị xoá." hoặc "Chưa lưu được vì hồ sơ này đã bị xoá."
 
 **F04.5 "Tôi không nhớ lịch sử tiêm thời nhỏ"**
 - Một lần chạm khi tạo hồ sơ (hoặc trong cài đặt hồ sơ): các mốc của mọi phác đồ có thuộc tính **giai đoạn = thơ ấu** (thuộc tính của phác đồ, admin nhập) có ngày đến hạn **trước thời điểm chọn lựa chọn này** được coi là "chưa rõ". Các mốc sau được tính bình thường — cùng mốc cắt với lựa chọn 1 của F03.6 (để các mốc tương lai của trẻ nhỏ không bị kẹt ở ⚪). Như lựa chọn 1, hồ sơ phải có thời điểm chọn lựa chọn này, được hiểu theo cùng cách (F03.6, F05.1). Mốc có các ngày được đối chiếu với phác đồ giai đoạn thơ ấu như một phiên bản sau (F05.1) cũng là mốc thơ ấu.
@@ -955,3 +978,15 @@ F11.4 thêm hai thông điệp admin tiếng Việt cho các lỗi kiểm tra m�
 | Khi chưa có trang gợi ý, app đưa người dùng tới danh sách hồ sơ | #144 | F03.4 |
 | Khách không bị hỏi xác nhận hồ sơ người lớn; câu hỏi được đặt ra khi chuyển vào tài khoản | #144 | F03.5 |
 | Biểu mẫu sửa hồ sơ chỉ có thêm "Tôi đã nhập xong" khi đó là tình trạng đang lưu | #144 | F03.6 |
+
+## Phụ lục L — Các thay đổi trong v1.11
+
+| Thay đổi | Căn cứ | Mục |
+|---|---|---|
+| Biểu mẫu hồ sơ và biểu mẫu mũi tiêm báo lỗi lưu trữ giống nhau. Hộp xoá mũi tiêm hoạt động như các hộp xoá khác, và không có "Tải về trước" | #145 | F01.2, F01.4 |
+| Danh sách hồ sơ cho biết số mũi của từng hồ sơ và dẫn tới lịch sử tiêm | #145 | F03.4 |
+| Với khách, "Tôi đã nhập xong" là một nút trên trang lịch sử, chỉ hiện khi "Chưa nhập xong". Việc tự động thoát có cùng trang gợi ý | #145 | F03.6 |
+| Trang lịch sử và biểu mẫu mũi tiêm: các trường, thứ tự danh sách, cách hiện ngày. Vaccine là tên gõ tự do cho đến khi chọn được trong danh mục, số mũi chỉ hiện khi user đã nhập, nơi tiêm là văn bản tự do có gợi ý nên không còn lựa chọn "khác" | #145 | F04.1 |
+| Tên bệnh lấy từ bộ quy tắc: hiện gì trong lúc tải, khi không tải được, và với bệnh bộ quy tắc không còn | #145 | F04.1 |
+| Chữ cho bốn độ chính xác của ngày tiêm. Mức 5 có cùng các khai báo | #145 | F04.2 |
+| Chữ báo lỗi của biểu mẫu mũi tiêm, hộp xoá và các thông báo trạng thái. Đổi ngày sinh có thể làm một mũi đã lưu nằm trước ngày sinh. Cảnh báo khi lưu có cùng trang gợi ý | #145 | F04.4 |

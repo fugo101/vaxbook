@@ -10,7 +10,8 @@ import { redirectOnward } from "../redirect-onward";
 import { announce } from "../status";
 import { failed, saveFailure } from "../store-failure";
 import { ProfileForm } from "./profile-form";
-import { readProfile, refused, textOf } from "./read-profile";
+import { refused, textOf } from "./read-form";
+import { readProfile } from "./read-profile";
 
 /** The address: whom the profile is for, and the page after it. */
 function readAddress(request: Request) {

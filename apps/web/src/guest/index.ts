@@ -2,14 +2,25 @@
  * The guest's data on this device (SAD §6.3). Only this module touches
  * IndexedDB. Every failure of its store is a `GuestStoreError`.
  */
-export { type BirthDate, checkBirthDate, type DateError, type DateParts } from "./date";
+export {
+  type BirthDate,
+  checkBirthDate,
+  checkDoseDate,
+  type DateError,
+  type DateParts,
+  type DoseDate,
+  type DoseDateError,
+} from "./date";
+export { createDose, deleteDose, type DoseInput, getDose, updateDose } from "./doses";
 export { GuestStoreError, type GuestStoreErrorKind } from "./errors";
 export {
   cleanText,
   createProfile,
   deleteAll,
   deleteProfile,
+  finishHistory,
   getProfile,
+  type GuestDose,
   type GuestProfile,
   listProfiles,
   newID,

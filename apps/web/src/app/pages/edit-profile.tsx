@@ -10,7 +10,8 @@ import { Page } from "../page";
 import { announce } from "../status";
 import { deleteFailure, failed, saveFailure } from "../store-failure";
 import { ProfileForm } from "./profile-form";
-import { readProfile, refused, textOf } from "./read-profile";
+import { refused, textOf } from "./read-form";
+import { readProfile } from "./read-profile";
 
 export const loader = ({ params }: LoaderFunctionArgs) => getProfile(params.id ?? "");
 

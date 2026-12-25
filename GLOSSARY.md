@@ -189,7 +189,7 @@ _Avoid_: Deadline
 The day from which a next dose is shown as overdue, normally at least 7 days after the due date. A dose held to its last allowed day, and a seasonal booster, are never shown as overdue.
 
 **Last allowed day** — *Hạn chót*:
-The last day a next dose can still be given so that the series can be completed before its maximum age (for dose 1, also before its maximum age to start). Past it, a dose that can still be given before the maximum age itself is shown as "có thể không kịp đủ phác đồ — hỏi bác sĩ" ("may not be able to complete the series — ask a doctor"), held to that later day; a dose that cannot is out of age.
+The last day a next dose can still be given so that the series can be completed before its maximum age (for dose 1, also before its maximum age to start). Past it, a dose that can still be given before the maximum age itself is shown with "Có thể không kịp đủ phác đồ — hỏi bác sĩ sớm" ("May not be able to complete the series — ask a doctor soon") and that later day, held to it (spec F05.13); a dose that cannot is out of age.
 _Avoid_: Due date, Max age
 
 **Counted view**:

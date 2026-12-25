@@ -24,6 +24,8 @@ const current = (version: string) => () =>
 const withSuspensions = (other?: unknown) => () =>
   Response.json({ version: "v1", checksum: "", url: "/rules/v1.json", suspensions: other });
 const snapshot = (text: string) => () => new Response(text);
+/** An empty snapshot of this version, as text. */
+const ruleSet = (version: string) => JSON.stringify({ version, diseases: [], series: [] });
 const status = (code: number) => () => new Response("", { status: code });
 const offline = () => {
   throw new TypeError("Failed to fetch");
@@ -35,7 +37,7 @@ beforeEach(() => {
   requested = [];
   answers = {
     "/api/v1/ruleset/current": [current("v1")],
-    "/rules/v1.json": [snapshot("snapshot 1")],
+    "/rules/v1.json": [snapshot(ruleSet("v1"))],
   };
   vi.stubGlobal("fetch", async (url: string) => {
     requested.push(url);
@@ -67,11 +69,12 @@ async function failure(run: () => unknown) {
 }
 
 describe("a load", () => {
-  test("gives the rule set to the engine, and its version and suspensions to the caller", async () => {
+  test("gives the rule set to the engine and to the caller, who also gets its suspensions", async () => {
     const loadRuleSet = vi.fn<Runtime["loadRuleSet"]>(working.loadRuleSet);
     const engine = await engineLoader(runtime({ loadRuleSet }))();
-    expect(loadRuleSet).toHaveBeenCalledExactlyOnceWith("snapshot 1");
+    expect(loadRuleSet).toHaveBeenCalledExactlyOnceWith(ruleSet("v1"));
     expect(engine.ruleSetVersion).toBe("v1");
+    expect(engine.snapshot).toEqual({ version: "v1", diseases: [], series: [] });
     expect(engine.suspensions).toEqual(suspensions);
   });
 
@@ -96,7 +99,9 @@ describe("a load", () => {
 
   test("asks for the current version once more when the snapshot is gone", async () => {
     answers["/api/v1/ruleset/current"] = [current("v0"), current("v1")];
-    expect((await engineLoader(runtime())()).ruleSetVersion).toBe("v1");
+    const engine = await engineLoader(runtime())();
+    expect(engine.ruleSetVersion).toBe("v1");
+    expect(engine.snapshot.version).toBe("v1");
     expect(requested).toEqual([
       "/api/v1/ruleset/current",
       "/rules/v0.json",

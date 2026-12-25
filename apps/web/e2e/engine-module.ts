@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import type { Engine } from "../src/engine/engine";
 import type { EngineError } from "../src/engine/errors";
 
@@ -18,25 +18,3 @@ function asset(name: RegExp) {
 }
 export const engineModule = asset(/^engine-.*\.js$/);
 export const engineFile = asset(/^engine-.*\.wasm$/);
-
-export interface Golden {
-  file: string;
-  ruleset: string;
-  input: unknown;
-  output: unknown;
-}
-
-const testdata = new URL("../../../engine/testdata/", import.meta.url);
-
-/** Every case of engine/testdata/golden. */
-export function readGoldens() {
-  const files = readdirSync(new URL("golden", testdata)).filter((file) => file.endsWith(".json"));
-  return files.map((file): Golden => ({
-    file,
-    ...JSON.parse(readFileSync(new URL(`golden/${file}`, testdata), "utf8")),
-  }));
-}
-
-/** A snapshot of engine/testdata/rulesets, as text. */
-export const readRuleSet = (name: string) =>
-  readFileSync(new URL(`rulesets/${name}.json`, testdata), "utf8");

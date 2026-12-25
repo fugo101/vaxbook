@@ -1,0 +1,7 @@
+/**
+ * The advice for one profile, in the words of the user: what goes into the engine
+ * and what its answer says (spec F05.13). Pure functions, which read neither the
+ * clock nor the network.
+ */
+export { type AdviceGroup, type AdviceItem, groupAdvice } from "./groups";
+export { toInput } from "./input";

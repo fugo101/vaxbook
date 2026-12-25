@@ -1,5 +1,6 @@
 import { test } from "@playwright/test";
-import { type EngineModule, engineModule, readGoldens } from "./engine-module";
+import { type EngineModule, engineModule } from "./engine-module";
+import { readGoldens } from "./goldens";
 
 // Measures what SAD §5.5 records: how long the engine takes to start in a new
 // browser session, how long that blocks the page, and how long one evaluation

@@ -1,8 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
+import { toInput } from "../src/advice/input";
 import type { components } from "../src/contracts/openapi.gen";
-import type { Input } from "../src/contracts/ruleset.gen";
+import type { Input, Snapshot } from "../src/contracts/ruleset.gen";
 import type { EngineInput } from "../src/engine/engine";
 import type { EngineError } from "../src/engine/errors";
+import type { GuestDose, GuestProfile } from "../src/guest";
 import {
   type BirthDate,
   checkBirthDate,
@@ -10,13 +12,8 @@ import {
   checkDueDate,
   type DoseDate,
 } from "../src/guest/date";
-import {
-  engineFile,
-  type EngineModule,
-  engineModule,
-  readGoldens,
-  readRuleSet,
-} from "./engine-module";
+import { engineFile, type EngineModule, engineModule } from "./engine-module";
+import { asStored, readGoldens, readRuleSet } from "./goldens";
 
 // The acceptance criteria of issue #140: the engine module as the web build
 // ships it, served by the real binary under its CSP.
@@ -49,6 +46,14 @@ const load = (page: Page) =>
     );
   }, engineModule);
 
+/** What the loaded engine tells beside its results. */
+const describeEngine = (page: Page) =>
+  page.evaluate(async (path) => {
+    const module: EngineModule = await import(path);
+    const { ruleSetVersion, snapshot, suspensions } = await module.loadEngine();
+    return { ruleSetVersion, snapshot, suspensions };
+  }, engineModule);
+
 /** Evaluates an input with the loaded engine: its output, or its EngineError. */
 const evaluate = (page: Page, input: Input) =>
   page.evaluate(
@@ -75,33 +80,44 @@ async function expectWorking(page: Page) {
   expect(await evaluate(page, input)).toMatchObject({ output: { today: "2026-01-01" } });
 }
 
-test("every golden case gives exactly the golden output", async ({ page }) => {
+test("every golden case gives exactly the golden output, also from a stored profile", async ({
+  page,
+}) => {
   const cases = readGoldens();
   expect(cases.length).toBeGreaterThan(200);
 
   const outputs: Record<string, string> = {};
+  const fromStored: Record<string, string> = {};
   // One page load per rule set: a page keeps the engine it has loaded.
   for (const [ruleSet, group = []] of Object.entries(Object.groupBy(cases, (c) => c.ruleset))) {
     const snapshot = readRuleSet(ruleSet);
-    const { version }: { version: string } = JSON.parse(snapshot);
-    await serveRuleSet(page, version, snapshot);
+    const parsed: Snapshot = JSON.parse(snapshot);
+    await serveRuleSet(page, parsed.version, snapshot);
     await page.goto("/");
-    const inputs = group.map((golden) => JSON.stringify(golden.input));
+    const stored = group.map((golden) => {
+      const { profile, filled } = asStored(golden);
+      const engine = { snapshot: parsed, suspensions: filled.suspensions };
+      return toInput(profile, engine, filled.today).input;
+    });
+    const inputs = [...group.map((golden) => golden.input), ...stored];
     const results = await page.evaluate(
       async ({ path, texts }) => {
         const module: EngineModule = await import(path);
         const engine = await module.loadEngine();
         return texts.map((text) => JSON.stringify(engine.evaluate(JSON.parse(text))));
       },
-      { path: engineModule, texts: inputs },
+      { path: engineModule, texts: inputs.map((each) => JSON.stringify(each)) },
     );
-    for (const [i, { file }] of group.entries()) outputs[file] = results[i] ?? "";
+    for (const [i, { file }] of group.entries()) {
+      outputs[file] = results[i] ?? "";
+      fromStored[file] = results[group.length + i] ?? "";
+    }
     await page.unrouteAll();
   }
 
-  expect(outputs).toEqual(
-    Object.fromEntries(cases.map(({ file, output }) => [file, JSON.stringify(output)])),
-  );
+  const want = Object.fromEntries(cases.map(({ file, output }) => [file, JSON.stringify(output)]));
+  expect(outputs).toEqual(want);
+  expect(fromStored).toEqual(want);
 });
 
 // The guest forms check a birth date without the engine (SAD §6.3). The check runs
@@ -309,6 +325,61 @@ test("the engine accepts a profile with each stored pregnancy status", async ({ 
   }
 });
 
+test.describe("a stored profile", () => {
+  const today = "2026-03-01";
+  const pertussis: GuestDose = {
+    id: "0198c5a0-0000-7000-8000-00000000000a",
+    diseases: ["pertussis"],
+    date: { precision: "day", value: "2025-07-05" },
+  };
+
+  test.beforeEach(async ({ page }) => {
+    const snapshot = readRuleSet("illustrative-vn");
+    const { version }: Snapshot = JSON.parse(snapshot);
+    await serveRuleSet(page, version, snapshot);
+    await page.goto("/");
+  });
+
+  /** The results for a child with this dose, or without one, and what toInput left out. */
+  async function advise(page: Page, dose?: GuestDose) {
+    const profile: GuestProfile = {
+      id: "0198c5a0-0000-7000-8000-000000000001",
+      nickname: "Bé Na",
+      is_self: false,
+      birth: { precision: "day", value: "2025-05-03" },
+      historyStatus: "finished",
+      historyStatusAt: today,
+      doses: dose ? [dose] : [],
+      declarations: [],
+    };
+    const given = toInput(profile, await describeEngine(page), today);
+    const result = await evaluate(page, given.input);
+    return { assessments: result.output?.assessments, leftOut: given.leftOut };
+  }
+
+  test("a disease that the rule set does not have changes no result", async ({ page }) => {
+    const known = await advise(page, pertussis);
+    const none = await advise(page);
+    expect(known).toEqual({ assessments: expect.any(Array), leftOut: false });
+    expect(none).toEqual({ assessments: expect.any(Array), leftOut: false });
+    expect(known.assessments).not.toEqual(none.assessments);
+
+    const both = { ...pertussis, diseases: ["gone", "pertussis"], doseNumbers: { gone: 4 } };
+    expect(await advise(page, both)).toEqual({ ...known, leftOut: true });
+    expect(await advise(page, { ...both, diseases: ["gone"] })).toEqual({
+      ...none,
+      leftOut: true,
+    });
+  });
+
+  test("a dose with every text of its form is not refused", async ({ page }) => {
+    const texts = { place: "Trạm y tế", lot: "A1B2", note: "Sốt nhẹ" };
+    // Half of a surrogate pair, as a cut-off emoji leaves it.
+    const advice = await advise(page, { ...pertussis, ...texts, freeProduct: "Vắc xin \ud83d" });
+    expect(advice).toEqual({ assessments: expect.any(Array), leftOut: false });
+  });
+});
+
 const ofTheEngine = (path: string) => /engine|rule|\/api\//.test(path);
 
 test("the home page downloads neither the engine nor the rule set", async ({ page }) => {
@@ -404,6 +475,9 @@ test.describe("a failure gives no result, says what to do, and allows another tr
     const missed = page.waitForResponse("/rules/old.json");
     await expectWorking(page);
     expect((await missed).status()).toBe(404);
+    const { ruleSetVersion, snapshot } = await describeEngine(page);
+    expect(ruleSetVersion).not.toBe("old");
+    expect(snapshot.version).toBe(ruleSetVersion);
   });
 
   test("an input that the engine refuses", async ({ page }) => {

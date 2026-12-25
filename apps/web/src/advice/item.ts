@@ -1,0 +1,37 @@
+import type { Assessment, Reason, Snapshot } from "../contracts/ruleset.gen";
+import type { GuestProfile } from "../guest";
+
+export type Bucket = NonNullable<Assessment["bucket"]>;
+export type Block = NonNullable<Assessment["block"]>;
+
+/** One assessment, with what its lines need. */
+export interface Item {
+  assessment: Assessment;
+  /** The bucket or the block. */
+  place: Bucket | Block;
+  codes: ReadonlySet<Reason["code"]>;
+  profile: GuestProfile;
+  snapshot: Snapshot;
+  today: string;
+  /** Up to and on the due date (spec F05.7). */
+  pregnant: boolean;
+}
+
+/** The places whose items have a next dose, or are completed. */
+export const datedPlaces: readonly Item["place"][] = [
+  "overdue",
+  "due",
+  "upcoming",
+  "complete",
+  "notYetScheduled",
+];
+
+/** 15/03/2020, 03/2020 or 2020. */
+export const dateText = (date: string) => date.split("-").toReversed().join("/");
+
+/** The name of a disease or a product of the rule set. */
+export function nameOf(list: readonly { id: string; name: string }[] = [], id: string): string {
+  const found = list.find((other) => other.id === id);
+  if (!found) throw new Error(`the rule set has no ${id}`);
+  return found.name;
+}

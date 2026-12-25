@@ -1,6 +1,6 @@
 import type { Reason } from "../contracts/ruleset.gen";
 import type { GuestDose } from "../guest";
-import { dateText, datedPlaces, type Item, nameOf } from "./item";
+import { dateText, datedPlaces, dosesOf, isAssumedDue, type Item, nameOf } from "./item";
 
 /** Where a reason shows and what it says. */
 interface Row {
@@ -12,12 +12,19 @@ interface Row {
 const unclear = ["unknown"] as const;
 const either = [...unclear, ...datedPlaces];
 
+// The date of a last day belongs to a result that an unclear item does not show. A
+// birth date that is not exact says this in its own line.
+const ageLimit: Row = {
+  on: unclear,
+  text: "Bệnh này có giới hạn tuổi tiêm, có thể sắp hết — hỏi bác sĩ sớm",
+};
+
 /**
  * The table of spec F05.13. `null` is a reason that another line or the heading
  * tells already.
  */
 function rowOf(reason: Reason, item: Item): Row | null {
-  const { codes, pregnant } = item;
+  const { place, codes, pregnant } = item;
   // Then a reason can hold for only some of the possible birth dates.
   const imprecise = codes.has("BIRTH_DATE_IMPRECISE");
   // While pregnant this note replaces every date (spec F05.7).
@@ -124,7 +131,10 @@ function rowOf(reason: Reason, item: Item): Row | null {
         text: `Khuyến cáo ${imprecise ? "có thể " : ""}sắp thay đổi — hỏi bác sĩ`,
       };
     case "NOT_ENTERED":
-      return { on: unclear, text: "Chưa nhập — kiểm tra sổ tiêm" };
+      return {
+        on: unclear,
+        text: `Chưa nhập${dosesOf(item).length > 0 ? " mũi tiếp theo" : ""} — kiểm tra sổ tiêm`,
+      };
     case "DECLARED_UNKNOWN":
       return {
         on: unclear,
@@ -133,16 +143,25 @@ function rowOf(reason: Reason, item: Item): Row | null {
     case "SUSPENDED":
       return { on: unclear, text: "Tạm ngưng tính lịch — tham khảo bác sĩ" };
     case "DUE_CAPPED_BY_MAX_AGE":
+      if (place === "unknown") return imprecise ? null : ageLimit;
       if (noDate) return null;
       return { on: datedPlaces, text: `Hạn chót ${dateText(reason.params.lastDay)}` };
     case "SERIES_MAY_NOT_COMPLETE": {
+      if (place === "unknown") return imprecise ? null : ageLimit;
       const warning = "Có thể không kịp đủ phác đồ — hỏi bác sĩ sớm.";
       const lastDay = ` Mũi này chỉ còn tiêm được đến hết ngày ${dateText(reason.params.lastDay)}`;
       return { on: datedPlaces, text: noDate ? warning : warning + lastDay };
     }
     case "BOOSTER_DUE":
       // The line of the next dose tells the rest.
-      if (codes.has("COMPLETE")) return null;
+      if (codes.has("COMPLETE")) {
+        const undated = dosesOf(item).some(({ date }) => date.precision === "unknown");
+        if (!isAssumedDue(item) || !undated) return null;
+        return {
+          on: datedPlaces,
+          text: "Có mũi tiêm không nhớ ngày nên tạm tính như đã đến hạn — nhập ngày tiêm nếu biết, hoặc hỏi bác sĩ",
+        };
+      }
       return {
         on: datedPlaces,
         text: "Chưa rõ lịch sử tiêm nên tạm tính như đã tiêm đủ các mũi cơ bản — kiểm tra sổ tiêm, hoặc hỏi bác sĩ có cần tiêm từ đầu không",
@@ -174,7 +193,7 @@ function rowOf(reason: Reason, item: Item): Row | null {
     case "PRODUCT_NOT_IN_CATALOG":
       return {
         on: datedPlaces,
-        text: "Chưa đối chiếu được tên vaccine đã nhập với danh mục — xác nhận với bác sĩ đã đủ mũi",
+        text: "Chưa đối chiếu được tên vaccine đã nhập với danh mục — hỏi bác sĩ đã đủ mũi chưa",
       };
     case "PRE_PREGNANCY":
       return {
@@ -248,10 +267,10 @@ const doseDate = ({ date: { precision, value } }: GuestDose) =>
     : `${datePrefix[precision]} ${dateText(value)}`;
 
 /** The dose of a reason, by its date: on a card about a disease "mũi này" names none. */
-function doseText(id: string, { assessment: { disease }, profile }: Item): string {
-  const doses = profile.doses.filter(({ diseases }) => diseases.includes(disease));
+function doseText(id: string, item: Item): string {
+  const doses = dosesOf(item);
   const dose = doses.find((other) => other.id === id);
-  if (!dose) throw new Error(`the profile has no dose ${id} for ${disease}`);
+  if (!dose) throw new Error(`the profile has no dose ${id} for ${item.assessment.disease}`);
   const when = doseDate(dose);
   const sameDate = doses.some((other) => other !== dose && doseDate(other) === when);
   return `Mũi tiêm ${when}${sameDate && dose.freeProduct ? ` (${dose.freeProduct})` : ""}`;

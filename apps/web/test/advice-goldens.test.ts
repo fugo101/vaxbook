@@ -157,7 +157,11 @@ describe("the item that a golden gives", () => {
   test("a booster after a dose with no remembered date has no due date", () => {
     expect(itemOf("booster-treat-as-due-level-4", "tetanus")).toEqual({
       heading: "Đến hạn",
-      lines: ["Mũi nhắc lại", estimated],
+      lines: [
+        "Mũi nhắc lại",
+        "Có mũi tiêm không nhớ ngày nên tạm tính như đã đến hạn — nhập ngày tiêm nếu biết, hoặc hỏi bác sĩ",
+        estimated,
+      ],
     });
   });
 

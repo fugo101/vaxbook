@@ -1,6 +1,15 @@
 import type { Assessment, NextDose, Output, Snapshot } from "../contracts/ruleset.gen";
 import type { GuestProfile } from "../guest";
-import { type Block, type Bucket, dateText, datedPlaces, type Item, nameOf } from "./item";
+import {
+  type Block,
+  type Bucket,
+  dateText,
+  datedPlaces,
+  dosesOf,
+  isAssumedDue,
+  type Item,
+  nameOf,
+} from "./item";
 import { reasonLines } from "./reasons";
 
 /** What the advice says about one disease. */
@@ -46,7 +55,7 @@ const places = [
 
 /** The line of the next dose and that of its date (spec F05.4, F05.4a, F05.7, F05.12). */
 function nextDoseLines({ number, earliest, due }: NextDose, item: Item): string[] {
-  const { assessment, place, codes, today, pregnant } = item;
+  const { place, codes, today, pregnant } = item;
   const booster = codes.has("BOOSTER_DUE");
   const month = dateText(due.slice(0, 7));
   if (pregnant && codes.has("POSTPARTUM_ASK_DOCTOR")) {
@@ -65,22 +74,27 @@ function nextDoseLines({ number, earliest, due }: NextDose, item: Item): string[
     if (today < earliest) return [`Chưa tới tuổi tiêm — dự kiến ${month}`];
     return [`Theo lịch khuyến cáo — dự kiến ${month}${pregnant ? "" : ", hiện đã có thể tiêm"}`];
   }
-  // The engine gives today when it knows no date for a booster (spec F05.12).
-  const noDate = booster && assessment.estimated && earliest === today && due === today;
   return [
     booster ? "Mũi nhắc lại" : `Mũi ${number}`,
-    ...(noDate ? [] : [`Ngày đến hạn: ${dateText(due)}`]),
+    ...(isAssumedDue(item) ? [] : [`Ngày đến hạn: ${dateText(due)}`]),
   ];
 }
 
 function linesOf(item: Item): string[] {
   const { assessment, place, codes, snapshot, pregnant } = item;
   const { nextDose, products, estimated } = assessment;
-  const lines = nextDose && datedPlaces.includes(place) ? nextDoseLines(nextDose, item) : [];
+  const dated = nextDose && datedPlaces.includes(place);
+  const lines = dated ? nextDoseLines(nextDose, item) : [];
   if (products) {
     lines.push(`Vaccine: ${products.map((id) => nameOf(snapshot.products, id)).join(", ")}`);
   } else if (pregnant && ["overdue", "due", "upcoming"].includes(place)) {
     lines.push("Đang mang thai — hỏi bác sĩ vaccine này có dùng được không");
+  }
+  // A typed name counts as no product, so a series that it completes goes on (spec F05.3).
+  if (dated && codes.has("SAFEST_SERIES") && dosesOf(item).some((dose) => dose.freeProduct)) {
+    lines.push(
+      "Chưa đối chiếu được tên vaccine đã nhập với danh mục — hỏi bác sĩ có cần thêm mũi này không",
+    );
   }
   lines.push(...reasonLines(item));
   if (estimated && !codes.has("SUSPENDED")) lines.push("⚠️ dựa trên thông tin ước lượng");

@@ -231,7 +231,7 @@ describe("each reason code", () => {
     NOT_ENTERED: [
       unknown,
       { code: "NOT_ENTERED", params: { variant: "everVaccinated" } },
-      ["Chưa nhập — kiểm tra sổ tiêm"],
+      ["Chưa nhập mũi tiếp theo — kiểm tra sổ tiêm"],
     ],
     FORGOT_CHILDHOOD: [unknown, { code: "FORGOT_CHILDHOOD" }, []],
     DECLARED_UNKNOWN: [
@@ -299,7 +299,7 @@ describe("each reason code", () => {
     PRODUCT_NOT_IN_CATALOG: [
       { bucket: "complete" },
       { code: "PRODUCT_NOT_IN_CATALOG", params: { doses: ["d1"] } },
-      ["Chưa đối chiếu được tên vaccine đã nhập với danh mục — xác nhận với bác sĩ đã đủ mũi"],
+      ["Chưa đối chiếu được tên vaccine đã nhập với danh mục — hỏi bác sĩ đã đủ mũi chưa"],
     ],
     PRE_PREGNANCY: [
       upcoming,
@@ -368,22 +368,90 @@ describe("each reason code", () => {
   });
 
   test("is told only where it belongs", () => {
-    const blocking = [cases.INVALID_DATE[1], cases.NOT_ENTERED[1], cases.CATCH_UP_ASK_DOCTOR[1]];
-    const dated = [capped, booster, cases.ALTERNATIVE_PLANS[1], cases.PRODUCT_NOT_IN_CATALOG[1]];
-    const both = [cases.IMPLIED_EARLIER_DOSES[1], cases.SWITCHED_PRODUCT[1]];
-    expect(linesOf(upcoming, blocking)).toEqual(upcomingLines);
-    expect(linesOf(unknown, [...dated, cases.NOT_ENTERED[1]])).toEqual([
-      "Chưa nhập — kiểm tra sổ tiêm",
+    const dated = ["overdue", "due", "upcoming", "complete", "notYetScheduled"];
+    const either = ["unknown", ...dated];
+    const others = ["outOfAge", "infoOnly", "acknowledged", "pregnancyDeferred", "inPregnancy"];
+    const places: { [C in Reason["code"]]: string[] } = {
+      BIRTH_DATE_IMPRECISE: ["unknown"],
+      NO_BIRTH_DATE: ["unknown"],
+      INVALID_DATE: ["unknown"],
+      OUT_OF_RANGE: ["unknown"],
+      UNEXPECTED_VALUE: ["unknown"],
+      DATE_IN_FUTURE: ["unknown"],
+      DATE_BEFORE_BIRTH: ["unknown"],
+      UNKNOWN_PRODUCT: ["unknown"],
+      OVERLAPPING_ESTIMATED_DATES: ["unknown"],
+      NUMBERING_CONFLICT: ["unknown"],
+      DOSE_INVALID: ["unknown"],
+      DOSE_AFTER_MAX_AGE: ["unknown"],
+      DOSE_POSSIBLY_INVALID: ["unknown"],
+      DOSE_POSSIBLY_EXTRA: ["unknown"],
+      PREVIOUS_DOSE_DATE_UNKNOWN: ["unknown"],
+      CHECK_PRODUCT_NAME: ["unknown"],
+      MIXED_PRODUCTS: ["unknown"],
+      OUT_OF_AGE_UNCERTAIN: ["unknown"],
+      NO_SERIES_IN_EFFECT: ["unknown"],
+      CATCH_UP_ASK_DOCTOR: ["unknown"],
+      RULE_CHANGE_PENDING: ["unknown"],
+      NOT_ENTERED: ["unknown"],
+      FORGOT_CHILDHOOD: [],
+      DECLARED_UNKNOWN: ["unknown"],
+      SUSPENDED: ["unknown"],
+      DUE_CAPPED_BY_MAX_AGE: either,
+      SERIES_MAY_NOT_COMPLETE: either,
+      BOOSTER_DUE: dated,
+      ALTERNATIVE_PLANS: dated,
+      SAFEST_SERIES: dated,
+      AGE_AT_START_UNCERTAIN: dated,
+      INTERVAL_UNVERIFIABLE: dated,
+      PRODUCT_NOT_IN_CATALOG: dated,
+      PRE_PREGNANCY: dated,
+      POSTPARTUM_ASK_DOCTOR: dated,
+      IMPLIED_EARLIER_DOSES: either,
+      SWITCHED_PRODUCT: either,
+      LIVE_VACCINE_BEFORE_PREGNANCY: [...either, ...others],
+      IN_PREGNANCY: ["infoOnly"],
+      DECLARED_IMMUNE: ["acknowledged"],
+      DECLARED_DOCTOR_ADVISED_AGAINST: ["acknowledged"],
+      DECLARED_POSTPONED_UNTIL: ["acknowledged"],
+      DECLARED_DECLINED: ["acknowledged"],
+      COMPLETE: [],
+      ON_TRACK: [],
+      OUT_OF_AGE: [],
+      INFO_ONLY: [],
+      PREGNANCY_DEFERRED: [],
+      FIRST_DOSE_DATE_ASSUMED: [],
+    };
+    const results: Record<string, Result> = {
+      unknown,
+      overdue: { bucket: "overdue", nextDose: next },
+      due: { bucket: "due", nextDose: next },
+      upcoming,
+      complete: { bucket: "complete", nextDose: next },
+      notYetScheduled: { block: "notYetScheduled", nextDose: next },
+      outOfAge: { block: "outOfAge" },
+      infoOnly: { block: "infoOnly" },
+      acknowledged: { block: "acknowledged" },
+      pregnancyDeferred: { block: "pregnancyDeferred" },
+      inPregnancy: { block: "inPregnancy" },
+    };
+    const told = Object.entries(cases).map(([code, [, reason]]) => [
+      code,
+      Object.entries(results)
+        // The first line is that of the next dose, which a booster changes.
+        .filter(([, result]) => linesOf(result, [reason]).length > linesOf(result, []).length)
+        .map(([place]) => place),
     ]);
-    for (const block of ["outOfAge", "infoOnly", "acknowledged", "pregnancyDeferred"] as const) {
-      expect(linesOf({ block }, [...blocking, ...dated, ...both])).toEqual([]);
-    }
-    expect(linesOf({ block: "inPregnancy" }, [cases.IN_PREGNANCY[1]])).toEqual([]);
+    expect(Object.fromEntries(told)).toEqual(places);
   });
 
-  test("shows no next dose and no last day on an unclear item or in the other blocks", () => {
+  test("keeps what a user declared on a disease that is also suspended", () => {
+    const reasons = [cases.DECLARED_POSTPONED_UNTIL[1], cases.SUSPENDED[1]];
+    expect(linesOf({ block: "acknowledged" }, reasons)).toEqual(["Hoãn đến 01/03/2027"]);
+  });
+
+  test("shows no next dose and no last day in the blocks that have no dates", () => {
     const places: Result[] = [
-      unknown,
       { block: "outOfAge" },
       { block: "infoOnly" },
       { block: "acknowledged" },
@@ -395,6 +463,70 @@ describe("each reason code", () => {
         linesOf({ ...place, nextDose: next }, [capped, cases.SERIES_MAY_NOT_COMPLETE[1]]),
       ).toEqual([]);
     }
+  });
+});
+
+describe("an unclear item with a last day", () => {
+  const ageLimit = "Bệnh này có giới hạn tuổi tiêm, có thể sắp hết — hỏi bác sĩ sớm";
+  const mayNotComplete: Reason = {
+    code: "SERIES_MAY_NOT_COMPLETE",
+    params: { lastDay: "2027-01-08" },
+  };
+
+  test.each([capped, mayNotComplete])("tells the limit and no date: $code", (reason) => {
+    const lines = linesOf({ ...unknown, nextDose: next }, [reason, { code: "NOT_ENTERED" }]);
+    expect(lines).toEqual([ageLimit, "Chưa nhập mũi tiếp theo — kiểm tra sổ tiêm"]);
+  });
+
+  test("tells it once: not beside the birth date, nor when suspended", () => {
+    expect(linesOf(unknown, [birthDateImprecise, capped])).toEqual([
+      "Nhập tháng sinh để gợi ý chính xác hơn — bệnh này có giới hạn tuổi tiêm, có thể sắp hết hoặc đã quá",
+    ]);
+    expect(linesOf(unknown, [mayNotComplete, { code: "SUSPENDED" }])).toEqual([suspendedLine]);
+  });
+});
+
+test("a disease without a recorded dose is not entered at all", () => {
+  const other: GuestDose = {
+    id: "x",
+    diseases: ["hpv"],
+    date: { precision: "day", value: "2020-03-15" },
+  };
+  expect(
+    linesOf(unknown, [{ code: "NOT_ENTERED" }], { profile: { ...profile, doses: [other] } }),
+  ).toEqual(["Chưa nhập — kiểm tra sổ tiêm"]);
+});
+
+/** A profile whose one dose is for these diseases and has a typed vaccine name. */
+const typed = (diseases: [string]): Given => ({
+  profile: {
+    ...profile,
+    doses: [{ id: "x", diseases, date: { precision: "unknown" }, freeProduct: "Rotarix" }],
+  },
+});
+describe("a next dose on compared schedules", () => {
+  const compared: Reason = {
+    code: "SAFEST_SERIES",
+    params: { candidates: [seriesOf("a"), seriesOf("a")] },
+  };
+  const explanation =
+    "Mỗi loại vaccine có thể có lịch riêng. VaxBook tính theo hướng an toàn nhất: nhiều mũi nhất, khoảng cách dài nhất.";
+  const unmatched =
+    "Chưa đối chiếu được tên vaccine đã nhập với danh mục — hỏi bác sĩ có cần thêm mũi này không";
+  test("may not be needed when the name of a dose was typed", () => {
+    expect(linesOf(upcoming, [compared], typed(["measles"]))).toEqual([
+      ...upcomingLines,
+      unmatched,
+      explanation,
+    ]);
+  });
+
+  test("is told as it is otherwise", () => {
+    expect(linesOf(upcoming, [compared])).toEqual([...upcomingLines, explanation]);
+    expect(linesOf(upcoming, [compared], typed(["hpv"]))).toEqual([...upcomingLines, explanation]);
+    expect(linesOf(upcoming, [], typed(["measles"]))).toEqual(upcomingLines);
+    expect(linesOf({ bucket: "complete" }, [compared], typed(["measles"]))).toEqual([explanation]);
+    expect(linesOf(unknown, [compared], typed(["measles"]))).toEqual([]);
   });
 });
 
@@ -557,7 +689,9 @@ describe("the groups", () => {
   });
 
   test("a forgotten childhood is in a group inside the unclear one", () => {
-    const group = groupOf(unknown, [{ code: "FORGOT_CHILDHOOD" }]);
+    const forgotten: Reason = { code: "FORGOT_CHILDHOOD" };
+    expect(groupOf({ block: "acknowledged" }, [forgotten]).askDoctor).toBeUndefined();
+    const group = groupOf(unknown, [forgotten]);
     expect(group).toEqual({
       emoji: "⚪",
       heading: "Chưa rõ",
@@ -575,6 +709,10 @@ describe("the groups", () => {
     expect(() => groupOf({}, [complete])).toThrow("measles");
     const none = { ruleSetVersion: "v1", today, assessments: [] };
     expect(() => groupAdvice(none, profile, snapshot)).toThrow("measles");
+    const one = { ...none, assessments: [{ disease: "measles", ...unknown }] };
+    const [measles] = snapshot.diseases;
+    const two: Snapshot = { ...snapshot, diseases: [measles, { id: "hpv", name: "HPV" }] };
+    expect(() => groupAdvice(one, profile, two)).toThrow("hpv");
   });
 
   test.each(["pregnancyDeferred", "acknowledged", "outOfAge", "infoOnly"] as const)(
@@ -598,7 +736,18 @@ describe("a booster", () => {
   test("has no due date when the engine only knows that it is due", () => {
     const due: Result = { bucket: "due", nextDose: noDate, estimated: true };
     expect(linesOf(due, [booster])).toEqual(["Mũi nhắc lại", assumed, estimated]);
-    expect(linesOf(due, [complete, booster])).toEqual(["Mũi nhắc lại", estimated]);
+    expect(linesOf(due, [complete, booster])).toEqual([
+      "Mũi nhắc lại",
+      "Có mũi tiêm không nhớ ngày nên tạm tính như đã đến hạn — nhập ngày tiêm nếu biết, hoặc hỏi bác sĩ",
+      estimated,
+    ]);
+    const dated = { ...profile, doses: profile.doses.slice(0, 3) };
+    expect(linesOf(due, [complete, booster], { profile: dated })).toEqual([
+      "Mũi nhắc lại",
+      estimated,
+    ]);
+    // Any other dose that is estimated and due today has its date.
+    expect(linesOf(due, [])).toEqual(["Mũi 4", "Ngày đến hạn: 25/12/2026", estimated]);
   });
 
   test("has its due date otherwise, also today", () => {

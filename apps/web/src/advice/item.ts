@@ -26,6 +26,20 @@ export const datedPlaces: readonly Item["place"][] = [
   "notYetScheduled",
 ];
 
+/** The stored doses of the disease. */
+export const dosesOf = ({ assessment: { disease }, profile }: Item) =>
+  profile.doses.filter(({ diseases }) => diseases.includes(disease));
+
+/**
+ * Whether the due date of a booster stands for a date that nobody knows: the
+ * engine then gives today, which moves every day (spec F05.12).
+ */
+export const isAssumedDue = ({ assessment: { nextDose, estimated }, codes, today }: Item) =>
+  codes.has("BOOSTER_DUE") &&
+  estimated === true &&
+  nextDose?.earliest === today &&
+  nextDose.due === today;
+
 /** 15/03/2020, 03/2020 or 2020. */
 export const dateText = (date: string) => date.split("-").toReversed().join("/");
 

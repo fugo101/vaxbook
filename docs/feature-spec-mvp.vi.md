@@ -273,7 +273,7 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 
 Ngày của một mũi tiêm được chọn và gõ như ngày sinh (F03.1): "Đủ ngày, tháng, năm" (mức 1, được chọn sẵn), "Chỉ tháng và năm" (mức 2), "Chỉ năm" (mức 3) hoặc "Không nhớ ngày, nhưng chắc chắn đã tiêm" (mức 4). Mức 5 không phải ngày của một mũi tiêm mà là một khai báo theo bệnh, nên biểu mẫu mũi tiêm không có; mức này có khi làm khai báo (F04.6).
 
-Một gợi ý gắn nhãn **"⚠️ dựa trên thông tin ước lượng"** đúng khi bộ máy đánh dấu `estimated`: gợi ý dựa trên ngày sinh không đầy đủ hoặc không nhập, trên một mũi mức 2–4 hay mũi ngầm định của bệnh, hoặc trên sản phẩm ngoài danh mục, hoặc là mũi nhắc lại được coi là đến hạn vì mũi cuối không rõ (F05.12). Khai báo mức 5 không thêm nhãn: nó cho một mục ⚪ tự nói điều đó. Mục đang tạm ngưng không hiện nhãn (F05.13).
+Một gợi ý gắn nhãn **"⚠️ dựa trên thông tin ước lượng"** đúng khi bộ máy đánh dấu `estimated`: gợi ý dựa trên ngày sinh không đầy đủ hoặc không nhập, trên một mũi mức 2–4 hay mũi ngầm định của bệnh, hoặc trên một phác đồ được tính là đã đủ dù có mũi ghi tên vaccine ngoài danh mục (`PRODUCT_NOT_IN_CATALOG`), hoặc là mũi nhắc lại được coi là đến hạn vì mũi cuối không rõ (F05.12). Khai báo mức 5 không thêm nhãn: nó cho một mục ⚪ tự nói điều đó. Mục đang tạm ngưng không hiện nhãn (F05.13).
 
 Quy ước ngày ước lượng:
 - Mũi mức 2–3 có khoảng ngày **[đầu kỳ, min(cuối kỳ, hôm nay)]**. Khoảng đã giới hạn tới hôm nay này được dùng chung cho việc xếp thứ tự, kiểm tra mũi hợp lệ (F05.10) và tính mũi kế tiếp.
@@ -361,7 +361,7 @@ Tuổi (từ ngày sinh với độ chính xác tương ứng), giới tính, l�
 - **Tuổi tối đa không thống nhất**: nếu các ứng viên có tuổi tối đa khác nhau và cho kết luận khác nhau → ⚪ Chưa rõ, không báo quá tuổi (P1). Lý do tuỳ theo sản phẩm của các mũi:
   - có mũi không rõ sản phẩm (kể cả sản phẩm trong danh mục không liệt kê bệnh đó) → `CHECK_PRODUCT_NAME` "Kiểm tra tên vaccine trong sổ tiêm";
   - mọi mũi đều có tên sản phẩm (trong danh mục, đã ngừng, hoặc tên tự do) → `MIXED_PRODUCTS` "Chưa rõ áp dụng lịch của loại vaccine nào cho các mũi đã tiêm — hỏi bác sĩ". Chỉ một sản phẩm đã ngừng hoặc một tên tự do cũng đủ, nên câu chữ không nói là đã dùng nhiều loại.
-- **Sản phẩm ngoài danh mục**: khi phác đồ đã đủ theo phác đồ an toàn nhất trên các sản phẩm trong danh mục → ✅ kèm nhãn ước lượng và "Chưa đối chiếu được tên vaccine đã nhập với danh mục — xác nhận với bác sĩ đã đủ mũi" (lý do `PRODUCT_NOT_IN_CATALOG`).
+- **Sản phẩm ngoài danh mục**: khi phác đồ đã đủ theo phác đồ an toàn nhất trên các sản phẩm trong danh mục → ✅ kèm nhãn ước lượng và "Chưa đối chiếu được tên vaccine đã nhập với danh mục — hỏi bác sĩ đã đủ mũi chưa" (lý do `PRODUCT_NOT_IN_CATALOG`).
 - **Thứ tự gộp** các ngày: (1) trong từng phác đồ ứng viên, gộp các phương án thay thế (F05.4); (2) giữa các phác đồ ứng viên, ngày sớm nhất được phép, ngày đến hạn và ngày quá hạn mỗi ngày lấy giá trị **muộn nhất**, và giữa các phiên bản quy tắc sau, ngày sớm nhất được phép theo F05.1; (3) sau đó áp dụng giới hạn tuổi tối đa (F05.4b). Ghi chú "Có nhiều lịch tiêm cho mũi này — hỏi bác sĩ" (`ALTERNATIVE_PLANS`) được đưa ra một lần cho mỗi phác đồ ứng viên ở số thứ tự mũi kế tiếp còn từ hai phương án thay thế trở lên (F05.4b); với hồ sơ đang mang thai, không đưa ra cho phác đồ có sản phẩm là vaccine sống (F05.7).
 - Phần giải thích phác đồ an toàn nhất ghi "Mỗi loại vaccine có thể có lịch riêng. VaxBook tính theo hướng an toàn nhất: nhiều mũi nhất, khoảng cách dài nhất. Đã so các lịch: A, B, lịch chung". A và B là sản phẩm của các phác đồ ứng viên, phác đồ không gắn sản phẩm là "lịch chung". Mỗi tên chỉ hiện một lần; khi có ít hơn hai tên khác nhau thì bỏ câu cuối.
 
@@ -543,13 +543,14 @@ Bộ máy trả về nhóm hoặc khối, các ngày, sản phẩm và mã lý d
 | "Chưa tới lịch tiêm", đang mang thai, có `POSTPARTUM_ASK_DOCTOR` | "Sau sinh — hỏi bác sĩ", và không có ngày |
 | `products` | "Vaccine: A, B", đúng các sản phẩm bộ máy liệt kê |
 | 🔴 🟠 🟡 không có `products`, đang mang thai | "Đang mang thai — hỏi bác sĩ vaccine này có dùng được không" |
+| có mũi kế tiếp kèm `SAFEST_SERIES`, và bệnh có mũi ghi tên vaccine gõ tay | "Chưa đối chiếu được tên vaccine đã nhập với danh mục — hỏi bác sĩ có cần thêm mũi này không": tên gõ tay được tính như không rõ sản phẩm, nên phác đồ mà nó đã làm đủ vẫn có thể còn mũi tiếp |
 | `estimated` (F04.2) | "⚠️ dựa trên thông tin ước lượng", trừ bệnh đang tạm ngưng |
 
 **Mã lý do.**
 
 - **Nơi hiện** của một lý do: "⚪" chỉ trên mục chưa rõ; "có ngày" là trên 🔴 🟠 🟡 ✅ và "Chưa tới lịch tiêm"; "cả hai" là trên mục ⚪ và mục có ngày.
 - **{mũi}** là mũi đã lưu mà lý do nêu: "Mũi tiêm ngày 15/03/2020", "Mũi tiêm tháng 03/2020", "Mũi tiêm năm 2020" hoặc "Mũi tiêm không nhớ ngày". Khi hai mũi của bệnh có cùng ngày, tên vaccine đã gõ được ghi thêm trong ngoặc, nếu có. Lý do về một mũi bắt đầu bằng mũi đó, vì "mũi này" không có nghĩa trên một mục nói về một bệnh.
-- Mục ⚪ hiện mọi lý do của nó, theo thứ tự của bộ máy, câu chữ giống nhau chỉ một lần: không quy tắc nào nói lý do nào là chính.
+- Mục ⚪ hiện mọi lý do mà bảng cho hiện trên nó, theo thứ tự của bộ máy, câu chữ giống nhau chỉ một lần: không quy tắc nào nói lý do nào là chính.
 - Bệnh đang tạm ngưng chỉ hiện việc tạm ngưng, và `LIVE_VACCINE_BEFORE_PREGNANCY` khi có.
 
 | Mã | Nơi hiện | Tham số dùng | Câu chữ |
@@ -575,18 +576,18 @@ Bộ máy trả về nhóm hoặc khối, các ngày, sản phẩm và mã lý d
 | `NO_SERIES_IN_EFFECT` | ⚪ | không | "VaxBook hiện không có lịch tiêm cho bệnh này" |
 | `CATCH_UP_ASK_DOCTOR` | ⚪ | không | "Lịch tiêm bù — hỏi bác sĩ". Khi có `BIRTH_DATE_IMPRECISE`: "Có thể cần lịch tiêm bù — hỏi bác sĩ" |
 | `RULE_CHANGE_PENDING` | ⚪ | không | "Khuyến cáo sắp thay đổi — hỏi bác sĩ". Khi có `BIRTH_DATE_IMPRECISE`: "Khuyến cáo có thể sắp thay đổi — hỏi bác sĩ" |
-| `NOT_ENTERED` | ⚪ | không | "Chưa nhập — kiểm tra sổ tiêm", cả khi có `variant: everVaccinated`: câu hỏi của F03.6 đi cùng các nút nhanh |
+| `NOT_ENTERED` | ⚪ | không | "Chưa nhập — kiểm tra sổ tiêm", hoặc khi bệnh đã có mũi được ghi: "Chưa nhập mũi tiếp theo — kiểm tra sổ tiêm"; cả khi có `variant: everVaccinated`: câu hỏi của F03.6 đi cùng các nút nhanh |
 | `FORGOT_CHILDHOOD` | ⚪ | không | không có dòng: tiêu đề nhóm của nó đã nói |
 | `DECLARED_UNKNOWN` | ⚪ | không | "Chưa rõ đã tiêm hay chưa — bác sĩ có thể chỉ định xét nghiệm kháng thể hoặc tiêm bù" |
 | `SUSPENDED` | ⚪ | không | "Tạm ngưng tính lịch — tham khảo bác sĩ" |
-| `DUE_CAPPED_BY_MAX_AGE` | có ngày | `lastDay` | "Hạn chót 23/07/2026" |
-| `SERIES_MAY_NOT_COMPLETE` | có ngày | `lastDay` | "Có thể không kịp đủ phác đồ — hỏi bác sĩ sớm. Mũi này chỉ còn tiêm được đến hết ngày 12/08/2026". Không gọi là "Hạn chót": đó là ngày cuối còn đủ thời gian hoàn thành phác đồ. Khi đang mang thai và có `POSTPARTUM_ASK_DOCTOR`, chỉ còn câu đầu, "Có thể không kịp đủ phác đồ — hỏi bác sĩ sớm.", vì câu sau mang một ngày |
-| `BOOSTER_DUE` | có ngày | không | là một phần của dòng mũi tiêm ở trên. Khi không có `COMPLETE` còn thêm: "Chưa rõ lịch sử tiêm nên tạm tính như đã tiêm đủ các mũi cơ bản — kiểm tra sổ tiêm, hoặc hỏi bác sĩ có cần tiêm từ đầu không" |
+| `DUE_CAPPED_BY_MAX_AGE` | cả hai | `lastDay` | "Hạn chót 23/07/2026". Trên mục ⚪ không có `BIRTH_DATE_IMPRECISE` thì không có ngày: "Bệnh này có giới hạn tuổi tiêm, có thể sắp hết — hỏi bác sĩ sớm" |
+| `SERIES_MAY_NOT_COMPLETE` | cả hai | `lastDay` | Trên mục ⚪ như dòng trên. Còn lại: "Có thể không kịp đủ phác đồ — hỏi bác sĩ sớm. Mũi này chỉ còn tiêm được đến hết ngày 12/08/2026". Không gọi là "Hạn chót": đó là ngày cuối còn đủ thời gian hoàn thành phác đồ. Khi đang mang thai và có `POSTPARTUM_ASK_DOCTOR`, chỉ còn câu đầu, "Có thể không kịp đủ phác đồ — hỏi bác sĩ sớm.", vì câu sau mang một ngày |
+| `BOOSTER_DUE` | có ngày | không | là một phần của dòng mũi tiêm ở trên. Khi không có `COMPLETE` còn thêm: "Chưa rõ lịch sử tiêm nên tạm tính như đã tiêm đủ các mũi cơ bản — kiểm tra sổ tiêm, hoặc hỏi bác sĩ có cần tiêm từ đầu không". Khi có `COMPLETE`, không hiện ngày đến hạn (ở trên) và có mũi không nhớ ngày: "Có mũi tiêm không nhớ ngày nên tạm tính như đã đến hạn — nhập ngày tiêm nếu biết, hoặc hỏi bác sĩ" |
 | `ALTERNATIVE_PLANS` | có ngày | không | "Có nhiều lịch tiêm cho mũi này — hỏi bác sĩ" |
 | `SAFEST_SERIES` | có ngày | `candidates` | "Mỗi loại vaccine có thể có lịch riêng. VaxBook tính theo hướng an toàn nhất: nhiều mũi nhất, khoảng cách dài nhất. Đã so các lịch: A, B, lịch chung". Phác đồ không gắn sản phẩm là "lịch chung". Khi có ít hơn hai tên khác nhau thì bỏ câu cuối (F05.3) |
 | `AGE_AT_START_UNCERTAIN` | có ngày | không | "Chưa chắc phác đồ nào đúng với tuổi lúc tiêm mũi đầu — hỏi bác sĩ" |
 | `INTERVAL_UNVERIFIABLE` | có ngày | `dose` | "{mũi}: không kiểm tra được khoảng cách — đối chiếu sổ tiêm" |
-| `PRODUCT_NOT_IN_CATALOG` | có ngày | không | "Chưa đối chiếu được tên vaccine đã nhập với danh mục — xác nhận với bác sĩ đã đủ mũi". Khách gõ mọi tên, nên không biết được là "ngoài danh mục" |
+| `PRODUCT_NOT_IN_CATALOG` | có ngày | không | "Chưa đối chiếu được tên vaccine đã nhập với danh mục — hỏi bác sĩ đã đủ mũi chưa". Khách gõ mọi tên, nên không biết được là "ngoài danh mục" |
 | `PRE_PREGNANCY` | có ngày | không | "Nên tiêm xong ít nhất 3 tháng trước khi mang thai". Số và đơn vị ("ngày", "tuần", "tháng" hoặc "năm") là `leadTime` của quy tắc `prePregnancy` đang hiệu lực hôm nay của bệnh |
 | `POSTPARTUM_ASK_DOCTOR` | có ngày | không | đang mang thai: thay cho mọi ngày, xem ở trên. Sau ngày dự sinh: "Sau sinh — hỏi bác sĩ", bên cạnh các ngày |
 | `IMPLIED_EARLIER_DOSES` | cả hai | `numbers` | "Tính như đã tiêm mũi 1, 2 dù chưa có trong lịch sử — kiểm tra lại số thứ tự mũi" |
@@ -679,7 +680,7 @@ Bộ máy trả về nhóm hoặc khối, các ngày, sản phẩm và mã lý d
 - **F11.1** Chỉ admin (chủ dự án) truy cập. Trang admin chỉ quản lý danh mục, quy tắc và hàng chờ báo lỗi; **không có** màn hình xem, tìm hay sửa tài khoản, hồ sơ, lịch sử tiêm của user (chỉ có số đếm tổng hợp).
 - **F11.2** Quản lý: bệnh, sản phẩm, quan hệ sản phẩm–bệnh, phác đồ, quy tắc (mọi loại ở F05.2), nhãn TCMR (theo sản phẩm × nhóm đối tượng, kèm ngày hiệu lực và ghi chú phạm vi), nguồn trích dẫn, link nơi cung cấp.
 - **F11.3 Changeset**: mọi thay đổi dữ liệu y khoa / danh mục đi qua **changeset** (gói thêm / sửa / xoá). Xoá là **xoá mềm**.
-  - Xoá mềm hoặc rollback **không xoá** thực thể đang được mũi tiêm của user tham chiếu: mũi tiêm vẫn hiện tên sản phẩm kèm "Không còn trong danh mục", được tính như không rõ sản phẩm (F05.3), và sản phẩm đó không còn để chọn cho mũi mới. Mũi như vậy không được tính là sản phẩm ngoài danh mục (không có ghi chú "Chưa đối chiếu được tên vaccine đã nhập với danh mục — xác nhận với bác sĩ đã đủ mũi", F05.3).
+  - Xoá mềm hoặc rollback **không xoá** thực thể đang được mũi tiêm của user tham chiếu: mũi tiêm vẫn hiện tên sản phẩm kèm "Không còn trong danh mục", được tính như không rõ sản phẩm (F05.3), và sản phẩm đó không còn để chọn cho mũi mới. Mũi như vậy không được tính là sản phẩm ngoài danh mục (không có ghi chú "Chưa đối chiếu được tên vaccine đã nhập với danh mục — hỏi bác sĩ đã đủ mũi chưa", F05.3).
 - **F11.3a Vòng đời changeset**: Nháp → Chờ duyệt → Đã duyệt → Đã xuất bản; cùng hai trạng thái Từ chối và Lỗi thời.
   - MCP chỉ sửa changeset ở trạng thái **Nháp**. Gửi duyệt thì khoá thành một **bản sửa có số hiệu**; mọi sửa đổi sau đó tạo bản sửa mới, đưa về Nháp và làm kết quả rà soát + kiểm thử cũ hết hiệu lực.
   - Admin duyệt đúng một số bản sửa.

@@ -349,6 +349,33 @@ test("a double tap on the link or on save changes nothing beyond the one save", 
   ]);
 });
 
+test("a double tap on save does not open the dialog that deletes everything", async ({ page }) => {
+  await openWith(page);
+  // High enough to show the end of the list on every device.
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 320, height: 1200 });
+  // The list as it is after a save, with its status line.
+  await save(page);
+  await expectArrival(page, list, saved);
+  const opener = await button(page, "Xoá toàn bộ dữ liệu trên thiết bị này").boundingBox();
+  if (!opener) throw new Error("the button has no box");
+  await openEdit(page);
+  await openForm(page);
+  await radio(page, planning).check();
+  // "Lưu" where that button comes, as it does on a desktop screen with one profile.
+  await button(page, "Lưu").evaluate((element: HTMLElement, { x, y }) => {
+    Object.assign(element.style, { position: "fixed", left: `${x}px`, top: `${y}px` });
+  }, opener);
+  const [x, y] = [opener.x + 10, opener.y + 10];
+  await button(page, "Lưu").click({ position: { x: 10, y: 10 } });
+  await expect(page.getByRole("heading", { level: 1, name: list })).toBeVisible();
+  await page.mouse.click(x, y);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Taps count by now, and this one is on the button.
+  await page.waitForTimeout(600);
+  await page.mouse.click(x, y);
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
 test("the forms of the profile and of a dose keep a status that another tab saved", async ({
   page,
   context,

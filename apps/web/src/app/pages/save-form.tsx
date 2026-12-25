@@ -1,7 +1,7 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Form, Link, useActionData } from "react-router";
 import { primaryButton, secondaryButton } from "../button";
-import { doubleTap } from "../double-tap";
+import { useTakesTaps } from "../double-tap";
 import { ErrorText } from "../error-text";
 import { focusFirstWrong } from "../focus-first-wrong";
 
@@ -18,11 +18,7 @@ export function SaveForm({ cancel, children }: { cancel: string; children: React
   }, [answer]);
   // The second tap of a double tap on the link before lands here, where it would
   // tick a disease or change a date.
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setReady(true), doubleTap);
-    return () => clearTimeout(timer);
-  }, []);
+  const ready = useTakesTaps();
   return (
     <Form
       ref={form}

@@ -141,7 +141,7 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 - Nhật ký hệ thống chỉ lưu mã định danh nội bộ, không lưu email hay biệt danh.
 - **Giai đoạn beta không có bản sao lưu** (SAD, ADR-0007): dữ liệu đã xoá mất ngay; đổi lại, sự cố máy chủ có thể làm mất dữ liệu. Trang "Về dữ liệu" nói rõ điều này và khuyên dùng "Tải dữ liệu của tôi" (F01.7) định kỳ. Khi có sao lưu (điều kiện trước public), trang này ghi thời hạn dữ liệu đã xoá còn tồn tại trong bản sao lưu.
 - Cả hai thao tác yêu cầu xác nhận lại; sau khi xoá không khôi phục được. Hộp thoại xác nhận có nút **"Tải về trước"** (F01.7).
-- Với khách, hộp xác nhận xoá một hồ sơ hỏi "Xoá hồ sơ “Bé Na”?" và ghi "Toàn bộ lịch sử tiêm của hồ sơ này sẽ bị xoá và không khôi phục được.", với hai nút "Xoá hồ sơ" và "Huỷ". Xoá xong: "Đã xoá hồ sơ “Bé Na”." Ở mọi hộp xoá của khách, bấm "Huỷ" hoặc phím Esc thì không có gì thay đổi. Bấm đúp vào nút mở hộp thì không tính là đã xác nhận. Hồ sơ đã xoá không sống lại khi người dùng lưu một biểu mẫu còn đang mở của hồ sơ đó: biểu mẫu vẫn còn và báo "Chưa lưu được vì hồ sơ này đã bị xoá."
+- Với khách, hộp xác nhận xoá một hồ sơ hỏi "Xoá hồ sơ “Bé Na”?" và ghi "Toàn bộ lịch sử tiêm của hồ sơ này sẽ bị xoá và không khôi phục được.", với hai nút "Xoá hồ sơ" và "Huỷ". Xoá xong: "Đã xoá hồ sơ “Bé Na”." Ở mọi hộp xoá của khách, bấm "Huỷ" hoặc phím Esc thì không có gì thay đổi. Bấm đúp vào nút mở hộp thì không tính là đã xác nhận. Bấm đúp ở trang trước, ví dụ trên "Lưu", thì lần bấm thứ hai không mở hộp này. Hồ sơ đã xoá không sống lại khi người dùng lưu một biểu mẫu còn đang mở của hồ sơ đó: biểu mẫu vẫn còn và báo "Chưa lưu được vì hồ sơ này đã bị xoá."
 - Các hộp xoá hồ sơ và xoá toàn bộ của khách có nút "Tải về trước" khi có tệp dữ liệu (F01.7). Chưa có nút đó thì chưa đưa web cho khách đến người dùng thật.
 
 **F01.5 Rút đồng ý "Lưu dữ liệu tiêm chủng"**
@@ -1008,3 +1008,4 @@ F11.4 thêm hai thông điệp admin tiếng Việt cho các lỗi kiểm tra m�
 | Các cờ mang thai được đặt trên một trang riêng, không nằm trên biểu mẫu hồ sơ. Link tới trang đó ẩn với hồ sơ Nam và với trẻ chắc chắn dưới 10 tuổi, và luôn hiện khi đã có tình trạng được lưu | #148 | F03.1, F05.6 |
 | Trang "Mang thai": các lựa chọn, ngày dự sinh, chữ báo lỗi, những gì việc lưu vẫn giữ và app đi đâu sau khi lưu | #148 | F05.7 |
 | Với khách, thiết bị kiểm tra ngày dự sinh và ghi ngày bật cờ theo cùng quy tắc như máy chủ | #148 | F05.7 |
+| Bấm đúp "Lưu" không mở hộp xoá ở trang tiếp theo | #148 | F01.4 |

@@ -1,4 +1,4 @@
-import { transaction } from "./database";
+import { type Store, transaction } from "./database";
 
 /**
  * What a guest accepts before any advice shows (spec F02.2). Another text needs
@@ -11,9 +11,13 @@ export const disclaimer = {
 
 const accepted = "disclaimerVersionAccepted";
 
+/** Whether the current version is the accepted one, read in the caller's transaction. */
+export const acceptedIn = async (meta: Pick<Store<"meta", "readonly">, "get">) =>
+  (await meta.get(accepted)) === disclaimer.version;
+
 /** Whether the current version was accepted on this device. An older one does not count. */
 export const hasAcceptedDisclaimer = (): Promise<boolean> =>
-  transaction("readonly", async (_, meta) => (await meta.get(accepted)) === disclaimer.version);
+  transaction("readonly", (_, meta) => acceptedIn(meta));
 
 export const acceptDisclaimer = (): Promise<void> =>
   transaction("readwrite", async (_, meta) => {

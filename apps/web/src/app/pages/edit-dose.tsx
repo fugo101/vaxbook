@@ -4,12 +4,13 @@ import {
   replace,
   useLoaderData,
 } from "react-router";
-import { deleteDose, getDose, getProfile, updateDose } from "../../guest";
+import { deleteDose, getDose, getProfile, hasAcceptedDisclaimer, updateDose } from "../../guest";
 import { ConfirmDialog } from "../confirm-dialog";
 import { Page } from "../page";
 import { announce } from "../status";
 import { deleteFailure, failed } from "../store-failure";
 import { DoseForm } from "./dose-form";
+import { useEngineStart } from "./load-engine";
 import { Nickname } from "./nickname";
 import { historyOf, saveDose } from "./save-dose";
 
@@ -20,18 +21,21 @@ const idsOf = ({ params }: Pick<LoaderFunctionArgs, "params">) => ({
 
 export async function loader(args: LoaderFunctionArgs) {
   const { profileId, doseId } = idsOf(args);
-  const [{ nickname }, dose] = await Promise.all([
+  const [{ nickname }, dose, accepted] = await Promise.all([
     getProfile(profileId),
     getDose(profileId, doseId),
+    hasAcceptedDisclaimer(),
   ]);
-  return { profileId, nickname, dose };
+  return { profileId, nickname, dose, accepted };
 }
 
 export async function action(args: ActionFunctionArgs) {
   const { profileId, doseId } = idsOf(args);
   const form = await args.request.formData();
   if (!form.has("deleted")) {
-    return saveDose(form, profileId, (dose) => updateDose(profileId, doseId, dose));
+    return saveDose(form, { profileId, doseId, signal: args.request.signal }, (dose, judge) =>
+      updateDose(profileId, doseId, dose, judge),
+    );
   }
   try {
     await deleteDose(profileId, doseId);
@@ -43,7 +47,8 @@ export async function action(args: ActionFunctionArgs) {
 }
 
 export function Component() {
-  const { profileId, nickname, dose } = useLoaderData<typeof loader>();
+  const { profileId, nickname, dose, accepted } = useLoaderData<typeof loader>();
+  useEngineStart(accepted);
   // The key keeps one dose's text out of another's form.
   return (
     <Page key={dose.id} title="Sửa mũi tiêm">

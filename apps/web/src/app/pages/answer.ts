@@ -1,6 +1,8 @@
 import { data } from "react-router";
 import { GuestStoreError, type HistoryAnswer, type Question, saveAnswer } from "../../guest";
 import { buttonFailure, failed } from "../store-failure";
+import { judgedSave } from "./judged-save";
+import { keptEngine } from "./load-engine";
 
 /** What a quick button sends to the action of its page (spec F03.6). */
 export interface Answer extends Question {
@@ -18,6 +20,8 @@ export interface Outcome {
   disease: string;
   kind: "saved" | "gone" | "refused";
   text: string;
+  /** The profile left "Chưa nhập xong" ("Not finished entering") by this answer. */
+  finishedHistory?: true;
 }
 
 /** In the words of spec F05.14. */
@@ -32,10 +36,13 @@ const savedTexts: Record<HistoryAnswer, (name: string) => string> = {
 export async function storeAnswer(
   profileId: string,
   { disease, name, answer, ...question }: Answer,
+  signal: AbortSignal,
 ) {
   const outcome = (kind: Outcome["kind"], text: string): Outcome => ({ disease, kind, text });
   try {
-    await saveAnswer(profileId, disease, answer, question);
+    const { judge, tell } = judgedSave(keptEngine, { signal });
+    const saved = await saveAnswer(profileId, disease, answer, question, judge);
+    return { ...outcome("saved", tell(savedTexts[answer](name), saved)), ...saved };
   } catch (error) {
     if (error instanceof GuestStoreError && error.kind === "questionGone") {
       return outcome(
@@ -47,5 +54,4 @@ export async function storeAnswer(
     // The router reads nothing again after an error status, so the question stays.
     return data(outcome("refused", failure), { status: 500 });
   }
-  return outcome("saved", savedTexts[answer](name));
 }

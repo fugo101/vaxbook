@@ -8,7 +8,7 @@ interface Schema extends DBSchema {
 }
 
 type Name = "profiles" | "meta";
-type Store<StoreName extends Name, Mode extends IDBTransactionMode> = IDBPObjectStore<
+export type Store<StoreName extends Name, Mode extends IDBTransactionMode> = IDBPObjectStore<
   Schema,
   Name[],
   StoreName,

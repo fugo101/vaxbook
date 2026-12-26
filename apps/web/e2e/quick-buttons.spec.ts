@@ -41,6 +41,7 @@ import {
   quick,
   savedText,
 } from "./quick-pages";
+import { expectLeft } from "./save-pages";
 
 // The acceptance criteria of issue #156 about which items ask, what an answer
 // stores and what the page then shows, through the real binary and the real
@@ -173,7 +174,7 @@ test.describe("an answer", () => {
       if (answer === given) {
         await link(page, "Lịch sử tiêm").click();
         await expectArrival(page, history);
-        await page.getByRole("link", { name: /^Sửa/ }).click();
+        await page.getByRole("listitem").getByRole("link", { name: /^Sửa/ }).click();
         await expectArrival(page, editDoseForm);
         await page.getByRole("button", { name: "Xoá mũi tiêm" }).click();
         await confirm(page.getByRole("dialog"), "Xoá");
@@ -241,7 +242,8 @@ test.describe("an answer", () => {
       "Có thể đã tiêm vaccine sống gần hoặc trong thai kỳ — hỏi bác sĩ",
     );
     await quick(page, forgot, "Viêm não Nhật Bản").click();
-    await expectAnswered(page, "Viêm não Nhật Bản", savedText(forgot, "Viêm não Nhật Bản"));
+    // The last question, so nothing is left to enter.
+    await expectLeft(page, savedText(forgot, "Viêm não Nhật Bản"));
     expect(await stored(page)).toMatchObject([
       {
         pregnancy,

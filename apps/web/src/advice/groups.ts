@@ -1,4 +1,4 @@
-import type { Assessment, NextDose, Output, Snapshot } from "../contracts/ruleset.gen";
+import type { NextDose, Output, Snapshot } from "../contracts/ruleset.gen";
 import type { GuestDeclaration, GuestProfile } from "../guest";
 import {
   type Block,
@@ -10,6 +10,7 @@ import {
   isAssumedDue,
   isSuspended,
   type Item,
+  itemsOf,
   nameOf,
 } from "./item";
 import { reasonLines } from "./reasons";
@@ -21,6 +22,8 @@ export interface AdviceItem {
   id: string;
   name: string;
   lines: string[];
+  /** Those of `lines` that say that a dose looks wrong (spec F04.4), if there are any. */
+  warnings?: string[];
   /**
    * The link to the page for this disease (spec F05.14): "add" with nothing
    * recorded, "change" with a record. Without one there is nothing to do there.
@@ -95,7 +98,7 @@ function nextDoseLines({ number, earliest, due }: NextDose, item: Item): string[
   ];
 }
 
-function linesOf(item: Item): string[] {
+function linesOf(item: Item): Pick<AdviceItem, "lines" | "warnings"> {
   const { assessment, place, codes, snapshot, pregnant } = item;
   const { nextDose, products, estimated } = assessment;
   const dated = nextDose && datedPlaces.includes(place);
@@ -111,9 +114,14 @@ function linesOf(item: Item): string[] {
       "Chưa đối chiếu được tên vaccine đã nhập với danh mục — hỏi bác sĩ có cần thêm mũi này không",
     );
   }
-  lines.push(...reasonLines(item), ...recordLines(item));
+  const reasons = reasonLines(item);
+  lines.push(...reasons.map(({ text }) => text), ...recordLines(item));
   if (estimated && !codes.has("SUSPENDED")) lines.push("⚠️ dựa trên thông tin ước lượng");
-  return [...new Set(lines)];
+  const warnings = new Set(reasons.flatMap(({ text, isWarning }) => (isWarning ? [text] : [])));
+  return {
+    lines: [...new Set(lines)],
+    ...(warnings.size > 0 ? { warnings: [...warnings] } : {}),
+  };
 }
 
 const asksDoctor = (item: Item) =>
@@ -148,7 +156,7 @@ const shown = (items: Item[]): AdviceItem[] =>
     return {
       id,
       name: nameOf(item.snapshot.diseases, id),
-      lines: linesOf(item),
+      ...linesOf(item),
       ...(link ? { recordLink: link } : {}),
       ...(asksIfVaccinated(item) ? { question: { record: recordOf(item) } } : {}),
     };
@@ -159,24 +167,15 @@ const shown = (items: Item[]): AdviceItem[] =>
  * finished lines. Empty groups are left out.
  */
 export function groupAdvice(
-  { today, assessments }: Output,
+  output: Output,
   profile: GuestProfile,
   snapshot: Snapshot,
 ): AdviceGroup[] {
-  const { status, dueDate = "" } = profile.pregnancy ?? {};
-  const pregnant = status === "pregnant" && today <= dueDate;
-
-  const itemOf = (assessment: Assessment): Item => {
-    const place = assessment.bucket ?? assessment.block;
-    if (!place) throw new Error(`no bucket or block for ${assessment.disease}`);
-    const codes = new Set(assessment.reasons?.map(({ code }) => code));
-    return { assessment, place, codes, profile, snapshot, today, pregnant };
-  };
   const missing = snapshot.diseases.find(
-    ({ id }) => !assessments.some(({ disease }) => disease === id),
+    ({ id }) => !output.assessments.some(({ disease }) => disease === id),
   );
   if (missing) throw new Error(`no assessment for ${missing.id}`);
-  const items = assessments.map(itemOf);
+  const items = itemsOf(output, profile, snapshot);
 
   return places.flatMap(({ place, ...texts }) => {
     const own = items.filter((item) => item.place === place);

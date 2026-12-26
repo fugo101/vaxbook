@@ -8,7 +8,7 @@ import { transaction } from "./database";
 import { type GuestDeclaration, withDeclaration } from "./declarations";
 import { withDoses } from "./doses";
 import { GuestStoreError } from "./errors";
-import { found } from "./profiles";
+import { found, type Judge, type Judged, putJudged } from "./profiles";
 
 /** "Đã tiêm" ("Vaccinated"), "Chưa tiêm" ("Not vaccinated"), "Không nhớ" ("Don't remember"). */
 export type HistoryAnswer = "given" | "confirmedNotVaccinated" | "unknown";
@@ -26,15 +26,16 @@ export interface Question {
  * no record or the one that the page showed. Otherwise it fails with
  * `questionGone` and writes nothing, so a page that is behind another tab cannot
  * add a dose beside a dated one or replace a newer record. An answer that is
- * stored already is a success, as after a double Enter.
+ * stored already is a success, as after a double Enter: it is not judged.
  */
 export const saveAnswer = (
   profileId: string,
   disease: string,
   answer: HistoryAnswer,
   question: Question,
-): Promise<void> =>
-  transaction("readwrite", async (store) => {
+  judge?: Judge,
+): Promise<Judged> =>
+  transaction("readwrite", async (store, meta) => {
     const profile = found(await store.get(profileId));
     const doses = profile.doses.filter((dose) => dose.diseases.includes(disease));
     const record = profile.declarations.find((other) => other.disease === disease);
@@ -42,7 +43,7 @@ export const saveAnswer = (
       answer === "given"
         ? doses.length === 1 && doses[0]?.id === question.doseId
         : doses.length === 0 && record?.kind === answer;
-    if (saved) return;
+    if (saved) return {};
     const shown = question.record;
     // By its members, as the page has its own copy.
     const changed =
@@ -55,13 +56,13 @@ export const saveAnswer = (
     if (doses.length > 0 || changed || taken) {
       throw new GuestStoreError("questionGone", "the question no longer stands");
     }
-    await store.put(
+    const after =
       answer === "given"
         ? withDoses(profile, [
             ...profile.doses,
             { id: question.doseId, diseases: [disease], date: { precision: "unknown" } },
           ])
         : // One of this kind returned above, so the record is new and takes today.
-          withDeclaration(profile, disease, { disease, kind: answer, createdAt: todayInVietnam() }),
-    );
+          withDeclaration(profile, disease, { disease, kind: answer, createdAt: todayInVietnam() });
+    return putJudged(store, meta, profile, after, judge);
   });

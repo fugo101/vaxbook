@@ -6,9 +6,13 @@ import {
   type GuestDose,
   getProfile,
   type GuestProfile,
+  type Judge,
+  type Judged,
 } from "../../guest";
 import { announce } from "../status";
 import { failed, saveFailure } from "../store-failure";
+import { judgedSave } from "./judged-save";
+import { keptEngine } from "./load-engine";
 import {
   precisionOf,
   refused,
@@ -90,18 +94,20 @@ function readDose(
 /** Saves what a form holds with `store`, and goes back to the history; or says why not. */
 export async function saveDose(
   form: FormData,
-  profileId: string,
-  store: (dose: DoseInput) => Promise<GuestDose>,
+  { profileId, doseId, signal }: { profileId: string; doseId: string; signal: AbortSignal },
+  store: (dose: DoseInput, judge: Judge) => Promise<GuestDose & Judged>,
 ) {
   try {
     // The birth date of now, which another tab can have changed since the form opened.
     const { birth } = await getProfile(profileId);
     const read = readDose(form, birth);
     if ("errors" in read) return refused(read.errors);
-    await store(read.dose);
+    const { judge, tell } = judgedSave(keptEngine, { signal, doseId });
+    const saved = await store(read.dose, judge);
+    // Else a later page would show it.
+    if (!signal.aborted) announce(tell("Đã lưu mũi tiêm.", saved));
   } catch (error) {
     return failed(error, saveFailure);
   }
-  announce("Đã lưu mũi tiêm.");
   return replace(historyOf(profileId));
 }

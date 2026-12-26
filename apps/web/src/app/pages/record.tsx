@@ -12,11 +12,14 @@ import {
   getProfile,
   type GuestDeclaration,
   type GuestProfile,
+  hasAcceptedDisclaimer,
   saveDeclaration,
 } from "../../guest";
 import { Page } from "../page";
 import { announce } from "../status";
 import { failed, saveFailure } from "../store-failure";
+import { judgedSave } from "./judged-save";
+import { keptEngine, useEngineStart } from "./load-engine";
 import { Nickname } from "./nickname";
 import { NotFoundPage } from "./not-found";
 import { refused, textOf, typedDate, wrongDate } from "./read-form";
@@ -30,7 +33,8 @@ const idsOf = ({ params }: Pick<LoaderFunctionArgs, "params">) => ({
 
 export async function loader(args: LoaderFunctionArgs) {
   const { id, disease } = idsOf(args);
-  return { profile: await getProfile(id), disease };
+  const [profile, accepted] = await Promise.all([getProfile(id), hasAcceptedDisclaimer()]);
+  return { profile, disease, accepted };
 }
 
 const isKind = (value: string): value is DeclarationKind => Object.hasOwn(recordNames, value);
@@ -62,6 +66,7 @@ function deletedText(disease: string) {
 
 export async function action(args: ActionFunctionArgs) {
   const { id, disease } = idsOf(args);
+  const { signal } = args.request;
   const form = await args.request.formData();
   const kind = textOf(form, "kind");
   try {
@@ -69,10 +74,12 @@ export async function action(args: ActionFunctionArgs) {
       await deleteDeclaration(id, disease);
       announce(deletedText(disease));
     } else if (isKind(kind)) {
+      const { judge, tell } = judgedSave(keptEngine, { signal });
       const saved = await saveDeclaration(
         id,
         disease,
         kind === "postponedUntil" ? { kind, until: typedDate(form) } : { kind },
+        judge,
       );
       if ("error" in saved) {
         const until = wrongDate(saved.error, form, {
@@ -82,7 +89,8 @@ export async function action(args: ActionFunctionArgs) {
         });
         return refused<RecordErrors>({ until });
       }
-      announce(savedText(saved.declaration));
+      // Else a later page would show it.
+      if (!signal.aborted) announce(tell(savedText(saved.declaration), saved));
     } else {
       return refused<RecordErrors>({ kind: "Hãy chọn một mục." });
     }
@@ -116,7 +124,8 @@ function Contents({ profile, disease }: { profile: GuestProfile; disease: string
 
 /** What a profile records about one disease that is not a dose (spec F04.6). */
 export function Component() {
-  const { profile, disease } = useLoaderData<typeof loader>();
+  const { profile, disease, accepted } = useLoaderData<typeof loader>();
+  useEngineStart(accepted);
   // The key keeps the choice about one disease out of the form of another.
   return <Contents key={`${profile.id} ${disease}`} profile={profile} disease={disease} />;
 }

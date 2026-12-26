@@ -1,6 +1,9 @@
 let next = "";
 
-/** Gives an action a text for the status line of the page it redirects to. */
+/**
+ * Gives an action a text for the status line of the page it redirects to. Each
+ * line of it stands on its own there.
+ */
 export function announce(text: string) {
   next = text;
 }

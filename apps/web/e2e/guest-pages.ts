@@ -153,6 +153,39 @@ export const breakStore = (
 export const repairStore = (page: Page) =>
   page.evaluate(() => Reflect.get(globalThis, "repairStore")());
 
+/** Changes the profile from a page that is not the one under test, which has not read it yet. */
+export async function elsewhere(page: Page, changes: Parameters<typeof rewrite>[1]) {
+  const other = await page.context().newPage();
+  await other.goto("/");
+  await rewrite(other, changes);
+  await other.close();
+}
+
+/** Holds the profiles, as a slow device does, until the returned function runs. */
+export async function holdStore(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open("vaxbook");
+        opening.addEventListener("error", () => reject(opening.error));
+        opening.addEventListener("success", () => {
+          const db = opening.result;
+          const holding = db.transaction("profiles", "readwrite").objectStore("profiles");
+          let held = true;
+          Reflect.set(globalThis, "releaseStore", () => (held = false));
+          // A transaction ends once it has no request left.
+          const ask = () => {
+            if (held) holding.count().addEventListener("success", ask);
+          };
+          ask();
+          db.close();
+          resolve();
+        });
+      }),
+  );
+  return () => page.evaluate(() => Reflect.get(globalThis, "releaseStore")());
+}
+
 /** Another tab opens the store with the next layout. Resolves once nothing blocks it. */
 export async function openNewerLayout(context: BrowserContext) {
   const newer = await context.newPage();
@@ -168,6 +201,14 @@ export async function openNewerLayout(context: BrowserContext) {
         });
       }),
   );
+}
+
+/** The place of a button or a link in the middle of the screen, for the mouse. */
+export async function middle(target: Locator) {
+  await target.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  const bounds = await target.boundingBox();
+  if (!bounds) throw new Error("nothing to press");
+  return [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2] as const;
 }
 
 /** Cancel and Esc close the dialog, change nothing and give the focus back. */

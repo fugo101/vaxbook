@@ -34,7 +34,6 @@ import {
   list,
   pregnancyForm,
   radio,
-  recordForm,
   repairStore,
   rewrite,
   save,
@@ -570,7 +569,9 @@ test.describe("another tab", () => {
   });
 });
 
-test("no other page requests the engine, also after the tick", async ({ page }) => {
+test("no page but this one and the forms that use it requests the engine, also after the tick", async ({
+  page,
+}) => {
   const requested = watchEngine(page);
   // Step 1 opens only without a profile.
   await open(page, "/bat-dau", step1);
@@ -588,17 +589,14 @@ test("no other page requests the engine, also after the tick", async ({ page }) 
     ["/ho-so/moi?cho=nguoi-than", "Thêm người thân"],
     [`${address}/sua`, "Sửa hồ sơ"],
     [`${address}/mang-thai`, pregnancyForm],
-    [`${address}/benh/measles`, recordForm],
     [`${address}/mui-tiem`, history],
-    [`${address}/mui-tiem/moi`, "Thêm mũi tiêm"],
-    [`${address}/mui-tiem/d1`, "Sửa mũi tiêm"],
   ] as const) {
     // oxlint-disable no-await-in-loop -- one after the other
     await open(page, path, heading);
     await page.waitForLoadState("networkidle");
     // oxlint-enable no-await-in-loop
   }
-  // The history, the dose forms and the page for one disease ask for the diseases.
+  // The history asks for the diseases. save-engine.spec.ts has those forms.
   expect(requested.filter((path) => /engine/.test(path))).toEqual([]);
 });
 

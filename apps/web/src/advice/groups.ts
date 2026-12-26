@@ -6,11 +6,14 @@ import {
   dateText,
   datedPlaces,
   dosesOf,
+  inPregnancy,
   isAssumedDue,
+  isSuspended,
   type Item,
   nameOf,
 } from "./item";
 import { reasonLines } from "./reasons";
+import { recordChoices, recordLines, recordOf } from "./records";
 
 /** What the advice says about one disease. */
 export interface AdviceItem {
@@ -18,6 +21,11 @@ export interface AdviceItem {
   id: string;
   name: string;
   lines: string[];
+  /**
+   * The link to the page for this disease (spec F05.14): "add" with nothing
+   * recorded, "change" with a record. Without one there is nothing to do there.
+   */
+  recordLink?: "add" | "change";
 }
 
 export interface AdviceGroup {
@@ -46,7 +54,7 @@ const blocks: Record<Block, string> = {
   infoOnly: "Chỉ lưu trữ — không nhắc lịch",
   acknowledged: "Đã ghi nhận",
   pregnancyDeferred: "Hoãn trong thai kỳ — hỏi bác sĩ",
-  inPregnancy: "Trong thai kỳ — hỏi bác sĩ về thời điểm",
+  inPregnancy,
 };
 const places = [
   ...Object.entries(buckets).map(([place, texts]) => ({ place, isBlock: false, ...texts })),
@@ -96,18 +104,32 @@ function linesOf(item: Item): string[] {
       "Chưa đối chiếu được tên vaccine đã nhập với danh mục — hỏi bác sĩ có cần thêm mũi này không",
     );
   }
-  lines.push(...reasonLines(item));
+  lines.push(...reasonLines(item), ...recordLines(item));
   if (estimated && !codes.has("SUSPENDED")) lines.push("⚠️ dựa trên thông tin ước lượng");
   return [...new Set(lines)];
 }
 
-const asksDoctor = ({ place, codes }: Item) =>
-  place === "unknown" && codes.has("FORGOT_CHILDHOOD") && !codes.has("SUSPENDED");
+const asksDoctor = (item: Item) =>
+  item.place === "unknown" && item.codes.has("FORGOT_CHILDHOOD") && !isSuspended(item);
+
+function recordLink(item: Item): AdviceItem["recordLink"] {
+  if (recordOf(item)) return "change";
+  const { assessment, profile, snapshot } = item;
+  return recordChoices(assessment.disease, profile, snapshot).offered.length > 0
+    ? "add"
+    : undefined;
+}
 
 const shown = (items: Item[]): AdviceItem[] =>
   items.map((item) => {
     const id = item.assessment.disease;
-    return { id, name: nameOf(item.snapshot.diseases, id), lines: linesOf(item) };
+    const link = recordLink(item);
+    return {
+      id,
+      name: nameOf(item.snapshot.diseases, id),
+      lines: linesOf(item),
+      ...(link ? { recordLink: link } : {}),
+    };
   });
 
 /**

@@ -30,10 +30,18 @@ const profile: GuestProfile = {
     { id: "d3", diseases: ["measles"], date: { precision: "year", value: "2020" } },
     { id: "d4", diseases: ["measles"], date: { precision: "unknown" } },
   ],
-  declarations: [
-    { disease: "measles", kind: "postponedUntil", createdAt: today, until: "2027-03-01" },
-  ],
+  declarations: [],
 };
+type GuestRecord = GuestProfile["declarations"][number];
+/** The profile with a record about its disease, and without doses. */
+const recorded = (kind: GuestRecord["kind"], until?: string): GuestProfile => ({
+  ...profile,
+  doses: [],
+  declarations: [
+    { disease: "measles", kind, createdAt: "2026-12-26", ...(until ? { until } : {}) },
+  ],
+});
+const postponed = recorded("postponedUntil", "2027-03-01");
 /** Pregnant up to and on 2027-05-01. */
 const pregnant: GuestProfile = {
   ...profile,
@@ -364,7 +372,9 @@ describe("each reason code", () => {
   });
   test.each(Object.entries(cases))("%s", (code, [result, reason, lines]) => {
     expect(reason.code).toBe(code);
-    expect(linesOf(result, [reason])).toEqual(lines);
+    // The day of a postponement is in the profile, not in the reason.
+    const given = code === "DECLARED_POSTPONED_UNTIL" ? { profile: postponed } : {};
+    expect(linesOf(result, [reason], given)).toEqual(lines);
   });
 
   test("is told only where it belongs", () => {
@@ -410,7 +420,7 @@ describe("each reason code", () => {
       IMPLIED_EARLIER_DOSES: either,
       SWITCHED_PRODUCT: either,
       LIVE_VACCINE_BEFORE_PREGNANCY: [...either, ...others],
-      IN_PREGNANCY: ["infoOnly"],
+      IN_PREGNANCY: ["infoOnly", "acknowledged"],
       DECLARED_IMMUNE: ["acknowledged"],
       DECLARED_DOCTOR_ADVISED_AGAINST: ["acknowledged"],
       DECLARED_POSTPONED_UNTIL: ["acknowledged"],
@@ -447,7 +457,9 @@ describe("each reason code", () => {
 
   test("keeps what a user declared on a disease that is also suspended", () => {
     const reasons = [cases.DECLARED_POSTPONED_UNTIL[1], cases.SUSPENDED[1]];
-    expect(linesOf({ block: "acknowledged" }, reasons)).toEqual(["Hoãn đến 01/03/2027"]);
+    expect(linesOf({ block: "acknowledged" }, reasons, { profile: postponed })).toEqual([
+      "Hoãn đến 01/03/2027",
+    ]);
   });
 
   test("shows no next dose and no last day in the blocks that have no dates", () => {
@@ -635,7 +647,9 @@ describe("a suspended disease", () => {
     { code: "IMPLIED_EARLIER_DOSES", params: { numbers: [1] } },
   ])("shows only the suspension beside $code", (masked) => {
     const group = groupOf({ ...unknown, estimated: true }, [masked, suspended]);
-    expect(group.items).toEqual([{ id: "measles", name: "Sởi", lines: [suspendedLine] }]);
+    expect(group.items).toEqual([
+      { id: "measles", name: "Sởi", lines: [suspendedLine], recordLink: "add" },
+    ]);
     expect(group.askDoctor).toBeUndefined();
   });
 
@@ -700,7 +714,7 @@ describe("the groups", () => {
       items: [],
       askDoctor: {
         heading: "Nên hỏi bác sĩ hoặc xét nghiệm",
-        items: [{ id: "measles", name: "Sởi", lines: [] }],
+        items: [{ id: "measles", name: "Sởi", lines: [], recordLink: "add" }],
       },
     });
   });

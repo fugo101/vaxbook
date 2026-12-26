@@ -743,6 +743,267 @@ test("the profile form, the doses and the history button keep the pregnancy stat
   }
 });
 
+const tomorrow = typedDay("2026-03-02");
+const postponed = (until: string) => ({ kind: "postponedUntil", until: typedDay(until) }) as const;
+const record = (input: Parameters<Guest["saveDeclaration"]>[2], disease = "measles") =>
+  guest.saveDeclaration(id(1), disease, input);
+const withRecords = (declarations: GuestProfile["declarations"]): GuestProfile => ({
+  ...storedFamily,
+  declarations,
+});
+const declarationsOf = async () => (await guest.getProfile(id(1))).declarations;
+
+describe("saving a record of a disease", () => {
+  beforeEach(async () => {
+    await guest.createProfile(id(1), family);
+  });
+
+  test.each([
+    "unknown",
+    "confirmedNotVaccinated",
+    "immune",
+    "doctorAdvisedAgainst",
+    "declined",
+  ] as const)("stores %s with today in Vietnam and no until", async (kind) => {
+    const want = { disease: "measles", kind, createdAt: "2026-03-01" };
+    expect(await record({ kind })).toStrictEqual({ declaration: want });
+    expect(await records()).toStrictEqual([withRecords([want])]);
+  });
+
+  test("stores a postponement with its date", async () => {
+    const want = {
+      disease: "measles",
+      kind: "postponedUntil",
+      createdAt: "2026-03-01",
+      until: "2026-03-02",
+    } as const;
+    expect(await record({ kind: "postponedUntil", until: tomorrow })).toStrictEqual({
+      declaration: want,
+    });
+    expect(await records()).toStrictEqual([withRecords([want])]);
+  });
+
+  test("takes the last day that the engine takes", async () => {
+    await record(postponed("2199-12-31"));
+    expect((await declarationsOf())[0]?.until).toBe("2199-12-31");
+  });
+
+  test.each([
+    ["an empty date", "", "INCOMPLETE"],
+    ["a date without its day", "2026-04", "INCOMPLETE"],
+    ["31 April", "2026-04-31", "INVALID_DATE"],
+    ["today in Vietnam", "2026-03-01", "OUT_OF_RANGE"],
+    ["2200", "2200-01-01", "OUT_OF_RANGE"],
+  ])("writes nothing for a postponement to %s", async (_, until, error) => {
+    const stored = withRecords([{ disease: "measles", kind: "declined", createdAt: "2025-01-01" }]);
+    await seed(stored);
+    expect(await record(postponed(until))).toStrictEqual({ error });
+    expect(await records()).toStrictEqual([stored]);
+  });
+
+  test("keeps the day of the same kind", async () => {
+    await seed(withRecords([{ disease: "measles", kind: "declined", createdAt: "2025-01-01" }]));
+    await record({ kind: "declined" });
+    expect(await declarationsOf()).toStrictEqual([
+      { disease: "measles", kind: "declined", createdAt: "2025-01-01" },
+    ]);
+  });
+
+  test("keeps the day when only the date of a postponement changes", async () => {
+    await seed(
+      withRecords([
+        {
+          disease: "measles",
+          kind: "postponedUntil",
+          createdAt: "2025-01-01",
+          until: "2026-01-01",
+        },
+      ]),
+    );
+    await record(postponed("2026-09-01"));
+    expect(await declarationsOf()).toStrictEqual([
+      { disease: "measles", kind: "postponedUntil", createdAt: "2025-01-01", until: "2026-09-01" },
+    ]);
+  });
+
+  test("takes today for another kind, and drops the date of a postponement", async () => {
+    await seed(
+      withRecords([
+        {
+          disease: "measles",
+          kind: "postponedUntil",
+          createdAt: "2025-01-01",
+          until: "2026-09-01",
+        },
+      ]),
+    );
+    await record({ kind: "declined" });
+    expect(await declarationsOf()).toStrictEqual([
+      { disease: "measles", kind: "declined", createdAt: "2026-03-01" },
+    ]);
+  });
+
+  test("keeps the records in the order of the disease IDs", async () => {
+    for (const disease of ["pertussis", "hib", "measles", "hepatitis-b", "hpv", "hib"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one after the other
+      await record({ kind: "immune" }, disease);
+    }
+    expect((await declarationsOf()).map((other) => other.disease)).toStrictEqual([
+      "hepatitis-b",
+      "hib",
+      "hpv",
+      "measles",
+      "pertussis",
+    ]);
+  });
+
+  test("changes only the record of its disease", async () => {
+    const other = { disease: "hpv", kind: "declined", createdAt: "2025-01-01" } as const;
+    await seed({ ...full, declarations: [other, ...full.declarations] });
+    await record({ kind: "declined" });
+    expect(await records()).toStrictEqual([
+      {
+        ...full,
+        declarations: [other, { disease: "measles", kind: "declined", createdAt: "2026-03-01" }],
+      },
+    ]);
+  });
+
+  test("by two connections keeps both diseases", async () => {
+    const other = await openPage();
+    await Promise.all([guest.listProfiles(), other.listProfiles()]);
+    await Promise.all([
+      other.saveDeclaration(id(1), "pertussis", { kind: "immune" }),
+      record({ kind: "declined" }),
+    ]);
+    expect(await declarationsOf()).toStrictEqual([
+      { disease: "measles", kind: "declined", createdAt: "2026-03-01" },
+      { disease: "pertussis", kind: "immune", createdAt: "2026-03-01" },
+    ]);
+  });
+
+  test("twice, as a double tap does, is as once", async () => {
+    await Promise.all([record({ kind: "unknown" }), record({ kind: "unknown" })]);
+    expect(await declarationsOf()).toStrictEqual([
+      { disease: "measles", kind: "unknown", createdAt: "2026-03-01" },
+    ]);
+  });
+
+  test.each(["unknown", "confirmedNotVaccinated"] as const)(
+    "refuses a new %s beside a dose that another tab added, and writes nothing",
+    async (kind) => {
+      const other = await openPage();
+      await other.createDose(id(1), id(7), entered);
+      const before = await records();
+      await expect(record({ kind })).rejects.toMatchObject(failure("diseaseHasDose"));
+      expect(await records()).toStrictEqual(before);
+    },
+  );
+
+  test.each(["unknown", "confirmedNotVaccinated"] as const)(
+    "refuses %s in place of another record beside a dose",
+    async (kind) => {
+      await seed(full);
+      await expect(record({ kind })).rejects.toMatchObject(failure("diseaseHasDose"));
+      expect(await records()).toStrictEqual([full]);
+    },
+  );
+
+  test("refuses a history record beside a dose of a combined vaccine", async () => {
+    const combined = { ...full, doses: [{ ...full.doses[0]!, diseases: ["hib", "measles"] }] };
+    await seed({ ...combined, declarations: [] });
+    await expect(record({ kind: "unknown" })).rejects.toMatchObject(failure("diseaseHasDose"));
+  });
+
+  test.each(["unknown", "confirmedNotVaccinated"] as const)(
+    "saves a stored %s again beside a dose",
+    async (kind) => {
+      const stored: GuestProfile = {
+        ...full,
+        declarations: [{ disease: "measles", kind, createdAt: "2025-01-01" }],
+      };
+      await seed(stored);
+      await record({ kind });
+      expect(await records()).toStrictEqual([stored]);
+    },
+  );
+
+  test.each(["immune", "doctorAdvisedAgainst", "declined"] as const)(
+    "stores %s beside a dose",
+    async (kind) => {
+      await guest.createDose(id(1), id(7), entered);
+      await record({ kind });
+      expect((await declarationsOf())[0]?.kind).toBe(kind);
+    },
+  );
+
+  test("stores a history record beside a dose of another disease", async () => {
+    await guest.createDose(id(1), id(7), entered);
+    await record({ kind: "unknown" }, "hpv");
+    expect((await declarationsOf())[0]?.kind).toBe("unknown");
+  });
+
+  test("of a profile that another tab deleted does not bring it back", async () => {
+    const other = await openPage();
+    await other.deleteProfile(id(1));
+    await expect(record({ kind: "immune" })).rejects.toMatchObject(failure("notFound"));
+    expect(await records()).toStrictEqual([]);
+  });
+});
+
+describe("deleting a record of a disease", () => {
+  const hpv = { disease: "hpv", kind: "declined", createdAt: "2025-01-01" } as const;
+
+  test("removes that one, and keeps the rest of the record", async () => {
+    await seed({ ...full, declarations: [hpv, ...full.declarations] });
+    await guest.deleteDeclaration(id(1), "measles");
+    expect(await records()).toStrictEqual([{ ...full, declarations: [hpv] }]);
+  });
+
+  test("leaves an empty list after the last one", async () => {
+    await seed(full);
+    await guest.deleteDeclaration(id(1), "measles");
+    expect(await records()).toStrictEqual([{ ...full, declarations: [] }]);
+  });
+
+  test("that is gone is no error, and writes nothing", async () => {
+    await seed(full);
+    const put = vi.spyOn(IDBObjectStore.prototype, "put");
+    await guest.deleteDeclaration(id(1), "hpv");
+    expect(put).not.toHaveBeenCalled();
+    expect(await records()).toStrictEqual([full]);
+  });
+
+  test("of a profile that another tab deleted does not bring it back", async () => {
+    await seed(full);
+    const other = await openPage();
+    await other.deleteProfile(id(1));
+    await expect(guest.deleteDeclaration(id(1), "measles")).rejects.toMatchObject(
+      failure("notFound"),
+    );
+    expect(await records()).toStrictEqual([]);
+  });
+});
+
+test("the profile form, the doses, the history button and the pregnancy keep the records", async () => {
+  await seed(full);
+  const writes = [
+    () => guest.updateProfile(id(1), { ...family, historyStatus: "notFinished" }),
+    () => guest.createDose(id(1), id(7), entered),
+    () => guest.updateDose(id(1), id(7), bare),
+    () => guest.deleteDose(id(1), id(7)),
+    () => guest.finishHistory(id(1)),
+    () => guest.savePregnancy(id(1), pregnant("2026-09-01")),
+    () => guest.removePregnancy(id(1)),
+  ];
+  for (const write of writes) {
+    // oxlint-disable-next-line no-await-in-loop -- one after the other
+    await write();
+    // oxlint-disable-next-line no-await-in-loop -- read after its write
+    expect(await declarationsOf()).toStrictEqual(full.declarations);
+  }
+});
+
 /**
  * The nth next request of this kind succeeds, and its transaction then does not
  * commit, as when the disk is full.
@@ -794,6 +1055,18 @@ describe("when storage fails", () => {
   test.each([
     ["saved pregnancy status", () => guest.savePregnancy(id(1), planning)],
     ["removed pregnancy status", () => guest.removePregnancy(id(1))],
+  ])("a %s that does not commit is not done", async (_, write) => {
+    await seed(full);
+    failCommit("put");
+    await expect(write()).rejects.toMatchObject(failure("storage"));
+    expect(await records()).toStrictEqual([full]);
+    await write();
+    expect(await records()).not.toStrictEqual([full]);
+  });
+
+  test.each([
+    ["saved record", () => guest.saveDeclaration(id(1), "measles", { kind: "declined" })],
+    ["deleted record", () => guest.deleteDeclaration(id(1), "measles")],
   ])("a %s that does not commit is not done", async (_, write) => {
     await seed(full);
     failCommit("put");

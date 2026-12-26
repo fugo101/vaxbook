@@ -1,6 +1,17 @@
 import type { Reason } from "../contracts/ruleset.gen";
 import type { GuestDose } from "../guest";
-import { dateText, datedPlaces, dosesOf, isAssumedDue, type Item, nameOf } from "./item";
+import {
+  beforePregnancy,
+  dateText,
+  datedPlaces,
+  dosesOf,
+  inPregnancy,
+  isAssumedDue,
+  isSuspended,
+  type Item,
+  nameOf,
+} from "./item";
+import { recordNames, recordOf, recordText } from "./records";
 
 /** Where a reason shows and what it says. */
 interface Row {
@@ -138,7 +149,10 @@ function rowOf(reason: Reason, item: Item): Row | null {
     case "DECLARED_UNKNOWN":
       return {
         on: unclear,
-        text: "Chưa rõ đã tiêm hay chưa — bác sĩ có thể chỉ định xét nghiệm kháng thể hoặc tiêm bù",
+        // "Tiêm bù" ("catch-up vaccination") would be wrong for a live vaccine while pregnant.
+        text: pregnant
+          ? "Chưa rõ đã tiêm hay chưa — đang mang thai, hãy hỏi bác sĩ trước khi tiêm"
+          : "Chưa rõ đã tiêm hay chưa — bác sĩ có thể chỉ định xét nghiệm kháng thể hoặc tiêm bù",
       };
     case "SUSPENDED":
       return { on: unclear, text: "Tạm ngưng tính lịch — tham khảo bác sĩ" };
@@ -198,7 +212,7 @@ function rowOf(reason: Reason, item: Item): Row | null {
     case "PRE_PREGNANCY":
       return {
         on: datedPlaces,
-        text: `Nên tiêm xong ít nhất ${leadTime(item)} trước khi mang thai`,
+        text: beforePregnancy(item),
       };
     case "POSTPARTUM_ASK_DOCTOR":
       // While pregnant it stands in the line of the next dose.
@@ -217,15 +231,19 @@ function rowOf(reason: Reason, item: Item): Row | null {
         text: "Có thể đã tiêm vaccine sống gần hoặc trong thai kỳ — hỏi bác sĩ",
       };
     case "IN_PREGNANCY":
-      return { on: ["infoOnly"], text: "Trong thai kỳ — hỏi bác sĩ về thời điểm" };
+      return { on: ["infoOnly"], text: inPregnancy };
     case "DECLARED_IMMUNE":
-      return { on: ["acknowledged"], text: "Đã có miễn dịch (xét nghiệm / đã mắc)" };
+      return { on: ["acknowledged"], text: recordNames.immune };
     case "DECLARED_DOCTOR_ADVISED_AGAINST":
-      return { on: ["acknowledged"], text: "Bác sĩ khuyên không tiêm" };
+      return { on: ["acknowledged"], text: recordNames.doctorAdvisedAgainst };
     case "DECLARED_POSTPONED_UNTIL":
-      return { on: ["acknowledged"], text: `Hoãn đến ${dateText(postponedUntil(item))}` };
+      // The reason does not hold the day (SAD §5.4).
+      return {
+        on: ["acknowledged"],
+        text: recordText({ kind: "postponedUntil", until: recordOf(item)?.until }),
+      };
     case "DECLARED_DECLINED":
-      return { on: ["acknowledged"], text: "Tôi chọn không tiêm lúc này" };
+      return { on: ["acknowledged"], text: recordNames.declined };
     case "FORGOT_CHILDHOOD":
     case "COMPLETE":
     case "ON_TRACK":
@@ -246,9 +264,8 @@ function noRow(reason: never): never {
 
 /** The lines of the reasons that show on the item, in the engine's order. */
 export function reasonLines(item: Item): string[] {
-  // What a suspension masks rests on what is suspended. The note about a live
-  // vaccine rests on a dose record, so it stays true (spec F05.11).
-  const suspended = item.place === "unknown" && item.codes.has("SUSPENDED");
+  // The note about a live vaccine rests on a dose record, so it stays true.
+  const suspended = isSuspended(item);
   return (item.assessment.reasons ?? [])
     .filter(
       ({ code }) => !suspended || code === "SUSPENDED" || code === "LIVE_VACCINE_BEFORE_PREGNANCY",
@@ -274,32 +291,4 @@ function doseText(id: string, item: Item): string {
   const when = doseDate(dose);
   const sameDate = doses.some((other) => other !== dose && doseDate(other) === when);
   return `Mũi tiêm ${when}${sameDate && dose.freeProduct ? ` (${dose.freeProduct})` : ""}`;
-}
-
-const units = new Map([
-  ["D", "ngày"],
-  ["W", "tuần"],
-  ["M", "tháng"],
-  ["Y", "năm"],
-]);
-
-/** The lead time of the rule in effect today: the reason holds none (SAD §5.4). */
-function leadTime({ assessment: { disease }, snapshot, today }: Item): string {
-  const rule = snapshot.rules?.find(
-    ({ kind, disease: other, validFrom = "", validTo }) =>
-      kind === "prePregnancy" &&
-      other === disease &&
-      validFrom <= today &&
-      (!validTo || today < validTo),
-  );
-  const [, count, unit = ""] = /^P(\d+)([DWMY])$/.exec(rule?.leadTime ?? "") ?? [];
-  if (!count) throw new Error(`the rule set has no lead time for ${disease}`);
-  return `${count} ${units.get(unit)}`;
-}
-
-/** The day of the stored declaration: the reason holds none (SAD §5.4). */
-function postponedUntil({ assessment: { disease }, profile }: Item): string {
-  const until = profile.declarations.find((other) => other.disease === disease)?.until;
-  if (!until) throw new Error(`the profile does not postpone ${disease}`);
-  return until;
 }

@@ -5,6 +5,7 @@ import {
   checkBirthDate,
   checkDoseDate,
   checkDueDate,
+  checkPostponedUntil,
 } from "../src/guest/date";
 
 type Precision = Parameters<typeof checkBirthDate>[0];
@@ -231,6 +232,37 @@ describe("a due date from the typed parts", () => {
     const march = { day: "2", month: "3", year: "2026" };
     expect(checkDueDate(march)).toStrictEqual(due("2026-03-02"));
     expect(checkDueDate({ ...march, day: "1" })).toStrictEqual({ error: "OUT_OF_RANGE" });
+  });
+});
+
+const checkUntil = (day: string, month: string, year: string) =>
+  checkPostponedUntil({ day, month, year }, today);
+
+describe("the date of a postponement", () => {
+  test.each([
+    ["tomorrow", checkUntil("25", "12", "2026"), { until: "2026-12-25" }],
+    ["a padded date far ahead", checkUntil("1", "3", "2090"), { until: "2090-03-01" }],
+    ["31 December 2199", checkUntil("31", "12", "2199"), { until: "2199-12-31" }],
+  ])("takes %s", (_, got, want) => {
+    expect(got).toStrictEqual(want);
+  });
+
+  test.each([
+    ["an empty box", checkUntil("", "3", "2027"), incomplete],
+    ["31 April", checkUntil("31", "4", "2027"), invalid],
+    ["a year of two digits", checkUntil("1", "3", "27"), outOfRange],
+    ["today", checkUntil("24", "12", "2026"), outOfRange],
+    ["yesterday", checkUntil("23", "12", "2026"), outOfRange],
+    ["2200", checkUntil("1", "1", "2200"), outOfRange],
+  ])("refuses %s", (_, got, want) => {
+    expect(got).toStrictEqual(want);
+  });
+
+  test("takes today in Vietnam by default", () => {
+    vi.useFakeTimers({ now: new Date("2026-02-28T18:00:00Z") });
+    const march = { day: "2", month: "3", year: "2026" };
+    expect(checkPostponedUntil(march)).toStrictEqual({ until: "2026-03-02" });
+    expect(checkPostponedUntil({ ...march, day: "1" })).toStrictEqual(outOfRange);
   });
 });
 

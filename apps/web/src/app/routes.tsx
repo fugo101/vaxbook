@@ -10,6 +10,7 @@ import * as newProfile from "./pages/new-profile";
 import { NotFoundPage } from "./pages/not-found";
 import * as pregnancy from "./pages/pregnancy";
 import * as profiles from "./pages/profiles";
+import * as record from "./pages/record";
 import * as start from "./pages/start";
 import { StoreErrorPage } from "./pages/store-error";
 
@@ -29,6 +30,7 @@ export const routes: RouteObject[] = [
           { path: "/ho-so/:id", ...advice },
           { path: "/ho-so/:id/sua", ...editProfile },
           { path: "/ho-so/:id/mang-thai", ...pregnancy },
+          { path: "/ho-so/:id/benh/:disease", ...record },
           { path: "/ho-so/:id/mui-tiem", ...doses },
           { path: "/ho-so/:id/mui-tiem/moi", ...newDose },
           { path: "/ho-so/:id/mui-tiem/:doseId", ...editDose },

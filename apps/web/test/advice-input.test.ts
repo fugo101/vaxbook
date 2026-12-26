@@ -153,6 +153,17 @@ test("a dose with no disease left is left out", () => {
   expect(input.doses).toEqual([{ id: "b", diseases: ["measles"], date: { precision: "unknown" } }]);
 });
 
+test("a record about a disease that the rule set does not have stays, and is no dose left out", () => {
+  const declarations: GuestProfile["declarations"] = [
+    { disease: "gone", kind: "declined", createdAt: "2026-12-02" },
+  ];
+  const { input, leftOut } = toInput({ ...stored, declarations }, engine, today);
+  expect(leftOut).toBe(false);
+  expect(input.declarations).toEqual([
+    { disease: "gone", kind: "declined", createdAt: "2026-12-02" },
+  ]);
+});
+
 test("half of a character in a vaccine name is replaced", () => {
   const profile = withDoses({
     id: "a",

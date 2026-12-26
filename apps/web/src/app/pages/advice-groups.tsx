@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import type { AdviceGroup, AdviceItem } from "../../advice";
-import { secondaryButton } from "../button";
+import { secondaryButton, textLink } from "../button";
 
 /** A line of an item. Its emoji is hidden, as the text says the same (ACCESSIBILITY.md). */
 function Line({ children }: { children: string }) {
@@ -14,11 +15,13 @@ function Line({ children }: { children: string }) {
   );
 }
 
+const recordLinks = { add: "Ghi nhận", change: "Sửa ghi nhận" };
+
 function Items({ items }: { items: AdviceItem[] }) {
   if (items.length === 0) return null;
   return (
     <ul className="mt-3 divide-y divide-border border-y border-border wrap-anywhere">
-      {items.map(({ id, name, lines }) => (
+      {items.map(({ id, name, lines, recordLink }) => (
         <li key={id} className="space-y-1 py-4 leading-snug">
           <p className="font-bold">{name}</p>
           {lines.map((line) => (
@@ -26,6 +29,15 @@ function Items({ items }: { items: AdviceItem[] }) {
           ))}
           {/* On every item, in every group (spec F05.4a). */}
           <p className="text-base text-muted-foreground">Tham khảo · Hỏi bác sĩ trước khi tiêm</p>
+          {recordLink && (
+            <Link
+              to={`benh/${id}`}
+              aria-label={`${recordLinks[recordLink]}, ${name}`}
+              className={`${textLink} -mb-2`}
+            >
+              {recordLinks[recordLink]}
+            </Link>
+          )}
         </li>
       ))}
     </ul>

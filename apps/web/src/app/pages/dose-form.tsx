@@ -23,7 +23,7 @@ export function DoseForm({
   const errors = useActionData<{ errors?: DoseErrors }>()?.errors ?? {};
   const own = dose?.diseases ?? [];
   const [chosen, setChosen] = useState(own);
-  const { diseases, notice } = useDiseases();
+  const { diseases, notice, layout } = useDiseases();
   const offered = diseases && withMissing(diseases, own);
   const field = (name: "freeProduct" | "place" | "lot") => ({
     id: name,
@@ -33,7 +33,7 @@ export function DoseForm({
     className: "field mt-2 w-full",
   });
   return (
-    <SaveForm cancel={historyOf(profileId)}>
+    <SaveForm cancel={historyOf(profileId)} layout={layout}>
       {children}
       <fieldset
         aria-describedby="diseases-hint"

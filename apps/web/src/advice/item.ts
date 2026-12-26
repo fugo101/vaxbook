@@ -26,6 +26,16 @@ export const datedPlaces: readonly Item["place"][] = [
   "notYetScheduled",
 ];
 
+/**
+ * Whether the item shows its suspension only: every other result rests on what is
+ * suspended (spec F05.11).
+ */
+export const isSuspended = ({ place, codes }: Item) =>
+  place === "unknown" && codes.has("SUSPENDED");
+
+/** The heading of a block, and the line of an item that another block holds. */
+export const inPregnancy = "Trong thai kỳ — hỏi bác sĩ về thời điểm";
+
 /** The stored doses of the disease. */
 export const dosesOf = ({ assessment: { disease }, profile }: Item) =>
   profile.doses.filter(({ diseases }) => diseases.includes(disease));
@@ -48,4 +58,27 @@ export function nameOf(list: readonly { id: string; name: string }[] = [], id: s
   const found = list.find((other) => other.id === id);
   if (!found) throw new Error(`the rule set has no ${id}`);
   return found.name;
+}
+
+/** Whether a series or a rule counts today (SAD §5.2 "Rule model"). */
+export const inEffect = (
+  { validFrom = "", validTo }: { validFrom?: string; validTo?: string },
+  today: string,
+) => validFrom <= today && (!validTo || today < validTo);
+
+const units = new Map([
+  ["D", "ngày"],
+  ["W", "tuần"],
+  ["M", "tháng"],
+  ["Y", "năm"],
+]);
+
+/** The lead time of the rule in effect today: the reason holds none (SAD §5.4). */
+export function beforePregnancy({ assessment: { disease }, snapshot, today }: Item): string {
+  const rule = snapshot.rules?.find(
+    (other) => other.kind === "prePregnancy" && other.disease === disease && inEffect(other, today),
+  );
+  const [, count, unit = ""] = /^P(\d+)([DWMY])$/.exec(rule?.leadTime ?? "") ?? [];
+  if (!count) throw new Error(`the rule set has no lead time for ${disease}`);
+  return `Nên tiêm xong ít nhất ${count} ${units.get(unit)} trước khi mang thai`;
 }

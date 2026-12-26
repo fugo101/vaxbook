@@ -3,4 +3,4 @@
  * (SAD §5.8). Nothing here imports src/engine, so that no page bundles Go's
  * support code. A failure is a plain `Error`, and another try can succeed.
  */
-export { getRuleSet, loadDiseases } from "./current";
+export { getRuleSet, loadSnapshot } from "./current";

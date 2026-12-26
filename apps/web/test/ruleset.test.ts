@@ -11,7 +11,9 @@ const diseases = [
   { id: "measles", name: "Sởi" },
   { id: "hpv", name: "HPV" },
 ];
-const snapshot = () => Response.json({ version: "v1", diseases, series: [] });
+// The pages read the series too, for the choices of a record (spec F04.6).
+const parsed = { version: "v1", diseases, series: [{ id: "mr", disease: "measles" }] };
+const snapshot = () => Response.json(parsed);
 const status = (code: number) => () => new Response("", { status: code });
 const offline = () => {
   throw new TypeError("Failed to fetch");
@@ -20,7 +22,7 @@ const offline = () => {
 /** What each path answers, by turn. The last answer repeats. */
 let answers: Record<string, (() => Response)[]>;
 let requested: string[];
-let loadDiseases: typeof import("../src/ruleset").loadDiseases;
+let loadSnapshot: typeof import("../src/ruleset").loadSnapshot;
 
 beforeEach(async () => {
   requested = [];
@@ -34,30 +36,30 @@ beforeEach(async () => {
     const answer = turns.length > 1 ? turns.shift() : turns[0];
     return answer?.();
   });
-  // A page keeps the names, so each test starts with a new one.
+  // A page keeps the snapshot, so each test starts with a new one.
   vi.resetModules();
-  ({ loadDiseases } = await import("../src/ruleset"));
+  ({ loadSnapshot } = await import("../src/ruleset"));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("the diseases of the current rule set", () => {
-  test("have their IDs and names, in the order of the rule set", async () => {
-    expect(await loadDiseases()).toEqual(diseases);
+describe("the snapshot of the current rule set", () => {
+  test("is parsed, with the diseases in the order of the rule set", async () => {
+    expect(await loadSnapshot()).toEqual(parsed);
     expect(requested).toEqual(["/api/v1/ruleset/current", "/rules/v1.json"]);
   });
 
-  test("are downloaded once, and kept", async () => {
-    const [a, b] = await Promise.all([loadDiseases(), loadDiseases()]);
+  test("is downloaded once, and kept", async () => {
+    const [a, b] = await Promise.all([loadSnapshot(), loadSnapshot()]);
     expect(b).toBe(a);
-    expect(await loadDiseases()).toBe(a);
+    expect(await loadSnapshot()).toBe(a);
     expect(requested).toEqual(["/api/v1/ruleset/current", "/rules/v1.json"]);
   });
 
-  test("come from the next version when one was published during the download", async () => {
+  test("comes from the next version when one was published during the download", async () => {
     answers["/api/v1/ruleset/current"] = [current("v0"), current("v1")];
-    expect(await loadDiseases()).toEqual(diseases);
+    expect(await loadSnapshot()).toEqual(parsed);
     expect(requested).toEqual([
       "/api/v1/ruleset/current",
       "/rules/v0.json",
@@ -72,12 +74,12 @@ describe("the diseases of the current rule set", () => {
     ["no such endpoint", "/api/v1/ruleset/current", status(404)],
     ["a server error for the snapshot", "/rules/v1.json", status(502)],
     ["a snapshot that is not JSON", "/rules/v1.json", () => new Response("<html>")],
-  ])("are not kept after %s", async (_, path, failure) => {
+  ])("is not kept after %s", async (_, path, failure) => {
     const good = answers[path] ?? [];
     answers[path] = [failure, ...good];
-    const [a, b] = await Promise.allSettled([loadDiseases(), loadDiseases()]);
+    const [a, b] = await Promise.allSettled([loadSnapshot(), loadSnapshot()]);
     expect(a).toEqual({ status: "rejected", reason: expect.any(Error) });
     expect(b).toEqual(a);
-    expect(await loadDiseases()).toEqual(diseases);
+    expect(await loadSnapshot()).toEqual(parsed);
   });
 });

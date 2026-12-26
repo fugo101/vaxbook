@@ -11,13 +11,14 @@ export const isSecondTap = (since: number) => performance.now() - since < double
 
 /**
  * Whether what this component shows may take taps: not at first, when the second
- * one of a double tap on the page before can land on it.
+ * one of a double tap on the page before can land on it, and not when `change` has
+ * just become another value, which moved something else under the finger.
  */
-export function useTakesTaps() {
-  const [ready, setReady] = useState(false);
+export function useTakesTaps(change?: unknown) {
+  const [settled, setSettled] = useState<{ change: unknown }>();
   useEffect(() => {
-    const timer = setTimeout(() => setReady(true), doubleTap);
+    const timer = setTimeout(() => setSettled({ change }), doubleTap);
     return () => clearTimeout(timer);
-  }, []);
-  return ready;
+  }, [change]);
+  return settled !== undefined && settled.change === change;
 }

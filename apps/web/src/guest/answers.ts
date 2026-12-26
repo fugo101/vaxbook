@@ -61,7 +61,7 @@ export const saveAnswer = (
             ...profile.doses,
             { id: question.doseId, diseases: [disease], date: { precision: "unknown" } },
           ])
-        : // A record of this kind is saved already, so this one takes today.
+        : // One of this kind returned above, so the record is new and takes today.
           withDeclaration(profile, disease, { disease, kind: answer, createdAt: todayInVietnam() }),
     );
   });

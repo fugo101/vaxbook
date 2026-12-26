@@ -396,6 +396,14 @@ test("the whole item can be seen, although the status line moves it down", async
   await expect(own).toBeInViewport({ ratio: 0.99 });
 });
 
+test("the name with the focus can be seen on an item taller than the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 256 });
+  await openAdvice(page, { ...adult, nickname: "x".repeat(200) });
+  await quick(page, never, "HPV").focus();
+  await page.keyboard.press("Enter");
+  await expectAnswered(page, "HPV", savedText(never, "HPV"));
+});
+
 /** The engine is given its input as JSON, and from now on nothing readable. */
 const breakEngine = (page: Page) =>
   page.evaluate(() => {

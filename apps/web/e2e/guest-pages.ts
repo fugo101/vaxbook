@@ -22,9 +22,22 @@ export const notSaved = "Chưa lưu được. Nội dung bạn nhập vẫn còn
 export const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 export const box = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
 export const radio = (page: Page, name: string) => page.getByRole("radio", { name, exact: true });
+export const vaccine = (page: Page) =>
+  page.getByRole("combobox", { name: "Tên vaccine", exact: true });
+export const typedVaccine = (page: Page) => box(page, "Nhập tên vaccine");
+export const otherVaccine = "Vaccine khác (tự nhập)";
+
+export async function typeVaccine(page: Page, name: string) {
+  await vaccine(page).selectOption({ label: otherVaccine });
+  await typedVaccine(page).fill(name);
+}
+
 export const save = (page: Page) => button(page, "Lưu").click();
 export const edit = (page: Page, nickname: string) =>
   page.getByRole("link", { name: `Sửa hồ sơ “${nickname}”` });
+
+/** The key that moves the focus. In Safari, Tab alone passes over links and buttons. */
+export const nextControl = (browserName: string) => (browserName === "webkit" ? "Alt+Tab" : "Tab");
 
 /** The page after a navigation: focus on its heading, its title, its status line. */
 export async function expectArrival(page: Page, heading: string, status = "") {

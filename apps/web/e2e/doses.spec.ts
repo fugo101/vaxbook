@@ -18,6 +18,7 @@ import {
   history,
   list,
   newDoseForm,
+  nextControl,
   notSaved,
   openDoseForm,
   openHistory,
@@ -27,6 +28,9 @@ import {
   rewrite,
   save,
   stored,
+  typedVaccine,
+  typeVaccine,
+  vaccine,
 } from "./guest-pages";
 
 // The acceptance criteria of issue #145, through the pages of the real binary and
@@ -69,10 +73,12 @@ async function expectEmptyForm(page: Page) {
   await expect(disease(page, "Ho gà")).toBeVisible();
   await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(0);
   await expect(radio(page, "Đủ ngày, tháng, năm")).toBeChecked();
-  for (const name of ["Ngày", "Tháng", "Năm", "Tên vaccine", "Số lô", "Ghi chú"]) {
+  for (const name of ["Ngày", "Tháng", "Năm", "Số lô", "Ghi chú"]) {
     // oxlint-disable-next-line no-await-in-loop
     await expect(box(page, name)).toHaveValue("");
   }
+  await expect(vaccine(page).locator("option:checked")).toHaveText("Không rõ tên vaccine");
+  await expect(typedVaccine(page)).toBeHidden();
   await expect(place(page)).toHaveValue("");
   await expect(page.getByRole("textbox", { name: /^Mũi thứ mấy/ })).toHaveCount(0);
 }
@@ -106,12 +112,12 @@ test.describe("adding a dose", () => {
         // oxlint-disable-next-line no-await-in-loop
         await box(page, part).fill(digits);
       }
-      await box(page, "Tên vaccine").fill("Tetraxim");
+      await typeVaccine(page, "Mây Lam");
       await save(page);
       await expectArrival(page, history, saved);
       await page.reload();
       await expect(doses(page)).toHaveCount(1);
-      for (const part of ["Ho gà", text, "Tetraxim"]) {
+      for (const part of ["Ho gà", text, "Mây Lam"]) {
         // oxlint-disable-next-line no-await-in-loop
         await expect(doses(page).getByText(part, { exact: true })).toBeVisible();
       }
@@ -129,10 +135,10 @@ test.describe("adding a dose", () => {
         else await expect(box(page, part)).toHaveCount(0);
         // oxlint-enable no-await-in-loop
       }
-      await box(page, "Tên vaccine").fill("Infanrix");
+      await typeVaccine(page, "Cánh Bạc");
       await save(page);
       await expectArrival(page, history, saved);
-      await expect(doses(page).getByText("Infanrix")).toBeVisible();
+      await expect(doses(page).getByText("Cánh Bạc")).toBeVisible();
 
       await editDose(page).click();
       await button(page, "Xoá mũi tiêm").click();
@@ -161,7 +167,16 @@ test.describe("adding a dose", () => {
     await openWith(page, {});
     await openDoseForm(page);
     const group = page.getByRole("group", { name: "Bệnh" });
-    await expect(group).toHaveAccessibleDescription("Chọn mọi bệnh mà mũi này phòng.");
+    await expect(group).toHaveAccessibleDescription(
+      "Chọn mọi bệnh mà mũi này phòng. Nếu một buổi tiêm hai vaccine, hãy nhập thành hai mũi.",
+    );
+    await expect(vaccine(page).locator("option")).toHaveText([
+      "Không rõ tên vaccine",
+      "Vaccine khác (tự nhập)",
+    ]);
+    await expect(vaccine(page)).toHaveAccessibleDescription("");
+    await typeVaccine(page, "Mây Lam");
+    await expect(typedVaccine(page)).toHaveAccessibleDescription("");
     await expect(group.getByRole("checkbox")).toHaveCount(3);
     await expect(group.locator("label")).toHaveText(["Ho gà", "Sởi", "HPV"]);
     const suggested = await place(page).evaluate((input) =>
@@ -177,13 +192,13 @@ test.describe("adding a dose", () => {
     await openDoseForm(page);
     await disease(page, "Ho gà").check();
     await fillDate(page, ["5", "3", "2020"]);
-    await box(page, "Tên vaccine").fill("Tetraxim");
+    await typeVaccine(page, "Mây Lam");
     await box(page, "Mũi thứ mấy, Ho gà").fill("1");
     await button(page, "Lưu").dblclick();
     await expect(page.getByRole("heading", { name: history })).toBeVisible();
     await expect(doses(page)).toHaveCount(1);
     expect(await stored(page)).toMatchObject([
-      { historyStatus: "notFinished", doses: [{ freeProduct: "Tetraxim" }] },
+      { historyStatus: "notFinished", doses: [{ freeProduct: "Mây Lam" }] },
     ]);
     await openHistory(page, "Bé Na");
     await openDoseForm(page);
@@ -260,7 +275,7 @@ test.describe("on a device in another time zone", () => {
     await fillDate(page, ["1", "3", "2026"]);
     await box(page, "Mũi thứ mấy, Ho gà").fill(" 2 ");
     await box(page, "Mũi thứ mấy, Sởi").fill("999");
-    await box(page, "Tên vaccine").fill(" Tetraxim ");
+    await typeVaccine(page, " Mây Lam ");
     await place(page).fill("VNVC");
     await box(page, "Số lô").fill("A1");
     await box(page, "Ghi chú").fill("sốt nhẹ\nmột ngày");
@@ -275,7 +290,7 @@ test.describe("on a device in another time zone", () => {
       diseases: ["measles", "pertussis"],
       date: { precision: "day", value: "2026-03-01" },
       doseNumbers: { pertussis: 2, measles: 999 },
-      freeProduct: "Tetraxim",
+      freeProduct: "Mây Lam",
       place: "VNVC",
       lot: "A1",
       note: "sốt nhẹ\nmột ngày",
@@ -299,7 +314,7 @@ test.describe("on a device in another time zone", () => {
     expect(await storedDoses(page)).toStrictEqual([full]);
 
     await editDose(page).click();
-    for (const name of ["Tên vaccine", "Số lô", "Ghi chú", "Mũi thứ mấy, Ho gà"]) {
+    for (const name of ["Nhập tên vaccine", "Số lô", "Ghi chú", "Mũi thứ mấy, Ho gà"]) {
       // oxlint-disable-next-line no-await-in-loop
       await box(page, name).fill(" ");
     }
@@ -526,7 +541,7 @@ test.describe("a refused form", () => {
     test(`with the date ${typed.join("/")} as “${level}”`, async ({ page }) => {
       await fillDate(page, typed);
       await radio(page, level).check();
-      await box(page, "Tên vaccine").fill("MMR II");
+      await typeVaccine(page, "Sao Xanh");
       await box(page, "Mũi thứ mấy, Sởi").fill("1");
       await place(page).fill("Trạm y tế");
       await box(page, "Số lô").fill("B2");
@@ -535,7 +550,7 @@ test.describe("a refused form", () => {
 
       await expect(disease(page, "Sởi")).toBeChecked();
       await expect(radio(page, level)).toBeChecked();
-      await expect(box(page, "Tên vaccine")).toHaveValue("MMR II");
+      await expect(typedVaccine(page)).toHaveValue("Sao Xanh");
       await expect(box(page, "Mũi thứ mấy, Sởi")).toHaveValue("1");
       await expect(place(page)).toHaveValue("Trạm y tế");
       await expect(box(page, "Số lô")).toHaveValue("B2");
@@ -615,7 +630,7 @@ test("a double tap on a link to a form changes nothing in that form", async ({ p
       : editDose(page).nth(row);
     const spot = await link.boundingBox();
     if (!spot) throw new Error("the link has no box");
-    // At its left end, where the form has the boxes themselves.
+    // The left end of the link is over the form column.
     const [x, y] = [spot.x + 10, spot.y + spot.height / 2];
     await page.mouse.click(x, y);
     await expect(
@@ -626,11 +641,12 @@ test("a double tap on a link to a form changes nothing in that form", async ({ p
     await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(adding ? 0 : 1);
     await expect(disease(page, "HPV")).toBeChecked({ checked: !adding });
     await expect(radio(page, "Đủ ngày, tháng, năm")).toBeChecked();
+    await expect(vaccine(page).locator("option:checked")).toHaveText("Không rõ tên vaccine");
     await expect(page.getByRole("textbox", { name: /^Mũi thứ mấy/ })).toHaveCount(adding ? 0 : 1);
-    // Whether that tap was on a box or its label, which take taps by now.
-    await disease(page, "HPV").click({ trial: true });
+    // Once the form takes taps, check what was at the second tap.
+    await page.waitForTimeout(600);
     hits += await page.evaluate(
-      ([left, top]) => (document.elementFromPoint(left, top)?.closest("label") ? 1 : 0),
+      ([left, top]) => (document.elementFromPoint(left, top)?.closest("label, select") ? 1 : 0),
       [x, y] as const,
     );
     // oxlint-enable no-await-in-loop
@@ -639,11 +655,15 @@ test("a double tap on a link to a form changes nothing in that form", async ({ p
 });
 
 test.describe("editing a dose", () => {
-  test("changes that one, and keeps what the form does not show", async ({ page }) => {
-    const other = dose(1, { freeProduct: "Prevenar", note: "khác" });
+  test("editing one dose keeps its missing product and leaves the other dose alone", async ({
+    page,
+  }) => {
+    const other = dose(1, { freeProduct: "Lá Bạc", note: "khác" });
     const mine = dose(2, { diseases: ["pertussis"], product: "infanrix-hexa", lot: "A1" });
     await openWith(page, { doses: [other, mine] });
     await editDose(page).first().click();
+    await expect(vaccine(page).locator("option:checked")).toHaveText("Vaccine đã ghi");
+    await expect(vaccine(page)).toHaveAccessibleDescription("Vaccine không còn trong danh mục");
     await box(page, "Số lô").fill("A2");
     await save(page);
     await expectArrival(page, history, saved);
@@ -652,7 +672,7 @@ test.describe("editing a dose", () => {
     // The next form has the text of its own dose.
     await editDose(page).last().click();
     await expectArrival(page, editDoseForm);
-    await expect(box(page, "Tên vaccine")).toHaveValue("Prevenar");
+    await expect(typedVaccine(page)).toHaveValue("Lá Bạc");
     await expect(box(page, "Số lô")).toHaveValue("");
     await expect(box(page, "Ghi chú")).toHaveValue("khác");
   });
@@ -684,7 +704,7 @@ test.describe("editing a dose", () => {
   });
 
   test("does not bring back a dose that another tab deleted", async ({ page, context }) => {
-    await openWith(page, { doses: [dose(1), dose(2, { freeProduct: "Prevenar" })] });
+    await openWith(page, { doses: [dose(1), dose(2, { freeProduct: "Lá Bạc" })] });
     await editDose(page).last().click();
     await box(page, "Ghi chú").fill("đang gõ dở");
 
@@ -844,9 +864,6 @@ test("a newer layout in another tab asks for a reload, and the form stays", asyn
   await expect(disease(page, "Sởi")).toBeChecked();
 });
 
-/** The key that moves the focus. In Safari, Tab alone passes over links and buttons. */
-const nextControl = (browserName: string) => (browserName === "webkit" ? "Alt+Tab" : "Tab");
-
 const currentRuleSet = "/api/v1/ruleset/current";
 const snapshots = "/rules/*.json";
 
@@ -856,7 +873,7 @@ test.describe("when the rule set does not load", () => {
     diseases: ["measles", "pertussis"],
     date: { precision: "month", value: "2020-03" },
     doseNumbers: { measles: 2 },
-    freeProduct: "Tetraxim",
+    freeProduct: "Mây Lam",
   });
 
   for (const [name, path, status] of [
@@ -871,12 +888,12 @@ test.describe("when the rule set does not load", () => {
       await page.route(path, (route) => (status ? route.fulfill({ status }) : route.abort()));
       await openWith(page, { doses: [known] });
       await expect(page.getByRole("alert")).toHaveText(unavailable);
-      await expect(doses(page)).toHaveText("03/2020TetraximSửa");
+      await expect(doses(page)).toHaveText("03/2020Mây LamSửa");
       await button(page, "Thử lại").click();
       await expect(page.getByRole("alert")).toHaveText(unavailable);
       await page.unrouteAll();
       await button(page, "Thử lại").press("Enter");
-      await expect(doses(page)).toHaveText("Ho gà, Sởi (mũi 2)03/2020TetraximSửa");
+      await expect(doses(page)).toHaveText("Ho gà, Sởi (mũi 2)03/2020Mây LamSửa");
       await expect(page.getByText(unavailable)).toHaveCount(0);
       // The focus was on the button that went away, and goes on from its place.
       await expect(page.locator(":focus")).toHaveCount(1);
@@ -917,18 +934,18 @@ test.describe("when the rule set does not load", () => {
     await openWith(page, { doses: [known] });
     await editDose(page).click();
     await expect(page.getByRole("alert")).toHaveText(unavailable);
-    await box(page, "Tên vaccine").fill("Infanrix");
+    await typedVaccine(page).fill("Cánh Bạc");
     await save(page);
     await expectArrival(page, history, saved);
-    expect(await storedDoses(page)).toStrictEqual([{ ...known, freeProduct: "Infanrix" }]);
+    expect(await storedDoses(page)).toStrictEqual([{ ...known, freeProduct: "Cánh Bạc" }]);
   });
 });
 
 test("the doses do not wait for a rule set that hangs", async ({ page }) => {
   const held: Route[] = [];
   await page.route(currentRuleSet, (route) => void held.push(route));
-  await openWith(page, { doses: [dose(1, { freeProduct: "Tetraxim" })] });
-  await expect(doses(page)).toHaveText("Không nhớ ngàyTetraximSửa");
+  await openWith(page, { doses: [dose(1, { freeProduct: "Mây Lam" })] });
+  await expect(doses(page)).toHaveText("Không nhớ ngàyMây LamSửa");
   await expect(page.getByText(loading)).toBeVisible();
   await editDose(page).click();
   await expectArrival(page, editDoseForm);

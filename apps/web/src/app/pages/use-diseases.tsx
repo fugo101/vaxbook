@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { notInCatalog } from "../../advice";
 import type { Disease, Snapshot } from "../../contracts/ruleset.gen";
 import { loadSnapshot } from "../../ruleset";
 import { secondaryButton } from "../button";
@@ -63,7 +64,7 @@ export function useDiseases() {
   };
 }
 
-export const notInCatalog = "Không còn trong danh mục";
+export { notInCatalog };
 
 /** The diseases that a dose can have: those offered, and its own that the rule set has no more. */
 export const withMissing = (diseases: Diseases, own: string[]): Pick<Disease, "id" | "name">[] => [

@@ -8,6 +8,8 @@ import {
   useActionData,
   useLoaderData,
 } from "react-router";
+import { doseVaccineName, notInCatalog, vaccineNotInCatalog } from "../../advice";
+import type { Snapshot } from "../../contracts/ruleset.gen";
 import { finishHistory, getProfile, type GuestDose } from "../../guest";
 import { primaryButton, secondaryButton, textLink } from "../button";
 import { useTakesTaps } from "../double-tap";
@@ -45,8 +47,9 @@ function newestFirst(a: GuestDose, b: GuestDose) {
 const dateText = ({ value }: GuestDose["date"]) =>
   value ? value.split("-").toReversed().join("/") : "Không nhớ ngày";
 
-function Dose({ dose, names }: { dose: GuestDose; names?: string }) {
+function Dose({ dose, names, snapshot }: { dose: GuestDose; names?: string; snapshot?: Snapshot }) {
   const id = useId();
+  const vaccine = doseVaccineName(dose, snapshot);
   return (
     <li className="flex items-start justify-between gap-4 py-3">
       <div className="min-w-0 wrap-anywhere">
@@ -54,7 +57,12 @@ function Dose({ dose, names }: { dose: GuestDose; names?: string }) {
           {names && <p className="font-bold">{names}</p>}
           <p>{dateText(dose.date)}</p>
         </div>
-        {dose.freeProduct && <p className="text-muted-foreground">{dose.freeProduct}</p>}
+        {vaccine && (
+          <p className="text-muted-foreground">
+            {vaccine.kind === "missing" ? vaccineNotInCatalog : vaccine.name}
+            {vaccine.kind === "catalog" && vaccine.retired && ` (${notInCatalog})`}
+          </p>
+        )}
       </div>
       <Link
         id={`${id}edit`}
@@ -73,7 +81,7 @@ export function Component() {
   const profile = useLoaderData<typeof loader>();
   const { id, nickname, historyStatus, doses } = profile;
   const failure = useActionData<{ failure?: string }>()?.failure;
-  const { diseases, notice, layout } = useDiseases();
+  const { snapshot, diseases, notice, layout } = useDiseases();
   // Here comes the second tap of a double tap on "Lưu" in the form before, or on
   // "Tôi đã nhập xong", which goes away. The names of the diseases move the page too.
   const profileSeen = useTakesTaps(profile);
@@ -102,7 +110,7 @@ export function Component() {
         ) : (
           <ul className="mt-6 divide-y divide-border border-y border-border">
             {doses.toSorted(newestFirst).map((dose) => (
-              <Dose key={dose.id} dose={dose} names={namesOf(dose)} />
+              <Dose key={dose.id} dose={dose} names={namesOf(dose)} snapshot={snapshot} />
             ))}
           </ul>
         )}

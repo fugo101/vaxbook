@@ -1,5 +1,5 @@
 import type { Assessment, Output, Reason, Snapshot } from "../contracts/ruleset.gen";
-import type { GuestProfile } from "../guest";
+import type { GuestDose, GuestProfile } from "../guest";
 
 export type Bucket = NonNullable<Assessment["bucket"]>;
 export type Block = NonNullable<Assessment["block"]>;
@@ -74,6 +74,29 @@ export function nameOf(list: readonly { id: string; name: string }[] = [], id: s
   const found = list.find((other) => other.id === id);
   if (!found) throw new Error(`the rule set has no ${id}`);
   return found.name;
+}
+
+export const notInCatalog = "Không còn trong danh mục";
+export const vaccineNotInCatalog = "Vaccine không còn trong danh mục";
+
+/** The name that a dose record can show (spec F04.1 "The list"). */
+export function doseVaccineName(
+  { product, freeProduct }: GuestDose,
+  snapshot?: Pick<Snapshot, "products">,
+):
+  | { kind: "catalog"; name: string; retired: boolean }
+  | { kind: "typed"; name: string }
+  | { kind: "missing" }
+  | undefined {
+  if (product) {
+    if (!snapshot) return undefined;
+    const found = snapshot.products?.find(({ id }) => id === product);
+    return found
+      ? { kind: "catalog", name: found.name, retired: found.retired === true }
+      : { kind: "missing" };
+  }
+  if (freeProduct) return { kind: "typed", name: freeProduct };
+  return undefined;
 }
 
 /** Whether a series or a rule counts today (SAD §5.2 "Rule model"). */

@@ -16,16 +16,24 @@ import {
   putJudged,
 } from "./profiles";
 
+export type DoseVaccine =
+  | { kind: "product"; id: string }
+  | { kind: "typed"; name: string }
+  | { kind: "none" };
+
 /** What the form of a dose gives. */
 export type DoseInput = Pick<
   GuestDose,
-  "diseases" | "date" | "doseNumbers" | "freeProduct" | "place" | "lot" | "note"
->;
+  "diseases" | "date" | "doseNumbers" | "place" | "lot" | "note"
+> & {
+  /** Omitted when the form showed no vaccine field. */
+  vaccine?: DoseVaccine;
+};
 
-const optionalTexts = ["freeProduct", "place", "lot", "note"] as const;
+const optionalTexts = ["place", "lot", "note"] as const;
 
 /** The members of a form as they are stored. A blank optional one is left out. */
-function fields(input: DoseInput): DoseInput {
+function fields(input: DoseInput): Omit<GuestDose, "id"> {
   const { precision, value } = input.date;
   const diseases = [...new Set(input.diseases)].toSorted();
   // Only a chosen disease has a number.
@@ -33,7 +41,7 @@ function fields(input: DoseInput): DoseInput {
     const number = input.doseNumbers?.[disease];
     return number === undefined ? [] : [[disease, number] as const];
   });
-  const dose: DoseInput = {
+  const dose: Omit<GuestDose, "id"> = {
     diseases,
     date: value ? { precision, value } : { precision },
     ...(numbers.length > 0 ? { doseNumbers: Object.fromEntries(numbers) } : {}),
@@ -41,6 +49,11 @@ function fields(input: DoseInput): DoseInput {
   for (const name of optionalTexts) {
     const text = cleanText(input[name] ?? "");
     if (text) dose[name] = text;
+  }
+  if (input.vaccine?.kind === "product" && input.vaccine.id) dose.product = input.vaccine.id;
+  if (input.vaccine?.kind === "typed") {
+    const name = cleanText(input.vaccine.name);
+    if (name) dose.freeProduct = name;
   }
   return dose;
 }
@@ -82,8 +95,7 @@ export function createDose(
 }
 
 /**
- * Replaces what the form of a dose shows, and keeps any other member, such as a
- * product. A typed vaccine name replaces the product: a dose has one of the two.
+ * Replaces what the form shows and keeps the other members of the stored dose.
  */
 export const updateDose = (
   profileId: string,
@@ -94,11 +106,14 @@ export const updateDose = (
   transaction("readwrite", async (store, meta) => {
     const profile = found(await store.get(profileId));
     const kept = { ...foundDose(profile, doseId) };
-    // Those left blank are gone, not as they were.
+    // Clear optional fields so the form can save them blank.
     delete kept.doseNumbers;
     for (const name of optionalTexts) delete kept[name];
+    if (input.vaccine !== undefined) {
+      delete kept.product;
+      delete kept.freeProduct;
+    }
     const updated: GuestDose = { ...kept, ...fields(input) };
-    if (updated.freeProduct) delete updated.product;
     const others = profile.doses.filter((dose) => dose.id !== doseId);
     const after = withDoses(profile, [...others, updated]);
     return { ...updated, ...(await putJudged(store, meta, profile, after, judge)) };

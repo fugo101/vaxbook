@@ -5,6 +5,7 @@ import {
   dateText,
   datedPlaces,
   dosesOf,
+  doseVaccineName,
   inPregnancy,
   isAssumedDue,
   isSuspended,
@@ -307,5 +308,7 @@ function doseText(id: string, item: Item): string {
   if (!dose) throw new Error(`the profile has no dose ${id} for ${item.assessment.disease}`);
   const when = doseDate(dose);
   const sameDate = doses.some((other) => other !== dose && doseDate(other) === when);
-  return `Mũi tiêm ${when}${sameDate && dose.freeProduct ? ` (${dose.freeProduct})` : ""}`;
+  const vaccine = sameDate ? doseVaccineName(dose, item.snapshot) : undefined;
+  const name = vaccine && vaccine.kind !== "missing" ? vaccine.name : undefined;
+  return `Mũi tiêm ${when}${name ? ` (${name})` : ""}`;
 }

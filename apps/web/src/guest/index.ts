@@ -23,7 +23,14 @@ export {
   saveDeclaration,
 } from "./declarations";
 export { acceptDisclaimer, disclaimer, hasAcceptedDisclaimer } from "./disclaimer";
-export { createDose, deleteDose, type DoseInput, getDose, updateDose } from "./doses";
+export {
+  createDose,
+  deleteDose,
+  type DoseInput,
+  type DoseVaccine,
+  getDose,
+  updateDose,
+} from "./doses";
 export { GuestStoreError, type GuestStoreErrorKind } from "./errors";
 export { type PregnancyInput, removePregnancy, savePregnancy } from "./pregnancy";
 export {

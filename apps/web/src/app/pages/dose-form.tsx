@@ -1,14 +1,120 @@
 import { type ReactNode, useState } from "react";
 import { useActionData } from "react-router";
+import { doseVaccineName, notInCatalog, vaccineNotInCatalog } from "../../advice";
+import type { Snapshot } from "../../contracts/ruleset.gen";
 import type { GuestDose } from "../../guest";
 import { Choice } from "../choice";
 import { ErrorText } from "../error-text";
 import { DateField } from "./date-field";
-import { type DoseErrors, historyOf, numberBox, precisions } from "./save-dose";
+import { changeDisease, doseDiseases, initialDiseaseChanges } from "./dose-diseases";
+import { type DoseErrors, numberBox, precisions } from "./read-dose";
+import { historyOf } from "./save-dose";
 import { SaveForm } from "./save-form";
 import { useDiseases, withMissing } from "./use-diseases";
+import { otherVaccine, type VaccineChoice, vaccineChoiceOf, vaccineValue } from "./vaccine-choice";
 
 const places = ["TCMR", "VNVC", "Long Châu", "Nước ngoài"];
+
+function VaccineField({
+  dose,
+  snapshot,
+  choice,
+  onChange,
+}: {
+  dose?: GuestDose;
+  snapshot?: Snapshot;
+  choice: VaccineChoice;
+  onChange: (choice: VaccineChoice) => void;
+}) {
+  const products = snapshot?.products ?? [];
+  const hasActiveProduct = products.some((product) => !product.retired);
+  const savedName = dose && doseVaccineName(dose, snapshot);
+  const missing = savedName?.kind === "missing";
+  const selectedName =
+    choice.kind === "product" && choice.id === dose?.product ? savedName : undefined;
+  const catalogLabel =
+    selectedName?.kind === "missing"
+      ? vaccineNotInCatalog
+      : selectedName?.kind === "catalog" && selectedName.retired && notInCatalog;
+  const describedBy = [hasActiveProduct && "vaccine-hint", catalogLabel && "vaccine-catalog-label"]
+    .filter(Boolean)
+    .join(" ");
+  const typed = choice.kind === "typed";
+  return (
+    <div hidden={!snapshot && !typed && !dose?.product}>
+      {snapshot && (
+        <div>
+          <label htmlFor="vaccine" className="font-bold">
+            Tên vaccine
+          </label>
+          <select
+            id="vaccine"
+            name="vaccine"
+            autoComplete="off"
+            value={vaccineValue(choice)}
+            onChange={(event) => {
+              const next = vaccineChoiceOf(event.currentTarget.value);
+              if (next) onChange(next);
+            }}
+            aria-describedby={describedBy || undefined}
+            className="field mt-2 w-full"
+          >
+            <option value="">Không rõ tên vaccine</option>
+            <option value={otherVaccine}>Vaccine khác (tự nhập)</option>
+            {missing && dose?.product && (
+              <option value={vaccineValue({ kind: "product", id: dose.product })}>
+                Vaccine đã ghi
+              </option>
+            )}
+            {products
+              .filter((product) => !product.retired || product.id === dose?.product)
+              .map(({ id, name }) => (
+                <option key={id} value={vaccineValue({ kind: "product", id })}>
+                  {name}
+                </option>
+              ))}
+          </select>
+          {catalogLabel && (
+            <p id="vaccine-catalog-label" className="text-base text-muted-foreground">
+              {catalogLabel}
+            </p>
+          )}
+          {hasActiveProduct && (
+            <p id="vaccine-hint" className="text-base text-muted-foreground">
+              Khi chọn một vaccine trong danh sách, VaxBook đánh dấu sẵn ở dưới các bệnh mà vaccine
+              đó phòng. Hãy đối chiếu với sổ tiêm.
+            </p>
+          )}
+        </div>
+      )}
+      {!snapshot && dose?.product && (
+        <p className="text-base text-muted-foreground">Tên vaccine đã lưu vẫn được giữ.</p>
+      )}
+      {/* Keep the same box when the catalog loads or the choice changes. */}
+      <div hidden={!typed} className={snapshot ? "mt-4" : undefined}>
+        {!snapshot && typed && <input type="hidden" name="vaccine" value={otherVaccine} />}
+        <label htmlFor="freeProduct" className="font-bold">
+          Nhập tên vaccine
+        </label>
+        {typed && hasActiveProduct && (
+          <p id="free-product-hint" className="text-base text-muted-foreground">
+            VaxBook không tự đối chiếu tên này. Nếu vaccine có trong danh sách ở trên, hãy chọn ở
+            đó.
+          </p>
+        )}
+        <input
+          id="freeProduct"
+          name="freeProduct"
+          autoComplete="off"
+          defaultValue={dose?.freeProduct}
+          disabled={!typed}
+          aria-describedby={typed && hasActiveProduct ? "free-product-hint" : undefined}
+          className="field mt-2 w-full"
+        />
+      </div>
+    </div>
+  );
+}
 
 /** The fields of a dose record (spec F04.1), empty or those of `dose`. */
 export function DoseForm({
@@ -22,10 +128,17 @@ export function DoseForm({
 }) {
   const errors = useActionData<{ errors?: DoseErrors }>()?.errors ?? {};
   const own = dose?.diseases ?? [];
-  const [chosen, setChosen] = useState(own);
-  const { diseases, notice, layout } = useDiseases();
+  const { snapshot, diseases, notice, layout } = useDiseases();
+  const products = snapshot?.products ?? [];
+  const [choice, setChoice] = useState<VaccineChoice>(() => {
+    if (dose?.product) return { kind: "product", id: dose.product };
+    return dose?.freeProduct ? { kind: "typed" } : { kind: "none" };
+  });
+  const [edits, setEdits] = useState<ReturnType<typeof initialDiseaseChanges>>();
+  const changes = edits ?? initialDiseaseChanges(dose, products);
+  const chosen = doseDiseases(dose, products, choice, changes);
   const offered = diseases && withMissing(diseases, own);
-  const field = (name: "freeProduct" | "place" | "lot") => ({
+  const field = (name: "place" | "lot") => ({
     id: name,
     name,
     autoComplete: "off",
@@ -35,6 +148,7 @@ export function DoseForm({
   return (
     <SaveForm cancel={historyOf(profileId)} layout={layout}>
       {children}
+      <VaccineField dose={dose} snapshot={snapshot} choice={choice} onChange={setChoice} />
       <fieldset
         aria-describedby="diseases-hint"
         // Takes the focus while there is no box to tick.
@@ -43,7 +157,7 @@ export function DoseForm({
       >
         <legend className="font-bold">Bệnh</legend>
         <p id="diseases-hint" className="text-base text-muted-foreground">
-          Chọn mọi bệnh mà mũi này phòng.
+          Chọn mọi bệnh mà mũi này phòng. Nếu một buổi tiêm hai vaccine, hãy nhập thành hai mũi.
         </p>
         {errors.diseases && <ErrorText id="diseases-error">{errors.diseases}</ErrorText>}
         {notice}
@@ -54,10 +168,8 @@ export function DoseForm({
             name="disease"
             value={id}
             checked={chosen.includes(id)}
-            onChange={() =>
-              setChosen(
-                chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id],
-              )
+            onChange={(event) =>
+              setEdits(changeDisease(changes, choice, id, event.currentTarget.checked))
             }
             aria-invalid={errors.diseases ? true : undefined}
             aria-describedby={errors.diseases && "diseases-error"}
@@ -76,13 +188,6 @@ export function DoseForm({
       </fieldset>
 
       <DateField legend="Ngày tiêm" precisions={precisions} date={dose?.date} error={errors.date} />
-
-      <div>
-        <label htmlFor="freeProduct" className="font-bold">
-          Tên vaccine
-        </label>
-        <input {...field("freeProduct")} />
-      </div>
 
       {offered?.map(({ id, name }) => {
         const box = numberBox(id);

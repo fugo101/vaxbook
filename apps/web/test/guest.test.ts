@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { forceCloseDatabase, IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { openDB } from "idb";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { DoseInput, GuestDose, GuestProfile, NewProfile } from "../src/guest";
+import type { DoseInput, DoseVaccine, GuestDose, GuestProfile, NewProfile } from "../src/guest";
 
 type Guest = typeof import("../src/guest");
 
@@ -287,7 +287,7 @@ const entered: DoseInput = {
   date: { precision: "day", value: "2025-03-05" },
   // Diphtheria was unticked after its number was typed.
   doseNumbers: { measles: 2, diphtheria: 1 },
-  freeProduct: " 6in1\u0000 ",
+  vaccine: { kind: "typed", name: " 6in1\u0000 " },
   place: " VNVC ",
   lot: "A\u00001",
   note: "\n Sốt nhẹ ",
@@ -320,13 +320,18 @@ describe("adding a dose", () => {
     expect(await records()).toStrictEqual([{ ...storedFamily, doses: [storedDose] }]);
   });
 
+  test("stores the catalog product as its ID", async () => {
+    await guest.createDose(id(1), id(7), { ...bare, vaccine: { kind: "product", id: "hexaxim" } });
+    expect(await dosesOf(id(1))).toStrictEqual([{ id: id(7), ...bare, product: "hexaxim" }]);
+  });
+
   test("leaves blank members out, and none is null", async () => {
     // What a form could send for boxes left empty.
     const blank: DoseInput = {
       diseases: ["measles"],
       date: { precision: "unknown", value: "" },
       doseNumbers: {},
-      freeProduct: " ",
+      vaccine: { kind: "typed", name: " \u0000 " },
       place: "",
       lot: "\u0000",
       note: "\n",
@@ -334,6 +339,14 @@ describe("adding a dose", () => {
     await guest.createDose(id(1), id(7), blank);
     expect(await dosesOf(id(1))).toStrictEqual([{ id: id(7), ...bare }]);
   });
+
+  test.each([{ kind: "none" }, { kind: "product", id: "" }] satisfies DoseVaccine[])(
+    "leaves no vaccine for $kind without a name or ID",
+    async (vaccine) => {
+      await guest.createDose(id(1), id(7), { ...bare, vaccine });
+      expect(await dosesOf(id(1))).toStrictEqual([{ id: id(7), ...bare }]);
+    },
+  );
 
   test("stores no dose number when only other diseases have one", async () => {
     await guest.createDose(id(1), id(7), { ...bare, doseNumbers: { diphtheria: 1 } });
@@ -411,7 +424,7 @@ describe("editing a dose", () => {
   });
 
   test("replaces what the form has, of that dose only", async () => {
-    const changed: GuestDose = { id: id(7), ...bare, diseases: ["hpv"] };
+    const changed: GuestDose = { id: id(7), ...bare, diseases: ["hpv"], freeProduct: "6in1" };
     expect(await guest.updateDose(id(1), id(7), { ...bare, diseases: ["hpv"] })).toStrictEqual(
       changed,
     );
@@ -420,21 +433,74 @@ describe("editing a dose", () => {
     ]);
   });
 
-  // A later ticket or a data file can bring a product.
   const withProduct: GuestDose = { id: id(7), ...bare, product: "hexaxim" };
 
-  test("keeps the product, which the form does not show", async () => {
-    await seed({ ...storedFamily, doses: [withProduct] });
-    const got = await guest.updateDose(id(1), id(7), { ...bare, freeProduct: " ", note: "n" });
-    expect(got).toStrictEqual({ ...withProduct, note: "n" });
-    expect(await dosesOf(id(1))).toStrictEqual([got]);
-  });
+  test.each(["hexaxim", "missing"])(
+    "saving its product %s again leaves the dose unchanged",
+    async (product) => {
+      const dose = { ...withProduct, product };
+      await seed({ ...storedFamily, doses: [dose] });
+      await guest.updateDose(id(1), id(7), { ...bare, vaccine: { kind: "product", id: product } });
+      expect(await dosesOf(id(1))).toStrictEqual([dose]);
+    },
+  );
 
-  test("drops the product for a typed vaccine name, as a dose has one of the two", async () => {
-    await seed({ ...storedFamily, doses: [withProduct] });
-    const got = await guest.updateDose(id(1), id(7), { ...bare, freeProduct: "Khác" });
-    expect(got).toStrictEqual({ id: id(7), ...bare, freeProduct: "Khác" });
-    expect(await dosesOf(id(1))).toStrictEqual([got]);
+  test.each<{ name: string; vaccine: DoseVaccine; expected: Partial<GuestDose> }>([
+    {
+      name: "product",
+      vaccine: { kind: "product", id: "hexaxim" },
+      expected: { product: "hexaxim" },
+    },
+    {
+      name: "typed name",
+      vaccine: { kind: "typed", name: " 6in1\u0000 " },
+      expected: { freeProduct: "6in1" },
+    },
+  ])(
+    "keeps the $name saved in another tab after the form opened",
+    async ({ vaccine, expected }) => {
+      const form = { ...bare, note: "n" };
+      const other = await openPage();
+      await other.updateDose(id(1), id(8), { ...bare, vaccine });
+      await guest.updateDose(id(1), id(8), form);
+      expect((await dosesOf(id(1)))[1]).toStrictEqual({
+        id: id(8),
+        ...bare,
+        ...expected,
+        note: "n",
+      });
+    },
+  );
+
+  describe.each([
+    { name: "a product", dose: withProduct },
+    { name: "a typed name", dose: { id: id(7), ...bare, freeProduct: "6in1" } },
+    { name: "no vaccine", dose: { id: id(7), ...bare } },
+  ])("from $name", ({ dose }) => {
+    const laterMember = { source: "imported" };
+    beforeEach(async () => {
+      await seed({ ...storedFamily, doses: [{ ...dose, ...laterMember }] });
+    });
+
+    test.each<{ name: string; vaccine: DoseVaccine; expected: Partial<GuestDose> }>([
+      {
+        name: "a product",
+        vaccine: { kind: "product", id: "infanrix" },
+        expected: { product: "infanrix" },
+      },
+      {
+        name: "a typed name",
+        vaccine: { kind: "typed", name: " Khác\u0000 " },
+        expected: { freeProduct: "Khác" },
+      },
+      { name: "a blank typed name", vaccine: { kind: "typed", name: " \u0000 " }, expected: {} },
+      { name: "no vaccine", vaccine: { kind: "none" }, expected: {} },
+    ])("can save $name and retain other stored members", async ({ vaccine, expected }) => {
+      await guest.updateDose(id(1), id(7), { ...bare, vaccine });
+      expect(await dosesOf(id(1))).toStrictEqual([
+        { id: id(7), ...bare, ...expected, ...laterMember },
+      ]);
+    });
   });
 
   test("writes the doses in the order of their IDs", async () => {

@@ -5,6 +5,7 @@
  */
 export { type AdviceGroup, type AdviceItem, groupAdvice } from "./groups";
 export { toInput } from "./input";
+export { doseVaccineName, notInCatalog, vaccineNotInCatalog } from "./item";
 export {
   acknowledgedKinds,
   type MissingChoice,

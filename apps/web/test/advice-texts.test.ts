@@ -95,9 +95,10 @@ const invalidDose = (dose: string): Reason => ({
   params: { checks: ["minAge"], dose, number: 1 },
 });
 /** The line of a reason about one of these doses. */
-const doseLines = (doses: GuestDose[], dose: string) =>
+const doseLines = (doses: GuestDose[], dose: string, ruleSet = snapshot) =>
   linesOf(unknown, [{ code: "PREVIOUS_DOSE_DATE_UNKNOWN", params: { dose } }], {
     profile: { ...profile, doses },
+    snapshot: ruleSet,
   });
 /** The last line of an item with a lead time from these rules. */
 const leadTimeLine = (rules: Snapshot["rules"]) =>
@@ -634,6 +635,36 @@ test("an unclear item tells every reason in the engine's order, and the same tex
 
 describe("the dose of a reason", () => {
   const sameDay = { precision: "day" as const, value: "2020-03-15" };
+
+  test("catalog names tell two doses on the same day apart, with no label for a retired product", () => {
+    const doses: GuestDose[] = [
+      { id: "x", diseases: ["measles"], date: sameDay, product: "a" },
+      { id: "y", diseases: ["measles"], date: sameDay, product: "old" },
+    ];
+    const ruleSet: Snapshot = {
+      ...snapshot,
+      products: [
+        ...(snapshot.products ?? []),
+        { id: "old", name: "Rouvax", diseases: ["measles"], live: true, retired: true },
+      ],
+    };
+    expect(doseLines(doses, "x", ruleSet)).toEqual([
+      "Mũi tiêm ngày 15/03/2020 (Priorix): cần kiểm tra sổ tiêm / hỏi bác sĩ",
+    ]);
+    expect(doseLines(doses, "y", ruleSet)).toEqual([
+      "Mũi tiêm ngày 15/03/2020 (Rouvax): cần kiểm tra sổ tiêm / hỏi bác sĩ",
+    ]);
+  });
+
+  test("a product missing from the catalog has no name in brackets", () => {
+    const doses: GuestDose[] = [
+      { id: "x", diseases: ["measles"], date: sameDay, product: "missing" },
+      { id: "y", diseases: ["measles"], date: sameDay, product: "a" },
+    ];
+    expect(doseLines(doses, "x")).toEqual([
+      "Mũi tiêm ngày 15/03/2020: cần kiểm tra sổ tiêm / hỏi bác sĩ",
+    ]);
+  });
 
   test("has its vaccine name when another dose of the disease has the same date", () => {
     const doses: GuestDose[] = [

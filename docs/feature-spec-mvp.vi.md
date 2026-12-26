@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Phiên bản** | 1.15 |
+| **Phiên bản** | 1.16 |
 | **Ngày** | 2026-12-26 |
-| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134). v1.10: hồ sơ khách trên thiết bị (Phụ lục K, #144). v1.11: lịch sử tiêm của khách trên thiết bị (Phụ lục L, #145). v1.12: khách ghi việc đang mang thai hoặc dự định mang thai (Phụ lục M, #148). v1.13: các câu chữ của một gợi ý (F05.13, Phụ lục N, #149). v1.14: miễn trừ trách nhiệm và trang gợi ý cho khách (F05.14, Phụ lục O, #150). v1.15: khách ghi nhận về một bệnh điều không phải là mũi tiêm (F04.6, Phụ lục P, #155) |
+| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134). v1.10: hồ sơ khách trên thiết bị (Phụ lục K, #144). v1.11: lịch sử tiêm của khách trên thiết bị (Phụ lục L, #145). v1.12: khách ghi việc đang mang thai hoặc dự định mang thai (Phụ lục M, #148). v1.13: các câu chữ của một gợi ý (F05.13, Phụ lục N, #149). v1.14: miễn trừ trách nhiệm và trang gợi ý cho khách (F05.14, Phụ lục O, #150). v1.15: khách ghi nhận về một bệnh điều không phải là mũi tiêm (F04.6, Phụ lục P, #155). v1.16: người lớn trả lời "Bạn đã từng tiêm chưa?" cho một bệnh bằng một lần chạm (F03.6, Phụ lục Q, #156) |
 | **Tài liệu liên quan** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 
 > Tài liệu này chỉ mô tả **tính năng** (làm gì, quy tắc nghiệp vụ, phạm vi). Kiến trúc, công nghệ, hạ tầng thuộc SAD.
@@ -239,7 +239,17 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
   - Hồ sơ ở trạng thái "Chưa nhập xong" phải có thời điểm chọn lựa chọn này; thiếu thời điểm thì dữ liệu đầu vào không hợp lệ (F05.1). Thời điểm được tính theo ngày lịch giờ Việt Nam, và "trước" là trước hẳn: mốc đến hạn đúng ngày đó được tính bình thường. Một mốc được coi là đến hạn trước thời điểm đó khi nó đến hạn trước thời điểm đó theo quy tắc của bất kỳ phiên bản nào mà kết quả đã được đối chiếu (F05.1); điều này cũng áp dụng cho ngày tạo khai báo "chưa rõ" (F04.2).
   2. **"Không nhớ lịch sử thời nhỏ"** → F04.5.
   3. **"Chưa tiêm mũi nào"** → bộ máy coi là chưa tiêm, tính bình thường.
-- **Hồ sơ người lớn đã qua tuổi phác đồ thơ ấu, ở lựa chọn 1 hoặc 2** (người lớn: hôm nay từ 18 tuổi trở lên tính từ ngày sinh muộn nhất có thể) (lựa chọn 3 tính bình thường, có thể có 🔴): với mốc đã qua của các bệnh còn trong độ tuổi tiêm và chưa có bản ghi, hiện ⚪ "Bạn đã từng tiêm chưa?" (ở lựa chọn 1 thay cho nhãn "Chưa nhập"; ở lựa chọn 2 nằm trong nhóm "Nên hỏi bác sĩ hoặc xét nghiệm" của F04.5) kèm nút nhanh **Đã tiêm / Chưa tiêm / Không nhớ**. Chỉ thành 🔴 khi user chọn "Chưa tiêm". "Đã tiêm" tạo mũi mức 4; "Không nhớ" tạo khai báo theo bệnh "chưa rõ" (mức 5); "Chưa tiêm" tạo khai báo theo bệnh **"đã xác nhận chưa tiêm"** → bộ máy tính bình thường (có thể 🔴). Huỷ được như ghi nhận F04.6. Hai khai báo này là **khai báo về lịch sử** (F04.6): khi bệnh đó có mũi tiêm thì dữ liệu mũi tiêm được ưu tiên; ngược lại, chúng được ưu tiên hơn tình trạng lịch sử. Các bệnh chắc chắn đã quá tuổi (ví dụ Rota, Hib ở người lớn) không có nút nhanh và vào khối "Không còn trong độ tuổi tiêm" (F05.11). Khi chưa có nút nhanh, mục ⚪ của người lớn ở lựa chọn 1 ghi "Chưa nhập — kiểm tra sổ tiêm", không kèm câu hỏi (F05.13).
+- **Hồ sơ người lớn đã qua tuổi phác đồ thơ ấu, ở lựa chọn 1 hoặc 2** (người lớn: hôm nay từ 18 tuổi trở lên tính từ ngày sinh muộn nhất có thể) (lựa chọn 3 tính bình thường, có thể có 🔴): với mốc đã qua của các bệnh còn trong độ tuổi tiêm và chưa có bản ghi, hiện ⚪ "Bạn đã từng tiêm chưa?" (ở lựa chọn 1 thay cho nhãn "Chưa nhập"; ở lựa chọn 2 nằm trong nhóm "Nên hỏi bác sĩ hoặc xét nghiệm" của F04.5) kèm nút nhanh **Đã tiêm / Chưa tiêm / Không nhớ** trên trang gợi ý (F05.14). Chỉ thành 🔴 khi user chọn "Chưa tiêm". "Đã tiêm" tạo mũi mức 4; "Không nhớ" tạo khai báo theo bệnh "chưa rõ" (mức 5); "Chưa tiêm" tạo khai báo theo bệnh **"đã xác nhận chưa tiêm"** → bộ máy tính bình thường (có thể 🔴). Huỷ được như ghi nhận F04.6. Hai khai báo này là **khai báo về lịch sử** (F04.6): khi bệnh đó có mũi tiêm thì dữ liệu mũi tiêm được ưu tiên; ngược lại, chúng được ưu tiên hơn tình trạng lịch sử. Các bệnh chắc chắn đã quá tuổi (ví dụ Rota, Hib ở người lớn) không có nút nhanh và vào khối "Không còn trong độ tuổi tiêm" (F05.11).
+  - **Mục nào có nút.** Mục ⚪ có `NOT_ENTERED` hoặc `FORGOT_CHILDHOOD` mang `variant: everVaccinated`, và không có `SUSPENDED`. Trang gợi ý chỉ dựa vào kết quả của bộ máy, không đọc tuổi, tình trạng hay ngày nào cho việc này. Trẻ em, bệnh chắc chắn đã quá tuổi, bệnh đã có mũi tiêm, bệnh đã có khai báo "chưa rõ" hoặc "đã xác nhận chưa tiêm", bệnh đang tạm ngưng và mọi mục trong một khối đều không có nút. Bộ máy vẫn giữ dấu này ở bệnh tạm ngưng và trong "Trong thai kỳ", "Đã ghi nhận", nhưng ở đó không hỏi gì.
+  - **Câu hỏi dành cho ai.** Hồ sơ "Tôi" ghi "Bạn đã từng tiêm chưa?". Hồ sơ khác được hỏi theo biệt danh, "“Mẹ” đã từng tiêm chưa?": chữ "Bạn" trên hồ sơ của mẹ sẽ thu lịch sử của nhầm người (F03.2). Tên tiếp cận (accessible name) của nút thêm tên bệnh: "Đã tiêm, Sởi", "Chưa tiêm, Sởi", "Không nhớ, Sởi". Mỗi bệnh được hỏi riêng, vì một câu trả lời chung cho tất cả sẽ khẳng định chắc chắn về những bệnh chưa ai đọc.
+  - **Một lần chạm lưu gì**, không hỏi xác nhận:
+    - "Đã tiêm": một mũi tiêm mức 4 (F04.2) cho đúng bệnh này và không gì khác, như biểu mẫu mũi tiêm lưu. ID của mũi là một UUIDv7 tạo khi câu hỏi hiện ra, mỗi bệnh một ID (SAD §6.3).
+    - "Chưa tiêm" lưu khai báo "đã xác nhận chưa tiêm", "Không nhớ" lưu khai báo "chưa rõ", như trang của một bệnh lưu, kèm ngày theo giờ Việt Nam (F04.6).
+    - Ghi nhận hoãn đã hết hạn không làm mất câu hỏi. "Chưa tiêm" và "Không nhớ" thay thế nó, như mọi ghi nhận mới; bên cạnh mũi tiêm của "Đã tiêm" thì nó vẫn còn và không có tác dụng gì.
+  - **Hoàn lại câu trả lời.** "Đã tiêm" thì xoá mũi đó trong "Lịch sử tiêm", hai câu kia thì dùng "Sửa ghi nhận" trên mục rồi "Xoá ghi nhận này". Khi đó câu hỏi hiện lại, miễn là tình trạng lịch sử vẫn là lựa chọn 1 hoặc 2. Không nút nào có trạng thái đang bấm: câu hỏi mất theo câu trả lời, và dòng trạng thái nói đã lưu gì (F05.14). Sau đó mục ghi lựa chọn bằng chữ (F05.13). Chỉ bệnh mà một mũi là đủ thì không, vì khi đó bệnh nằm trong "Đã hoàn thành": "Lịch sử tiêm" cho thấy mũi đó.
+  - **Chỉ lưu câu trả lời khi câu hỏi còn đứng.** Giao dịch ghi kiểm tra rằng bệnh chưa có mũi tiêm, và có đúng ghi nhận như lúc trang hiện câu hỏi, hoặc không có ghi nhận nào. Nếu không thì không lưu gì, trang hiện trạng thái hiện tại, và mục ghi "Chưa lưu, vì thông tin về Sởi vừa thay đổi ở một thẻ khác. Hãy xem lại gợi ý." Nhờ đó một thẻ chưa cập nhật không thêm được mũi không nhớ ngày bên cạnh một mũi có ngày (có thể làm phác đồ hiện là đã hoàn thành), cũng không thay được "Bác sĩ khuyên không tiêm".
+  - **Trả lời lại đúng câu đó là thành công**, không đổi gì, và hiện câu thường lệ: bệnh có mũi mang ID này và không có mũi khác, hoặc không có mũi nào và có ghi nhận cùng loại. Nhờ đó chạm đúp hay Enter hai lần không bị báo là chưa lưu.
+  - **Ghi không được** thì không lưu gì, câu hỏi vẫn còn, và mục báo như một nút lưu (F01.2): "Chưa lưu được. Hãy thử lại.", cùng các dạng khác khi VaxBook đã đổi bản. Hồ sơ đã bị xoá ở thẻ khác không sống lại: "Chưa lưu được vì hồ sơ này đã bị xoá."
 - Cũng ghi được "Chưa tiêm mũi nào" cho một bệnh, trên trang của một bệnh (F04.6), với mọi hồ sơ. Uốn ván của người lớn đang 🟠 vì giả định đã tiêm đủ mũi cơ bản (F05.12) không bao giờ có nút nhanh, nên thiếu cách này thì không ai sửa được giả định đó.
 - Đổi được lựa chọn này trong cài đặt hồ sơ. Biểu mẫu sửa hồ sơ có ba lựa chọn trên, và chỉ có thêm "Tôi đã nhập xong" khi đó là tình trạng đang lưu.
 - Với khách, "Tôi đã nhập xong" là một nút trên trang "Lịch sử tiêm" của hồ sơ (F04.1), chỉ hiện khi hồ sơ đang "Chưa nhập xong". Nút này lưu trạng thái mới cùng ngày hôm nay theo giờ Việt Nam, và app báo "Đã lưu hồ sơ “Bé Na”." Nút không ghi đè tình trạng mà một thẻ khác vừa đổi. Lưu không được thì trang báo "Chưa lưu được. Hãy thử lại."; khi đã có bản mới thì báo như biểu mẫu (F01.2) nhưng không có câu về nội dung đã nhập, vì trang này không có gì để nhập. Biểu mẫu sửa hồ sơ đặt lại tình trạng được, nên lỡ bấm vẫn hoàn lại được.
@@ -277,7 +287,7 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 | 4 | Không nhớ thời gian, chắc chắn đã tiêm | Tính là đã có mũi. Nếu đây có thể là mũi gần nhất thì không tính được hạn mũi sau → ⚪ "{mũi}: cần kiểm tra sổ tiêm / hỏi bác sĩ" ({mũi} gọi tên mũi đó, F05.13), trừ khi bệnh chắc chắn đã quá tuổi (F05.11). Với mũi nhắc lại định kỳ sau một mũi cuối ở mức 4, áp dụng hành vi của quy tắc khi mũi cuối không rõ (F05.12). Mũi có ngày tiêm sau nó được tin là hợp lệ (F05.10) |
 | 5 | Không nhớ đã tiêm hay chưa | Không tạo bản ghi mũi tiêm; tạo **khai báo theo bệnh = "chưa rõ"** cho hồ sơ (một khai báo về lịch sử, F04.6; DiseaseDeclaration, §5) → gợi ý kèm ghi chú "Chưa rõ đã tiêm hay chưa — bác sĩ có thể chỉ định xét nghiệm kháng thể hoặc tiêm bù". Khai báo chỉ áp dụng cho các mốc có ngày đến hạn **trước ngày tạo khai báo**. Các mốc sau chỉ được tính bình thường khi mũi 1 đến hạn đúng ngày đó hoặc sau đó: bệnh chưa có mũi nào mà mũi 1 đã đến hạn trước ngày đó thì vẫn ⚪ cả khi một mũi sau của phác đồ đến hạn, trừ mũi nhắc lại của người lớn (F05.12). Khi đang mang thai, ghi chú là câu khác (F05.13) |
 
-Ngày của một mũi tiêm được chọn và gõ như ngày sinh (F03.1): "Đủ ngày, tháng, năm" (mức 1, được chọn sẵn), "Chỉ tháng và năm" (mức 2), "Chỉ năm" (mức 3) hoặc "Không nhớ ngày, nhưng chắc chắn đã tiêm" (mức 4). Mức 5 không phải ngày của một mũi tiêm mà là một khai báo theo bệnh, nên biểu mẫu mũi tiêm không có; mức này được nhập trên trang của một bệnh (F04.6).
+Ngày của một mũi tiêm được chọn và gõ như ngày sinh (F03.1): "Đủ ngày, tháng, năm" (mức 1, được chọn sẵn), "Chỉ tháng và năm" (mức 2), "Chỉ năm" (mức 3) hoặc "Không nhớ ngày, nhưng chắc chắn đã tiêm" (mức 4). Mức 5 không phải ngày của một mũi tiêm mà là một khai báo theo bệnh, nên biểu mẫu mũi tiêm không có; mức này được nhập trên trang của một bệnh (F04.6), và người lớn còn nhập được bằng "Không nhớ" trên trang gợi ý (F03.6).
 
 Một gợi ý gắn nhãn **"⚠️ dựa trên thông tin ước lượng"** đúng khi bộ máy đánh dấu `estimated`: gợi ý dựa trên ngày sinh không đầy đủ hoặc không nhập, trên một mũi mức 2–4 hay mũi ngầm định của bệnh, hoặc trên một phác đồ được tính là đã đủ dù có mũi ghi tên vaccine ngoài danh mục (`PRODUCT_NOT_IN_CATALOG`), hoặc là mũi nhắc lại được coi là đến hạn vì mũi cuối không rõ (F05.12). Khai báo mức 5 không thêm nhãn: nó cho một mục ⚪ tự nói điều đó. Mục đang tạm ngưng không hiện nhãn (F05.13).
 
@@ -330,6 +340,7 @@ Khai báo theo bệnh có **hai loại**, với thứ tự ưu tiên khác nhau:
 - Mục đã ghi nhận không gửi email, không tính vào mức độ cần chú ý.
 - Huỷ ghi nhận được bất cứ lúc nào → mục quay lại nhóm theo bộ máy gợi ý.
 - Mỗi hồ sơ lưu một khai báo cho mỗi bệnh (DiseaseDeclaration, §5). Máy chủ ghi thời điểm tạo và trả về ngày theo giờ Việt Nam. Khi thay khai báo bằng cùng loại, thời điểm đó và mốc cắt của mức 5 được giữ nguyên. Khi đổi loại, máy chủ ghi thời điểm mới. Với khách, thiết bị ghi ngày đó (ngày theo giờ Việt Nam) theo cùng quy tắc.
+- Nút nhanh (F03.6) lưu "Chưa tiêm mũi nào" và "Không nhớ đã tiêm hay chưa" cho người lớn, theo cùng các quy tắc và thêm một quy tắc: câu hỏi phải còn đứng.
 - Cho đến khi có F08.1, không ai được nhắc hay được hỏi lại: cả vào ngày hoãn đến, lẫn 12 tháng sau "Tôi chọn không tiêm lúc này". Biểu mẫu nói rõ điều này.
 
 **Trang của một bệnh.** Khách ghi cả sáu loại khai báo trên một trang riêng, ở `/ho-so/:id/benh/:disease`, mở bằng link trên mục (F05.14). Trang không cần tick miễn trừ, như các trang hồ sơ và mũi tiêm (F02.2), và không tải bộ máy. Từ trên xuống:
@@ -649,8 +660,8 @@ Bộ máy trả về nhóm hoặc khối, các ngày, sản phẩm và mã lý d
 | `NO_SERIES_IN_EFFECT` | ⚪ | không | "VaxBook hiện không có lịch tiêm cho bệnh này" |
 | `CATCH_UP_ASK_DOCTOR` | ⚪ | không | "Lịch tiêm bù — hỏi bác sĩ". Khi có `BIRTH_DATE_IMPRECISE`: "Có thể cần lịch tiêm bù — hỏi bác sĩ" |
 | `RULE_CHANGE_PENDING` | ⚪ | không | "Khuyến cáo sắp thay đổi — hỏi bác sĩ". Khi có `BIRTH_DATE_IMPRECISE`: "Khuyến cáo có thể sắp thay đổi — hỏi bác sĩ" |
-| `NOT_ENTERED` | ⚪ | không | "Chưa nhập — kiểm tra sổ tiêm", hoặc khi bệnh đã có mũi được ghi: "Chưa nhập mũi tiếp theo — kiểm tra sổ tiêm"; cả khi có `variant: everVaccinated`: câu hỏi của F03.6 đi cùng các nút nhanh |
-| `FORGOT_CHILDHOOD` | ⚪ | không | không có dòng: tiêu đề nhóm của nó đã nói |
+| `NOT_ENTERED` | ⚪ | không | "Chưa nhập — kiểm tra sổ tiêm", hoặc khi bệnh đã có mũi được ghi: "Chưa nhập mũi tiếp theo — kiểm tra sổ tiêm"; khi có `variant: everVaccinated` và không có `SUSPENDED`, câu hỏi của F03.6 cùng các nút nhanh thay cho dòng này |
+| `FORGOT_CHILDHOOD` | ⚪ | không | không có dòng: tiêu đề nhóm của nó đã nói. Khi có `variant: everVaccinated` và không có `SUSPENDED`, câu hỏi của F03.6 cùng các nút nhanh đứng đầu mục |
 | `DECLARED_UNKNOWN` | ⚪ | không | "Chưa rõ đã tiêm hay chưa — bác sĩ có thể chỉ định xét nghiệm kháng thể hoặc tiêm bù". Khi đang mang thai: "Chưa rõ đã tiêm hay chưa — đang mang thai, hãy hỏi bác sĩ trước khi tiêm": với vaccine sống, câu đầu sẽ nói "tiêm bù" với người đang mang thai |
 | `SUSPENDED` | ⚪ | không | "Tạm ngưng tính lịch — tham khảo bác sĩ" |
 | `DUE_CAPPED_BY_MAX_AGE` | cả hai | `lastDay` | "Hạn chót 23/07/2026". Trên mục ⚪ không có `BIRTH_DATE_IMPRECISE` thì không có ngày: "Bệnh này có giới hạn tuổi tiêm, có thể sắp hết — hỏi bác sĩ sớm" |
@@ -709,6 +720,19 @@ Từ trên xuống:
 | bộ quy tắc là dữ liệu minh hoạ | "Đây là dữ liệu minh hoạ, chưa được kiểm chứng. Không dùng để quyết định tiêm." |
 | đang tải | "Đang tính gợi ý… Lần đầu có thể mất một lúc." |
 | luôn có, cùng gợi ý | "Tính cho ngày 25/12/2026, theo bộ quy tắc illustrative-vn-s2." |
+
+**Nút nhanh.** Mục có câu hỏi (F03.6) hiện câu hỏi cùng ba nút "Đã tiêm", "Chưa tiêm", "Không nhớ". Các dòng khác của mục, dòng miễn trừ chuẩn và link tới ghi nhận vẫn còn. Với công nghệ trợ giúp, câu hỏi là tên của nhóm nút.
+
+- Sau khi trả lời, trang giữ nguyên chỗ, không nhảy lên đầu, và tính lại gợi ý. Focus chuyển tới tên bệnh vừa trả lời, ở vị trí mới; nếu vị trí đó là một khối đang thu gọn thì khối mở ra. Dòng trạng thái cho biết đã lưu gì, không nói gì về kết quả:
+
+| Câu trả lời | Dòng trạng thái |
+|---|---|
+| "Đã tiêm" | "Đã lưu một mũi tiêm phòng Sởi, không nhớ ngày. Nếu biết ngày tiêm, hãy sửa trong “Lịch sử tiêm”." |
+| "Chưa tiêm" | "Đã ghi về Sởi: chưa tiêm mũi nào." |
+| "Không nhớ" | "Đã ghi về Sởi: không nhớ đã tiêm hay chưa." |
+
+- Khi câu hỏi không còn đứng (F03.6), câu báo hiện ở mục của bệnh đó tại vị trí mới, với khối của nó đã mở. Câu này được đọc lên, và focus chuyển tới tên bệnh, như sau một câu trả lời: nếu không, người dùng chỉ thấy câu hỏi biến mất.
+- Khi đang lưu một câu trả lời, trang không nhận câu trả lời khác, kể cả từ bàn phím. Trong nửa giây sau khi các mục đã đổi chỗ, trang không nhận chạm, nên chạm đúp không trả lời nhầm mục vừa trôi tới dưới ngón tay.
 
 **Link tới ghi nhận.** Mục của bệnh ghi nhận được hoặc đã có ghi nhận (F04.6), ở mọi nhóm, đều có link tới trang của bệnh đó: "Ghi nhận", hoặc "Sửa ghi nhận" khi đã có ghi nhận. Tên tiếp cận thêm tên bệnh, "Ghi nhận, Sởi", "Sửa ghi nhận, Sởi". Trong khối thu gọn, link hiện khi khối đã mở. Trang lịch sử tiêm không có link này.
 
@@ -990,7 +1014,7 @@ Các điểm then chốt:
 ## 9. Ra mắt
 
 - **Beta kín** theo lời mời (vài chục gia đình quen biết): AI rà soát + admin duyệt là đủ.
-- **Public**: khuyến nghị thêm một lần bác sĩ hoặc dược sĩ kiểm tra bộ quy tắc, các câu chữ của một gợi ý (F05.13), câu chữ của trang gợi ý (F05.14) và của trang một bệnh (F04.6). Chủ dự án quyết định thời điểm.
+- **Public**: khuyến nghị thêm một lần bác sĩ hoặc dược sĩ kiểm tra bộ quy tắc, các câu chữ của một gợi ý (F05.13), câu chữ của trang gợi ý (F05.14), của các nút nhanh (F03.6) và của trang một bệnh (F04.6). Chủ dự án quyết định thời điểm.
 
 ---
 
@@ -1275,3 +1299,12 @@ F11.4 thêm hai thông điệp admin tiếng Việt cho các lỗi kiểm tra m�
 | Khai báo "chưa rõ" có thể che cả các mũi sau của một bệnh chưa có mũi nào | #155 | F04.2 |
 | Mục gợi ý nói gì về ghi nhận đã lưu. Trong "Đã ghi nhận", mục cho biết khi có thể đã quá tuổi hoặc bệnh có giới hạn tuổi, và về thai kỳ, đang có hoặc dự định. Câu của mức 5 có dạng riêng khi mang thai | #155 | F05.4a, F05.13 |
 | Mỗi mục có link tới trang, kể cả mục đang tạm ngưng, và ghi nhận của bệnh không còn trong danh mục được liệt kê. Câu chữ mới được đưa đi rà soát trước khi ra mắt | #155 | F05.11, F05.14, §9 |
+
+## Phụ lục Q — Các thay đổi trong v1.16
+
+| Thay đổi | Căn cứ | Mục |
+|---|---|---|
+| Người lớn trả lời "Bạn đã từng tiêm chưa?" cho một bệnh bằng một lần chạm trên trang gợi ý. Mục nào hỏi, câu hỏi dành cho ai, và tên các nút. Câu về giai đoạn chưa có nút đã được bỏ | #156 | F03.6, F05.13, F05.14 |
+| Mỗi nút lưu gì và hoàn lại thế nào. Không hỏi xác nhận, không có trạng thái đang bấm, mỗi lần một bệnh. Ghi nhận hoãn đã hết hạn thì sao | #156 | F03.6, F04.2, F04.6 |
+| Chỉ lưu câu trả lời khi câu hỏi còn đứng, trả lời lại đúng câu đó là thành công, và cách báo khi lỗi | #156 | F03.6 |
+| Sau khi trả lời: focus, khối được mở, dòng trạng thái, và không nhận câu trả lời hay lần chạm thứ hai khi các mục đang đổi chỗ. Câu chữ mới được đưa đi rà soát trước khi ra mắt | #156 | F05.14, §9 |

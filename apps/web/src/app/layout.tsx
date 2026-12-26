@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import { type Dispatch, useEffect, useReducer } from "react";
 import { Outlet, ScrollRestoration, useLocation } from "react-router";
 import { takeAnnouncement } from "./status";
+
+/** The status line, and how a page changes it without a navigation (the outlet's context). */
+export type StatusLine = [{ text: string; turn: number }, Dispatch<string>];
 
 /**
  * What every page shares. The status line is always in the page: a screen reader
@@ -8,19 +11,27 @@ import { takeAnnouncement } from "./status";
  */
 export function Layout() {
   const { key } = useLocation();
-  const [status, setStatus] = useState("");
-  // oxlint-disable-next-line react/exhaustive-effect-dependencies, react/set-state-in-effect -- a text for each location, after the page it is about
-  useEffect(() => setStatus(takeAnnouncement()), [key]);
+  // The turn is the key of the text, so that the same text again is a change too.
+  const statusLine: StatusLine = useReducer(
+    ({ turn }: { turn: number }, text: string) => ({ text, turn: turn + 1 }),
+    { text: "", turn: 0 },
+  );
+  const [{ text, turn }, tell] = statusLine;
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a text for each location, after the page it is about
+  useEffect(() => tell(takeAnnouncement()), [key, tell]);
   return (
     <>
       <output className="mx-auto block max-w-xl px-6">
-        {status && (
-          <span className="mt-6 block rounded-xl bg-secondary px-4 py-3 font-bold wrap-anywhere">
-            {status}
+        {text && (
+          <span
+            key={turn}
+            className="mt-6 block rounded-xl bg-secondary px-4 py-3 font-bold wrap-anywhere"
+          >
+            {text}
           </span>
         )}
       </output>
-      <Outlet />
+      <Outlet context={statusLine} />
       <ScrollRestoration />
     </>
   );

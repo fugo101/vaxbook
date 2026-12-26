@@ -4,6 +4,9 @@ const button =
 /** The classes of a button, or of a link that looks like one. */
 export const primaryButton = `${button} bg-primary text-primary-foreground hover:bg-foreground`;
 export const secondaryButton = `${button} text-primary hover:bg-secondary`;
+/** For several buttons on each item of a list, none of them the main one. */
+export const smallButton =
+  "min-h-11 rounded-lg border border-primary px-2.5 py-1.5 text-base font-bold text-primary hover:bg-secondary";
 
 /** The classes of a link in bold text, large enough for a finger. */
 export const textLink =

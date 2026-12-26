@@ -1004,6 +1004,236 @@ test("the profile form, the doses, the history button and the pregnancy keep the
   }
 });
 
+const ANSWERS = ["given", "confirmedNotVaccinated", "unknown"] as const;
+const HISTORY_ANSWERS = ["confirmedNotVaccinated", "unknown"] as const;
+
+/** What "Đã tiêm" ("Vaccinated") stores for measles. */
+const answeredDose: GuestDose = {
+  id: id(5),
+  diseases: ["measles"],
+  date: { precision: "unknown" },
+};
+/** A record of measles from an earlier day. */
+const earlier = (kind: "unknown" | "confirmedNotVaccinated" | "doctorAdvisedAgainst") =>
+  ({ disease: "measles", kind, createdAt: "2025-01-01" }) as const;
+const ended = {
+  disease: "measles",
+  kind: "postponedUntil",
+  createdAt: "2025-01-01",
+  until: "2026-01-01",
+} as const;
+const datedDose: GuestDose = {
+  id: id(7),
+  diseases: ["measles"],
+  date: { precision: "day", value: "2025-03-05" },
+};
+
+/** The question of measles, with the dose ID made when it showed and the record it showed. */
+const answer = (
+  given: Parameters<Guest["saveAnswer"]>[2],
+  shown?: GuestProfile["declarations"][number],
+) => guest.saveAnswer(id(1), "measles", given, { doseId: id(5), record: shown });
+/** How a call ended, and whether it wrote or changed anything. */
+async function outcomeOf(call: () => Promise<unknown>) {
+  const before = await records();
+  const put = vi.spyOn(IDBObjectStore.prototype, "put");
+  const end = await call().then(
+    () => "success",
+    (error: { kind?: string }) => error.kind,
+  );
+  const wrote = put.mock.calls.length > 0;
+  put.mockRestore();
+  return { end, wrote, kept: JSON.stringify(await records()) === JSON.stringify(before) };
+}
+/** The answer is refused, and nothing is written. */
+const refused = { end: "questionGone", wrote: false, kept: true };
+/** The answer counts as saved already: a success that writes nothing. */
+const savedAlready = { end: "success", wrote: false, kept: true };
+
+describe("answering whether a disease was ever vaccinated against", () => {
+  beforeEach(async () => {
+    await guest.createProfile(id(1), family);
+  });
+
+  test('"given" stores a dose without a remembered date', async () => {
+    await answer("given");
+    expect(await records()).toStrictEqual([{ ...storedFamily, doses: [answeredDose] }]);
+  });
+
+  test.each(HISTORY_ANSWERS)("%s stores its record with today in Vietnam", async (kind) => {
+    await answer(kind);
+    expect(await records()).toStrictEqual([
+      withRecords([{ disease: "measles", kind, createdAt: "2026-03-01" }]),
+    ]);
+  });
+
+  test.each(ANSWERS)("refuses %s beside a dated dose", async (given) => {
+    await seed({ ...storedFamily, doses: [datedDose] });
+    expect(await outcomeOf(() => answer(given))).toStrictEqual(refused);
+  });
+
+  test.each(ANSWERS)("refuses %s beside a dose of a combined vaccine", async (given) => {
+    await seed({ ...storedFamily, doses: [{ ...datedDose, diseases: ["measles", "rubella"] }] });
+    expect(await outcomeOf(() => answer(given))).toStrictEqual(refused);
+  });
+
+  test.each(HISTORY_ANSWERS)("refuses %s beside a dose, also when stored", async (kind) => {
+    await seed({ ...withRecords([earlier(kind)]), doses: [datedDose] });
+    expect(await outcomeOf(() => answer(kind))).toStrictEqual(refused);
+  });
+
+  test.each(HISTORY_ANSWERS)("refuses %s beside the dose of its own question", async (given) => {
+    await seed({ ...storedFamily, doses: [answeredDose] });
+    expect(await outcomeOf(() => answer(given))).toStrictEqual(refused);
+  });
+
+  test('"given" with its dose there alone is saved already', async () => {
+    await seed({ ...storedFamily, doses: [answeredDose] });
+    expect(await outcomeOf(() => answer("given"))).toStrictEqual(savedAlready);
+  });
+
+  test('"given" again is saved already after its dose got a date', async () => {
+    await seed({ ...storedFamily, doses: [{ ...datedDose, id: id(5) }] });
+    expect(await outcomeOf(() => answer("given"))).toStrictEqual(savedAlready);
+  });
+
+  test('refuses "given" with its dose beside another one', async () => {
+    await seed({ ...storedFamily, doses: [answeredDose, datedDose] });
+    expect(await outcomeOf(() => answer("given"))).toStrictEqual(refused);
+  });
+
+  // An edit moved the dose to another disease: its ID is taken.
+  test('refuses "given" when its dose is now of another disease only', async () => {
+    await seed({ ...storedFamily, doses: [{ ...answeredDose, diseases: ["rubella"] }] });
+    expect(await outcomeOf(() => answer("given"))).toStrictEqual(refused);
+  });
+
+  test.each(HISTORY_ANSWERS)("%s stored already is a success and keeps its day", async (kind) => {
+    await seed(withRecords([earlier(kind)]));
+    // The page had shown no record.
+    expect(await outcomeOf(() => answer(kind))).toStrictEqual(savedAlready);
+    expect(await outcomeOf(() => answer(kind, ended))).toStrictEqual(savedAlready);
+    expect(await outcomeOf(() => answer(kind, earlier(kind)))).toStrictEqual(savedAlready);
+  });
+
+  test.each(ANSWERS)("refuses %s when another record has come", async (given) => {
+    await seed(withRecords([earlier("doctorAdvisedAgainst")]));
+    expect(await outcomeOf(() => answer(given))).toStrictEqual(refused);
+  });
+
+  test("refuses one history answer in place of the other", async () => {
+    await seed(withRecords([earlier("unknown")]));
+    expect(await outcomeOf(() => answer("confirmedNotVaccinated"))).toStrictEqual(refused);
+    expect(await outcomeOf(() => answer("given"))).toStrictEqual(refused);
+  });
+
+  test.each([
+    ["kind", { ...ended, kind: "declined" }],
+    ["day", { ...ended, createdAt: "2025-02-01" }],
+    ["date of the postponement", { ...ended, until: "2026-09-01" }],
+  ] as const)("refuses an answer when the shown record changed its %s", async (_, changed) => {
+    await seed(withRecords([changed]));
+    for (const given of ANSWERS) {
+      // oxlint-disable-next-line no-await-in-loop -- one after the other
+      expect(await outcomeOf(() => answer(given, ended))).toStrictEqual(refused);
+    }
+  });
+
+  // With no dose and no record, the question still stands.
+  test("stores an answer when the shown record was deleted", async () => {
+    await answer("unknown", ended);
+    expect(await declarationsOf()).toStrictEqual([
+      { disease: "measles", kind: "unknown", createdAt: "2026-03-01" },
+    ]);
+  });
+
+  test("replaces an ended postponement that the page showed", async () => {
+    await seed(withRecords([ended]));
+    // As the page has it from its form: an equal record, not the same object.
+    await answer("unknown", { ...ended });
+    expect(await records()).toStrictEqual([
+      withRecords([{ disease: "measles", kind: "unknown", createdAt: "2026-03-01" }]),
+    ]);
+  });
+
+  test('keeps an ended postponement beside the dose of "given"', async () => {
+    await seed(withRecords([ended]));
+    await answer("given", { ...ended });
+    expect(await records()).toStrictEqual([{ ...withRecords([ended]), doses: [answeredDose] }]);
+  });
+
+  test("keeps the pregnancy, the other doses, in the order of their IDs, and records", async () => {
+    const other: GuestDose = { ...datedDose, id: id(9), diseases: ["hpv"] };
+    const hpv = { disease: "hpv", kind: "declined", createdAt: "2025-01-01" } as const;
+    const pregnancy = { status: "planning", setAt: "2025-01-01" } as const;
+    await seed({ ...storedFamily, doses: [other], declarations: [hpv], pregnancy });
+    await answer("given");
+    await guest.saveAnswer(id(1), "pertussis", "unknown", { doseId: id(6) });
+    expect(await records()).toStrictEqual([
+      {
+        ...storedFamily,
+        doses: [answeredDose, other],
+        declarations: [hpv, { disease: "pertussis", kind: "unknown", createdAt: "2026-03-01" }],
+        pregnancy,
+      },
+    ]);
+  });
+
+  test("refuses the answer of a page that is behind another tab", async () => {
+    const other = await openPage();
+    await other.createDose(id(1), id(7), entered);
+    expect(await outcomeOf(() => answer("given"))).toStrictEqual(refused);
+  });
+
+  test("by two connections stores the first of two different answers", async () => {
+    const other = await openPage();
+    await Promise.all([guest.listProfiles(), other.listProfiles()]);
+    const [first, second] = await Promise.allSettled([
+      answer("given"),
+      other.saveAnswer(id(1), "measles", "unknown", { doseId: id(6) }),
+    ]);
+    expect(first.status).toBe("fulfilled");
+    expect(second).toMatchObject({ status: "rejected", reason: failure("questionGone") });
+    expect(await records()).toStrictEqual([{ ...storedFamily, doses: [answeredDose] }]);
+  });
+
+  test("by two connections keeps the answers to two diseases", async () => {
+    const other = await openPage();
+    await Promise.all([guest.listProfiles(), other.listProfiles()]);
+    await Promise.all([
+      answer("given"),
+      other.saveAnswer(id(1), "pertussis", "given", { doseId: id(6) }),
+    ]);
+    expect(await dosesOf(id(1))).toStrictEqual([
+      answeredDose,
+      { id: id(6), diseases: ["pertussis"], date: { precision: "unknown" } },
+    ]);
+  });
+
+  test.each(ANSWERS)("%s twice at once, as a double Enter does, is as once", async (given) => {
+    const put = vi.spyOn(IDBObjectStore.prototype, "put");
+    await Promise.all([answer(given), answer(given)]);
+    expect(put).toHaveBeenCalledTimes(1);
+    const profile = await guest.getProfile(id(1));
+    expect(profile.doses.length + profile.declarations.length).toBe(1);
+  });
+
+  test.each(ANSWERS)("%s for a profile that another tab deleted says so", async (given) => {
+    const other = await openPage();
+    await other.deleteProfile(id(1));
+    await expect(answer(given)).rejects.toMatchObject(failure("notFound"));
+    expect(await records()).toStrictEqual([]);
+  });
+
+  test.each(ANSWERS)("%s that does not commit is not done", async (given) => {
+    failCommit("put");
+    await expect(answer(given)).rejects.toMatchObject(failure("storage"));
+    expect(await records()).toStrictEqual([storedFamily]);
+    await answer(given);
+    expect(await records()).not.toStrictEqual([storedFamily]);
+  });
+});
+
 /**
  * The nth next request of this kind succeeds, and its transaction then does not
  * commit, as when the disk is full.

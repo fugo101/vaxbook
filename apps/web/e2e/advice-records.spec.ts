@@ -3,13 +3,13 @@ import type { Series, Snapshot } from "../src/contracts/ruleset.gen";
 import type { GuestDeclaration, GuestDose, GuestProfile } from "../src/guest";
 import {
   comeBack,
+  expectItem,
   headings,
   item,
   link,
   openAdvice,
   openBlocks,
   serve,
-  standardLine,
 } from "./advice-pages";
 import { expectAccessible, expectNoSidewaysScroll, open, test } from "./checks";
 import { serveRuleSet } from "./engine-module";
@@ -24,6 +24,7 @@ import {
   rewrite,
   save,
 } from "./guest-pages";
+import { asked } from "./quick-pages";
 
 // The acceptance criteria of issue #155 about the recommendations page, through the
 // real binary and the real engine. disease-record.spec.ts has the form.
@@ -83,23 +84,6 @@ const inForce = [
   ["declined", undefined, "Tôi chọn không tiêm lúc này"],
 ] as const;
 
-/** The item of a disease, in the group with this heading and with these lines only. */
-async function expectItem(
-  page: Page,
-  disease: string,
-  group: string,
-  lines: string[],
-  action = "Sửa ghi nhận",
-) {
-  await openBlocks(page);
-  const section = page.locator("section").filter({
-    has: page.getByRole("heading", { name: group, exact: true }),
-  });
-  const own = section
-    .getByRole("listitem")
-    .filter({ has: page.getByText(disease, { exact: true }) });
-  await expect(own).toHaveText([disease, ...lines, standardLine, action].join(""));
-}
 /** Opens the page again, with these changes stored on the device. */
 async function openWith(page: Page, address: string, changes: Partial<GuestProfile>) {
   await rewrite(page, changes);
@@ -544,8 +528,8 @@ test.describe("every row of the table", () => {
         "Chỉ lưu trữ — không nhắc lịch",
         ["Ghi nhận “Tôi chọn không tiêm lúc này” không được dùng cho bệnh này."],
       ],
-      [names.boosted, unclear, ["Chưa nhập — kiểm tra sổ tiêm", immuneUnused]],
-      [names.ended, unclear, ["Chưa nhập — kiểm tra sổ tiêm", ended("26/12/2026")]],
+      [names.boosted, unclear, [asked, immuneUnused]],
+      [names.ended, unclear, [asked, ended("26/12/2026")]],
       [names.forgotten, unclear, [forgottenPregnant]],
       [
         names.never,

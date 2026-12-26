@@ -37,7 +37,7 @@ function fields(input: DoseInput): DoseInput {
 }
 
 /** The profile with these doses, in the order of their IDs (SAD §6.3). */
-const withDoses = (profile: GuestProfile, doses: GuestDose[]): GuestProfile => ({
+export const withDoses = (profile: GuestProfile, doses: GuestDose[]): GuestProfile => ({
   ...profile,
   doses: doses.toSorted((a, b) => (a.id < b.id ? -1 : 1)),
 });

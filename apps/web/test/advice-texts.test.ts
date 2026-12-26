@@ -236,11 +236,7 @@ describe("each reason code", () => {
       { code: "RULE_CHANGE_PENDING" },
       ["Khuyến cáo sắp thay đổi — hỏi bác sĩ"],
     ],
-    NOT_ENTERED: [
-      unknown,
-      { code: "NOT_ENTERED", params: { variant: "everVaccinated" } },
-      ["Chưa nhập mũi tiếp theo — kiểm tra sổ tiêm"],
-    ],
+    NOT_ENTERED: [unknown, { code: "NOT_ENTERED" }, ["Chưa nhập mũi tiếp theo — kiểm tra sổ tiêm"]],
     FORGOT_CHILDHOOD: [unknown, { code: "FORGOT_CHILDHOOD" }, []],
     DECLARED_UNKNOWN: [
       unknown,
@@ -634,6 +630,83 @@ describe("an imprecise birth date", () => {
       "Có thể cần lịch tiêm bù — hỏi bác sĩ",
       "Khuyến cáo có thể sắp thay đổi — hỏi bác sĩ",
     ]);
+  });
+});
+
+describe("the question whether a person was ever vaccinated", () => {
+  const variant = { variant: "everVaccinated" as const };
+  const notEntered: Reason = { code: "NOT_ENTERED", params: variant };
+  const forgot: Reason = { code: "FORGOT_CHILDHOOD", params: variant };
+  // The engine marks no disease that has a dose or a history record.
+  const empty: GuestProfile = { ...profile, doses: [] };
+  const ended = recorded("postponedUntil", "2026-12-01");
+  /** The one item of the advice. */
+  function itemOf(result: Result, reasons: Reason[], given: Given = { profile: empty }) {
+    const { items, askDoctor } = groupOf(result, reasons, given);
+    return [...items, ...(askDoctor?.items ?? [])][0]!;
+  }
+
+  test.each([notEntered, forgot])("is asked, and replaces no other line: $code", (reason) => {
+    expect(itemOf(unknown, [reason])).toEqual({
+      id: "measles",
+      name: "Sởi",
+      lines: [],
+      recordLink: "add",
+      question: {},
+    });
+  });
+
+  test("leaves every line but Chưa nhập", () => {
+    const item = itemOf(
+      { ...unknown, estimated: true },
+      [birthDateImprecise, notEntered, live, { code: "CATCH_UP_ASK_DOCTOR" }],
+      { profile: empty },
+    );
+    expect(item.question).toEqual({});
+    expect(item.lines).toEqual([
+      "Nhập tháng sinh để gợi ý chính xác hơn",
+      liveLine,
+      "Có thể cần lịch tiêm bù — hỏi bác sĩ",
+      "⚠️ dựa trên thông tin ước lượng",
+    ]);
+  });
+
+  test("keeps the group of the forgotten childhood", () => {
+    const group = groupOf(unknown, [forgot], { profile: empty });
+    expect(group.items).toEqual([]);
+    expect(group.askDoctor?.items.map(({ question }) => question)).toEqual([{}]);
+  });
+
+  test("has the record that the item shows, so that an answer can be checked against it", () => {
+    const item = itemOf(unknown, [notEntered], { profile: ended });
+    expect(item.question).toEqual({
+      record: {
+        disease: "measles",
+        kind: "postponedUntil",
+        until: "2026-12-01",
+        createdAt: "2026-12-26",
+      },
+    });
+    expect(item.lines).toEqual([
+      "Ghi nhận “Hoãn đến 01/12/2026” đã hết hạn. Gợi ý cho bệnh này tính như khi chưa ghi nhận gì.",
+    ]);
+  });
+
+  test("is not asked without the mark, and Chưa nhập stays", () => {
+    const item = itemOf(unknown, [{ code: "NOT_ENTERED" }]);
+    expect(item).not.toHaveProperty("question");
+    expect(item.lines).toEqual(["Chưa nhập — kiểm tra sổ tiêm"]);
+    expect(itemOf(unknown, [{ code: "FORGOT_CHILDHOOD" }])).not.toHaveProperty("question");
+  });
+
+  test.each<Result>([
+    { block: "inPregnancy" },
+    { block: "acknowledged" },
+    { block: "pregnancyDeferred" },
+    { block: "outOfAge" },
+    { block: "infoOnly" },
+  ])("is not asked in the block $block", (result) => {
+    expect(itemOf(result, [notEntered])).not.toHaveProperty("question");
   });
 });
 

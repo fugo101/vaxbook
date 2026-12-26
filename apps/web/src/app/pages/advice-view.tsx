@@ -1,15 +1,17 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { recordsNotInCatalog } from "../../advice";
 import { dateText } from "../../advice/item";
 import type { GuestProfile } from "../../guest";
 import { primaryButton, secondaryButton, textLink } from "../button";
+import { useTakesTaps } from "../double-tap";
 import { ErrorText } from "../error-text";
 import { newVersion } from "../store-failure";
 import { AdviceGroups } from "./advice-groups";
 import { ProfileLines } from "./advice-lines";
 import { type Failure, viewOf } from "./advice-state";
 import { useAdviceState } from "./use-advice-state";
+import { useAnswers } from "./use-answers";
 
 /** In the words of spec F05.14. */
 const failures: Record<Failure, string> = {
@@ -34,9 +36,13 @@ export function Advice({ profile }: { profile: GuestProfile }) {
   const { state, retry } = useAdviceState();
   const notice = useRef<HTMLDivElement>(null);
   const { today } = state;
-  const view = viewOf(state, profile);
+  const view = useMemo(() => viewOf(state, profile), [state, profile]);
   const failure = view.status === "failed" ? view.failure : undefined;
   const advice = view.status === "advice" ? view : undefined;
+  const { outcome, answer } = useAnswers(notice);
+  // Other items under the finger. A tap could answer for the wrong disease.
+  const viewSeen = useTakesTaps(view);
+  const outcomeSeen = useTakesTaps(outcome);
   const lostRecords = advice ? recordsNotInCatalog(profile, advice.engine.snapshot) : [];
   return (
     <>
@@ -60,6 +66,8 @@ export function Advice({ profile }: { profile: GuestProfile }) {
           )}
         </Announced>
         {failure && <ErrorText>{failures[failure]}</ErrorText>}
+        {/* No item is there to tell it. */}
+        {failure && outcome && outcome.kind !== "saved" && <ErrorText>{outcome.text}</ErrorText>}
         {state.failure === "retry" && (
           <button
             type="button"
@@ -104,7 +112,20 @@ export function Advice({ profile }: { profile: GuestProfile }) {
           ))}
         </div>
       )}
-      {advice && <AdviceGroups groups={advice.groups} />}
+      {advice && (
+        <div className={viewSeen && outcomeSeen ? "" : "pointer-events-none"}>
+          <AdviceGroups
+            groups={advice.groups}
+            question={
+              profile.is_self
+                ? "Bạn đã từng tiêm chưa?"
+                : `“${profile.nickname}” đã từng tiêm chưa?`
+            }
+            outcome={outcome}
+            onAnswer={answer}
+          />
+        </div>
+      )}
     </>
   );
 }

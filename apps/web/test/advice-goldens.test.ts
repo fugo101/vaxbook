@@ -65,6 +65,17 @@ const dated = ["overdue", "due", "upcoming", "complete", "notYetScheduled"];
 
 const vietnamese = (date: string) => date.split("-").toReversed().join("/");
 
+const hasCode = ({ reasons }: Assessment, code: string) =>
+  reasons?.some((reason) => reason.code === code) ?? false;
+/** The engine's mark of the adult question, on either of its two codes (spec F05.13). */
+const marked = ({ reasons }: Assessment) =>
+  reasons?.some(
+    (reason) =>
+      (reason.code === "NOT_ENTERED" || reason.code === "FORGOT_CHILDHOOD") &&
+      reason.params?.variant === "everVaccinated",
+  ) ?? false;
+const askedOf = (items: AdviceItem[]) => items.filter(({ question }) => question);
+
 test("the goldens are there", () => {
   expect(goldens.length).toBeGreaterThan(200);
 });
@@ -114,9 +125,32 @@ describe.each(goldens)("$file", ({ output, profile, advise }) => {
     expect(dates.filter((date) => !entered.includes(date))).toEqual([]);
   });
 
+  test("asks about the unclear diseases that the engine marks, unless suspended", () => {
+    const asked = askedOf(everything.flatMap(({ items }) => items)).map(({ id }) => id);
+    const expected = output.assessments
+      .filter((each) => each.bucket === "unknown" && marked(each) && !hasCode(each, "SUSPENDED"))
+      .map(({ disease }) => disease);
+    expect(asked.toSorted()).toEqual(expected.toSorted());
+    const inBlocks = groups.filter(({ isBlock }) => isBlock).flatMap(({ items }) => items);
+    expect(askedOf(inBlocks)).toEqual([]);
+  });
+
+  test("reads Chưa nhập on an unclear disease that is not entered and has no question", () => {
+    const told = everything
+      .flatMap(({ items }) => items)
+      .filter(({ lines }) => lines.some((line) => line.startsWith("Chưa nhập")))
+      .map(({ id }) => id);
+    const expected = output.assessments
+      .filter((each) => each.bucket === "unknown" && hasCode(each, "NOT_ENTERED"))
+      .filter((each) => !marked(each) && !hasCode(each, "SUSPENDED"))
+      .map(({ disease }) => disease);
+    expect(told.toSorted()).toEqual(expected.toSorted());
+  });
+
   test("explains each unclear disease, and no other with a reason for an unclear one", () => {
     const unclear = groups.find(({ heading }) => heading === headings.unknown);
-    expect(unclear?.items.filter(({ lines }) => lines.length === 0) ?? []).toEqual([]);
+    const silent = unclear?.items.filter(({ lines, question }) => lines.length === 0 && !question);
+    expect(silent ?? []).toEqual([]);
     const misplaced = output.assessments
       .filter((each) => dated.includes(placeOf(each)))
       .flatMap(({ reasons }) => reasons ?? [])
@@ -128,6 +162,16 @@ describe.each(goldens)("$file", ({ output, profile, advise }) => {
     const lines = everything.flatMap(({ items }) => items.flatMap((item) => item.lines));
     expect(lines.filter((line) => /undefined|null|NaN|\[object|^\s|\s$/.test(line))).toEqual([]);
   });
+});
+
+test("the goldens hold the question of both codes", () => {
+  const codes = goldens.flatMap(({ output }) =>
+    output.assessments
+      .filter((each) => each.bucket === "unknown" && marked(each))
+      .flatMap(({ reasons }) => reasons?.map(({ code }) => code) ?? []),
+  );
+  expect(codes).toContain("NOT_ENTERED");
+  expect(codes).toContain("FORGOT_CHILDHOOD");
 });
 
 test("no stored record stops the advice, whatever the engine gave", () => {

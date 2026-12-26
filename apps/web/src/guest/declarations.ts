@@ -20,7 +20,7 @@ export type DeclarationInput =
   | { kind: "postponedUntil"; until: DateParts };
 
 /** The profile with this record of the disease, or with none, sorted by disease ID (SAD §6.3). */
-function withDeclaration(
+export function withDeclaration(
   profile: GuestProfile,
   disease: string,
   declaration?: GuestDeclaration,

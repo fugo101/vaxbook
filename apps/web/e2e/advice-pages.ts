@@ -83,6 +83,24 @@ export async function openBlocks(page: Page) {
   }
 }
 
+/** The item of a disease, in the group with this heading and with these lines only. */
+export async function expectItem(
+  page: Page,
+  disease: string,
+  group: string,
+  lines: string[],
+  action = "Sửa ghi nhận",
+) {
+  await openBlocks(page);
+  const section = page.locator("section").filter({
+    has: page.getByRole("heading", { name: group, exact: true }),
+  });
+  const own = section
+    .getByRole("listitem")
+    .filter({ has: page.getByText(disease, { exact: true }) });
+  await expect(own).toHaveText([disease, ...lines, standardLine, action].join(""));
+}
+
 /** Serves a snapshot of engine/testdata/rulesets, and gives it. */
 export async function serve(page: Page, name: string, suspensions: unknown[] = []) {
   const text = readRuleSet(name);

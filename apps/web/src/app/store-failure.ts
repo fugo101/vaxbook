@@ -6,8 +6,11 @@ export const newVersion = "VaxBook đã có bản mới. Hãy tải lại trang 
 const oldTab =
   "VaxBook đang mở ở một thẻ khác với bản cũ. Hãy đóng các thẻ VaxBook khác rồi thử lại.";
 
-/** What a page says when the store refuses to save or to delete (spec F01.2). */
-export const saveFailure: Record<GuestStoreErrorKind, string> = {
+/**
+ * What a page says when the store refuses to save or to delete (spec F01.2). Not
+ * `questionGone`: only an answer can raise it, and its text names the disease.
+ */
+export const saveFailure: Record<Exclude<GuestStoreErrorKind, "questionGone">, string> = {
   storage: "Chưa lưu được. Nội dung bạn nhập vẫn còn trên trang này. Hãy thử lại.",
   reload: `Chưa lưu được. ${newVersion} Nội dung bạn nhập trên trang này sẽ mất khi tải lại.`,
   blocked: `Chưa lưu được. ${oldTab}`,

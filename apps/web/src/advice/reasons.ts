@@ -142,6 +142,8 @@ function rowOf(reason: Reason, item: Item): Row | null {
         text: `Khuyến cáo ${imprecise ? "có thể " : ""}sắp thay đổi — hỏi bác sĩ`,
       };
     case "NOT_ENTERED":
+      // With the variant the item asks the adult in its place (`AdviceItem.question`).
+      if (reason.params?.variant) return null;
       return {
         on: unclear,
         text: `Chưa nhập${dosesOf(item).length > 0 ? " mũi tiếp theo" : ""} — kiểm tra sổ tiêm`,

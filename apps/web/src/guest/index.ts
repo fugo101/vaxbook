@@ -2,6 +2,7 @@
  * The guest's data on this device (SAD §6.3). Only this module touches
  * IndexedDB. Every failure of its store is a `GuestStoreError`.
  */
+export { type HistoryAnswer, type Question, saveAnswer } from "./answers";
 export {
   type BirthDate,
   certainlyUnder10,

@@ -11,6 +11,8 @@
  * - `selfExists`: the device already has a "Me" profile (F03.2).
  * - `diseaseHasDose`: the disease has a dose, so a new record that none was
  *   given, or that it is not remembered, is not stored (F04.6).
+ * - `questionGone`: the disease has got a dose or another record since the
+ *   question "Bạn đã từng tiêm chưa?" showed, so the answer is not stored (F03.6).
  */
 export type GuestStoreErrorKind =
   | "storage"
@@ -19,7 +21,8 @@ export type GuestStoreErrorKind =
   | "notFound"
   | "doseNotFound"
   | "selfExists"
-  | "diseaseHasDose";
+  | "diseaseHasDose"
+  | "questionGone";
 
 /** The only error of the store. */
 export class GuestStoreError extends Error {

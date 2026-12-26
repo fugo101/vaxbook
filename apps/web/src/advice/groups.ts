@@ -1,5 +1,5 @@
 import type { Assessment, NextDose, Output, Snapshot } from "../contracts/ruleset.gen";
-import type { GuestProfile } from "../guest";
+import type { GuestDeclaration, GuestProfile } from "../guest";
 import {
   type Block,
   type Bucket,
@@ -26,6 +26,13 @@ export interface AdviceItem {
    * recorded, "change" with a record. Without one there is nothing to do there.
    */
   recordLink?: "add" | "change";
+  /**
+   * Present when the item asks "Bạn đã từng tiêm chưa?" ("Have you ever been
+   * vaccinated?", spec F03.6, F05.13). `record` is the record of the disease that
+   * this advice rests on, if it has one: an answer is stored only while the
+   * disease still has that record, or none.
+   */
+  question?: { record?: GuestDeclaration };
 }
 
 export interface AdviceGroup {
@@ -112,6 +119,20 @@ function linesOf(item: Item): string[] {
 const asksDoctor = (item: Item) =>
   item.place === "unknown" && item.codes.has("FORGOT_CHILDHOOD") && !isSuspended(item);
 
+/**
+ * The engine marks these diseases itself: a certain adult, with no dose and no
+ * history record. It keeps the mark where a suspension or a block wins, and
+ * there nothing is asked.
+ */
+const asksIfVaccinated = (item: Item) =>
+  item.place === "unknown" &&
+  !isSuspended(item) &&
+  item.assessment.reasons?.some(
+    (reason) =>
+      (reason.code === "NOT_ENTERED" || reason.code === "FORGOT_CHILDHOOD") &&
+      reason.params?.variant === "everVaccinated",
+  );
+
 function recordLink(item: Item): AdviceItem["recordLink"] {
   if (recordOf(item)) return "change";
   const { assessment, profile, snapshot } = item;
@@ -129,6 +150,7 @@ const shown = (items: Item[]): AdviceItem[] =>
       name: nameOf(item.snapshot.diseases, id),
       lines: linesOf(item),
       ...(link ? { recordLink: link } : {}),
+      ...(asksIfVaccinated(item) ? { question: { record: recordOf(item) } } : {}),
     };
   });
 

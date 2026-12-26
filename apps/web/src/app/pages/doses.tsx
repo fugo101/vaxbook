@@ -123,11 +123,14 @@ export function Component() {
           </Form>
         )}
       </div>
-      <p className="mt-6">
+      <div className="mt-6 flex flex-wrap gap-x-6">
+        <Link to={`/ho-so/${id}`} className={textLink}>
+          Gợi ý tiêm
+        </Link>
         <Link to="/ho-so" className={textLink}>
           Về danh sách hồ sơ
         </Link>
-      </p>
+      </div>
     </Page>
   );
 }

@@ -68,6 +68,14 @@ async function records(): Promise<unknown[]> {
   return all;
 }
 
+/** The keys and the values of the other store. */
+async function meta(): Promise<unknown[]> {
+  const db = await openDB("vaxbook");
+  const all = [await db.getAllKeys("meta"), await db.getAll("meta")];
+  db.close();
+  return all;
+}
+
 /** A record with what later slices put in it, written past the module. */
 async function seed(profile: GuestProfile) {
   await guest.listProfiles();
@@ -99,12 +107,18 @@ function captureConnection() {
 
 const nextTask = () => new Promise((resolve) => setImmediate(resolve));
 
+/** Long enough for what the database has begun. */
+async function tasks() {
+  // oxlint-disable-next-line no-await-in-loop -- one after the other
+  for (let i = 0; i < 30; i += 1) await nextTask();
+}
+
 describe("creating a profile", () => {
-  test("stores a whole DataFileProfile in one store of version 1", async () => {
+  test("stores a whole DataFileProfile, in layout version 2", async () => {
     expect(await guest.createProfile(id(1), family)).toStrictEqual(storedFamily);
     expect(await records()).toStrictEqual([storedFamily]);
     const db = await openDB("vaxbook");
-    expect([db.version, [...db.objectStoreNames]]).toStrictEqual([1, ["profiles"]]);
+    expect([db.version, [...db.objectStoreNames]]).toStrictEqual([2, ["meta", "profiles"]]);
     db.close();
   });
 
@@ -235,9 +249,27 @@ describe("deleting", () => {
     await guest.deleteProfile(id(2));
   });
 
-  test("all leaves nothing", async () => {
+  test("one profile keeps the accepted disclaimer", async () => {
+    await guest.acceptDisclaimer();
+    await guest.deleteProfile(id(2));
+    expect(await guest.hasAcceptedDisclaimer()).toBe(true);
+  });
+
+  test("all leaves nothing, so the next person ticks again", async () => {
+    await guest.acceptDisclaimer();
     await guest.deleteAll();
     expect(await records()).toStrictEqual([]);
+    expect(await meta()).toStrictEqual([[], []]);
+    expect(await guest.hasAcceptedDisclaimer()).toBe(false);
+  });
+
+  test("all deletes the profiles and the acceptance, or neither", async () => {
+    await guest.acceptDisclaimer();
+    // The second store fails after the first was emptied.
+    failCommit("clear", 2);
+    await expect(guest.deleteAll()).rejects.toMatchObject(failure("storage"));
+    expect(await records()).toHaveLength(2);
+    expect(await guest.hasAcceptedDisclaimer()).toBe(true);
   });
 });
 
@@ -712,13 +744,16 @@ test("the profile form, the doses and the history button keep the pregnancy stat
 });
 
 /**
- * The next request of this kind succeeds, and its transaction then does not
+ * The nth next request of this kind succeeds, and its transaction then does not
  * commit, as when the disk is full.
  */
-function failCommit(method: "add" | "put" | "delete" | "clear") {
+function failCommit(method: "add" | "put" | "delete" | "clear", nth = 1) {
   const prototype = IDBObjectStore.prototype;
   const real = Reflect.get(prototype, method);
+  let left = nth;
   Reflect.set(prototype, method, function (this: IDBObjectStore, ...args: unknown[]) {
+    left -= 1;
+    if (left > 0) return Reflect.apply(real, this, args);
     Reflect.set(prototype, method, real);
     const request: EventTarget = Reflect.apply(real, this, args);
     request.addEventListener("success", () => this.transaction.abort());
@@ -803,11 +838,119 @@ describe("when storage fails", () => {
   });
 });
 
+describe("the disclaimer", () => {
+  test("is accepted once stored, also for a new page", async () => {
+    expect(await guest.hasAcceptedDisclaimer()).toBe(false);
+    await guest.acceptDisclaimer();
+    expect(await meta()).toStrictEqual([["disclaimerVersionAccepted"], ["1"]]);
+    guest = await openPage();
+    expect(await guest.hasAcceptedDisclaimer()).toBe(true);
+  });
+
+  test("of an older version is not accepted, until this one is", async () => {
+    await guest.listProfiles();
+    const db = await openDB("vaxbook");
+    await db.put("meta", "0", "disclaimerVersionAccepted");
+    db.close();
+    expect(await guest.hasAcceptedDisclaimer()).toBe(false);
+    await guest.acceptDisclaimer();
+    expect(await guest.hasAcceptedDisclaimer()).toBe(true);
+  });
+
+  test("that could not be stored is not accepted", async () => {
+    failCommit("put");
+    await expect(guest.acceptDisclaimer()).rejects.toMatchObject(failure("storage"));
+    expect(await guest.hasAcceptedDisclaimer()).toBe(false);
+  });
+});
+
+/** Layout version 1 as the first release made it. The connection ignores a newer layout. */
+const openVersion1 = () =>
+  openDB("vaxbook", 1, {
+    upgrade: (db) => void db.createObjectStore("profiles", { keyPath: "id" }),
+  });
+
+/** How a call ended after this long, or "waiting". */
+async function after(milliseconds: number, call: Promise<unknown>) {
+  const result = call.then(
+    (value) => value,
+    (error: unknown) => error,
+  );
+  await tasks();
+  await vi.advanceTimersByTimeAsync(milliseconds);
+  await tasks();
+  return Promise.race([result, Promise.resolve("waiting")]);
+}
+
+describe("a store of version 1", () => {
+  test("keeps every profile unchanged in version 2", async () => {
+    const stored: GuestProfile[] = [
+      { ...full, pregnancy: { status: "pregnant", dueDate: "2026-06-01", setAt: "2026-01-02" } },
+      { ...storedFamily, id: id(2) },
+    ];
+    const old = await openVersion1();
+    for (const profile of stored) {
+      // oxlint-disable-next-line no-await-in-loop -- one after the other
+      await old.put("profiles", profile);
+    }
+    old.close();
+    expect(await guest.listProfiles()).toStrictEqual(stored);
+    expect(await records()).toStrictEqual(stored);
+    expect(await meta()).toStrictEqual([[], []]);
+    expect(await guest.hasAcceptedDisclaimer()).toBe(false);
+  });
+
+  describe("that an older tab holds", () => {
+    let old: Awaited<ReturnType<typeof openVersion1>>;
+    beforeEach(async () => {
+      old = await openVersion1();
+      await old.put("profiles", storedFamily);
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout"], now: new Date("2026-02-28T18:00:00Z") });
+    });
+    afterEach(() => old.close());
+
+    test("fails instead of waiting, and works once that tab is closed", async () => {
+      const open = vi.spyOn(factory, "open");
+      const stopped = guest.createProfile(id(2), me);
+      expect(await after(1000, stopped)).toMatchObject(failure("blocked"));
+      // Trying again changes nothing while the tab is there.
+      expect(await after(1000, guest.listProfiles())).toMatchObject(failure("blocked"));
+
+      // Trying again right after the tab was closed, and before the upgrade.
+      const again = guest.listProfiles();
+      old.close();
+      expect(await after(0, again)).toStrictEqual([storedFamily]);
+      expect(open).toHaveBeenCalledTimes(1);
+      // The refused write did not come after all.
+      expect(await guest.listProfiles()).toStrictEqual([storedFamily]);
+    });
+
+    test("does not matter if that tab lets go in a moment", async () => {
+      const call = guest.listProfiles();
+      expect(await after(900, call)).toBe("waiting");
+      old.close();
+      expect(await after(0, call)).toStrictEqual([storedFamily]);
+    });
+
+    // The browser tells only the first waiting page that it is blocked.
+    test("fails also in a second page that waits behind the first", async () => {
+      const first = after(1000, guest.listProfiles());
+      const other = await openPage();
+      expect(await first).toMatchObject(failure("blocked"));
+      const second = other.listProfiles();
+      expect(await after(4999, second)).toBe("waiting");
+      expect(await after(1001, second)).toMatchObject({ kind: "blocked" });
+      old.close();
+      expect(await after(0, other.listProfiles())).toStrictEqual([storedFamily]);
+    });
+  });
+});
+
 describe("when a newer layout is open", () => {
   test("closes its connection and asks for a reload from then on", async () => {
     await guest.createProfile(id(1), family);
     const blocked = vi.fn<() => void>();
-    const newer = await openDB("vaxbook", 2, { blocked });
+    const newer = await openDB("vaxbook", 3, { blocked });
     expect(blocked).not.toHaveBeenCalled();
     await expect(guest.listProfiles()).rejects.toMatchObject(failure("reload"));
     newer.close();
@@ -816,7 +959,7 @@ describe("when a newer layout is open", () => {
   });
 
   test("asks for a reload also in a page opened after it", async () => {
-    const newer = await openDB("vaxbook", 2);
+    const newer = await openDB("vaxbook", 3);
     newer.close();
     await expect(guest.listProfiles()).rejects.toMatchObject(failure("reload"));
   });

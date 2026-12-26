@@ -49,10 +49,10 @@ jobs:
       - name: Test
         run: go tool -modfile=tools/go.mod task test:go
 
-  web:
-    name: Web (types, lint, test, e2e)
+  web-checks:
+    name: Web types, lint and unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Read the Go version of the image
@@ -61,10 +61,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ steps.go.outputs.version }}
-          # The lockfile gives this job its own cache key. With the Go job's
-          # key, this job's smaller cache could be the one saved.
+          # Each kind of job lists other files, for its own cache key. With one
+          # key for all, the smallest cache could be the one saved.
           cache-dependency-path: |
-            go.sum
             tools/go.sum
             apps/web/pnpm-lock.yaml
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -81,11 +80,55 @@ jobs:
         run: go tool -modfile=tools/go.mod task web:lint
       - name: Unit tests
         run: go tool -modfile=tools/go.mod task web:test
+
+  browser:
+    name: Browser tests (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # A failure in one part does not hide those in the others.
+      fail-fast: false
+      matrix:
+        shard: ['1/3', '2/3', '3/3']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read the Go version of the image
+        id: go
+        run: sh scripts/go-version.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+            apps/web/pnpm-lock.yaml
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/web/package.json # names the pnpm version
+          cache: true
+          cache_dependency_path: apps/web/pnpm-lock.yaml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
       - name: Install the Playwright browsers
         run: go tool -modfile=tools/go.mod task e2e:browsers -- --with-deps
       # The binary with its embedded web app, against a throwaway Postgres.
       - name: Browser tests
-        run: go tool -modfile=tools/go.mod task e2e
+        run: go tool -modfile=tools/go.mod task e2e -- --shard=${{ matrix.shard }}
+
+  # The check that a merge requires. It runs whatever happened to the others,
+  # since GitHub takes a skipped check as passed.
+  web:
+    name: Web (types, lint, test, e2e)
+    needs: [web-checks, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every web job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: test "$RESULTS" = "success success"
 
   image:
     name: Container image builds

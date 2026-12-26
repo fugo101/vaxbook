@@ -7,6 +7,8 @@ export type EngineInput = Input & Required<Pick<Input, "suspensions">>;
 
 /** The recommendation engine with the rule set it was loaded with. */
 export interface Engine {
+  /** The day of the `loadEngine` call that downloaded its rule set and suspensions. */
+  readonly day: string;
   readonly ruleSetVersion: string;
   /** The rule set itself, for the names that go with an output (SAD §5.8). */
   readonly snapshot: Snapshot;
@@ -62,7 +64,11 @@ const emptyInput: Input = {
   doses: [],
 };
 
-async function load(startRuntime: () => Promise<Runtime>, onStop: () => void): Promise<Engine> {
+async function load(
+  day: string,
+  startRuntime: () => Promise<Runtime>,
+  onStop: () => void,
+): Promise<Engine> {
   const [runtime, { snapshot, version, suspensions }] = await Promise.all([
     startRuntime(),
     getRuleSet().catch(downloadFailed),
@@ -93,6 +99,7 @@ async function load(startRuntime: () => Promise<Runtime>, onStop: () => void): P
   // The engine has checked it.
   const parsed: Snapshot = JSON.parse(snapshot);
   return {
+    day,
     ruleSetVersion: version,
     snapshot: parsed,
     suspensions,
@@ -107,23 +114,48 @@ async function load(startRuntime: () => Promise<Runtime>, onStop: () => void): P
   };
 }
 
-/**
- * Makes `loadEngine`. Every call shares one load, and the loaded engine is kept.
- * After a failed load, or once the engine has stopped, the next call starts over.
- */
-export function engineLoader(startRuntime: () => Promise<Runtime>): () => Promise<Engine> {
-  let current: Promise<Engine> | undefined;
-  return function loadEngine() {
-    if (current) return current;
-    const forget = () => {
-      if (current === mine) current = undefined;
+/** Makes the two functions of this module, which index.ts describes. */
+export function engineLoader(startRuntime: () => Promise<Runtime>) {
+  let latest: { day: string; engine: Promise<Engine> } | undefined;
+  let kept: Engine | undefined;
+  let started = 0;
+  /** The number of the load that decided what is kept. */
+  let decidedBy = 0;
+
+  function loadEngine(day: string): Promise<Engine> {
+    if (latest?.day === day) return latest.engine;
+    started += 1;
+    const number = started;
+    // Loads can end in another order than they started: the newest one counts.
+    const keep = (engine?: Engine) => {
+      if (number < decidedBy) return;
+      decidedBy = number;
+      kept = engine;
     };
-    const mine = load(startRuntime, forget).catch((cause: unknown) => {
-      forget();
-      if (cause instanceof EngineError) throw cause;
-      throw new EngineError("bug", "the engine did not start", { cause });
-    });
-    current = mine;
-    return mine;
-  };
+    const drop = () => {
+      if (latest === mine) latest = undefined;
+      keep(undefined);
+    };
+    async function run() {
+      try {
+        const engine = await load(day, startRuntime, drop);
+        keep(engine);
+        return engine;
+      } catch (cause) {
+        const error =
+          cause instanceof EngineError
+            ? cause
+            : new EngineError("bug", "the engine did not start", { cause });
+        // Only a failed download says nothing about the rules of the earlier engine.
+        if (error.kind !== "retry") drop();
+        else if (latest === mine) latest = undefined;
+        throw error;
+      }
+    }
+    const mine = { day, engine: run() };
+    latest = mine;
+    return mine.engine;
+  }
+
+  return { loadEngine, keptEngine: () => kept };
 }

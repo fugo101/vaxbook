@@ -4,6 +4,7 @@ import { open } from "./checks";
 
 // The guest pages as a user finds them, and the store behind them.
 
+export const step1 = "Bạn muốn theo dõi lịch tiêm cho ai?";
 export const list = "Hồ sơ tiêm chủng";
 export const familyForm = "Thêm người thân";
 export const editForm = "Sửa hồ sơ";
@@ -11,6 +12,8 @@ export const history = "Lịch sử tiêm";
 export const newDoseForm = "Thêm mũi tiêm";
 export const editDoseForm = "Sửa mũi tiêm";
 export const pregnancyForm = "Mang thai";
+export const advicePage = "Gợi ý tiêm";
+export const disclaimerPage = "Trước khi xem gợi ý";
 export const unreadable = "Không đọc được dữ liệu trên thiết bị này";
 export const newFamily = "/ho-so/moi?cho=nguoi-than";
 export const notSaved = "Chưa lưu được. Nội dung bạn nhập vẫn còn trên trang này. Hãy thử lại.";
@@ -145,7 +148,7 @@ export async function openNewerLayout(context: BrowserContext) {
   await newer.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {
-        const opening = indexedDB.open("vaxbook", 2);
+        const opening = indexedDB.open("vaxbook", 3);
         opening.addEventListener("error", () => reject(opening.error));
         opening.addEventListener("success", () => {
           opening.result.close();

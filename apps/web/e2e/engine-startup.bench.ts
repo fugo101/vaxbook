@@ -37,7 +37,7 @@ for (const slowdown of [1, 4]) {
 
             const began = performance.now();
             const module: EngineModule = await import(path);
-            const engine = await module.loadEngine();
+            const engine = await module.loadEngine("2026-01-01");
             const start = performance.now() - began;
             // The observer reports in a later task.
             await new Promise((resolve) => setTimeout(resolve, 200));

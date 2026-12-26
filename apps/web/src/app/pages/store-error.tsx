@@ -25,8 +25,17 @@ export function StoreErrorPage() {
       </Page>
     );
   }
+  const blocked = error.kind === "blocked";
   return (
-    <Page key="storage" title="Không đọc được dữ liệu trên thiết bị này">
+    <Page
+      key={error.kind}
+      title={
+        blocked
+          ? "VaxBook đang mở ở một thẻ khác với bản cũ"
+          : "Không đọc được dữ liệu trên thiết bị này"
+      }
+    >
+      {blocked && <p className="mt-4">Hãy đóng các thẻ VaxBook khác rồi thử lại.</p>}
       <button type="button" className={`${primaryButton} mt-8`} onClick={() => void revalidate()}>
         Thử lại
       </button>

@@ -1,9 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
 import { toInput } from "../src/advice/input";
 import type { components } from "../src/contracts/openapi.gen";
-import type { Input, Snapshot } from "../src/contracts/ruleset.gen";
+import type { Input, Output, Snapshot } from "../src/contracts/ruleset.gen";
 import type { EngineInput } from "../src/engine/engine";
-import type { EngineError } from "../src/engine/errors";
+import type { EngineError, EngineErrorKind, InputProblem } from "../src/engine/errors";
 import type { GuestDose, GuestProfile } from "../src/guest";
 import {
   type BirthDate,
@@ -12,35 +12,23 @@ import {
   checkDueDate,
   type DoseDate,
 } from "../src/guest/date";
-import { engineFile, type EngineModule, engineModule } from "./engine-module";
+import {
+  currentRuleSet,
+  engineFile,
+  type EngineModule,
+  engineModule,
+  serveRuleSet,
+} from "./engine-module";
 import { asStored, readGoldens, readRuleSet } from "./goldens";
 
 // The acceptance criteria of issue #140: the engine module as the web build
 // ships it, served by the real binary under its CSP.
 
-const currentRuleSet = "/api/v1/ruleset/current";
-
-/** Answers the rule set requests with a snapshot, in place of the server's. */
-async function serveRuleSet(
-  page: Page,
-  version: string,
-  snapshot: string,
-  suspensions: unknown[] = [],
-) {
-  const url = `/rules/${version}.json`;
-  await page.route(currentRuleSet, (route) =>
-    route.fulfill({ json: { version, checksum: "", url, suspensions } }),
-  );
-  await page.route(url, (route) =>
-    route.fulfill({ contentType: "application/json", body: snapshot }),
-  );
-}
-
 /** Loads the engine in the page: its rule set version, or the kind of its EngineError. */
 const load = (page: Page) =>
   page.evaluate(async (path) => {
     const module: EngineModule = await import(path);
-    return module.loadEngine().then(
+    return module.loadEngine("2026-01-01").then(
       (engine) => ({ version: engine.ruleSetVersion }),
       (error: EngineError) => ({ error: error.name, kind: error.kind }),
     );
@@ -50,23 +38,30 @@ const load = (page: Page) =>
 const describeEngine = (page: Page) =>
   page.evaluate(async (path) => {
     const module: EngineModule = await import(path);
-    const { ruleSetVersion, snapshot, suspensions } = await module.loadEngine();
+    const { ruleSetVersion, snapshot, suspensions } = await module.loadEngine("2026-01-01");
     return { ruleSetVersion, snapshot, suspensions };
   }, engineModule);
+
+type Result =
+  | { output: Output }
+  | { output?: undefined; error: string; kind: EngineErrorKind; problems: InputProblem[] };
 
 /** Evaluates an input with the loaded engine: its output, or its EngineError. */
 const evaluate = (page: Page, input: Input) =>
   page.evaluate(
-    async ([path, text]) => {
+    async ([path, text]): Promise<Result> => {
       const module: EngineModule = await import(path);
-      const engine = await module.loadEngine();
+      const engine = await module.loadEngine("2026-01-01");
       const parsed: EngineInput = { suspensions: engine.suspensions, ...JSON.parse(text) };
-      try {
-        return { output: engine.evaluate(parsed) };
-      } catch (error) {
-        if (!(error instanceof module.EngineError)) throw error;
-        return { error: error.name, kind: error.kind, problems: error.problems };
-      }
+      const evaluated = Promise.resolve(parsed).then((given) => engine.evaluate(given));
+      return evaluated.then(
+        (output) => ({ output }),
+        // By its name: the class is no export of the build.
+        (error: EngineError) => {
+          if (error.name !== "EngineError") throw error;
+          return { error: error.name, kind: error.kind, problems: error.problems };
+        },
+      );
     },
     [engineModule, JSON.stringify(input)] as const,
   );
@@ -103,7 +98,7 @@ test("every golden case gives exactly the golden output, also from a stored prof
     const results = await page.evaluate(
       async ({ path, texts }) => {
         const module: EngineModule = await import(path);
-        const engine = await module.loadEngine();
+        const engine = await module.loadEngine("2026-01-01");
         return texts.map((text) => JSON.stringify(engine.evaluate(JSON.parse(text))));
       },
       { path: engineModule, texts: inputs.map((each) => JSON.stringify(each)) },
@@ -378,6 +373,53 @@ test.describe("a stored profile", () => {
     const advice = await advise(page, { ...pertussis, ...texts, freeProduct: "Vắc xin \ud83d" });
     expect(advice).toEqual({ assessments: expect.any(Array), leftOut: false });
   });
+});
+
+test("a new day gets its own rule set, and the engine of the day before keeps the old one", async ({
+  page,
+}) => {
+  const engineRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith(".wasm")) engineRequests.push(request.url());
+  });
+  const versions: string[] = [];
+  /** Serves a rule set, and tells what a load for this day and the kept engines then say. */
+  async function loadFor(day: string, ruleSet: string) {
+    const snapshot = readRuleSet(ruleSet);
+    const { version }: Snapshot = JSON.parse(snapshot);
+    versions.push(version);
+    await serveRuleSet(page, version, snapshot);
+    const seen = await page.evaluate(
+      async ({ path, today, given }) => {
+        const module: EngineModule = await import(path);
+        const before = module.keptEngine();
+        const engine = await module.loadEngine(today);
+        return [before, engine, module.keptEngine()].map(
+          (each) =>
+            each && [
+              each.day,
+              each.evaluate({ ...given, suspensions: each.suspensions }).ruleSetVersion,
+            ],
+        );
+      },
+      { path: engineModule, today: day, given: input },
+    );
+    await page.unrouteAll();
+    return seen;
+  }
+
+  await page.goto("/");
+  const first = await loadFor("2026-01-01", "minimal-single");
+  const second = await loadFor("2026-01-02", "illustrative-vn");
+  const [old, current] = versions;
+  expect(old).not.toBe(current);
+  expect(first).toEqual([undefined, ["2026-01-01", old], ["2026-01-01", old]]);
+  expect(second).toEqual([
+    ["2026-01-01", old],
+    ["2026-01-02", current],
+    ["2026-01-02", current],
+  ]);
+  expect(engineRequests).toHaveLength(1);
 });
 
 const ofTheEngine = (path: string) => /engine|rule|\/api\//.test(path);

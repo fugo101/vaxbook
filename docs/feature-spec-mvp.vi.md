@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Phiên bản** | 1.13 |
+| **Phiên bản** | 1.14 |
 | **Ngày** | 2026-12-25 |
-| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134). v1.10: hồ sơ khách trên thiết bị (Phụ lục K, #144). v1.11: lịch sử tiêm của khách trên thiết bị (Phụ lục L, #145). v1.12: khách ghi việc đang mang thai hoặc dự định mang thai (Phụ lục M, #148). v1.13: các câu chữ của một gợi ý (F05.13, Phụ lục N, #149) |
+| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134). v1.10: hồ sơ khách trên thiết bị (Phụ lục K, #144). v1.11: lịch sử tiêm của khách trên thiết bị (Phụ lục L, #145). v1.12: khách ghi việc đang mang thai hoặc dự định mang thai (Phụ lục M, #148). v1.13: các câu chữ của một gợi ý (F05.13, Phụ lục N, #149). v1.14: miễn trừ trách nhiệm và trang gợi ý cho khách (F05.14, Phụ lục O, #150) |
 | **Tài liệu liên quan** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 
 > Tài liệu này chỉ mô tả **tính năng** (làm gì, quy tắc nghiệp vụ, phạm vi). Kiến trúc, công nghệ, hạ tầng thuộc SAD.
@@ -115,12 +115,13 @@ Các mục có trong §6 được thiết kế sẵn để bổ sung dễ; các 
 - Hiển thị rõ: "Dữ liệu chỉ lưu trên thiết bị này, có thể mất nếu xoá dữ liệu trình duyệt. Trình duyệt có thể tự xoá nếu lâu không mở hoặc khi dùng chế độ ẩn danh; người khác dùng chung thiết bị có thể xem được."
 - Cài đặt của khách luôn có nút **"Xoá toàn bộ dữ liệu trên thiết bị này"** (có xác nhận).
 - Thông báo trên luôn hiện ở bước 1 (F02) và ở danh sách hồ sơ (F03.4), không có nút đóng.
-- Khi app chưa có trang cài đặt, nút xoá toàn bộ nằm ở danh sách hồ sơ. Hộp xác nhận hỏi "Xoá toàn bộ dữ liệu trên thiết bị này?" và ghi "Mọi hồ sơ và lịch sử tiêm trên thiết bị này sẽ bị xoá và không khôi phục được.", với hai nút "Xoá toàn bộ" và "Huỷ". Xoá xong, trên thiết bị không còn gì, trang chủ mở ra và báo "Đã xoá toàn bộ dữ liệu trên thiết bị này."
+- Khi app chưa có trang cài đặt, nút xoá toàn bộ nằm ở danh sách hồ sơ. Hộp xác nhận hỏi "Xoá toàn bộ dữ liệu trên thiết bị này?" và ghi "Mọi hồ sơ và lịch sử tiêm trên thiết bị này sẽ bị xoá và không khôi phục được.", với hai nút "Xoá toàn bộ" và "Huỷ". Xoá xong, trên thiết bị không còn gì, trang chủ mở ra và báo "Đã xoá toàn bộ dữ liệu trên thiết bị này." Nút này cũng xoá việc đã tick miễn trừ (F02.2), nên người dùng tiếp theo phải tick lại.
 - App chỉ báo đã lưu hoặc đã xoá khi việc đó thực sự xong. Khi không ghi hoặc không đọc được dữ liệu trên thiết bị:
   - Lưu không được thì nội dung đã nhập vẫn còn: "Chưa lưu được. Nội dung bạn nhập vẫn còn trên trang này. Hãy thử lại." Xoá không được thì hộp xác nhận báo "Chưa xoá được. Hãy thử lại."
   - Đọc không được thì hiện trang "Không đọc được dữ liệu trên thiết bị này" với nút "Thử lại". Trang chủ vẫn mở được.
+  - Khi một thẻ đang chạy bản VaxBook cũ không nhả dữ liệu, bản mới hơn không cập nhật được cách lưu. Mọi trang đọc dữ liệu khi đó ghi "VaxBook đang mở ở một thẻ khác với bản cũ. Hãy đóng các thẻ VaxBook khác rồi thử lại.", kèm "Thử lại", thay vì để trang trống. Biểu mẫu không lưu được vì lý do này đặt "Chưa lưu được." trước câu đó và giữ nội dung đã nhập, còn hộp thoại xoá đặt "Chưa xoá được." trước câu đó. Trang chủ vẫn mở được.
   - Khi một bản VaxBook mới hơn đã mở dữ liệu ở thẻ (tab) khác: "VaxBook đã có bản mới. Hãy tải lại trang để tiếp tục." Biểu mẫu ghi thêm "Chưa lưu được." ở trước, hoặc "Chưa xoá được." trong hộp xoá; biểu mẫu hồ sơ, mũi tiêm và mang thai còn ghi "Nội dung bạn nhập trên trang này sẽ mất khi tải lại." Trang không đọc được dữ liệu có nút "Tải lại trang". App không bao giờ tự tải lại, nên nội dung đã nhập vẫn còn trên trang cho đến khi người dùng tải lại.
-- Không trang nào tự thay đổi vì một thẻ khác: trang mở tiếp theo sẽ thấy thay đổi đó.
+- Không trang nào tự thay đổi vì một thẻ khác: trang mở tiếp theo sẽ thấy thay đổi đó. Ngoại lệ duy nhất là trang gợi ý (F05.14): trang đọc lại thiết bị khi được hiện lại; ở đó không có gì để nhập nên không mất gì (F05.9).
 
 **F01.3 Chuyển dữ liệu khách sang tài khoản**
 Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách:
@@ -170,9 +171,13 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
    - Chọn cả hai → biểu mẫu hồ sơ "Tôi", rồi biểu mẫu người thân. Chọn một mục → chỉ biểu mẫu đó. Khi đã có hồ sơ "Tôi" thì bỏ qua biểu mẫu "Tôi".
    - Câu trả lời không được lưu lại.
 2. **Miễn trừ trách nhiệm** — bắt buộc tick *"Tôi hiểu thông tin chỉ để tham khảo, không thay thế tư vấn của bác sĩ"* trước khi xem gợi ý cá nhân. Áp dụng cả với khách.
-   - Bảng theo độ tuổi bản công khai (F06) và danh mục (F07) **không cần tick**; bản cá nhân hoá F06 và trang gợi ý chỉ hiển thị sau khi đã tick.
+   - Bảng theo độ tuổi bản công khai (F06) và danh mục (F07) **không cần tick**; bản cá nhân hoá F06 và các gợi ý chỉ hiển thị sau khi đã tick.
    - Văn bản miễn trừ có **số phiên bản**; khi phiên bản đổi, user (kể cả khách) phải tick lại trước khi xem gợi ý.
    - Chỉ cần tick trước khi xem gợi ý cá nhân, không cần trước khi tạo hồ sơ: có thể nhập hồ sơ (F03) và lịch sử tiêm (F04) trước khi tick.
+   - Trang gợi ý (F05.14) hiện miễn trừ thay cho gợi ý cho đến khi phiên bản hiện hành được chấp nhận. Miễn trừ không có địa chỉ riêng, và hồ sơ cùng mũi tiêm vẫn mở được khi chưa tick.
+   - Tiêu đề là "Trước khi xem gợi ý". Có ô chưa tick sẵn, ghi câu ở trên, và nút "Xem gợi ý".
+   - Bấm tiếp khi chưa tick thì hiện "Hãy đánh dấu ô này để xem gợi ý." ở ô đó. Không lưu được việc tick thì báo như với một nút lưu (F01.2), "Chưa lưu được. Hãy thử lại.", và không hiện gợi ý.
+   - Với khách, một lần tick áp dụng cho cả thiết bị, không riêng hồ sơ nào: thiết bị giữ phiên bản đã chấp nhận cho đến khi "Xoá toàn bộ" (F01.2) xoá nó.
 3. **Đồng ý xử lý dữ liệu** (chỉ khi có tài khoản) — tách riêng từng mục, không tick sẵn:
    - Lưu dữ liệu tiêm chủng (bắt buộc để lưu trên tài khoản). Văn bản nói rõ **đây là thông tin sức khoẻ (dữ liệu nhạy cảm)**, và với hồ sơ trẻ em: *"Tôi là cha mẹ / người giám hộ của trẻ em mà tôi tạo hồ sơ"*.
    - Nhận email nhắc lịch (tuỳ chọn).
@@ -215,8 +220,8 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 - **≥ 2 hồ sơ** → giao diện gia đình: trang "Tổng quan gia đình" với thẻ từng người, sắp theo mức độ cần chú ý (số mục quá hạn / đến hạn); có thanh chuyển hồ sơ. Các mục ⚪ "Chưa nhập" (F03.6) và các mục ở khối ngoài 5 nhóm (F05.4a, kể cả "Chưa tới lịch tiêm") **không tính** vào mức độ cần chú ý.
 - Xoá bớt về còn 1 hồ sơ → tự quay về giao diện cá nhân.
 - Cài đặt có mục **"Người thân"** để thêm / sửa / xoá hồ sơ.
-- Khi chưa có trang gợi ý, app đưa người dùng tới danh sách hồ sơ. Danh sách này chứa phần thêm / sửa / xoá đó: "+ Thêm người thân" và, khi chưa có hồ sơ "Tôi", "+ Thêm hồ sơ của bạn".
-- Danh sách cho biết mỗi hồ sơ có bao nhiêu mũi tiêm, "3 mũi tiêm", kể cả khi chưa có mũi nào ("0 mũi tiêm"), và có link "Lịch sử tiêm" dẫn tới các mũi đó (F04.1).
+- Khi chưa có trang tổng quan gia đình, app đưa người dùng tới danh sách hồ sơ, kể cả khi chỉ có một hồ sơ. Danh sách này chứa phần thêm / sửa / xoá đó: "+ Thêm người thân" và, khi chưa có hồ sơ "Tôi", "+ Thêm hồ sơ của bạn".
+- Danh sách cho biết mỗi hồ sơ có bao nhiêu mũi tiêm, "3 mũi tiêm", kể cả khi chưa có mũi nào ("0 mũi tiêm"), và có link "Lịch sử tiêm" dẫn tới các mũi đó (F04.1). Mỗi hồ sơ cũng có link "Gợi ý tiêm" dẫn tới trang gợi ý của hồ sơ (F05.14).
 
 **F03.5 Xác nhận khi tạo hồ sơ hoặc đổi ngày sinh của người lớn khác**
 - Với hồ sơ **không phải "Tôi"**, cần xác nhận nếu tính từ ngày sinh sớm nhất có thể thì hôm nay người đó **từ 18 tuổi trở lên**, hoặc nếu chưa nhập ngày sinh. Kiểm tra khi tạo hồ sơ và khi đổi ngày sinh của hồ sơ chưa có bản đồng ý này. Hiện ô tick bắt buộc, không tick sẵn — *"Tôi là người giám hộ, hoặc đã được người này đồng ý cho lưu thông tin tiêm chủng"*.
@@ -237,7 +242,7 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 - **Hồ sơ người lớn đã qua tuổi phác đồ thơ ấu, ở lựa chọn 1 hoặc 2** (người lớn: hôm nay từ 18 tuổi trở lên tính từ ngày sinh muộn nhất có thể) (lựa chọn 3 tính bình thường, có thể có 🔴): với mốc đã qua của các bệnh còn trong độ tuổi tiêm và chưa có bản ghi, hiện ⚪ "Bạn đã từng tiêm chưa?" (ở lựa chọn 1 thay cho nhãn "Chưa nhập"; ở lựa chọn 2 nằm trong nhóm "Nên hỏi bác sĩ hoặc xét nghiệm" của F04.5) kèm nút nhanh **Đã tiêm / Chưa tiêm / Không nhớ**. Chỉ thành 🔴 khi user chọn "Chưa tiêm". "Đã tiêm" tạo mũi mức 4; "Không nhớ" tạo khai báo theo bệnh "chưa rõ" (mức 5); "Chưa tiêm" tạo khai báo theo bệnh **"đã xác nhận chưa tiêm"** → bộ máy tính bình thường (có thể 🔴). Huỷ được như ghi nhận F04.6. Hai khai báo này là **khai báo về lịch sử** (F04.6): khi bệnh đó có mũi tiêm thì dữ liệu mũi tiêm được ưu tiên; ngược lại, chúng được ưu tiên hơn tình trạng lịch sử. Các bệnh chắc chắn đã quá tuổi (ví dụ Rota, Hib ở người lớn) không có nút nhanh và vào khối "Không còn trong độ tuổi tiêm" (F05.11). Khi chưa có nút nhanh, mục ⚪ của người lớn ở lựa chọn 1 ghi "Chưa nhập — kiểm tra sổ tiêm", không kèm câu hỏi (F05.13).
 - Đổi được lựa chọn này trong cài đặt hồ sơ. Biểu mẫu sửa hồ sơ có ba lựa chọn trên, và chỉ có thêm "Tôi đã nhập xong" khi đó là tình trạng đang lưu.
 - Với khách, "Tôi đã nhập xong" là một nút trên trang "Lịch sử tiêm" của hồ sơ (F04.1), chỉ hiện khi hồ sơ đang "Chưa nhập xong". Nút này lưu trạng thái mới cùng ngày hôm nay theo giờ Việt Nam, và app báo "Đã lưu hồ sơ “Bé Na”." Nút không ghi đè tình trạng mà một thẻ khác vừa đổi. Lưu không được thì trang báo "Chưa lưu được. Hãy thử lại."; khi đã có bản mới thì báo như biểu mẫu (F01.2) nhưng không có câu về nội dung đã nhập, vì trang này không có gì để nhập. Biểu mẫu sửa hồ sơ đặt lại tình trạng được, nên lỡ bấm vẫn hoàn lại được.
-- Khi chưa có trang gợi ý, chỉ có nút này đưa hồ sơ ra khỏi "Chưa nhập xong": việc tự động thoát cần có gợi ý.
+- Khi chưa có việc tự động thoát, chỉ có nút này đưa hồ sơ ra khỏi "Chưa nhập xong". Trang gợi ý (F05.14) cho biết hồ sơ đang ở trạng thái này: "Hồ sơ này ở trạng thái “Chưa nhập xong”, nên mũi còn thiếu chỉ hiện là “Chưa nhập”, kể cả khi đã quá hạn. Khi đã nhập đủ các mũi, hãy chọn “Tôi đã nhập xong” trong “Lịch sử tiêm”."
 
 ### F04 — Lịch sử tiêm
 
@@ -255,11 +260,11 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 - Cho phép mũi tiêm có sản phẩm **ngoài danh mục** (ví dụ tiêm ở nước ngoài): nhập tên tự do và tự chọn các bệnh tương ứng.
 - Khi nhập mũi cho bệnh **chỉ thông tin** (ví dụ dại): hiện thông báo không bỏ qua được — *"VaxBook không nhắc lịch cho bệnh này, hãy theo lịch hẹn của cơ sở y tế"*. Mũi được lưu vào lịch sử và hiện trong khối "Chỉ lưu trữ" (F05.4a).
 - **Không** upload ảnh sổ tiêm trong MVP.
-- **Các trang.** Mỗi hồ sơ có trang "Lịch sử tiêm", mở bằng link cùng tên ở danh sách hồ sơ (F03.4). Trang hiện biệt danh của hồ sơ, các mũi tiêm, "Thêm mũi tiêm" và "Về danh sách hồ sơ". Khi chưa có mũi nào, trang ghi "Chưa có mũi tiêm nào." Mỗi mũi có "Sửa", mở trang "Sửa mũi tiêm". Trang thêm và trang sửa mũi tiêm cũng hiện biệt danh, để mũi tiêm vào đúng hồ sơ.
+- **Các trang.** Mỗi hồ sơ có trang "Lịch sử tiêm", mở bằng link cùng tên ở danh sách hồ sơ (F03.4). Trang hiện biệt danh của hồ sơ, các mũi tiêm, "Thêm mũi tiêm", "Về danh sách hồ sơ" và link "Gợi ý tiêm" dẫn tới trang gợi ý của hồ sơ (F05.14). Khi chưa có mũi nào, trang ghi "Chưa có mũi tiêm nào." Mỗi mũi có "Sửa", mở trang "Sửa mũi tiêm". Trang thêm và trang sửa mũi tiêm cũng hiện biệt danh, để mũi tiêm vào đúng hồ sơ.
 - **Biểu mẫu** gồm "Bệnh", kèm "Chọn mọi bệnh mà mũi này phòng.", lúc đầu chưa chọn bệnh nào; "Ngày tiêm" (F04.2); "Tên vaccine"; mỗi bệnh đã chọn có một ô số mũi không bắt buộc, "Mũi thứ mấy, Ho gà"; "Nơi tiêm"; "Số lô"; và "Ghi chú". Bỏ chọn một bệnh rồi chọn lại thì số đã gõ vẫn còn; số của bệnh đang bỏ chọn không được lưu, cũng không bị kiểm tra. Văn bản được lưu sau khi bỏ dấu cách ở hai đầu, ô để trống thì không lưu.
 - **Vaccine** hiện là tên gõ tự do, "Tên vaccine", cho mọi mũi. Việc chọn sản phẩm trong danh mục, điền sẵn bệnh theo sản phẩm, nhãn của sản phẩm đã ngừng (F11.3) và thông báo cho bệnh chỉ thông tin ở trên có sau, và phải có trước khi phát hành cho người dùng một bộ quy tắc có sản phẩm hoặc có bệnh chỉ thông tin.
 - **Danh sách** xếp mũi mới nhất lên trước, mũi không có ngày xếp cuối. Trong cùng một tháng hoặc một năm, mũi chỉ ghi tháng hoặc năm đó đứng sau các mũi có ngày cụ thể hơn. Ngày hiện dạng "15/03/2020", "03/2020", "2020" hoặc "Không nhớ ngày". Mỗi mũi hiện các bệnh, ngày tiêm và tên vaccine. Số mũi chỉ hiện khi user đã nhập, ví dụ "Ho gà (mũi 2)"; gợi ý không cho số của mũi đã ghi, và app không tự tính ra.
-- **Tên bệnh** lấy từ bộ quy tắc hiện hành. Bệnh mà bộ quy tắc không còn được ghi là "Không còn trong danh mục". Ở biểu mẫu sửa, bệnh đó vẫn được chọn dưới tên này, nên lưu lại vẫn giữ, trừ khi user bỏ chọn, và mũi tiêm xoá được. Không chọn được bệnh đó cho một mũi chưa có nó.
+- **Tên bệnh** lấy từ bộ quy tắc hiện hành. Bệnh mà bộ quy tắc không còn được ghi là "Không còn trong danh mục". Ở biểu mẫu sửa, bệnh đó vẫn được chọn dưới tên này, nên lưu lại vẫn giữ, trừ khi user bỏ chọn, và mũi tiêm xoá được. Không chọn được bệnh đó cho một mũi chưa có nó. Trang gợi ý (F05.14) không có gợi ý cho bệnh như vậy, vẫn hiện kết quả của các bệnh khác và ghi "Có mũi tiêm cho bệnh không còn trong danh mục, nên không có gợi ý cho bệnh đó."
 - **Khi chưa có danh sách bệnh.** Mũi tiêm nằm trên thiết bị, còn danh sách bệnh phải tải về, nên các mũi đã lưu hiện ngay cùng ngày tiêm và tên vaccine, tên bệnh hiện sau. Trong lúc tải, trang ghi "Đang tải danh sách bệnh…"; khi không tải được, trang ghi "Không tải được danh sách bệnh. Dữ liệu của bạn vẫn còn trên thiết bị này." kèm "Thử lại". Biểu mẫu cũng hiện như vậy ở chỗ chọn bệnh, và thử lại không làm mất phần đã gõ. Chưa có danh sách thì chưa thêm được mũi, vì phải chọn bệnh từ danh sách. Mũi đã lưu thì vẫn sửa và lưu được khi chưa có danh sách, và giữ nguyên các bệnh cùng số mũi của nó.
 
 **F04.2 Độ chính xác ngày tiêm (5 mức)**
@@ -290,7 +295,7 @@ Quy ước ngày ước lượng:
 - Sửa, xoá từng mũi (xoá có xác nhận); gợi ý được tính lại ngay.
 - **Chặn lưu** khi: ngày tiêm ở tương lai; ngày tiêm chắc chắn trước ngày sinh (so theo độ chính xác của cả hai).
 - **Cho lưu kèm cảnh báo** khi: khoảng cách ngắn hơn tối thiểu; tiêm sau tuổi tối đa; số mũi user nhập mâu thuẫn với thứ tự thời gian. Hệ quả trên gợi ý xem F05.10.
-- Khi chưa có trang gợi ý, lưu mũi tiêm không có cảnh báo nào ở trên, và chưa có gợi ý để tính lại.
+- Khi chưa có các cảnh báo lúc lưu, lưu mũi tiêm không có cảnh báo nào ở trên. Trang gợi ý (F05.14) tính lại gợi ý sau mọi thay đổi.
 - **Mũi bị từ chối.** Khi không lưu được vì lỗi nhập, mọi giá trị đã gõ vẫn còn, ô sai được đánh dấu và app nói bằng chữ cần làm gì:
   - chưa chọn bệnh nào: "Hãy chọn ít nhất một bệnh."
   - ngày tiêm để trống hoặc điền dở: "Hãy nhập ngày tiêm, hoặc chọn mức ít chi tiết hơn."
@@ -404,6 +409,8 @@ Mỗi gợi ý hiển thị:
 - Nhãn "⚠️ dựa trên thông tin ước lượng" khi áp dụng.
 - Dòng hạn chót "Hạn chót DD/MM/YYYY", có năm vì ngày đó có thể rơi sang năm sau, khi ngày đến hạn bị giới hạn (F05.4b).
 
+Khi bộ quy tắc chưa có nguồn, ngày cập nhật và nhãn TCMR trong hợp đồng dữ liệu, như hiện nay, trang gợi ý không hiện mục nào trong ba mục đó và không tự đặt ra. Dòng miễn trừ chuẩn khi đó ghi "Tham khảo · Hỏi bác sĩ trước khi tiêm" và có trên mọi mục, ở mọi nhóm. Không phát hành bộ quy tắc thật trước khi nguồn, ngày cập nhật và nhãn TCMR của nó có trong hợp đồng dữ liệu và trên trang (P2, F10.1). Bộ quy tắc duy nhất đang được phục vụ hiện nay là dữ liệu minh hoạ, dùng khi phát triển, và trang nói rõ điều đó (F05.14).
+
 **F05.4b Giới hạn tuổi tối đa (hạn chót)**
 
 Với phác đồ có tuổi tối đa hoàn thành, bộ máy tính một **hạn chót** cho từng mũi kế tiếp, để, mỗi khi ngày sớm nhất được phép cho phép, ngày đến hạn không bao giờ rơi vào sau ngày cuối cùng mũi đó còn tiêm được mà vẫn kịp hoàn thành phác đồ:
@@ -427,16 +434,17 @@ Sau đó, với mũi kế tiếp k, đặt **F** = max(hôm nay, ngày sớm nh�
 - **Câu chữ khi chỉ một số ngày sinh cho lý do đó** (F05.13). Khi đi cùng `DUE_CAPPED_BY_MAX_AGE`, `SERIES_MAY_NOT_COMPLETE` hoặc `OUT_OF_AGE`, cả hai gợi ý được nối thêm " — bệnh này có giới hạn tuổi tiêm, có thể sắp hết hoặc đã quá", và vẫn không có ngày. Khi có `BIRTH_DATE_IMPRECISE`, `DOSE_AFTER_MAX_AGE`, `CATCH_UP_ASK_DOCTOR` và `RULE_CHANGE_PENDING` nói "có thể", vì lý do đó có thể chỉ đúng với một số ngày sinh.
 - **Nhóm tuổi bắt đầu khi chưa tiêm mũi nào**: mỗi đầu khoảng ngày sinh dùng nhóm tuổi bắt đầu (phác đồ) có hiệu lực tại đầu đó, và hai kết quả được so sánh như trên. Khoảng ngày sinh được chia tại nơi lựa chọn nhóm tuổi thay đổi, và các đầu của mọi khoảng con đều được so sánh; khi tất cả thống nhất, kết quả lấy phác đồ và sản phẩm của đầu muộn hơn. Vì vậy năm sinh 2011, chưa tiêm HPV, hôm nay 2026-11-10 là ⚪ "Nhập tháng sinh để gợi ý chính xác hơn", vì người sinh ngày 2011-11-10 là 🟠. Tuổi rơi vào khoảng trống giữa hai nhóm tuổi dùng nhóm phía trên. Các ngày sinh mà các ngày của chúng được đối chiếu với những phiên bản quy tắc sau khác nhau (F05.1) là các kết quả khác nhau (⚪ kèm gợi ý thông thường).
 - **Tuổi lúc tiêm** khi cả ngày sinh và ngày tiêm là khoảng: nếu hai đầu khoảng cho phác đồ khác nhau (ví dụ Gardasil 9: 14 vs 15 tuổi) → dùng phác đồ **nhiều mũi hơn** và gắn nhãn ước lượng. Quy tắc này chỉ áp dụng khi đã có mũi tiêm (nó nói về tuổi lúc tiêm một mũi đã ghi). Khi hoà, giữ mọi phác đồ hoà nhau, gộp thành phác đồ an toàn nhất (F05.3). Mũi 1 dùng để khớp ở đây là mũi được tính là mũi 1 theo chính phác đồ của nhóm đó ở một trong hai đầu khoảng ngày sinh, và cả một mũi mức 4 không có số thứ tự có thể là mũi 1; khi không có mũi nào như vậy, là mũi ở vị trí 1 hoặc mũi có ngày sớm nhất. Khi đã có mũi tiêm, một nhóm cũng khớp với tuổi lúc tiêm mũi 1 có thể rơi vào khoảng trống ngay dưới nó; khi không có ngày sinh, mọi nhóm đều có thể khớp.
-- **Không có ngày sinh** → không tính gợi ý theo tuổi cho phác đồ chưa tiêm mũi nào. Với phác đồ đang dở, chỉ các mốc khuyến cáo tính từ ngày sinh mới được thay thế; các mốc tính từ mũi đầu hoặc mũi trước được tính bình thường, cũng như các mũi nhắc lại định kỳ. Hiển thị bảng theo độ tuổi để user tự đối chiếu.
+- **Không có ngày sinh** → không tính gợi ý theo tuổi cho phác đồ chưa tiêm mũi nào. Với phác đồ đang dở, chỉ các mốc khuyến cáo tính từ ngày sinh mới được thay thế; các mốc tính từ mũi đầu hoặc mũi trước được tính bình thường, cũng như các mũi nhắc lại định kỳ. Hiển thị bảng theo độ tuổi để user tự đối chiếu. Khi chưa có F06, trang gợi ý không hiện bảng nào.
   - Mốc tính từ ngày sinh của mũi k: ngày đến hạn = max(ngày sớm nhất được phép, mũi trước + (mốc của mũi k − mốc của mũi k−1)), tức là giữ nguyên khoảng cách khuyến cáo giữa các mốc (ví dụ sởi mũi 2 = mũi 1 + 9 tháng, không phải + 1 tháng); gắn nhãn ước lượng.
   - Bỏ qua kiểm tra mũi theo tuổi (tuổi tối thiểu, tuổi tối đa bắt đầu, tuổi tối đa hoàn thành); vẫn giữ kiểm tra khoảng cách.
   - Mũi kế tiếp là ⚪ (lý do `NO_BIRTH_DATE`) nếu nó có tuổi tối thiểu không suy ra được từ tuổi tối thiểu của mũi 1 cộng các khoảng cách tối thiểu, hoặc nếu nó có tuổi tối đa hoàn thành. Tuổi tối đa bắt đầu chỉ áp dụng cho mũi 1.
   - Kiểm tra bộ quy tắc có thể xác nhận tuổi tối thiểu của một mũi ≤ tuổi tối thiểu của mũi 1 + tổng các khoảng cách tối thiểu ở giữa.
 
 **F05.6 Giới tính để trống**
-- Vẫn hiện gợi ý phụ thuộc giới tính, kèm ghi chú (ví dụ "áp dụng cho nữ").
+- Vẫn hiện gợi ý phụ thuộc giới tính, kèm ghi chú (ví dụ "áp dụng cho nữ"). Ghi chú này chờ đến khi bộ quy tắc cho biết bệnh nào phụ thuộc giới tính. Hiện bộ quy tắc chưa cho biết, nên không mục nào có ghi chú.
 - **Ai thấy link mang thai.** Cờ đang mang thai và cờ dự định mang thai được đặt trên một trang riêng (F05.7), mở bằng link "Mang thai" trên trang "Sửa hồ sơ". Link nằm sau "Lưu" và "Huỷ", vì nó rời biểu mẫu mà không lưu nội dung đang gõ ở đó. Link **ẩn khi giới tính là Nam**, và với trẻ **chắc chắn dưới 10 tuổi**: tính đến hôm nay theo giờ Việt Nam vẫn chưa đủ 10 tuổi, kể cả khi tính từ ngày sinh sớm nhất mà ngày sinh đã lưu cho phép (ngày đầu của tháng hoặc của năm). Ngoài các trường hợp đó, với giới tính Nữ hoặc để trống, link hiện: từ sinh nhật 10 tuổi, khi năm sinh còn cho phép trẻ đã đủ 10 tuổi, và khi không có ngày sinh. Con số 10 là lựa chọn của sản phẩm, không phải quy tắc y khoa.
 - **Khi đã có tình trạng được lưu thì link luôn hiện**, kể cả trên hồ sơ Nam hoặc hồ sơ trẻ em, để lúc nào cũng xem và xoá được tình trạng đó.
+- **Ai thấy dòng về mang thai.** Khi chưa lưu tình trạng nào, trang gợi ý nói gợi ý được tính cho người không mang thai (F05.7) đúng ở những nơi link trên hiện: một quy tắc quyết định cả hai. Tình trạng đã lưu có dòng của nó trên mọi hồ sơ, bất kể giới tính hay tuổi.
 - Việc ẩn link và ghi chú khi để trống giới tính là quy tắc của app: bộ máy gợi ý không đọc giới tính, và cờ mang thai đã lưu trên hồ sơ Nam vẫn được tôn trọng.
 
 **F05.7 Cờ mang thai / dự định mang thai**
@@ -446,7 +454,16 @@ Sau đó, với mũi kế tiếp k, đặt **F** = max(hôm nay, ngày sớm nh�
   - ngày không có thật: "Ngày này không có thật. Hãy kiểm tra lại."
   - năm không gồm đúng 4 chữ số, hoặc trước 1900: "Năm cần đủ 4 chữ số, từ 1900 trở đi."
   - ngày nằm ngoài khoảng cho phép bên dưới: "Ngày dự sinh phải sau hôm nay và không quá 10 tháng nữa."
-- **Lưu.** Lưu xong, app quay về danh sách hồ sơ và báo "Đã lưu hồ sơ “Bé Na”." Hồ sơ đã bị xoá và lỗi lưu trữ được báo như trên biểu mẫu hồ sơ (F01.2, F01.4), và hồ sơ đã xoá không sống lại. Lưu tình trạng vẫn giữ các bản ghi mũi tiêm, còn lưu hồ sơ hoặc lưu một mũi tiêm vẫn giữ tình trạng, kể cả từ biểu mẫu đã mở trước đó ở một thẻ khác. Nhấn đúp vào link hoặc vào "Lưu" không thay đổi gì ngoài một lần lưu đó.
+- **Lưu.** Sau "Lưu" hoặc "Huỷ", app tới trang gợi ý của hồ sơ (F05.14); khi miễn trừ đã được chấp nhận, dòng về mang thai ở đó cho thấy kết quả. Lưu xong app cũng báo "Đã lưu hồ sơ “Bé Na”." Hồ sơ đã bị xoá và lỗi lưu trữ được báo như trên biểu mẫu hồ sơ (F01.2, F01.4), và hồ sơ đã xoá không sống lại. Lưu tình trạng vẫn giữ các bản ghi mũi tiêm, còn lưu hồ sơ hoặc lưu một mũi tiêm vẫn giữ tình trạng, kể cả từ biểu mẫu đã mở trước đó ở một thẻ khác. Nhấn đúp vào link hoặc vào "Lưu" không thay đổi gì ngoài một lần lưu đó.
+- **Trang gợi ý nói gì.** Phía trên các nhóm, trang cho biết gợi ý được tính cho ai, kèm link "Thông tin mang thai" tới trang trên. Trang không bắt buộc trả lời (P4). Bộ máy coi tình trạng chưa ghi là không mang thai, nên trang nói rõ điều đó (P1).
+
+| Tình trạng đang lưu | Dòng |
+|---|---|
+| chưa lưu, trên các hồ sơ F05.6 nêu | "Gợi ý này tính cho người không mang thai. Nếu đang mang thai hoặc dự định mang thai, hãy ghi vào hồ sơ." |
+| đang mang thai, đến hết ngày dự sinh | "Đã ghi: đang mang thai, ngày dự sinh 01/05/2027. Hỏi bác sĩ trước khi tiêm bất kỳ vaccine nào." |
+| đang mang thai, sau ngày dự sinh | "Ngày dự sinh 01/11/2026 đã qua, nên gợi ý này tính cho người không còn mang thai. Nếu đang mang thai, hãy cập nhật ngày dự sinh." Dòng này bao cả trường hợp sinh muộn và lần mang thai mới |
+| dự định mang thai | "Đã ghi: dự định mang thai. Gợi ý này tính cho người chưa mang thai; nếu đã mang thai, hãy sửa lại." |
+
 - **Đang mang thai**. Khi lưu, ngày dự sinh phải sau hôm nay và muộn nhất là 10 tháng lịch kể từ hôm nay. Nếu tháng đích không có ngày tương ứng thì lấy ngày cuối tháng. Cờ bật đến hết ngày dự sinh và tự tắt vào ngày kế tiếp. Ngày bật cờ (`setAt`) là ngày theo giờ Việt Nam lúc lưu tình trạng: máy chủ ghi ngày này cho hồ sơ có tài khoản, thiết bị ghi cho khách, theo cùng quy tắc. Ngày mới được ghi khi chưa có tình trạng trước đó, tình trạng trước đó là dự định mang thai hoặc đã qua ngày dự sinh, hoặc khi đổi tình trạng. Sửa ngày dự sinh khi cờ đang bật vẫn giữ ngày bật cờ. Bộ máy chỉ dùng ngày bật cờ để tính khoảng nhìn lại của `LIVE_VACCINE_BEFORE_PREGNANCY` bên dưới.
 - **Dự định mang thai**: nhắc user xác nhận lại sau 6 tháng — **chỉ qua trung tâm thông báo trong app**, không qua email; nếu user chưa xác nhận thì cờ giữ nguyên và lời nhắc vẫn hiện.
 - Sản phẩm có thuộc tính **vaccine sống** (admin nhập kèm nguồn). Khi "Đang mang thai" bật:
@@ -468,6 +485,10 @@ Sau đó, với mũi kế tiếp k, đặt **F** = max(hôm nay, ngày sớm nh�
 
 **F05.9 Tính lại**
 - Gợi ý được tính lại khi: hồ sơ hoặc lịch sử thay đổi; một phiên bản bộ quy tắc mới được xuất bản hoặc rollback; theo thời gian (tuổi tăng, mốc đến hạn).
+- Trang gợi ý (F05.14) tính gợi ý từ dữ liệu trên thiết bị, cho ngày hiện tại theo giờ Việt Nam. Khi trang được hiện lại, trang đọc lại thiết bị, nên tình trạng mang thai hoặc mũi tiêm lưu ở thẻ khác được tính, và hồ sơ đã xoá ở đó cho trang không tìm thấy. Khối đang mở vẫn mở và tiêu điểm (focus) không di chuyển.
+- **Sang ngày mới.** Trang kiểm tra ngày theo giờ Việt Nam mỗi phút và mỗi khi được hiện lại. Sang ngày mới, trang tính ngay gợi ý cho ngày đó bằng bộ máy đang có, rồi tải lại bộ quy tắc và các tạm ngưng (F11.8). Cho đến khi tải được, trang ghi "Gợi ý này dùng bộ quy tắc tải ngày 24/12/2026, chưa cập nhật cho hôm nay.", và khi tải lỗi còn có "Thử lại". Vì vậy khi mất mạng gợi ý vẫn còn, cho đúng ngày. Rời trang trước nửa đêm rồi mở lại trong cùng thẻ đó cũng như vậy. Sau khi tải lại trang, hoặc trong thẻ mới, không có mạng thì không có gợi ý.
+- Khi lần tải của ngày mới cho thấy trang cũ hơn máy chủ, hoặc kết thúc bằng lỗi của app, trang không hiện gợi ý nào, chỉ hiện lỗi (F05.14): có thể có quy tắc hoặc tạm ngưng mà trang không đọc được.
+- Bộ quy tắc và các tạm ngưng được tải một lần mỗi ngày theo giờ Việt Nam, nên phiên bản hoặc tạm ngưng phát hành trong ngày đến với trang đang mở vào ngày hôm sau, hoặc sau khi tải lại trang.
 
 **F05.10 Mũi không hợp lệ**
 - **Quá sớm**: mũi **mức 1** vi phạm tuổi tối thiểu, khoảng cách tối thiểu từ mũi trước hoặc khoảng cách tối thiểu từ mũi đầu → **không** được tính là hoàn thành mũi đó; bệnh xếp ⚪ kèm "{mũi}: có thể sớm hơn khuyến cáo — hỏi bác sĩ có cần tiêm lại không".
@@ -605,6 +626,33 @@ Bộ máy trả về nhóm hoặc khối, các ngày, sản phẩm và mã lý d
 | `PREGNANCY_DEFERRED` | không bao giờ | không | tiêu đề đã nói |
 | `FIRST_DOSE_DATE_ASSUMED` | không bao giờ | không | nhãn ước lượng, luôn đi cùng mã này |
 
+**F05.14 Trang gợi ý**
+
+Mỗi hồ sơ có một trang gợi ý ở `/ho-so/:id`, mở bằng link "Gợi ý tiêm" ở danh sách hồ sơ (F03.4) và ở trang lịch sử tiêm (F04.1). Cho đến khi miễn trừ được chấp nhận, trang hiện miễn trừ thay cho gợi ý (F02.2). Dữ liệu của chính trang hiện ngay, từ thiết bị. Bộ máy chỉ được tải sau khi đã tick.
+
+Từ trên xuống:
+1. Tiêu đề "Gợi ý tiêm", bên dưới là biệt danh của hồ sơ, để không ai đọc nhầm gợi ý của trẻ khác.
+2. Các link "Lịch sử tiêm", "Sửa hồ sơ" và "Về danh sách hồ sơ". Các link này cũng có khi đang hiện miễn trừ, khi đang tải và sau mọi lỗi.
+3. Các dòng áp dụng: các dòng trong bảng dưới, dòng về mang thai (F05.7), dòng về "Chưa nhập xong" (F03.6) và dòng về bệnh không còn trong danh mục (F04.1). Sang ngày mới còn có dòng của F05.9. Khi có lỗi thì không có gợi ý nào để các dòng này nói tới, nên trang chỉ hiện lỗi.
+4. Các nhóm của F05.13. Năm nhóm kết quả được mở, "Nên hỏi bác sĩ hoặc xét nghiệm" nằm trong ⚪. Các khối được thu gọn, mỗi khối mở bằng một nút cho biết nó có bao nhiêu bệnh, "Xem 5 bệnh", và tên tiếp cận (accessible name) của nút thêm tiêu đề khối, "Xem 5 bệnh, Chưa tới lịch tiêm"; khối có ghi chú vaccine sống được mở sẵn, và tự mở nếu ghi chú đó xuất hiện khi trang đang mở. Mục nào cũng có dòng miễn trừ chuẩn (F05.4a). Không câu nào nói rằng không có gì đến hạn.
+
+| Khi nào | Câu |
+|---|---|
+| bộ quy tắc là dữ liệu minh hoạ | "Đây là dữ liệu minh hoạ, chưa được kiểm chứng. Không dùng để quyết định tiêm." |
+| đang tải | "Đang tính gợi ý… Lần đầu có thể mất một lúc." |
+| luôn có, cùng gợi ý | "Tính cho ngày 25/12/2026, theo bộ quy tắc illustrative-vn-s2." |
+
+**Lỗi.** Khi có lỗi, không nhóm nào được hiện, kể cả nhóm cũ. Ngày mới mà tải lỗi thì không tính là lỗi (F05.9): gợi ý đó là cho hôm nay. App không bao giờ tự tải lại.
+
+| Lỗi | Câu | Người dùng làm được gì |
+|---|---|---|
+| một thẻ chạy bản cũ chặn dữ liệu | câu ở F01.2, trên mọi trang đọc dữ liệu | "Thử lại" |
+| không tải được bộ quy tắc hoặc bộ máy | "Không tải được phần tính gợi ý. Dữ liệu của bạn vẫn còn trên thiết bị này." | "Thử lại" |
+| không nạp được mã của bộ máy | "Không tải được phần tính gợi ý. Hãy kiểm tra kết nối mạng rồi tải lại trang." | "Tải lại trang" |
+| trang cũ hơn máy chủ | "VaxBook đã có bản mới. Hãy tải lại trang để tiếp tục." | "Tải lại trang" |
+| bộ máy từ chối dữ liệu của hồ sơ | "Không tính được gợi ý từ dữ liệu của hồ sơ này. Hãy kiểm tra ngày sinh trong hồ sơ và ngày giờ trên thiết bị." | link "Sửa hồ sơ" |
+| lỗi của app, hoặc lỗi bất kỳ khác, như trình duyệt không có WebAssembly | "VaxBook gặp lỗi nên không tính được gợi ý. Dữ liệu của bạn vẫn còn trên thiết bị này." | không làm gì được trên trang này |
+
 ### F06 — Bảng tiêm chủng theo độ tuổi
 
 - **Bản công khai** (khách xem được, tốt cho SEO): hàng = bệnh (kèm hàng con theo dòng sản phẩm, ví dụ viêm não Nhật Bản 3 loại, HPV Gardasil / Gardasil 9, viêm gan A / A+B); cột = mốc tuổi (0–18 tháng theo tháng; 2–18 tuổi theo năm; nhóm 19–26, 27–45, 46–64, ≥ 65); ô có 3 trạng thái: **Lịch tiêm chuẩn / Lịch tiêm khuyến cáo (tiêm bù) / Không khuyến cáo**, kèm số mũi.
@@ -656,7 +704,7 @@ Bộ máy trả về nhóm hoặc khối, các ngày, sản phẩm và mã lý d
 
 **F10.1 Miễn trừ trách nhiệm 4 tầng**
 1. Onboarding: tick bắt buộc, có phiên bản (F02.2).
-2. **Dòng miễn trừ chuẩn** "Tham khảo · Nguồn: … · Hỏi bác sĩ trước khi tiêm" — một mẫu duy nhất, xuất hiện ở **mọi nơi hiển thị lịch hoặc gợi ý**: thẻ gợi ý, banner "sắp đến hạn", mục trong trung tâm thông báo, email nhắc lịch, đầu bảng theo độ tuổi (cả hai bản), trang bệnh / sản phẩm.
+2. **Dòng miễn trừ chuẩn** "Tham khảo · Nguồn: … · Hỏi bác sĩ trước khi tiêm" — một mẫu duy nhất, xuất hiện ở **mọi nơi hiển thị lịch hoặc gợi ý**: thẻ gợi ý, banner "sắp đến hạn", mục trong trung tâm thông báo, email nhắc lịch, đầu bảng theo độ tuổi (cả hai bản), trang bệnh / sản phẩm. Khi bộ quy tắc chưa có nguồn, dòng trên trang gợi ý ghi "Tham khảo · Hỏi bác sĩ trước khi tiêm", không có "Nguồn: …", và không hiện ngày cập nhật hay nhãn TCMR; không phát hành bộ quy tắc thật trước khi nó có đủ cả ba (F05.4a).
 3. Chân trang bản in (F09).
 4. Trang "Về dữ liệu" (F10.2).
 
@@ -870,7 +918,7 @@ Các điểm then chốt:
 ## 9. Ra mắt
 
 - **Beta kín** theo lời mời (vài chục gia đình quen biết): AI rà soát + admin duyệt là đủ.
-- **Public**: khuyến nghị thêm một lần bác sĩ hoặc dược sĩ kiểm tra bộ quy tắc và các câu chữ của một gợi ý (F05.13). Chủ dự án quyết định thời điểm.
+- **Public**: khuyến nghị thêm một lần bác sĩ hoặc dược sĩ kiểm tra bộ quy tắc, các câu chữ của một gợi ý (F05.13) và câu chữ của trang gợi ý (F05.14). Chủ dự án quyết định thời điểm.
 
 ---
 
@@ -1127,3 +1175,18 @@ F11.4 thêm hai thông điệp admin tiếng Việt cho các lỗi kiểm tra m�
 | Khi ngày sinh không đầy đủ, lời nhẹ hơn, và gợi ý nhập ngày sinh nêu giới hạn tuổi | #149 | F05.5 |
 | Câu đầy đủ về vaccine sống thay cho "hỏi bác sĩ". Khi đang mang thai, ghi chú sau sinh thay mọi ngày của mục, và mục không liệt kê vaccine hỏi xem có dùng được không | #149 | F05.7 |
 | Mục đang tạm ngưng chỉ hiện việc tạm ngưng và ghi chú vaccine sống | #149 | F05.11 |
+
+## Phụ lục O — Các thay đổi trong v1.14
+
+| Thay đổi | Căn cứ | Mục |
+|---|---|---|
+| Câu chữ khi một thẻ chạy bản cũ chặn dữ liệu. "Xoá toàn bộ" cũng xoá việc đã tick miễn trừ. Trang gợi ý là trang duy nhất thay đổi vì một thẻ khác | #150 | F01.2 |
+| Miễn trừ của khách hiện thay cho gợi ý: câu chữ, và một lần tick cho mỗi thiết bị | #150 | F02 |
+| Danh sách hồ sơ và trang lịch sử tiêm có link tới trang gợi ý. App đưa tới danh sách cho đến khi có trang tổng quan gia đình | #150 | F03.4, F04.1 |
+| Trang gợi ý cho biết khi hồ sơ đang "Chưa nhập xong". Nút vẫn là cách thoát duy nhất cho đến khi có việc tự động thoát | #150 | F03.6 |
+| Trang cho biết khi bệnh của một mũi tiêm không còn trong danh mục. Lưu mũi tiêm chưa có cảnh báo cho đến khi có các cảnh báo lúc lưu | #150 | F04.1, F04.4 |
+| Khi bộ quy tắc chưa có nguồn, dòng miễn trừ chuẩn không có "Nguồn: …", và không hiện ngày cập nhật hay nhãn TCMR. Không phát hành bộ quy tắc thật trước khi có đủ cả ba | #150 | F05.4a, F10.1 |
+| Khi không có ngày sinh, chưa có bảng theo độ tuổi cho đến khi có F06; chưa có ghi chú "áp dụng cho nữ" cho đến khi bộ quy tắc cho biết bệnh nào phụ thuộc giới tính | #150 | F05.5, F05.6 |
+| Bốn dòng về mang thai và ai thấy chúng. "Lưu" và "Huỷ" trên trang mang thai dẫn tới trang gợi ý | #150 | F05.6, F05.7 |
+| Gợi ý được tính lại khi sang ngày mới và khi trang được hiện lại, và trang cho biết khi bộ quy tắc là của ngày trước | #150 | F05.9 |
+| Trang gợi ý: địa chỉ, thứ tự, các dòng và các lỗi. Câu chữ của trang được đưa đi rà soát trước khi ra mắt | #150 | F05.14 (mới), §9 |

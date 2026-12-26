@@ -123,5 +123,9 @@ export const finishHistory = (id: string): Promise<GuestProfile> =>
 export const deleteProfile = (id: string): Promise<void> =>
   transaction("readwrite", (store) => store.delete(id));
 
-/** Deletes everything stored on the device. */
-export const deleteAll = (): Promise<void> => transaction("readwrite", (store) => store.clear());
+/** Deletes everything stored on the device, the accepted disclaimer too (spec F01.2). */
+export const deleteAll = (): Promise<void> =>
+  transaction("readwrite", async (profiles, meta) => {
+    await profiles.clear();
+    await meta.clear();
+  });

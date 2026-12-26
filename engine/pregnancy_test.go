@@ -126,14 +126,13 @@ func withMeasles(in engine.Input, date engine.RecalledDate, product string) engi
 	return in
 }
 
-// TestNoLiveProductWhilePregnant (Acceptance criterion 6): goldens 1 and 2
-// are pregnant at today and list no live product. Pins the live-product
-// removal after layer 8 (In scope 7).
+// TestNoLiveProductWhilePregnant checks that the pregnant goldens with a live
+// next-dose item list no live product, as required by SAD §5.3 step 10.
 func TestNoLiveProductWhilePregnant(t *testing.T) {
 	t.Parallel()
 	s := loadSnapshot(t, "illustrative-pregnancy")
 	e := loadEngine(t, "illustrative-pregnancy")
-	for _, name := range []string{g1Name, g2Name} {
+	for _, name := range []string{g1Name, g2Name, "pregnant-live-note-unlisted-product"} {
 		noLiveListed(t, s, historyOutput(t, e, goldenInput(t, name)))
 	}
 }
@@ -325,10 +324,14 @@ func TestPostpartumNoteConditions(t *testing.T) {
 // dose after setAt (2026-05-16) and one on today are in the window; their due
 // dates, in 2027-03 and 2027-04, are after the month of dueDate, so no
 // POSTPARTUM_ASK_DOCTOR. Pins the window bounds, the overlap of an imprecise or
-// level-4 date, a record with no product or a freeProduct read as possibly
-// live, a retired live product read as live, a record with a step-1 problem
-// (INVALID_DATE: ⚪ with no seriesUsed) never matching, the record's own live
-// flag, and the pregnant condition. A disease suspension of measles gives ⚪
+// level-4 date, the record's own live flag (unlisted and retired products
+// included), and the pregnant condition. No product, a freeProduct and an
+// unlisted product leave the disease's product unknown for the note. A
+// missing catalog product gives ⚪ with no seriesUsed and can still match
+// using its actual date or level-4 precision. INVALID_DATE keeps any record
+// from matching. Pertussis has no live catalog product of its own, so only a
+// record that names a live product can give it the note (issue #162).
+// A disease suspension of measles gives ⚪
 // with the walk's ON_TRACK, then the note, then SUSPENDED (Acceptance criterion
 // 8): pins the note's place before the layer 1–4 codes. With mmr retired, the
 // record still counts but layer 8 lists no product, so there is no live item
@@ -343,6 +346,11 @@ func TestLiveDoseWindow(t *testing.T) {
 		return engine.Assessment{Disease: "measles", Block: engine.BlockPregnancyDeferred, SeriesUsed: measlesUsed, Estimated: est, Reasons: reasons}
 	}
 	pregnancyDeferred := engine.Reason{Code: engine.ReasonPregnancyDeferred}
+	withTDAP := func(date string) engine.Input {
+		in := withMeasles(goldenInput(t, g2Name), dayDate(date), "tdap")
+		in.Doses[0].Diseases = []string{"pertussis", "measles"}
+		return in
+	}
 	free := goldenInput(t, g2Name)
 	freeName := "Vắc xin sởi ngoài danh mục"
 	free.Doses[0].Product, free.Doses[0].FreeProduct = nil, &freeName
@@ -352,6 +360,8 @@ func TestLiveDoseWindow(t *testing.T) {
 	planningWant.Products = []string{"mmr"}
 	suspendMeasles := goldenInput(t, g2Name)
 	suspendMeasles.Suspensions = []engine.Suspension{{Kind: engine.SuspendDisease, ID: "measles"}}
+	missingProduct := engine.Reason{Code: engine.ReasonUnknownProduct, Params: engine.ReasonParams{Dose: "m1"}}
+	invalidDate := engine.Reason{Code: engine.ReasonInvalidDate, Params: engine.ReasonParams{Dose: "m1"}}
 	for _, c := range []struct {
 		name string
 		in   engine.Input
@@ -373,15 +383,34 @@ func TestLiveDoseWindow(t *testing.T) {
 			complete(false, "2026-03-29", "2027-01-01", "2027-01-08", onTrack, liveBefore, postpartum)},
 		{"no product", withMeasles(goldenInput(t, g2Name), dayDate("2026-03-01"), ""),
 			complete(false, "2026-03-29", "2027-01-01", "2027-01-08", onTrack, liveBefore, postpartum)},
+		{"unlisted product", withTDAP("2026-03-01"),
+			complete(false, "2026-03-29", "2027-01-01", "2027-01-08", onTrack, liveBefore, postpartum)},
+		{"unlisted product on window start", withTDAP("2025-12-20"),
+			deferred(false, liveBefore, pregnancyDeferred)},
+		{"unlisted product before window", withTDAP("2025-12-19"),
+			deferred(false, pregnancyDeferred)},
+		{"missing catalog product", withMeasles(goldenInput(t, g2Name), dayDate("2026-03-01"), unknownProductID),
+			unknownAt("measles", nil, false, missingProduct, liveBefore)},
+		{"missing catalog product before window", withMeasles(goldenInput(t, g2Name), dayDate("2025-12-19"), unknownProductID),
+			unknownAt("measles", nil, false, missingProduct)},
+		{"missing catalog product at level 4", withMeasles(goldenInput(t, g2Name), unknownDate, unknownProductID),
+			unknownAt("measles", nil, true, missingProduct, liveBefore)},
+		{"missing catalog product with invalid date", withMeasles(goldenInput(t, g2Name), dayDate("2026-3-1"), unknownProductID),
+			unknownAt("measles", nil, false, missingProduct, invalidDate)},
 		{"step-1 problem", withMeasles(goldenInput(t, g2Name), dayDate("2026-3-1"), "mmr"),
-			unknownAt("measles", nil, false, engine.Reason{Code: engine.ReasonInvalidDate, Params: engine.ReasonParams{Dose: "m1"}})},
+			unknownAt("measles", nil, false, invalidDate)},
 		{"disease suspension", suspendMeasles,
 			unknownAt("measles", measlesUsed, false, onTrack, liveBefore, suspended)},
 		{"planning", planning, planningWant},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			checkAssessment(t, pick(t, historyOutput(t, e, c.in), "measles"), c.want)
+			out := historyOutput(t, e, c.in)
+			checkAssessment(t, pick(t, out, "measles"), c.want)
+			if slices.Contains(c.in.Doses[0].Diseases, "pertussis") {
+				checkAssessment(t, pick(t, out, "pertussis"),
+					pregnancyBlock("pertussis", engine.BlockInPregnancy, pertUsed, false, completeR, inPregnancyR))
+			}
 		})
 	}
 	t.Run("retired live product", func(t *testing.T) {
@@ -401,6 +430,26 @@ func TestLiveDoseWindow(t *testing.T) {
 		checkAssessment(t, pick(t, out, "je"), at(t, "je", engine.BucketComplete, nil, jeUsed, false, completeR))
 		checkAssessment(t, pick(t, out, "measles"), goldenOutput(t, g2Name).Assessments[0])
 	})
+	// Pertussis has no live catalog product of its own. A valid dose fills
+	// its one-dose series, and layer 4 preserves COMPLETE under the block.
+	for _, c := range []struct {
+		name, product string
+		used          []string
+		reasons       []engine.Reason
+	}{
+		{"pertussis with no product", "", pertUsed, []engine.Reason{completeR, inPregnancyR}},
+		{"pertussis with missing catalog product", unknownProductID, nil, []engine.Reason{missingProduct, inPregnancyR}},
+		{"pertussis with unlisted non-live product", "je-inactivated", pertUsed, []engine.Reason{completeR, inPregnancyR}},
+		{"pertussis with unlisted live product", "mmr", pertUsed, []engine.Reason{completeR, liveBefore, inPregnancyR}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			in := goldenInput(t, g2Name)
+			in.Doses = []engine.DoseRecord{doseOf("pertussis", "m1", dayDate("2026-03-01"), c.product)}
+			checkAssessment(t, pick(t, historyOutput(t, e, in), "pertussis"),
+				pregnancyBlock("pertussis", engine.BlockInPregnancy, c.used, false, c.reasons...))
+		})
+	}
 }
 
 // TestLiveDoseWindowStart (issue #117): the window of

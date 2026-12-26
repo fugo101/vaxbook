@@ -74,9 +74,8 @@ type diseaseModel struct {
 	groups  []groupModel
 	groupOf []int
 	// listing holds every catalog product that lists the disease, retired ones
-	// included. It decides only whether a dose's product is named or unknown
-	// for CHECK_PRODUCT_NAME and MIXED_PRODUCTS (anyUnknownProduct), and is
-	// separate from the candidate tiers (issue #15).
+	// included. It decides whether a dose's product is named or unknown for the
+	// disease, and is separate from the candidate tiers (issue #15).
 	listing map[string]bool
 	// live holds every catalog product with live: true, retired ones
 	// included, whatever diseases it lists; hasLive reports that some
@@ -526,11 +525,13 @@ func spanGap(a, b ruleset.Span) optSpan {
 	return optSpan{}
 }
 
-// givenDose is a dose record as one disease sees it.
+// givenDose is a dose record as one disease sees it. A date on a record
+// with only UNKNOWN_PRODUCT is read by pregnancyNotes, which runs even
+// when step 1 stops the walk.
 type givenDose struct {
 	id        string
 	date      Range // today-capped; zero when not dated
-	dated     bool  // precision day, month or year; false for level 4
+	dated     bool  // a usable date at day, month or year precision
 	imprecise bool  // precision other than day
 	number    int   // the user-entered dose number for this disease, 0 if none
 	// problems are the codes of the record's record-scoped problems, in
@@ -607,11 +608,11 @@ func (e *Engine) prepare(in Input) (birthRange, map[string][]givenDose, error) {
 		if r.Product != nil {
 			g.product = *r.Product
 		}
-		if codes, ok := v.records[i]; ok {
-			for _, c := range codes {
-				g.problems = append(g.problems, ReasonCode(c))
-			}
-		} else {
+		codes := v.records[i]
+		for _, c := range codes {
+			g.problems = append(g.problems, ReasonCode(c))
+		}
+		if !slices.ContainsFunc(codes, func(c ProblemCode) bool { return c != UnknownProduct }) {
 			period, dated, err := r.Date.Period()
 			if err != nil {
 				return birthRange{}, nil, fmt.Errorf("engine: dose date passed validation but has no period: %w", err)

@@ -77,11 +77,16 @@ const complete = { bucket: "complete" as const };
 const acknowledged = { block: "acknowledged" as const };
 const infoOnly = { block: "infoOnly" as const };
 
-/** The lines beside one more series with these limits. */
-const linesWith = (series: object, disease = "measles") =>
+/** The lines beside more series with these limits. */
+const linesWith = (...series: object[]) =>
   linesOf(acknowledged, ["DECLARED_DECLINED"], {
     kind: "declined",
-    snapshot: { series: [measlesSeries, { ...measlesSeries, id: "s2", disease, ...series }] },
+    snapshot: {
+      series: [
+        measlesSeries,
+        ...series.map((limits, i) => ({ ...measlesSeries, id: `s${i + 2}`, ...limits })),
+      ],
+    },
   });
 
 describe("a record in force", () => {
@@ -124,9 +129,49 @@ describe("a record in force", () => {
   test("the limit can be on the first dose, the last one or the age at the first one", () => {
     expect(linesWith({ maxAgeStart: "P1Y" })).toContain(ageLimit);
     expect(linesWith({ maxAgeComplete: "P1Y" })).toContain(ageLimit);
-    expect(linesWith({ startAge: { min: "P9Y", max: "P15Y" } })).toContain(ageLimit);
-    expect(linesWith({ startAge: { min: "P9Y" } })).not.toContain(ageLimit);
-    expect(linesWith({ maxAgeStart: "P1Y" }, "rota")).not.toContain(ageLimit);
+    expect(linesWith({ product: "a", startAge: { min: "P9Y", max: "P15Y" } })).toContain(ageLimit);
+    expect(linesWith({ product: "a", startAge: { min: "P9Y" } })).not.toContain(ageLimit);
+    expect(linesWith({ disease: "rota", maxAgeStart: "P1Y" })).not.toContain(ageLimit);
+  });
+
+  test("the end of a start-age bracket is no limit when the product has one without an end", () => {
+    const first = { product: "a", startAge: { min: "P2M", max: "P1Y" } };
+    const second = { product: "a", startAge: { min: "P1Y", max: "P2Y" } };
+    const last = { product: "a", startAge: { min: "P2Y" } };
+    expect(linesWith(first, second)).toContain(ageLimit);
+    expect(linesWith(first, second, last)).not.toContain(ageLimit);
+    // One of today: neither one that has ended nor one still to come, but their edges count.
+    expect(linesWith(first, { ...last, validTo: today })).toContain(ageLimit);
+    expect(linesWith(first, { ...last, validFrom: "2027-02-11" })).toContain(ageLimit);
+    expect(linesWith(first, { ...last, validFrom: today, validTo: "2027-02-11" })).not.toContain(
+      ageLimit,
+    );
+    // Of the same product and disease.
+    expect(linesWith(first, { ...last, product: "b" })).toContain(ageLimit);
+    expect(linesWith(first, { ...last, disease: "rota" })).toContain(ageLimit);
+    // The other two limits stay.
+    expect(linesWith(first, { ...last, maxAgeComplete: "P5Y" })).toContain(ageLimit);
+  });
+
+  test.each([
+    ["postponedUntil", "DECLARED_POSTPONED_UNTIL", "Hoãn đến 01/03/2027"],
+    ["declined", "DECLARED_DECLINED", "Tôi chọn không tiêm lúc này"],
+  ] as const)("%s says nothing about a limit once every dose is given", (kind, code, text) => {
+    expect(linesOf(acknowledged, ["COMPLETE", code], { kind, snapshot: limited })).toEqual([text]);
+  });
+
+  test("a planned pregnancy shows with the two that the user chose", () => {
+    const rule = { id: "p", kind: "prePregnancy" as const, disease: "measles", leadTime: "P3M" };
+    const lines = (kind: DeclarationKind, code: Code) =>
+      linesOf(acknowledged, ["PRE_PREGNANCY", code], { kind, snapshot: { rules: [rule] } });
+    const before = "Nên tiêm xong ít nhất 3 tháng trước khi mang thai";
+    expect(lines("postponedUntil", "DECLARED_POSTPONED_UNTIL")).toEqual([
+      "Hoãn đến 01/03/2027",
+      before,
+    ]);
+    expect(lines("declined", "DECLARED_DECLINED")).toEqual(["Tôi chọn không tiêm lúc này", before]);
+    expect(lines("immune", "DECLARED_IMMUNE")).not.toContain(before);
+    expect(lines("doctorAdvisedAgainst", "DECLARED_DOCTOR_ADVISED_AGAINST")).not.toContain(before);
   });
 });
 
@@ -219,6 +264,10 @@ describe("a record about the history", () => {
         "Nếu còn mũi chưa nhập, hãy xoá ghi nhận này.",
       ]);
     }
+    const combined = [{ ...doses[0]!, diseases: ["hib", "measles"] }];
+    expect(
+      linesOf(complete, ["COMPLETE"], { kind: "unknown", profile: { doses: combined } }),
+    ).toEqual([forgotten, dosesCount]);
     expect(
       linesOf(complete, ["COMPLETE"], {
         kind: "unknown",
@@ -314,6 +363,13 @@ describe("the choices of a disease", () => {
       missing: ["boosterRule", "doseRecord"],
     });
     expect(choicesOf({}, [{ ...doses[0]!, diseases: ["rota"] }]).offered).toEqual(kinds);
+    // Also with one of a combined vaccine, and one without a date.
+    for (const dose of [
+      { ...doses[0]!, diseases: ["hib", "measles"] },
+      { ...doses[0]!, date: { precision: "unknown" as const } },
+    ]) {
+      expect(choicesOf({}, [dose]).missing).toEqual(["doseRecord"]);
+    }
   });
 });
 

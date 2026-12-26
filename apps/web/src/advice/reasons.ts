@@ -1,6 +1,7 @@
 import type { Reason } from "../contracts/ruleset.gen";
 import type { GuestDose } from "../guest";
 import {
+  beforePregnancy,
   dateText,
   datedPlaces,
   dosesOf,
@@ -148,7 +149,7 @@ function rowOf(reason: Reason, item: Item): Row | null {
     case "DECLARED_UNKNOWN":
       return {
         on: unclear,
-        // "Tiêm bù" ("catch up") would be wrong for a live vaccine while pregnant.
+        // "Tiêm bù" ("catch-up vaccination") would be wrong for a live vaccine while pregnant.
         text: pregnant
           ? "Chưa rõ đã tiêm hay chưa — đang mang thai, hãy hỏi bác sĩ trước khi tiêm"
           : "Chưa rõ đã tiêm hay chưa — bác sĩ có thể chỉ định xét nghiệm kháng thể hoặc tiêm bù",
@@ -211,7 +212,7 @@ function rowOf(reason: Reason, item: Item): Row | null {
     case "PRE_PREGNANCY":
       return {
         on: datedPlaces,
-        text: `Nên tiêm xong ít nhất ${leadTime(item)} trước khi mang thai`,
+        text: beforePregnancy(item),
       };
     case "POSTPARTUM_ASK_DOCTOR":
       // While pregnant it stands in the line of the next dose.
@@ -290,25 +291,4 @@ function doseText(id: string, item: Item): string {
   const when = doseDate(dose);
   const sameDate = doses.some((other) => other !== dose && doseDate(other) === when);
   return `Mũi tiêm ${when}${sameDate && dose.freeProduct ? ` (${dose.freeProduct})` : ""}`;
-}
-
-const units = new Map([
-  ["D", "ngày"],
-  ["W", "tuần"],
-  ["M", "tháng"],
-  ["Y", "năm"],
-]);
-
-/** The lead time of the rule in effect today: the reason holds none (SAD §5.4). */
-function leadTime({ assessment: { disease }, snapshot, today }: Item): string {
-  const rule = snapshot.rules?.find(
-    ({ kind, disease: other, validFrom = "", validTo }) =>
-      kind === "prePregnancy" &&
-      other === disease &&
-      validFrom <= today &&
-      (!validTo || today < validTo),
-  );
-  const [, count, unit = ""] = /^P(\d+)([DWMY])$/.exec(rule?.leadTime ?? "") ?? [];
-  if (!count) throw new Error(`the rule set has no lead time for ${disease}`);
-  return `${count} ${units.get(unit)}`;
 }

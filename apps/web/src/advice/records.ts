@@ -1,6 +1,14 @@
 import type { Snapshot } from "../contracts/ruleset.gen";
 import type { DeclarationKind, GuestDeclaration, GuestProfile } from "../guest";
-import { dateText, dosesOf, inPregnancy, isSuspended, type Item } from "./item";
+import {
+  beforePregnancy,
+  dateText,
+  dosesOf,
+  inEffect,
+  inPregnancy,
+  isSuspended,
+  type Item,
+} from "./item";
 
 /** The records about a disease (spec F04.6), as the form names them. */
 export const recordNames: Record<DeclarationKind, string> = {
@@ -79,11 +87,19 @@ export function recordsNotInCatalog(
 export const recordOf = ({ assessment: { disease }, profile }: Item) =>
   profile.declarations.find((record) => record.disease === disease);
 
-const hasAgeLimit = ({ assessment, snapshot }: Item) =>
-  snapshot.series.some(
-    ({ disease, maxAgeStart, maxAgeComplete, startAge }) =>
-      disease === assessment.disease && (maxAgeStart || maxAgeComplete || startAge?.max),
+function hasAgeLimit({ assessment, snapshot, today }: Item) {
+  const own = snapshot.series.filter(({ disease }) => disease === assessment.disease);
+  // The end of a start-age bracket is no limit for a product that can also be
+  // started at any later age (SAD §5.2 "Rule model").
+  const hasOpenEnd = (product?: string) =>
+    own.some(
+      (series) => series.product === product && !series.startAge?.max && inEffect(series, today),
+    );
+  return own.some(
+    ({ product, maxAgeStart, maxAgeComplete, startAge }) =>
+      maxAgeStart || maxAgeComplete || (startAge?.max && !hasOpenEnd(product)),
   );
+}
 
 /** What a record in force must not hide. `reasonLines` names the record itself. */
 function warnings(item: Item): string[] {
@@ -91,7 +107,11 @@ function warnings(item: Item): string[] {
   const lines: string[] = [];
   if (codes.has("DECLARED_POSTPONED_UNTIL") || codes.has("DECLARED_DECLINED")) {
     if (codes.has("OUT_OF_AGE")) lines.push("Có thể đã quá độ tuổi tiêm — hỏi bác sĩ");
-    else if (hasAgeLimit(item)) lines.push("Bệnh này có giới hạn tuổi tiêm — hỏi bác sĩ sớm");
+    // With every dose given there is nothing left to be late for.
+    else if (!codes.has("COMPLETE") && hasAgeLimit(item)) {
+      lines.push("Bệnh này có giới hạn tuổi tiêm — hỏi bác sĩ sớm");
+    }
+    if (codes.has("PRE_PREGNANCY")) lines.push(beforePregnancy(item));
   }
   if (codes.has("IN_PREGNANCY")) lines.push(inPregnancy);
   return lines;

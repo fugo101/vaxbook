@@ -54,8 +54,9 @@ export function RecordForm(props: {
   record?: GuestDeclaration;
   choices?: RecordChoices;
   notice: ReactNode;
+  layout: string;
 }) {
-  const { profileId, record, choices, notice } = props;
+  const { profileId, record, choices, notice, layout } = props;
   const errors = useActionData<{ errors?: RecordErrors }>()?.errors ?? {};
   const [chosen, setChosen] = useState<string | undefined>(record?.kind);
   const { offered = [], missing = [] } = choices ?? {};
@@ -82,7 +83,7 @@ export function RecordForm(props: {
       : []),
   ];
   return (
-    <SaveForm cancel={`/ho-so/${profileId}`} canSave={shown.length > 0}>
+    <SaveForm cancel={`/ho-so/${profileId}`} canSave={shown.length > 0} layout={layout}>
       <div>
         <p>Nếu có mũi đã tiêm mà chưa nhập, hãy thêm mũi tiêm.</p>
         <Link to={`${historyOf(profileId)}/moi`} className={textLink}>

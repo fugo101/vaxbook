@@ -8,15 +8,18 @@ import { focusFirstWrong } from "../focus-first-wrong";
 /**
  * A form whose page saves it, or returns `errors` or a `failure`. The boxes keep
  * their own text, so a refused save leaves them as typed. `cancel` is the page
- * that "Huỷ" leads to. Without `canSave` there is nothing to save yet.
+ * that "Huỷ" leads to. Without `canSave` there is nothing to save yet. The boxes
+ * move when `layout` becomes another value.
  */
 export function SaveForm({
   cancel,
   canSave = true,
+  layout,
   children,
 }: {
   cancel: string;
   canSave?: boolean;
+  layout?: string;
   children: ReactNode;
 }) {
   const answer = useActionData<{ failure?: string }>();
@@ -26,7 +29,10 @@ export function SaveForm({
   }, [answer]);
   // The second tap of a double tap on the link before lands here, where it would
   // tick a disease or change a date.
-  const ready = useTakesTaps();
+  // A refused save scrolls to the first wrong box, which brings others under it.
+  const answerRead = useTakesTaps(answer);
+  const layoutSeen = useTakesTaps(layout);
+  const ready = answerRead && layoutSeen;
   return (
     <Form
       ref={form}

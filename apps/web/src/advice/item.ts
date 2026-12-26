@@ -59,3 +59,26 @@ export function nameOf(list: readonly { id: string; name: string }[] = [], id: s
   if (!found) throw new Error(`the rule set has no ${id}`);
   return found.name;
 }
+
+/** Whether a series or a rule counts today (SAD §5.2 "Rule model"). */
+export const inEffect = (
+  { validFrom = "", validTo }: { validFrom?: string; validTo?: string },
+  today: string,
+) => validFrom <= today && (!validTo || today < validTo);
+
+const units = new Map([
+  ["D", "ngày"],
+  ["W", "tuần"],
+  ["M", "tháng"],
+  ["Y", "năm"],
+]);
+
+/** The lead time of the rule in effect today: the reason holds none (SAD §5.4). */
+export function beforePregnancy({ assessment: { disease }, snapshot, today }: Item): string {
+  const rule = snapshot.rules?.find(
+    (other) => other.kind === "prePregnancy" && other.disease === disease && inEffect(other, today),
+  );
+  const [, count, unit = ""] = /^P(\d+)([DWMY])$/.exec(rule?.leadTime ?? "") ?? [];
+  if (!count) throw new Error(`the rule set has no lead time for ${disease}`);
+  return `Nên tiêm xong ít nhất ${count} ${units.get(unit)} trước khi mang thai`;
+}

@@ -93,7 +93,7 @@ export async function action(args: ActionFunctionArgs) {
 }
 
 function Contents({ profile, disease }: { profile: GuestProfile; disease: string }) {
-  const { snapshot, notice } = useDiseases();
+  const { snapshot, notice, layout } = useDiseases();
   const choices = snapshot && recordChoices(disease, profile, snapshot);
   const record = profile.declarations.find((other) => other.disease === disease);
   if (choices?.offered.length === 0 && !record) return <NotFoundPage />;
@@ -103,7 +103,13 @@ function Contents({ profile, disease }: { profile: GuestProfile; disease: string
       {choices && (
         <p className="mt-1 text-xl font-bold wrap-anywhere">{choices.name ?? notInCatalog}</p>
       )}
-      <RecordForm profileId={profile.id} record={record} choices={choices} notice={notice} />
+      <RecordForm
+        profileId={profile.id}
+        record={record}
+        choices={choices}
+        notice={notice}
+        layout={layout}
+      />
     </Page>
   );
 }

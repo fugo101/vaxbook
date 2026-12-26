@@ -909,6 +909,12 @@ describe("saving a record of a disease", () => {
     },
   );
 
+  test("refuses a history record beside a dose of a combined vaccine", async () => {
+    const combined = { ...full, doses: [{ ...full.doses[0]!, diseases: ["hib", "measles"] }] };
+    await seed({ ...combined, declarations: [] });
+    await expect(record({ kind: "unknown" })).rejects.toMatchObject(failure("diseaseHasDose"));
+  });
+
   test.each(["unknown", "confirmedNotVaccinated"] as const)(
     "saves a stored %s again beside a dose",
     async (kind) => {

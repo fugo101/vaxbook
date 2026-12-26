@@ -32,8 +32,8 @@ export function ProfileLines({ profile, today }: { profile: GuestProfile; today:
       )}
       {profile.historyStatus === "notFinished" && (
         <p className="mt-4">
-          Hồ sơ này ở trạng thái “Chưa nhập xong”, nên mũi còn thiếu chỉ hiện là “Chưa nhập”, kể cả
-          khi đã quá hạn. Khi đã nhập đủ các mũi, hãy chọn “Tôi đã nhập xong” trong “Lịch sử tiêm”.
+          Hồ sơ này ở trạng thái “Chưa nhập xong”, nên mũi còn thiếu có thể đã quá hạn mà chưa hiện
+          là quá hạn. Khi đã nhập đủ các mũi, hãy chọn “Tôi đã nhập xong” trong “Lịch sử tiêm”.
         </p>
       )}
     </>

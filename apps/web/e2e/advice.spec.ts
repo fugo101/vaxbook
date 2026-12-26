@@ -456,7 +456,7 @@ test.describe("with the engine and vaccines that a pregnancy excludes", () => {
 
 test("a profile not finished says so, until its button on the history page", async ({ page }) => {
   const line =
-    "Hồ sơ này ở trạng thái “Chưa nhập xong”, nên mũi còn thiếu chỉ hiện là “Chưa nhập”, kể cả khi đã quá hạn. Khi đã nhập đủ các mũi, hãy chọn “Tôi đã nhập xong” trong “Lịch sử tiêm”.";
+    "Hồ sơ này ở trạng thái “Chưa nhập xong”, nên mũi còn thiếu có thể đã quá hạn mà chưa hiện là quá hạn. Khi đã nhập đủ các mũi, hãy chọn “Tôi đã nhập xong” trong “Lịch sử tiêm”.";
   await openAdvice(page, { ...lan, historyStatus: "notFinished" });
   await expect(headings(page, 2)).toHaveText(["⚪ Chưa rõ"]);
   await expect(page.getByText(line, { exact: true })).toBeVisible();

@@ -39,12 +39,15 @@ export function useDiseases() {
     notice.current?.focus();
   }
 
+  const loading = !snapshot && !failed;
   return {
     snapshot,
     diseases: snapshot?.diseases,
+    /** Changes when the notice, or what the list brings, moves the rest of the page. */
+    layout: loading ? "loading" : failed ? "failed" : "loaded",
     notice: (
       <div ref={notice} tabIndex={-1} className="outline-none">
-        <p aria-live="polite">{!snapshot && !failed && "Đang tải danh sách bệnh…"}</p>
+        <p aria-live="polite">{loading && "Đang tải danh sách bệnh…"}</p>
         {failed && (
           <>
             <ErrorText>

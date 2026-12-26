@@ -388,6 +388,24 @@ test.describe("a double tap", () => {
     });
   }
 
+  test("on “Lưu” with nothing chosen chooses nothing", async ({ page }) => {
+    await openForm(page);
+    await expectChoices(page, allKinds);
+    await page.waitForTimeout(600);
+    await button(page, "Lưu").click();
+    // The refusal has scrolled the choices to where the finger still is.
+    await expect(page.getByText(chooseOne)).toBeVisible();
+    const label = page.getByText(kinds.confirmedNotVaccinated, { exact: true });
+    const bounds = await label.boundingBox();
+    if (!bounds) throw new Error("nothing to press");
+    const [x, y] = [bounds.x + 10, bounds.y + bounds.height / 2];
+    await page.mouse.click(x, y);
+    await expectChoices(page, allKinds);
+    await page.waitForTimeout(600);
+    await page.mouse.click(x, y);
+    await expectChoices(page, allKinds, kinds.confirmedNotVaccinated);
+  });
+
   test("on “Lưu” makes the one save", async ({ page }) => {
     await openForm(page);
     await radio(page, kinds.unknown).check();
@@ -564,6 +582,40 @@ test.describe("without the list of diseases", () => {
     await radio(page, kinds.unknown).check();
     await save(page);
     await expectArrival(page, advicePage, saved);
+  });
+
+  test("a double tap on “Thử lại” does not leave the form or choose", async ({ page }) => {
+    const address = await openForm(page);
+    await blockList(page);
+    await open(page, `${address}/benh/measles`, recordForm);
+    await expect(page.getByRole("alert")).toHaveText(unavailable);
+    await page.unroute(currentRuleSet);
+    const held = Promise.withResolvers<void>();
+    await page.route(currentRuleSet, async (route) => {
+      await held.promise;
+      await route.continue();
+    });
+    await page.waitForTimeout(600);
+    await button(page, "Thử lại").click();
+    await expect(page.getByText(loading)).toBeVisible();
+    const cancel = await link(page, "Huỷ").boundingBox();
+    if (!cancel) throw new Error("nothing to press");
+    await page.mouse.click(cancel.x + 10, cancel.y + cancel.height / 2);
+    await page.waitForTimeout(600);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(recordForm);
+
+    held.resolve();
+    await expectChoices(page, allKinds);
+    const choice = await page
+      .getByText(kinds.confirmedNotVaccinated, { exact: true })
+      .boundingBox();
+    if (!choice) throw new Error("nothing to press");
+    const [x, y] = [choice.x + 10, choice.y + choice.height / 2];
+    await page.mouse.click(x, y);
+    await expectChoices(page, allKinds);
+    await page.waitForTimeout(600);
+    await page.mouse.click(x, y);
+    await expectChoices(page, allKinds, kinds.confirmedNotVaccinated);
   });
 
   test("“Thử lại” keeps what was typed and chosen", async ({ page }) => {

@@ -243,7 +243,7 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 - Cũng ghi được "Chưa tiêm mũi nào" cho một bệnh, trên trang của một bệnh (F04.6), với mọi hồ sơ. Uốn ván của người lớn đang 🟠 vì giả định đã tiêm đủ mũi cơ bản (F05.12) không bao giờ có nút nhanh, nên thiếu cách này thì không ai sửa được giả định đó.
 - Đổi được lựa chọn này trong cài đặt hồ sơ. Biểu mẫu sửa hồ sơ có ba lựa chọn trên, và chỉ có thêm "Tôi đã nhập xong" khi đó là tình trạng đang lưu.
 - Với khách, "Tôi đã nhập xong" là một nút trên trang "Lịch sử tiêm" của hồ sơ (F04.1), chỉ hiện khi hồ sơ đang "Chưa nhập xong". Nút này lưu trạng thái mới cùng ngày hôm nay theo giờ Việt Nam, và app báo "Đã lưu hồ sơ “Bé Na”." Nút không ghi đè tình trạng mà một thẻ khác vừa đổi. Lưu không được thì trang báo "Chưa lưu được. Hãy thử lại."; khi đã có bản mới thì báo như biểu mẫu (F01.2) nhưng không có câu về nội dung đã nhập, vì trang này không có gì để nhập. Biểu mẫu sửa hồ sơ đặt lại tình trạng được, nên lỡ bấm vẫn hoàn lại được.
-- Khi chưa có việc tự động thoát, chỉ có nút này đưa hồ sơ ra khỏi "Chưa nhập xong". Trang gợi ý (F05.14) cho biết hồ sơ đang ở trạng thái này: "Hồ sơ này ở trạng thái “Chưa nhập xong”, nên mũi còn thiếu chỉ hiện là “Chưa nhập”, kể cả khi đã quá hạn. Khi đã nhập đủ các mũi, hãy chọn “Tôi đã nhập xong” trong “Lịch sử tiêm”."
+- Khi chưa có việc tự động thoát, chỉ có nút này đưa hồ sơ ra khỏi "Chưa nhập xong". Trang gợi ý (F05.14) cho biết hồ sơ đang ở trạng thái này: "Hồ sơ này ở trạng thái “Chưa nhập xong”, nên mũi còn thiếu có thể đã quá hạn mà chưa hiện là quá hạn. Khi đã nhập đủ các mũi, hãy chọn “Tôi đã nhập xong” trong “Lịch sử tiêm”."
 
 ### F04 — Lịch sử tiêm
 
@@ -448,7 +448,7 @@ Mỗi mũi kế tiếp thuộc **đúng một** nhóm ở bảng trên hoặc m�
 | Đã ghi nhận | Các mục có khai báo ghi nhận đang hiệu lực (F04.6). Xem bên dưới mục như vậy nói gì |
 | Hoãn trong thai kỳ / Trong thai kỳ | Xem F05.7 |
 
-**Điều che mất việc gấp thì phải nói ra** trong khối "Đã ghi nhận", còn khối vẫn thu gọn: chỉ ghi chú vaccine sống mới mở khối. Với "Hoãn đến một ngày" hoặc "Tôi chọn không tiêm lúc này", mục nói rằng có thể đã quá tuổi khi `OUT_OF_AGE` nằm trong các lý do. Nếu không thì nói rằng bệnh có giới hạn tuổi khi có phác đồ nào của bệnh trong bộ quy tắc có `maxAgeStart`, `maxAgeComplete` hoặc `startAge` có `max`: đó là một sự kiện của bộ quy tắc, không chép lại quy tắc nào của bộ máy. Với bất kỳ khai báo nào trong bốn khai báo ghi nhận, mục có `IN_PREGNANCY` còn hiện câu về thai kỳ, để một ghi nhận làm từ nhiều năm trước không che mất. Câu chữ ở F05.13.
+**Điều che mất việc gấp thì phải nói ra** trong khối "Đã ghi nhận", còn khối vẫn thu gọn: chỉ ghi chú vaccine sống mới mở khối. Với "Hoãn đến một ngày" hoặc "Tôi chọn không tiêm lúc này", mục nói rằng có thể đã quá tuổi khi `OUT_OF_AGE` nằm trong các lý do. Nếu không thì nói rằng bệnh có giới hạn tuổi khi có phác đồ nào của bệnh trong bộ quy tắc có `maxAgeStart`, `maxAgeComplete` hoặc `startAge` có `max`: đó là một sự kiện của bộ quy tắc, không chép lại quy tắc nào của bộ máy. `startAge` có `max` không tính khi cùng sản phẩm có một phác đồ đang hiệu lực hôm nay không có giới hạn trên đó: bắt đầu muộn hơn chỉ là theo số mũi khác. Có `COMPLETE` thì không có câu này, vì không còn mũi nào để trễ. Mục có `PRE_PREGNANCY` còn nói cần tiêm xong trước khi mang thai bao lâu, vì ngày hoãn có thể vượt quá thời gian đó. Với bất kỳ khai báo nào trong bốn khai báo ghi nhận, mục có `IN_PREGNANCY` còn hiện câu về thai kỳ, để một ghi nhận làm từ nhiều năm trước không che mất. Câu chữ ở F05.13.
 
 Các trạng thái "Không còn trong độ tuổi tiêm" **dựa trên tuổi** — quá tuổi tối đa bắt đầu hoặc hoàn thành — được ánh xạ sang ô **"Không khuyến cáo"** trong bảng theo độ tuổi (F06) để bảng và gợi ý không lệch nhau. Trạng thái còn phụ thuộc vào ngày tiêm của chính hồ sơ (mũi kế tiếp không còn kịp trước tuổi tối đa) không có ô tương ứng trong bảng, vì bảng không biết lịch sử tiêm.
 
@@ -661,7 +661,7 @@ Bộ máy trả về nhóm hoặc khối, các ngày, sản phẩm và mã lý d
 | `AGE_AT_START_UNCERTAIN` | có ngày | không | "Chưa chắc phác đồ nào đúng với tuổi lúc tiêm mũi đầu — hỏi bác sĩ" |
 | `INTERVAL_UNVERIFIABLE` | có ngày | `dose` | "{mũi}: không kiểm tra được khoảng cách — đối chiếu sổ tiêm" |
 | `PRODUCT_NOT_IN_CATALOG` | có ngày | không | "Chưa đối chiếu được tên vaccine đã nhập với danh mục — hỏi bác sĩ đã đủ mũi chưa". Khách gõ mọi tên, nên không biết được là "ngoài danh mục" |
-| `PRE_PREGNANCY` | có ngày | không | "Nên tiêm xong ít nhất 3 tháng trước khi mang thai". Số và đơn vị ("ngày", "tuần", "tháng" hoặc "năm") là `leadTime` của quy tắc `prePregnancy` đang hiệu lực hôm nay của bệnh |
+| `PRE_PREGNANCY` | có ngày; "Đã ghi nhận" với hoãn hoặc "Tôi chọn không tiêm lúc này" | không | "Nên tiêm xong ít nhất 3 tháng trước khi mang thai". Số và đơn vị ("ngày", "tuần", "tháng" hoặc "năm") là `leadTime` của quy tắc `prePregnancy` đang hiệu lực hôm nay của bệnh |
 | `POSTPARTUM_ASK_DOCTOR` | có ngày | không | đang mang thai: thay cho mọi ngày, xem ở trên. Sau ngày dự sinh: "Sau sinh — hỏi bác sĩ", bên cạnh các ngày |
 | `IMPLIED_EARLIER_DOSES` | cả hai | `numbers` | "Tính như đã tiêm mũi 1, 2 dù chưa có trong lịch sử — kiểm tra lại số thứ tự mũi" |
 | `SWITCHED_PRODUCT` | cả hai | không | "Đổi loại vaccine giữa chừng — hỏi bác sĩ" |
@@ -684,7 +684,8 @@ Bộ máy trả về nhóm hoặc khối, các ngày, sản phẩm và mã lý d
 |---|---|
 | một khai báo ghi nhận, mục ở "Đã ghi nhận" | dòng của mã `DECLARED_*` ở trên |
 | ghi nhận hoãn hoặc "Tôi chọn không tiêm lúc này" ở đó, có `OUT_OF_AGE` | thêm "Có thể đã quá độ tuổi tiêm — hỏi bác sĩ" |
-| như trên, trường hợp còn lại, bệnh có giới hạn tuổi (F05.4a) | thêm "Bệnh này có giới hạn tuổi tiêm — hỏi bác sĩ sớm", không kèm ngày |
+| như trên, không có `OUT_OF_AGE` lẫn `COMPLETE`, bệnh có giới hạn tuổi (F05.4a) | thêm "Bệnh này có giới hạn tuổi tiêm — hỏi bác sĩ sớm", không kèm ngày |
+| hoãn hoặc "Tôi chọn không tiêm lúc này" ở đó, có `PRE_PREGNANCY` | thêm dòng của mã đó ở trên |
 | một trong bốn khai báo ghi nhận ở đó, có `IN_PREGNANCY` | thêm "Trong thai kỳ — hỏi bác sĩ về thời điểm" |
 | ghi nhận bất kỳ, trên mục đang hiện tạm ngưng | không thêm gì: mục chỉ hiện việc tạm ngưng (F05.11), và link. Khai báo ghi nhận thắng tạm ngưng nên thuộc các dòng trên |
 | ghi nhận bất kỳ, trên mục của "Chỉ lưu trữ"; "Đã có miễn dịch" mà bộ máy bỏ qua | "Ghi nhận “Đã có miễn dịch (xét nghiệm / đã mắc)” không được dùng cho bệnh này." Tên trong ngoặc kép là tên của ghi nhận đã lưu |
@@ -1267,9 +1268,10 @@ F11.4 thêm hai thông điệp admin tiếng Việt cho các lỗi kiểm tra m�
 | Thay đổi | Căn cứ | Mục |
 |---|---|---|
 | Khách ghi, đổi và xoá khai báo của một bệnh trên một trang riêng, với câu chữ của trang. Không cần tick miễn trừ | #155 | F01.2, F02.2, F03.6, F04.2, F04.6 |
+| Dòng về "Chưa nhập xong" trên trang gợi ý không còn nói mũi còn thiếu chỉ hiện là "Chưa nhập": khi đã ghi "Chưa tiêm mũi nào", mũi đó có thể hiện là quá hạn | #155 | F03.6 |
 | Bệnh có những lựa chọn nào: bệnh chỉ thông tin không có, có quy tắc nhắc lại thì không có "Đã có miễn dịch", đã có mũi tiêm thì không có khai báo về lịch sử. Ghi nhận đã lưu luôn hiện và xoá được | #155 | F04.6 |
 | Mỗi bệnh một ghi nhận, ngày của ghi nhận, ngày hoãn đến, và khai báo về lịch sử mới bị từ chối khi thẻ khác đã thêm mũi tiêm | #155 | F04.6 |
 | Cho đến khi có F08.1, không ai được nhắc hay được hỏi lại, và biểu mẫu nói rõ | #155 | F04.6 |
 | Khai báo "chưa rõ" có thể che cả các mũi sau của một bệnh chưa có mũi nào | #155 | F04.2 |
-| Mục gợi ý nói gì về ghi nhận đã lưu. Trong "Đã ghi nhận", mục cho biết khi có thể đã quá tuổi hoặc bệnh có giới hạn tuổi, và về thai kỳ. Câu của mức 5 có dạng riêng khi mang thai | #155 | F05.4a, F05.13 |
+| Mục gợi ý nói gì về ghi nhận đã lưu. Trong "Đã ghi nhận", mục cho biết khi có thể đã quá tuổi hoặc bệnh có giới hạn tuổi, và về thai kỳ, đang có hoặc dự định. Câu của mức 5 có dạng riêng khi mang thai | #155 | F05.4a, F05.13 |
 | Mỗi mục có link tới trang, kể cả mục đang tạm ngưng, và ghi nhận của bệnh không còn trong danh mục được liệt kê. Câu chữ mới được đưa đi rà soát trước khi ra mắt | #155 | F05.11, F05.14, §9 |

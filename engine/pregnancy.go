@@ -102,15 +102,14 @@ const liveLookBackMonths = 3
 // bucket, the block or the dates.
 //
 //   - LIVE_VACCINE_BEFORE_PREGNANCY, once: the profile is pregnant at today and
-//     some record with no step-1 problem is possibly live and possibly in the
-//     window [lookBackFrom − liveLookBackMonths, today]: in the months before
-//     the pregnancy may have begun, or since (issues #64 part 2, #117); a
-//     record after today is a step-1 problem, so it never counts. Possibly live: its product is a live catalog
-//     product (any disease, retired included), or it has no catalog product
-//     (none, or a freeProduct) while some catalog product that lists the
-//     disease is live. Possibly in the window: its date range overlaps it, or
-//     it is a level-4 record. An unknown product or date is never read as safer
-//     than a known one (P1).
+//     a record is possibly live and possibly in [lookBackFrom −
+//     liveLookBackMonths, today] (issues #64 part 2, #117). A dose is possibly
+//     live when its product is live, regardless of the diseases it lists,
+//     or when no catalog product that lists the disease is known for the
+//     dose and some such catalog product is live. Retired products count.
+//     A record with only UNKNOWN_PRODUCT can match using its date range or
+//     level-4 precision (issue #162). A dated record must overlap the window.
+//     A record with a date problem cannot match.
 //   - PRE_PREGNANCY, once: the profile is planning, a prePregnancy rule of
 //     the disease is in effect today, and a has a next dose.
 func (dz diseaseModel) pregnancyNotes(a Assessment, doses []givenDose, pc profileContext, today Date, applied []string) (Assessment, []string) {
@@ -118,8 +117,11 @@ func (dz diseaseModel) pregnancyNotes(a Assessment, doses []givenDose, pc profil
 	case statePregnant:
 		window := Range{Lo: pc.preg.lookBackFrom.AddMonths(-liveLookBackMonths), Hi: today}
 		if slices.ContainsFunc(doses, func(g givenDose) bool {
-			live := dz.live[g.product] || g.product == "" && dz.hasLive
-			return len(g.problems) == 0 && live && (!g.dated || g.date.Intersects(window))
+			if slices.ContainsFunc(g.problems, func(c ReasonCode) bool { return c != ReasonUnknownProduct }) {
+				return false
+			}
+			live := dz.live[g.product] || !dz.listing[g.product] && dz.hasLive
+			return live && (!g.dated || g.date.Intersects(window))
 		}) {
 			a.Reasons = append(a.Reasons, Reason{Code: ReasonLiveVaccineBeforePregnancy})
 		}

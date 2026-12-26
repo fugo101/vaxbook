@@ -347,6 +347,61 @@ func TestPropertyLateFlagKeepsLookBack(t *testing.T) {
 	requireCounters(t, counts, "an earlier setAt adds the note", "the note needs the look-back from dueDate")
 }
 
+// TestPropertyUnsettledProductKeepsPregnancyNote (issue #162, SAD §5.7
+// "Unsettled product in pregnancy") compares one random dose with no product
+// against the same dose with a product absent from the snapshot or a non-live
+// product that does not list the disease. Both changes preserve the note.
+// The absent product stops the walk and gives UNKNOWN_PRODUCT before the note.
+func TestPropertyUnsettledProductKeepsPregnancyNote(t *testing.T) {
+	t.Parallel()
+	counts := map[string]int{}
+	missing := unknownProductID
+	for _, fx := range fixtures(t) {
+		if len(liveProducts(fx.snap)) == 0 {
+			continue
+		}
+		rng := rand.New(rand.NewPCG(162, uint64(len(fx.name))))
+		for range propertyRuns {
+			in := randomInput(t, rng, fx.snap)
+			if len(in.Doses) == 0 {
+				continue
+			}
+			in.Doses = in.Doses[:1]
+			in.Doses[0].Product, in.Doses[0].FreeProduct = nil, nil
+			due := randomDay(rng, in.Today, in.Today.AddMonths(10))
+			in.Profile.Pregnancy = &engine.Pregnancy{
+				Status: engine.PregnancyPregnant, DueDate: due, SetAt: randomDay(rng, due.AddMonths(-14), in.Today),
+			}
+			base, _ := evaluate(t, fx.engine, fx.snap, in)
+			in.Doses[0].Product = &missing
+			absent, _ := evaluate(t, fx.engine, fx.snap, in)
+			for i, a := range base.Assessments {
+				if !hasCode(a, engine.ReasonLiveVaccineBeforePregnancy) {
+					continue
+				}
+				b := absent.Assessments[i]
+				if !hasCode(b, engine.ReasonLiveVaccineBeforePregnancy) || b.Reasons[0].Code != engine.ReasonUnknownProduct {
+					t.Fatalf("%s %s: missing product gave %+v (input %+v)", fx.name, a.Disease, b, in)
+				}
+				counts["missing catalog product keeps the note"]++
+				j := slices.IndexFunc(fx.snap.Products, func(p ruleset.Product) bool {
+					return !p.Live && !slices.Contains(p.Diseases, a.Disease)
+				})
+				if j < 0 {
+					continue
+				}
+				in.Doses[0].Product = &fx.snap.Products[j].ID
+				unlisted, _ := evaluate(t, fx.engine, fx.snap, in)
+				if b := unlisted.Assessments[i]; !hasCode(b, engine.ReasonLiveVaccineBeforePregnancy) {
+					t.Fatalf("%s %s: unlisted product gave %+v (input %+v)", fx.name, a.Disease, b, in)
+				}
+				counts["unlisted non-live product keeps the note"]++
+			}
+		}
+	}
+	requireCounters(t, counts, "missing catalog product keeps the note", "unlisted non-live product keeps the note")
+}
+
 // withoutLive returns reasons as noLiveCandidates leaves them before its
 // dedupe, read from the test's own live sets: each live candidate of
 // SAFEST_SERIES and AGE_AT_START_UNCERTAIN removed, the reason dropped

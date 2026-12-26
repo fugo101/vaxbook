@@ -174,8 +174,18 @@ test("a form that Back and Forward broke off saves again", async ({ page }) => {
   await engineReady(page);
   const release = await holdStore(page);
   await save(page);
-  await page.evaluate(() => window.history.back());
-  await page.evaluate(() => window.history.forward());
+  // Forward before Back is done would only cancel it, and the save would go through.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const forward = () => {
+          window.history.forward();
+          resolve();
+        };
+        window.addEventListener("popstate", forward, { once: true });
+        window.history.back();
+      }),
+  );
   await release();
   await page.waitForTimeout(600);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(editDoseForm);

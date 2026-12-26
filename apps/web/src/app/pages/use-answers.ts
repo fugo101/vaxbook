@@ -1,6 +1,7 @@
 import { type RefObject, useEffect } from "react";
 import { useFetcher, useOutletContext } from "react-router";
 import type { StatusLine } from "../layout";
+import { takeAnnouncement } from "../status";
 import type { Answer, Outcome } from "./answer";
 
 /** The DOM ID of the name of a disease on its item, which takes the focus. */
@@ -19,18 +20,27 @@ export function useAnswers(fallback: RefObject<HTMLElement | null>) {
 
   useEffect(() => {
     if (!outcome) return;
-    const { kind, disease, text } = outcome;
+    const { kind, disease, text, finishedHistory } = outcome;
     // A refused answer leaves its button, and the focus on it.
     if (kind !== "refused") {
-      const name = document.getElementById(nameId(disease)) ?? fallback.current;
-      name?.focus({ preventScroll: true });
+      // The status line at the top tells of the exit, which is about the whole profile.
+      const news = finishedHistory
+        ? document.querySelector("h1")
+        : document.getElementById(nameId(disease));
+      (news ?? fallback.current)?.focus({ preventScroll: true });
     }
+    // It is told here, not on the next page.
+    takeAnnouncement();
     tell(kind === "saved" ? text : "");
   }, [outcome, tell, fallback]);
 
   // Again once the status line has its text, which moves the page.
   useEffect(() => {
     if (!outcome) return;
+    if (outcome.finishedHistory) {
+      window.scrollTo(0, 0);
+      return;
+    }
     const name = document.getElementById(nameId(outcome.disease));
     const item = name?.closest("li");
     const alert = item?.querySelector('[role="alert"]');

@@ -1,4 +1,4 @@
-import type { Assessment, Reason, Snapshot } from "../contracts/ruleset.gen";
+import type { Assessment, Output, Reason, Snapshot } from "../contracts/ruleset.gen";
 import type { GuestProfile } from "../guest";
 
 export type Bucket = NonNullable<Assessment["bucket"]>;
@@ -15,6 +15,22 @@ export interface Item {
   today: string;
   /** Up to and on the due date (spec F05.7). */
   pregnant: boolean;
+}
+
+/** The assessments of a profile, in the engine's order. */
+export function itemsOf(
+  { today, assessments }: Output,
+  profile: GuestProfile,
+  snapshot: Snapshot,
+): Item[] {
+  const { status, dueDate = "" } = profile.pregnancy ?? {};
+  const pregnant = status === "pregnant" && today <= dueDate;
+  return assessments.map((assessment) => {
+    const place = assessment.bucket ?? assessment.block;
+    if (!place) throw new Error(`no bucket or block for ${assessment.disease}`);
+    const codes = new Set(assessment.reasons?.map(({ code }) => code));
+    return { assessment, place, codes, profile, snapshot, today, pregnant };
+  });
 }
 
 /** The places whose items have a next dose, or are completed. */

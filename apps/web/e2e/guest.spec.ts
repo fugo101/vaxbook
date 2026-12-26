@@ -865,7 +865,7 @@ test("only the history and the forms of a dose request the rule set, and no page
   // Each of them, opened at its address, asks for it once.
   const ruleSet = ["/api/v1/ruleset/current", expect.stringMatching(/^\/rules\/[^/]+\.json$/)];
   await addDose(page, "Bé Na");
-  await page.getByRole("link", { name: "Sửa" }).click();
+  await page.getByRole("listitem").getByRole("link", { name: "Sửa" }).click();
   await expectArrival(page, editDoseForm);
   const editAddress = new URL(page.url()).pathname;
   for (const [address, heading] of [

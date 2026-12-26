@@ -1,7 +1,8 @@
 import { v7 } from "uuid";
 import type { components } from "../contracts/openapi.gen";
 import { todayInVietnam } from "../today";
-import { transaction } from "./database";
+import { type Store, transaction } from "./database";
+import { acceptedIn } from "./disclaimer";
 import { GuestStoreError } from "./errors";
 
 /** A stored dose record. The contract leaves the dose numbers untyped (SAD §8). */
@@ -102,21 +103,60 @@ export const updateProfile = (id: string, changes: ProfileChanges): Promise<Gues
   });
 
 /**
- * "Tôi đã nhập xong" ("I have finished entering"). Only a status that is still
+ * The profile once its history is finished. Only a status that is still
  * `notFinished` changes, so a page opened before another tab changed it cannot
  * undo that.
  */
+const finished = (profile: GuestProfile): GuestProfile =>
+  profile.historyStatus === "notFinished"
+    ? { ...profile, historyStatus: "finished", historyStatusAt: todayInVietnam() }
+    : profile;
+
+/**
+ * Judges a save that can lead out of "Chưa nhập xong" ("Not finished entering",
+ * spec F03.6). It gets the stored profile and the one about to be stored, and
+ * true means that the profile leaves. It is synchronous, or the transaction would
+ * end before the write.
+ */
+export type Judge = (before: GuestProfile, after: GuestProfile) => boolean;
+
+/** Present on the result of a save by which the profile left "Chưa nhập xong". */
+export interface Judged {
+  finishedHistory?: true;
+}
+
+/**
+ * Stores such a save in one put, with the new status if it leads to the exit. No
+ * judge is asked before the disclaimer is accepted (F02.2), which is read here as
+ * another tab can have deleted it.
+ */
+export async function putJudged(
+  profiles: Store<"profiles", "readwrite">,
+  meta: Store<"meta", "readwrite">,
+  before: GuestProfile,
+  after: GuestProfile,
+  judge: Judge | undefined,
+): Promise<Judged> {
+  let leaves = false;
+  if (judge && (await acceptedIn(meta))) {
+    try {
+      leaves = judge(before, after);
+    } catch {
+      // The save is the user's and must not be lost, and the safe side is to stay.
+    }
+  }
+  const stored = leaves ? finished(after) : after;
+  await profiles.put(stored);
+  return stored === after ? {} : { finishedHistory: true };
+}
+
+/** "Tôi đã nhập xong" ("I have finished entering"). */
 export const finishHistory = (id: string): Promise<GuestProfile> =>
   transaction("readwrite", async (store) => {
     const stored = found(await store.get(id));
-    if (stored.historyStatus !== "notFinished") return stored;
-    const finished: GuestProfile = {
-      ...stored,
-      historyStatus: "finished",
-      historyStatusAt: todayInVietnam(),
-    };
-    await store.put(finished);
-    return finished;
+    const done = finished(stored);
+    if (done !== stored) await store.put(done);
+    return done;
   });
 
 /** Deletes a profile. One that is already gone is no error. */

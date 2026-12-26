@@ -13,10 +13,10 @@ import {
 } from "./item";
 import { recordNames, recordOf, recordText } from "./records";
 
-/** Where a reason shows and what it says. */
+/** Where a reason shows and what it says, unless another line or the heading says it. */
 interface Row {
   on: readonly Item["place"][] | "everywhere";
-  text: string;
+  text?: string;
 }
 
 // The codes that show only here are those of `ReasonCode.blocks` in engine/reasons.go.
@@ -26,13 +26,14 @@ const either = [...unclear, ...datedPlaces];
 // The date of a last day belongs to a result that an unclear item does not show. A
 // birth date that is not exact says this in its own line.
 const ageLimit: Row = {
-  on: unclear,
+  on: either,
   text: "Bệnh này có giới hạn tuổi tiêm, có thể sắp hết — hỏi bác sĩ sớm",
 };
 
 /**
  * The table of spec F05.13. `null` is a reason that another line or the heading
- * tells already.
+ * tells already. A code that belongs on an unclear item only has a row all the
+ * same, because `isUnclearOnly` reads its place.
  */
 function rowOf(reason: Reason, item: Item): Row | null {
   const { place, codes, pregnant } = item;
@@ -143,7 +144,7 @@ function rowOf(reason: Reason, item: Item): Row | null {
       };
     case "NOT_ENTERED":
       // With the variant the item asks the adult in its place (`AdviceItem.question`).
-      if (reason.params?.variant) return null;
+      if (reason.params?.variant) return { on: unclear };
       return {
         on: unclear,
         text: `Chưa nhập${dosesOf(item).length > 0 ? " mũi tiếp theo" : ""} — kiểm tra sổ tiêm`,
@@ -247,6 +248,7 @@ function rowOf(reason: Reason, item: Item): Row | null {
     case "DECLARED_DECLINED":
       return { on: ["acknowledged"], text: recordNames.declined };
     case "FORGOT_CHILDHOOD":
+      return { on: unclear };
     case "COMPLETE":
     case "ON_TRACK":
     case "OUT_OF_AGE":
@@ -264,8 +266,19 @@ function noRow(reason: never): never {
   throw new Error(`no text for the reason ${JSON.stringify(reason)}`);
 }
 
+/** Whether spec F05.13 places the reason on an unclear item only. */
+export const isUnclearOnly = (reason: Reason, item: Item) => rowOf(reason, item)?.on === unclear;
+
+/** An interval, an age or a number that looks wrong (spec F04.4). */
+const warningCodes: readonly Reason["code"][] = [
+  "DOSE_INVALID",
+  "DOSE_POSSIBLY_INVALID",
+  "DOSE_AFTER_MAX_AGE",
+  "NUMBERING_CONFLICT",
+];
+
 /** The lines of the reasons that show on the item, in the engine's order. */
-export function reasonLines(item: Item): string[] {
+export function reasonLines(item: Item): { text: string; isWarning: boolean }[] {
   // The note about a live vaccine rests on a dose record, so it stays true.
   const suspended = isSuspended(item);
   return (item.assessment.reasons ?? [])
@@ -274,7 +287,9 @@ export function reasonLines(item: Item): string[] {
     )
     .flatMap((reason) => {
       const row = rowOf(reason, item);
-      return row && (row.on === "everywhere" || row.on.includes(item.place)) ? [row.text] : [];
+      return row?.text && (row.on === "everywhere" || row.on.includes(item.place))
+        ? [{ text: row.text, isWarning: warningCodes.includes(reason.code) }]
+        : [];
     });
 }
 

@@ -9,7 +9,7 @@ import { todayInVietnam } from "../today";
 import { transaction } from "./database";
 import { checkPostponedUntil, type DateParts, type DueDateError } from "./date";
 import { GuestStoreError } from "./errors";
-import { found, type GuestProfile } from "./profiles";
+import { found, type GuestProfile, type Judge, type Judged, putJudged } from "./profiles";
 
 export type GuestDeclaration = components["schemas"]["Declaration"];
 export type DeclarationKind = GuestDeclaration["kind"];
@@ -37,13 +37,16 @@ export function withDeclaration(
  * Stores the record of a disease in place of the one it has, or says why the date
  * of a postponement is refused and changes nothing. `createdAt` follows the server
  * (`PutDeclaration`): the same kind keeps its day, another one takes today.
+ * Only the two history records are judged: the others do not say which doses
+ * were given (F03.6).
  */
 export const saveDeclaration = (
   profileId: string,
   disease: string,
   input: DeclarationInput,
-): Promise<{ declaration: GuestDeclaration } | { error: DueDateError }> =>
-  transaction("readwrite", async (store) => {
+  judge?: Judge,
+): Promise<({ declaration: GuestDeclaration } & Judged) | { error: DueDateError }> =>
+  transaction("readwrite", async (store, meta) => {
     const profile = found(await store.get(profileId));
     const today = todayInVietnam();
     let date: { until?: string } = {};
@@ -54,11 +57,12 @@ export const saveDeclaration = (
     }
     // Read in the transaction that writes, as another tab can have changed both.
     const old = profile.declarations.find((other) => other.disease === disease);
+    const history = input.kind === "unknown" || input.kind === "confirmedNotVaccinated";
     // Beside a dose these two have no effect of their own, and yet they stop the
     // disease from reading as "Chưa nhập" ("Not entered"), so no new one is stored.
     if (
       old?.kind !== input.kind &&
-      (input.kind === "unknown" || input.kind === "confirmedNotVaccinated") &&
+      history &&
       profile.doses.some((dose) => dose.diseases.includes(disease))
     ) {
       throw new GuestStoreError("diseaseHasDose", "the disease has a dose");
@@ -69,8 +73,9 @@ export const saveDeclaration = (
       createdAt: old?.kind === input.kind ? old.createdAt : today,
       ...date,
     };
-    await store.put(withDeclaration(profile, disease, declaration));
-    return { declaration };
+    const after = withDeclaration(profile, disease, declaration);
+    const judged = await putJudged(store, meta, profile, after, history ? judge : undefined);
+    return { declaration, ...judged };
   });
 
 /** Deletes the record of a disease. One that is already gone is no error. */

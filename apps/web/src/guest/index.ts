@@ -35,6 +35,8 @@ export {
   getProfile,
   type GuestDose,
   type GuestProfile,
+  type Judge,
+  type Judged,
   listProfiles,
   newID,
   type NewProfile,

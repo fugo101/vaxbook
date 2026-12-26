@@ -46,7 +46,7 @@ const noLonger = "Không còn trong danh mục";
 const disease = (page: Page, name: string) => page.getByRole("checkbox", { name, exact: true });
 const place = (page: Page) => page.getByRole("combobox", { name: "Nơi tiêm" });
 const doses = (page: Page) => page.getByRole("listitem");
-const editDose = (page: Page) => page.getByRole("link", { name: /^Sửa/ });
+const editDose = (page: Page) => doses(page).getByRole("link", { name: /^Sửa/ });
 
 /** An ID in the order of n. */
 const id = (n: number) => `019b0000-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -339,22 +339,28 @@ test.describe("on a device in another time zone", () => {
   });
 });
 
-/** Taps the button as soon as it is there, as the second tap of a double tap would. */
-const tapWhenItAppears = (page: Page) =>
-  page.evaluate((name) => {
-    new MutationObserver((_, observer) => {
-      const target = [...document.querySelectorAll("button")].find(
-        (element) => element.textContent === name,
-      );
-      if (!target) return;
-      observer.disconnect();
-      // Once React has the page ready.
-      setTimeout(() => {
-        target.click();
-        document.body.dataset.tapped = "";
-      }, 50);
-    }).observe(document.body, { childList: true, subtree: true });
-  }, finished);
+/** Taps the button as soon as it and `sign` are there, as the second tap of a double tap would. */
+const tapWhenItAppears = (page: Page, sign = finished) =>
+  page.evaluate(
+    ([name, text]) => {
+      new MutationObserver((_, observer) => {
+        const target = [...document.querySelectorAll("button")].find(
+          (element) => element.textContent === name,
+        );
+        if (!target || !document.body.textContent.includes(text)) return;
+        observer.disconnect();
+        // Once React has the page ready.
+        setTimeout(() => {
+          target.scrollIntoView();
+          const { x, y, width, height } = target.getBoundingClientRect();
+          const under = document.elementFromPoint(x + width / 2, y + height / 2);
+          if (under instanceof HTMLElement) under.click();
+          document.body.dataset.tapped = "";
+        }, 50);
+      }).observe(document.body, { childList: true, subtree: true });
+    },
+    [finished, sign] as const,
+  );
 
 test.describe("“Tôi đã nhập xong”", () => {
   for (const historyStatus of ["forgotChildhood", "notVaccinated", "finished"] as const) {
@@ -401,6 +407,24 @@ test.describe("“Tôi đã nhập xong”", () => {
       await expectArrival(page, history, "Đã lưu hồ sơ “Bé Na”.");
     });
   }
+
+  test("takes no tap when the names of the diseases have just moved it", async ({ page }) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await page.route(currentRuleSet, async (route) => {
+      await promise;
+      await route.continue();
+    });
+    await openWith(page, { historyStatus: "notFinished", doses: [dose(1)] });
+    await expect(page.getByText(loading)).toBeVisible();
+    await page.waitForTimeout(600);
+    await tapWhenItAppears(page, "Ho gà");
+    resolve();
+    await expect(page.locator("body[data-tapped]")).toBeVisible();
+    await page.waitForTimeout(600);
+    expect(await stored(page)).toMatchObject([{ historyStatus: "notFinished" }]);
+    await button(page, finished).click();
+    await expectArrival(page, history, "Đã lưu hồ sơ “Bé Na”.");
+  });
 
   test("that fails says so, and works on the next try", async ({ page, context }) => {
     await openWith(page, { historyStatus: "notFinished" });
@@ -583,6 +607,8 @@ test("a double tap on a link to a form changes nothing in that form", async ({ p
     await openHistory(page, "Bé Na");
     // With the names there already, the form has its boxes at once.
     await expect(doses(page).first()).toContainText("HPV");
+    // The history takes taps only once it has settled.
+    await page.waitForTimeout(600);
     const adding = row === "add";
     const link = adding
       ? page.getByRole("link", { name: "Thêm mũi tiêm" })

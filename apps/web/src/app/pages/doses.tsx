@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useId } from "react";
 import {
   type ActionFunctionArgs,
   Form,
@@ -10,7 +10,7 @@ import {
 } from "react-router";
 import { finishHistory, getProfile, type GuestDose } from "../../guest";
 import { primaryButton, secondaryButton, textLink } from "../button";
-import { isSecondTap } from "../double-tap";
+import { useTakesTaps } from "../double-tap";
 import { ErrorText } from "../error-text";
 import { Page } from "../page";
 import { announce } from "../status";
@@ -70,13 +70,14 @@ function Dose({ dose, names }: { dose: GuestDose; names?: string }) {
 
 /** The dose records of a profile (spec F04.1). */
 export function Component() {
-  const { id, nickname, historyStatus, doses } = useLoaderData<typeof loader>();
+  const profile = useLoaderData<typeof loader>();
+  const { id, nickname, historyStatus, doses } = profile;
   const failure = useActionData<{ failure?: string }>()?.failure;
-  const { diseases, notice } = useDiseases();
-  const openedAt = useRef(0);
-  useEffect(() => {
-    openedAt.current = performance.now();
-  }, []);
+  const { diseases, notice, layout } = useDiseases();
+  // Here comes the second tap of a double tap on "Lưu" in the form before, or on
+  // "Tôi đã nhập xong", which goes away. The names of the diseases move the page too.
+  const profileSeen = useTakesTaps(profile);
+  const layoutSeen = useTakesTaps(layout);
 
   function namesOf({ diseases: own, doseNumbers }: GuestDose) {
     if (!diseases) return undefined;
@@ -94,42 +95,41 @@ export function Component() {
   return (
     <Page key={`${id} ${unfinished}`} title="Lịch sử tiêm">
       <Nickname>{nickname}</Nickname>
-      {doses.length > 0 && <div className="mt-6">{notice}</div>}
-      {doses.length === 0 ? (
-        <p className="mt-6">Chưa có mũi tiêm nào.</p>
-      ) : (
-        <ul className="mt-6 divide-y divide-border border-y border-border">
-          {doses.toSorted(newestFirst).map((dose) => (
-            <Dose key={dose.id} dose={dose} names={namesOf(dose)} />
-          ))}
-        </ul>
-      )}
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <Link to="moi" className={primaryButton}>
-          Thêm mũi tiêm
-        </Link>
-        {unfinished && (
-          <Form
-            method="post"
-            // Here comes the second tap of a double tap on "Lưu" in the form before.
-            onSubmit={(event) => {
-              if (isSecondTap(openedAt.current)) event.preventDefault();
-            }}
-          >
-            <button type="submit" className={`${secondaryButton} w-full`}>
-              Tôi đã nhập xong
-            </button>
-            {failure && <ErrorText>{failure}</ErrorText>}
-          </Form>
+      <div className={profileSeen && layoutSeen ? "" : "pointer-events-none"}>
+        {doses.length > 0 && <div className="mt-6">{notice}</div>}
+        {doses.length === 0 ? (
+          <p className="mt-6">Chưa có mũi tiêm nào.</p>
+        ) : (
+          <ul className="mt-6 divide-y divide-border border-y border-border">
+            {doses.toSorted(newestFirst).map((dose) => (
+              <Dose key={dose.id} dose={dose} names={namesOf(dose)} />
+            ))}
+          </ul>
         )}
-      </div>
-      <div className="mt-6 flex flex-wrap gap-x-6">
-        <Link to={`/ho-so/${id}`} className={textLink}>
-          Gợi ý tiêm
-        </Link>
-        <Link to="/ho-so" className={textLink}>
-          Về danh sách hồ sơ
-        </Link>
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          <Link to="moi" className={primaryButton}>
+            Thêm mũi tiêm
+          </Link>
+          {unfinished && (
+            <Form method="post">
+              <button type="submit" className={`${secondaryButton} w-full`}>
+                Tôi đã nhập xong
+              </button>
+              {failure && <ErrorText>{failure}</ErrorText>}
+            </Form>
+          )}
+        </div>
+        <div className="mt-6 flex flex-wrap gap-x-6">
+          <Link to={`/ho-so/${id}`} className={textLink}>
+            Gợi ý tiêm
+          </Link>
+          <Link to={`/ho-so/${id}/sua`} className={textLink}>
+            Sửa hồ sơ
+          </Link>
+          <Link to="/ho-so" className={textLink}>
+            Về danh sách hồ sơ
+          </Link>
+        </div>
       </div>
     </Page>
   );

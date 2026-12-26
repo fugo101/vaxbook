@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type AdviceGroup, groupAdvice } from "../src/advice";
+import { type AdviceGroup, groupAdvice, nothingLeftToEnter } from "../src/advice";
 import type { Assessment, Reason, SeriesRef, Snapshot } from "../src/contracts/ruleset.gen";
 import type { GuestDose, GuestProfile } from "../src/guest";
 
@@ -449,6 +449,89 @@ describe("each reason code", () => {
         .map(([place]) => place),
     ]);
     expect(Object.fromEntries(told)).toEqual(places);
+  });
+
+  test("keeps the profile in Chưa nhập xong where spec F05.13 has it on ⚪ alone", () => {
+    const stays: { [C in Reason["code"]]: boolean } = {
+      BIRTH_DATE_IMPRECISE: true,
+      NO_BIRTH_DATE: true,
+      INVALID_DATE: true,
+      OUT_OF_RANGE: true,
+      UNEXPECTED_VALUE: true,
+      DATE_IN_FUTURE: true,
+      DATE_BEFORE_BIRTH: true,
+      UNKNOWN_PRODUCT: true,
+      OVERLAPPING_ESTIMATED_DATES: true,
+      NUMBERING_CONFLICT: true,
+      DOSE_INVALID: true,
+      DOSE_AFTER_MAX_AGE: true,
+      DOSE_POSSIBLY_INVALID: true,
+      DOSE_POSSIBLY_EXTRA: true,
+      // A dose without a remembered date counts as entered (spec F03.6).
+      PREVIOUS_DOSE_DATE_UNKNOWN: false,
+      CHECK_PRODUCT_NAME: true,
+      MIXED_PRODUCTS: true,
+      OUT_OF_AGE_UNCERTAIN: true,
+      NO_SERIES_IN_EFFECT: true,
+      CATCH_UP_ASK_DOCTOR: true,
+      RULE_CHANGE_PENDING: true,
+      NOT_ENTERED: true,
+      FORGOT_CHILDHOOD: true,
+      DECLARED_UNKNOWN: true,
+      SUSPENDED: true,
+      DUE_CAPPED_BY_MAX_AGE: false,
+      SERIES_MAY_NOT_COMPLETE: false,
+      BOOSTER_DUE: false,
+      ALTERNATIVE_PLANS: false,
+      SAFEST_SERIES: false,
+      AGE_AT_START_UNCERTAIN: false,
+      INTERVAL_UNVERIFIABLE: false,
+      PRODUCT_NOT_IN_CATALOG: false,
+      PRE_PREGNANCY: false,
+      POSTPARTUM_ASK_DOCTOR: false,
+      // On both, and yet likely to be corrected.
+      IMPLIED_EARLIER_DOSES: true,
+      SWITCHED_PRODUCT: false,
+      LIVE_VACCINE_BEFORE_PREGNANCY: false,
+      IN_PREGNANCY: false,
+      DECLARED_IMMUNE: false,
+      DECLARED_DOCTOR_ADVISED_AGAINST: false,
+      DECLARED_POSTPONED_UNTIL: false,
+      DECLARED_DECLINED: false,
+      COMPLETE: false,
+      ON_TRACK: false,
+      OUT_OF_AGE: false,
+      INFO_ONLY: false,
+      PREGNANCY_DEFERRED: false,
+      FIRST_DOSE_DATE_ASSUMED: false,
+    };
+    /** Whether it stays, with this reason beside a dose without a remembered date. */
+    const staysWith = (reason: Reason) =>
+      !nothingLeftToEnter(
+        {
+          snapshot,
+          suspensions: [],
+          evaluate: () => ({
+            ruleSetVersion: "v1",
+            today,
+            assessments: [
+              {
+                disease: "measles",
+                bucket: "unknown",
+                reasons: [cases.PREVIOUS_DOSE_DATE_UNKNOWN[1], reason],
+              },
+            ],
+          }),
+        },
+        { ...profile, historyStatus: "notFinished" },
+        today,
+      );
+    const found = Object.entries(cases).map(([code, [, reason]]) => [code, staysWith(reason)]);
+    expect(Object.fromEntries(found)).toEqual(stays);
+    // With the question of an adult, which has no line.
+    for (const code of ["NOT_ENTERED", "FORGOT_CHILDHOOD"] as const) {
+      expect(staysWith({ code, params: { variant: "everVaccinated" } })).toBe(true);
+    }
   });
 
   test("keeps what a user declared on a disease that is also suspended", () => {

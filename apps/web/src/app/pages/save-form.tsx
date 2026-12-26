@@ -24,8 +24,11 @@ export function SaveForm({
 }) {
   const answer = useActionData<{ failure?: string }>();
   const form = useRef<HTMLFormElement>(null);
+  const saving = useRef(false);
   useEffect(() => {
-    if (answer) focusFirstWrong(form.current);
+    if (!answer) return;
+    saving.current = false;
+    focusFirstWrong(form.current);
   }, [answer]);
   // The second tap of a double tap on the link before lands here, where it would
   // tick a disease or change a date.
@@ -38,6 +41,12 @@ export function SaveForm({
       ref={form}
       method="post"
       noValidate
+      // One save at a time (spec F04.4): a second one would replace what the first
+      // one tells. The button stays enabled, or it would lose the focus.
+      onSubmit={(event) => {
+        if (saving.current) event.preventDefault();
+        saving.current = true;
+      }}
       className={`mt-8 space-y-8 ${ready ? "" : "pointer-events-none"}`}
     >
       {children}

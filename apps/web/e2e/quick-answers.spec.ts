@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { GuestDeclaration, GuestDose } from "../src/guest";
 import { comeBack, expectItem, headings, item, link, openAdvice, serve } from "./advice-pages";
 import { open, test } from "./checks";
@@ -8,7 +8,10 @@ import {
   breakStore,
   button,
   editForm,
+  elsewhere,
   expectArrival,
+  holdStore,
+  middle,
   repairStore,
   rewrite,
   stored,
@@ -51,47 +54,6 @@ const datedDose: GuestDose = {
   date: { precision: "day", value: "2026-06-01" },
 };
 const undatedDose = { diseases: ["measles"], date: { precision: "unknown" } };
-
-/** Holds the profiles, as a slow device does, until the returned function runs. */
-async function holdStore(page: Page) {
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        const opening = indexedDB.open("vaxbook");
-        opening.addEventListener("error", () => reject(opening.error));
-        opening.addEventListener("success", () => {
-          const db = opening.result;
-          const holding = db.transaction("profiles", "readwrite").objectStore("profiles");
-          let held = true;
-          Reflect.set(globalThis, "releaseStore", () => (held = false));
-          // A transaction ends once it has no request left.
-          const ask = () => {
-            if (held) holding.count().addEventListener("success", ask);
-          };
-          ask();
-          db.close();
-          resolve();
-        });
-      }),
-  );
-  return () => page.evaluate(() => Reflect.get(globalThis, "releaseStore")());
-}
-
-/** Changes the profile from a page that is not the one under test, which has not read it yet. */
-async function elsewhere(page: Page, changes: Parameters<typeof rewrite>[1]) {
-  const other = await page.context().newPage();
-  await other.goto("/");
-  await rewrite(other, changes);
-  await other.close();
-}
-
-/** The place of a button or a link in the middle of the screen, for the mouse. */
-async function middle(target: Locator) {
-  await target.evaluate((element) => element.scrollIntoView({ block: "center" }));
-  const bounds = await target.boundingBox();
-  if (!bounds) throw new Error("nothing to press");
-  return [bounds.x + bounds.width / 2, bounds.y + bounds.height / 2] as const;
-}
 
 test.describe("a second press", () => {
   for (const slow of [false, true]) {

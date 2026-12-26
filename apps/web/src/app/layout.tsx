@@ -25,9 +25,13 @@ export function Layout() {
         {text && (
           <span
             key={turn}
-            className="mt-6 block rounded-xl bg-secondary px-4 py-3 font-bold wrap-anywhere"
+            className="mt-6 block space-y-2 rounded-xl bg-secondary px-4 py-3 wrap-anywhere"
           >
-            {text}
+            {text.split("\n").map((line) => (
+              <span key={line} className="block first:font-bold">
+                {line}
+              </span>
+            ))}
           </span>
         )}
       </output>

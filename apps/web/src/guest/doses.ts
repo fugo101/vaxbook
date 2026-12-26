@@ -5,7 +5,16 @@
  */
 import { transaction } from "./database";
 import { GuestStoreError } from "./errors";
-import { cleanText, found, getProfile, type GuestDose, type GuestProfile } from "./profiles";
+import {
+  cleanText,
+  found,
+  getProfile,
+  type GuestDose,
+  type GuestProfile,
+  type Judge,
+  type Judged,
+  putJudged,
+} from "./profiles";
 
 /** What the form of a dose gives. */
 export type DoseInput = Pick<
@@ -60,14 +69,15 @@ export function createDose(
   profileId: string,
   doseId: string,
   input: DoseInput,
-): Promise<GuestDose> {
+  judge?: Judge,
+): Promise<GuestDose & Judged> {
   const created: GuestDose = { id: doseId, ...fields(input) };
-  return transaction("readwrite", async (store) => {
+  return transaction("readwrite", async (store, meta) => {
     const profile = found(await store.get(profileId));
     const saved = profile.doses.find((dose) => dose.id === doseId);
     if (saved) return saved;
-    await store.put(withDoses(profile, [...profile.doses, created]));
-    return created;
+    const after = withDoses(profile, [...profile.doses, created]);
+    return { ...created, ...(await putJudged(store, meta, profile, after, judge)) };
   });
 }
 
@@ -79,8 +89,9 @@ export const updateDose = (
   profileId: string,
   doseId: string,
   input: DoseInput,
-): Promise<GuestDose> =>
-  transaction("readwrite", async (store) => {
+  judge?: Judge,
+): Promise<GuestDose & Judged> =>
+  transaction("readwrite", async (store, meta) => {
     const profile = found(await store.get(profileId));
     const kept = { ...foundDose(profile, doseId) };
     // Those left blank are gone, not as they were.
@@ -89,8 +100,8 @@ export const updateDose = (
     const updated: GuestDose = { ...kept, ...fields(input) };
     if (updated.freeProduct) delete updated.product;
     const others = profile.doses.filter((dose) => dose.id !== doseId);
-    await store.put(withDoses(profile, [...others, updated]));
-    return updated;
+    const after = withDoses(profile, [...others, updated]);
+    return { ...updated, ...(await putJudged(store, meta, profile, after, judge)) };
   });
 
 /** Deletes a dose. One that is already gone, with or without its profile, is no error. */

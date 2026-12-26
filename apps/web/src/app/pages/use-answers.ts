@@ -1,7 +1,6 @@
 import { type RefObject, useEffect } from "react";
-import { useFetcher, useOutletContext } from "react-router";
+import { useFetcher, useNavigation, useOutletContext } from "react-router";
 import type { StatusLine } from "../layout";
-import { takeAnnouncement } from "../status";
 import type { Answer, Outcome } from "./answer";
 
 /** The DOM ID of the name of a disease on its item, which takes the focus. */
@@ -29,10 +28,16 @@ export function useAnswers(fallback: RefObject<HTMLElement | null>) {
         : document.getElementById(nameId(disease));
       (news ?? fallback.current)?.focus({ preventScroll: true });
     }
-    // It is told here, not on the next page.
-    takeAnnouncement();
     tell(kind === "saved" ? text : "");
   }, [outcome, tell, fallback]);
+
+  // The router aborts a form that the user leaves, but no fetcher. Else the profile
+  // could change its status with nobody told (spec F03.6).
+  const leaving = useNavigation().state !== "idle";
+  const { reset } = fetcher;
+  useEffect(() => {
+    if (leaving && !idle) reset();
+  }, [leaving, idle, reset]);
 
   // Again once the status line has its text, which moves the page.
   useEffect(() => {

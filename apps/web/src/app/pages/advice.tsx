@@ -34,7 +34,7 @@ export async function loader({ params }: LoaderFunctionArgs) {
 export async function action({ request, params }: ActionFunctionArgs) {
   if (request.headers.get("Content-Type") === "application/json") {
     const answer: Answer = await request.json();
-    return storeAnswer(params.id ?? "", answer);
+    return storeAnswer(params.id ?? "", answer, request.signal);
   }
   if (!(await request.formData()).has("accepted")) {
     return data({ error: "Hãy đánh dấu ô này để xem gợi ý." }, { status: 400 });

@@ -11,18 +11,18 @@ const leftNotFinished =
  * for the text after it, with a line for each thing to tell (spec F03.6, F04.4).
  * `doseId` is the dose of the dose form, the only save that warns. Unless
  * `keptEngine` gives one loaded for today, or when a call of it fails, the save
- * tells nothing more. Nor once the user has left the form, which aborts `signal`,
+ * tells nothing more. Nor once the user has left the page, which aborts `signal`,
  * as nobody would read it on the page that the texts are for.
  */
 export function judgedSave(
   keptEngine: () => Engine | undefined,
-  { signal, doseId }: { signal?: AbortSignal; doseId?: string } = {},
+  { signal, doseId }: { signal: AbortSignal; doseId?: string },
 ) {
   let warnings: string[] = [];
   const judge: Judge = (before, after) => {
     const engine = keptEngine();
     // Rules or suspensions of today can be missing in one of another day.
-    if (signal?.aborted || engine?.day !== todayInVietnam()) return false;
+    if (signal.aborted || engine?.day !== todayInVietnam()) return false;
     try {
       if (doseId) warnings = newWarnings(engine, before, after, doseId, engine.day);
       return warnings.length === 0 && nothingLeftToEnter(engine, after, engine.day);

@@ -166,6 +166,25 @@ for (const [name, press] of Object.entries(presses)) {
   });
 }
 
+test("a form that Back and Forward broke off saves again", async ({ page }) => {
+  const stored3 = pertussis[2];
+  const address = await openSaving(page, { doses: pertussis });
+  await goTo(page, `${address}/mui-tiem`, history);
+  await goTo(page, `${address}/mui-tiem/${stored3?.id}`, editDoseForm);
+  await engineReady(page);
+  const release = await holdStore(page);
+  await save(page);
+  await page.evaluate(() => window.history.back());
+  await page.evaluate(() => window.history.forward());
+  await release();
+  await page.waitForTimeout(600);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(editDoseForm);
+  await box(page, "Số lô").fill("A1");
+  await save(page);
+  await expectSaved(page);
+  expect((await doses(page))?.[2]?.lot).toBe("A1");
+});
+
 test("a form that is left while it saves tells nothing on a later page, and ends no state", async ({
   page,
 }) => {

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
-import { Form, Link, useActionData } from "react-router";
+import { Form, Link, useActionData, useSubmit } from "react-router";
 import { primaryButton, secondaryButton } from "../button";
-import { useTakesTaps } from "../double-tap";
+import { doubleTap, useTakesTaps } from "../double-tap";
 import { ErrorText } from "../error-text";
 import { focusFirstWrong } from "../focus-first-wrong";
 
@@ -30,6 +30,20 @@ export function SaveForm({
     saving.current = false;
     focusFirstWrong(form.current);
   }, [answer]);
+  const submit = useSubmit();
+  // One save at a time (spec F04.4): a second one would replace what the first one
+  // tells. The button stays enabled, or it would lose the focus.
+  async function save(target: HTMLFormElement) {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      await submit(target);
+    } finally {
+      // The browser's Back can have broken the save off, which gives no answer. Not at
+      // once: after a save this form is still here for a moment.
+      setTimeout(() => (saving.current = false), doubleTap);
+    }
+  }
   // The second tap of a double tap on the link before lands here, where it would
   // tick a disease or change a date.
   // A refused save scrolls to the first wrong box, which brings others under it.
@@ -41,11 +55,9 @@ export function SaveForm({
       ref={form}
       method="post"
       noValidate
-      // One save at a time (spec F04.4): a second one would replace what the first
-      // one tells. The button stays enabled, or it would lose the focus.
       onSubmit={(event) => {
-        if (saving.current) event.preventDefault();
-        saving.current = true;
+        event.preventDefault();
+        void save(event.currentTarget);
       }}
       className={`mt-8 space-y-8 ${ready ? "" : "pointer-events-none"}`}
     >

@@ -71,7 +71,10 @@ afterEach(() => {
 const saved = "Đã lưu mũi tiêm.";
 
 test("without an engine, or with that of another day, nothing is judged", () => {
-  const { judge, tell } = judgedSave(() => undefined, { doseId: "a" });
+  const { judge, tell } = judgedSave(() => undefined, {
+    signal: new AbortController().signal,
+    doseId: "a",
+  });
   expect(judge(before, after)).toBe(false);
   expect(tell(saved, {})).toBe(saved);
   for (const day of ["2026-12-24", "2026-12-26"]) {
@@ -148,7 +151,7 @@ test("a warning holds the exit back also when nothing is left to enter", () => {
         ],
       }),
     }),
-    { doseId: "a" },
+    { signal: new AbortController().signal, doseId: "a" },
   );
   expect(judge(before, after)).toBe(false);
 });

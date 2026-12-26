@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import type { Snapshot } from "../src/contracts/ruleset.gen";
 import type { GuestProfile } from "../src/guest";
 import {
   christmas,
@@ -11,6 +12,8 @@ import {
   serve,
 } from "./advice-pages";
 import { expectAccessible, expectNoSidewaysScroll, open, test } from "./checks";
+import { serveRuleSet } from "./engine-module";
+import { readRuleSet } from "./goldens";
 import {
   advicePage,
   button,
@@ -394,13 +397,15 @@ test("not on opening a page, on a new day or after a new rule set", async ({ pag
     expect(await status(page)).toEqual(stays);
   };
   await visit();
+  // The same rules under another version, with which it could still end.
   await page.unrouteAll();
-  await serve(page, "illustrative-boosters");
+  const next: Snapshot = { ...JSON.parse(readRuleSet("illustrative-vn")), version: "next" };
+  await serveRuleSet(page, next.version, JSON.stringify(next), []);
   await page.clock.setFixedTime("2026-12-26T03:00:00Z");
   await goTo(page, address, advicePage);
   await comeBack(page);
   await expectAdvice(page, "26/12/2026");
-  await expect(item(page, "Cúm")).toBeVisible();
+  await expect(page.getByText("theo bộ quy tắc next.")).toBeVisible();
   await visit();
   await open(page, address, advicePage);
   await expectAdvice(page, "26/12/2026");
@@ -481,18 +486,39 @@ test("not when it would change a result in a pregnancy that is recorded later", 
   await expectLeft(page, answered("Zona"));
 });
 
-test("an answer whose page the user leaves meanwhile is told on the next one", async ({ page }) => {
-  const doses = [dose(1, ["pertussis", "hpv"])];
-  const address = await openSaving(page, { ...adult, doses });
-  await goTo(page, address, advicePage);
-  await expect(quick(page, forgot, "Sởi")).toBeVisible();
-  await page.waitForTimeout(600);
-  const release = await holdStore(page);
-  await quick(page, forgot, "Sởi").click();
-  await link(page, "Lịch sử tiêm").click();
-  await release();
-  await expectTold(page, history, [answered("Sởi"), leftState]);
-  expect(await status(page)).toEqual(left);
+test("an answer whose page the user leaves meanwhile is stored, tells nothing and ends no state", async ({
+  page,
+}) => {
+  const members = {
+    ...adult,
+    historyStatusAt: "2026-12-20",
+    doses: [dose(1, ["pertussis", "hpv"])],
+  };
+  const address = await openSaving(page, members);
+  for (const [leave, heading] of [
+    [() => link(page, "Lịch sử tiêm").click(), history],
+    [() => page.evaluate(() => window.history.back()), list],
+  ] as const) {
+    // oxlint-disable no-await-in-loop -- one after the other
+    await rewrite(page, { ...members, declarations: [] });
+    await goTo(page, "/ho-so", list);
+    await goTo(page, address, advicePage);
+    await expect(quick(page, forgot, "Sởi")).toBeVisible();
+    await page.waitForTimeout(600);
+    const release = await holdStore(page);
+    await quick(page, forgot, "Sởi").click();
+    await leave();
+    await release();
+    await expectArrival(page, heading);
+    await expect
+      .poll(async () => (await stored(page))[0]?.declarations)
+      .toMatchObject([{ disease: "measles", kind: "unknown" }]);
+    expect(await status(page)).toEqual(stays);
+    await goTo(page, address, advicePage);
+    await expect(item(page, "Sởi")).toContainText("Chưa rõ đã tiêm hay chưa");
+    await expect(page.getByRole("status")).toHaveText("");
+    // oxlint-enable no-await-in-loop
+  }
 });
 
 test.describe("axe finds nothing and nothing scrolls sideways", () => {

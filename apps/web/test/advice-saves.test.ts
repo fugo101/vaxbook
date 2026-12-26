@@ -114,6 +114,27 @@ describe("the new warnings of a save", () => {
     ]);
   });
 
+  test("a line that another disease had already", () => {
+    const stored = given("stored", "2025-06-10", "pertussis");
+    const engine = engineOf(({ doses }) =>
+      Object.fromEntries(
+        doses.map(({ id, diseases }) => [diseases[0], unclear(doseReason("DOSE_INVALID", id))]),
+      ),
+    );
+    const saved = given("saved", "2025-06-10", "measles");
+    expect(
+      newWarnings(
+        engine,
+        { ...profile, doses: [stored] },
+        { ...profile, doses: [stored, saved] },
+        "saved",
+        today,
+      ),
+    ).toEqual([
+      "Sởi — Mũi tiêm ngày 10/06/2025: có thể sớm hơn khuyến cáo — hỏi bác sĩ có cần tiêm lại không",
+    ]);
+  });
+
   test("a line about another dose than the saved one", () => {
     const later = given("later", "2025-08-10", "pertussis");
     const saved = given("saved", "2025-08-01", "pertussis");
@@ -235,7 +256,13 @@ const leftWhen = (now: Result, afterwards: Result) =>
 
 describe("nothing is left to enter", () => {
   test("with a birth date, in Chưa nhập xong", () => {
-    expect(nothingLeftToEnter(allComplete(), stored, today)).toBe(true);
+    for (const birth of [
+      stored.birth,
+      { precision: "month", value: "2025-06" },
+      { precision: "year", value: "2025" },
+    ] as const) {
+      expect(nothingLeftToEnter(allComplete(), { ...stored, birth }, today)).toBe(true);
+    }
     const noBirth: GuestProfile = { ...stored, birth: { precision: "none" } };
     expect(nothingLeftToEnter(allComplete(), noBirth, today)).toBe(false);
     for (const historyStatus of ["finished", "forgotChildhood"] as const) {

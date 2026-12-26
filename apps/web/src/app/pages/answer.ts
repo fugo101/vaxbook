@@ -1,6 +1,5 @@
 import { data } from "react-router";
 import { GuestStoreError, type HistoryAnswer, type Question, saveAnswer } from "../../guest";
-import { announce } from "../status";
 import { buttonFailure, failed } from "../store-failure";
 import { judgedSave } from "./judged-save";
 import { keptEngine } from "./load-engine";
@@ -37,16 +36,13 @@ const savedTexts: Record<HistoryAnswer, (name: string) => string> = {
 export async function storeAnswer(
   profileId: string,
   { disease, name, answer, ...question }: Answer,
+  signal: AbortSignal,
 ) {
   const outcome = (kind: Outcome["kind"], text: string): Outcome => ({ disease, kind, text });
   try {
-    const { judge, tell } = judgedSave(keptEngine);
+    const { judge, tell } = judgedSave(keptEngine, { signal });
     const saved = await saveAnswer(profileId, disease, answer, question, judge);
-    const text = tell(savedTexts[answer](name), saved);
-    // For the next page, when the user leaves this one meanwhile: that does not abort
-    // the save, and the profile can have changed its status.
-    announce(text);
-    return { ...outcome("saved", text), ...saved };
+    return { ...outcome("saved", tell(savedTexts[answer](name), saved)), ...saved };
   } catch (error) {
     if (error instanceof GuestStoreError && error.kind === "questionGone") {
       return outcome(

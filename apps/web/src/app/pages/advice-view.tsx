@@ -1,7 +1,9 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
+import { recordsNotInCatalog } from "../../advice";
 import { dateText } from "../../advice/item";
 import type { GuestProfile } from "../../guest";
-import { primaryButton, secondaryButton } from "../button";
+import { primaryButton, secondaryButton, textLink } from "../button";
 import { ErrorText } from "../error-text";
 import { newVersion } from "../store-failure";
 import { AdviceGroups } from "./advice-groups";
@@ -35,6 +37,7 @@ export function Advice({ profile }: { profile: GuestProfile }) {
   const view = viewOf(state, profile);
   const failure = view.status === "failed" ? view.failure : undefined;
   const advice = view.status === "advice" ? view : undefined;
+  const lostRecords = advice ? recordsNotInCatalog(profile, advice.engine.snapshot) : [];
   return (
     <>
       {advice?.engine.snapshot.illustrative && (
@@ -86,6 +89,20 @@ export function Advice({ profile }: { profile: GuestProfile }) {
         <p className="mt-4">
           Có mũi tiêm cho bệnh không còn trong danh mục, nên không có gợi ý cho bệnh đó.
         </p>
+      )}
+      {lostRecords.length > 0 && (
+        <div className="mt-4">
+          <p>Có ghi nhận cho bệnh không còn trong danh mục, nên không được dùng cho gợi ý nào.</p>
+          {lostRecords.map(({ disease, text }) => (
+            <Link
+              key={disease}
+              to={`benh/${disease}`}
+              className={`${textLink} mt-2 flex text-left`}
+            >
+              {text}
+            </Link>
+          ))}
+        </div>
       )}
       {advice && <AdviceGroups groups={advice.groups} />}
     </>

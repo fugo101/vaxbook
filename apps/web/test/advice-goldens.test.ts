@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { asStored, readGoldens, readRuleSet } from "../e2e/goldens";
 import { type AdviceItem, groupAdvice } from "../src/advice";
 import type { Assessment, Output, Snapshot } from "../src/contracts/ruleset.gen";
+import type { DeclarationKind } from "../src/guest";
 
 // What the engine gives, in the words of the user (spec F05.13).
 
@@ -127,6 +128,34 @@ describe.each(goldens)("$file", ({ output, profile, advise }) => {
     const lines = everything.flatMap(({ items }) => items.flatMap((item) => item.lines));
     expect(lines.filter((line) => /undefined|null|NaN|\[object|^\s|\s$/.test(line))).toEqual([]);
   });
+});
+
+test("no stored record stops the advice, whatever the engine gave", () => {
+  const kinds: DeclarationKind[] = [
+    "confirmedNotVaccinated",
+    "unknown",
+    "immune",
+    "doctorAdvisedAgainst",
+    "postponedUntil",
+    "declined",
+  ];
+  for (const { file, output, profile, snapshot } of goldens) {
+    for (const kind of kinds) {
+      const declarations = [...snapshot.diseases, { id: "gone" }].map(({ id }) => ({
+        disease: id,
+        kind,
+        createdAt: output.today,
+        ...(kind === "postponedUntil" ? { until: output.today } : {}),
+      }));
+      const groups = groupAdvice(output, { ...profile, declarations }, snapshot);
+      const items = groups.flatMap((group) => [...group.items, ...(group.askDoctor?.items ?? [])]);
+      expect({ file, kind, links: items.map(({ recordLink }) => recordLink) }).toEqual({
+        file,
+        kind,
+        links: snapshot.diseases.map(() => "change"),
+      });
+    }
+  }
 });
 
 /** An item of a golden, by the ID of its disease. */

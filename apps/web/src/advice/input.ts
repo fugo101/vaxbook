@@ -27,7 +27,7 @@ function toRecord(dose: GuestDose, known: ReadonlySet<string>): DoseRecord[] {
  *
  * `leftOut` says that a dose names a disease that the rule set does not have. The
  * input leaves that disease out: with it, the engine would refuse the whole
- * profile (SAD §5.1).
+ * profile (SAD §5.1). It takes a record about such a disease, and ignores it.
  */
 export function toInput(
   profile: GuestProfile,

@@ -13,6 +13,7 @@ export const saveFailure: Record<GuestStoreErrorKind, string> = {
   blocked: `Chưa lưu được. ${oldTab}`,
   notFound: "Chưa lưu được vì hồ sơ này đã bị xoá.",
   doseNotFound: "Chưa lưu được vì mũi tiêm này đã bị xoá.",
+  diseaseHasDose: "Chưa lưu được vì bệnh này đã có mũi tiêm trong “Lịch sử tiêm”.",
   selfExists: "Thiết bị này đã có hồ sơ của bạn.",
 };
 /** For a button that saves, on a page with nothing typed. */

@@ -26,6 +26,16 @@ export const datedPlaces: readonly Item["place"][] = [
   "notYetScheduled",
 ];
 
+/**
+ * Whether the item shows its suspension only: every other result rests on what is
+ * suspended (spec F05.11).
+ */
+export const isSuspended = ({ place, codes }: Item) =>
+  place === "unknown" && codes.has("SUSPENDED");
+
+/** The heading of a block, and the line of an item that another block holds. */
+export const inPregnancy = "Trong thai kỳ — hỏi bác sĩ về thời điểm";
+
 /** The stored doses of the disease. */
 export const dosesOf = ({ assessment: { disease }, profile }: Item) =>
   profile.doses.filter(({ diseases }) => diseases.includes(disease));

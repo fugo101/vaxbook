@@ -50,7 +50,7 @@ _Avoid_: Dose index, Shot number
 A dose with no dose record that the engine counts because the user entered a higher dose number on a later record: it is counted and undated, like a level-4 dose.
 _Avoid_: Missing dose, Assumed dose, Virtual dose
 
-**Disease declaration** — *Khai báo theo bệnh*:
+**Disease declaration** — *Ghi nhận về một bệnh*:
 What the user states about one disease for a profile that is not a dose record: unknown, confirmed not vaccinated, already immune, doctor advised against vaccination, postponed until a date, chose not to vaccinate for now. The first two are *history* declarations, and a dose record for the disease takes precedence over them. The other four are *acknowledged* declarations: while active they move the disease into the acknowledged block, even when dose records exist. In the engine input the kinds are `unknown` and `confirmedNotVaccinated` (history) and `immune`, `doctorAdvisedAgainst`, `postponedUntil` and `declined` (acknowledged); there is at most one declaration per disease.
 _Avoid_: ProfileDiseaseStatus, Disease status, Acknowledgement
 

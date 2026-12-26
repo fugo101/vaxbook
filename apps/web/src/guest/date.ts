@@ -15,7 +15,7 @@ export interface DateParts {
 export type DateError = "INCOMPLETE" | "INVALID_DATE" | "OUT_OF_RANGE" | "DATE_IN_FUTURE";
 /** A dose date can also be refused for the birth date. */
 export type DoseDateError = DateError | "DATE_BEFORE_BIRTH";
-/** A due date is in the future, and `OUT_OF_RANGE` covers its window too. */
+/** A date that has to be after today, and `OUT_OF_RANGE` covers its limits too. */
 export type DueDateError = Exclude<DateError, "DATE_IN_FUTURE">;
 
 // The boxes each precision reads, in the order of the stored value.
@@ -129,6 +129,19 @@ export function checkDueDate(
   const { value } = read;
   if (value <= today || value > addMonths(today, 10)) return { error: "OUT_OF_RANGE" };
   return { dueDate: value };
+}
+
+/**
+ * The date of a postponement, or why it is refused (spec F04.6): it is after
+ * today, as `PutDeclaration` of the server has it, and at most in 2199.
+ */
+export function checkPostponedUntil(
+  typed: DateParts,
+  today = todayInVietnam(),
+): { until: string } | { error: DueDateError } {
+  const read = readDate("day", typed);
+  if ("error" in read) return read;
+  return read.value > today ? { until: read.value } : { error: "OUT_OF_RANGE" };
 }
 
 /**

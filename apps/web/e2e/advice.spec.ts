@@ -34,6 +34,7 @@ import {
   list,
   pregnancyForm,
   radio,
+  recordForm,
   repairStore,
   rewrite,
   save,
@@ -266,7 +267,9 @@ test("every disease of the served rule set shows once, each with the standard li
     "HPV",
   ]);
   await expect(page.getByRole("listitem").getByText(standardLine, { exact: true })).toHaveCount(3);
-  await expect(item(page, "Sởi")).toHaveText(`SởiMũi 1Ngày đến hạn: 01/05/2027${standardLine}`);
+  await expect(item(page, "Sởi")).toHaveText(
+    `SởiMũi 1Ngày đến hạn: 01/05/2027${standardLine}Ghi nhận`,
+  );
 });
 
 test("all groups: headings, controls and the standard line on every item", async ({ page }) => {
@@ -585,6 +588,7 @@ test("no other page requests the engine, also after the tick", async ({ page }) 
     ["/ho-so/moi?cho=nguoi-than", "Thêm người thân"],
     [`${address}/sua`, "Sửa hồ sơ"],
     [`${address}/mang-thai`, pregnancyForm],
+    [`${address}/benh/measles`, recordForm],
     [`${address}/mui-tiem`, history],
     [`${address}/mui-tiem/moi`, "Thêm mũi tiêm"],
     [`${address}/mui-tiem/d1`, "Sửa mũi tiêm"],
@@ -594,7 +598,7 @@ test("no other page requests the engine, also after the tick", async ({ page }) 
     await page.waitForLoadState("networkidle");
     // oxlint-enable no-await-in-loop
   }
-  // The history and the dose forms ask for the names of the diseases.
+  // The history, the dose forms and the page for one disease ask for the diseases.
   expect(requested.filter((path) => /engine/.test(path))).toEqual([]);
 });
 

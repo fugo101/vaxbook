@@ -5,3 +5,12 @@
  */
 export { type AdviceGroup, type AdviceItem, groupAdvice } from "./groups";
 export { toInput } from "./input";
+export {
+  acknowledgedKinds,
+  type MissingChoice,
+  type RecordChoices,
+  recordChoices,
+  recordNames,
+  recordsNotInCatalog,
+  recordText,
+} from "./records";

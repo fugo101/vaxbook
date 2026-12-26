@@ -14,6 +14,13 @@ export {
   type DoseDateError,
   type DueDateError,
 } from "./date";
+export {
+  type DeclarationInput,
+  type DeclarationKind,
+  deleteDeclaration,
+  type GuestDeclaration,
+  saveDeclaration,
+} from "./declarations";
 export { acceptDisclaimer, disclaimer, hasAcceptedDisclaimer } from "./disclaimer";
 export { createDose, deleteDose, type DoseInput, getDose, updateDose } from "./doses";
 export { GuestStoreError, type GuestStoreErrorKind } from "./errors";

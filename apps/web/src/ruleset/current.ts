@@ -1,5 +1,5 @@
 import type { components } from "../contracts/openapi.gen";
-import type { Disease, Snapshot } from "../contracts/ruleset.gen";
+import type { Snapshot } from "../contracts/ruleset.gen";
 import { download } from "./download";
 
 // The rule set is small, so a dead connection shows within this time. The
@@ -30,21 +30,20 @@ export async function getRuleSet() {
   return { snapshot, version, suspensions };
 }
 
-async function readDiseases(): Promise<readonly Disease[]> {
+async function readSnapshot(): Promise<Snapshot> {
   const { snapshot } = await getRuleSet();
-  const parsed: Snapshot = JSON.parse(snapshot);
-  return parsed.diseases;
+  return JSON.parse(snapshot);
 }
 
-let kept: Promise<readonly Disease[]> | undefined;
+let kept: Promise<Snapshot> | undefined;
 
 /**
- * The diseases of the current rule set, in its order, which is the order to show
- * them in (ruleset.Disease). Calls share one download, and the names are kept for
- * the life of the page; after a failure the next call starts over.
+ * The current rule set, parsed, for the pages. Its diseases are in the order to
+ * show them in (ruleset.Disease). Calls share one download, and the snapshot is
+ * kept for the life of the page; after a failure the next call starts over.
  */
-export function loadDiseases() {
-  kept ??= readDiseases().catch((cause: unknown) => {
+export function loadSnapshot() {
+  kept ??= readSnapshot().catch((cause: unknown) => {
     kept = undefined;
     throw cause;
   });

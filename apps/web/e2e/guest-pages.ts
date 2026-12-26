@@ -12,6 +12,7 @@ export const history = "Lịch sử tiêm";
 export const newDoseForm = "Thêm mũi tiêm";
 export const editDoseForm = "Sửa mũi tiêm";
 export const pregnancyForm = "Mang thai";
+export const recordForm = "Ghi nhận về một bệnh";
 export const advicePage = "Gợi ý tiêm";
 export const disclaimerPage = "Trước khi xem gợi ý";
 export const unreadable = "Không đọc được dữ liệu trên thiết bị này";
@@ -78,6 +79,17 @@ export async function addDose(page: Page, nickname: string) {
   await save(page);
   await expectArrival(page, history, "Đã lưu mũi tiêm.");
 }
+
+/** The records of a disease as the form names them (spec F04.6). */
+export const kinds = {
+  confirmedNotVaccinated: "Chưa tiêm mũi nào",
+  unknown: "Không nhớ đã tiêm hay chưa",
+  immune: "Đã có miễn dịch (xét nghiệm / đã mắc)",
+  doctorAdvisedAgainst: "Bác sĩ khuyên không tiêm",
+  postponedUntil: "Hoãn đến một ngày",
+  declined: "Tôi chọn không tiêm lúc này",
+} as const;
+export const deleteRecord = "Xoá ghi nhận này";
 
 /** Answers an open dialog, which takes no answer in its first half second. */
 export async function confirm(dialog: Locator, name: string) {

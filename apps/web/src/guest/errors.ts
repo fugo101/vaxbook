@@ -9,6 +9,8 @@
  * - `notFound`: there is no such profile, or another tab has deleted it.
  * - `doseNotFound`: the profile has no such dose, or another tab has deleted it.
  * - `selfExists`: the device already has a "Me" profile (F03.2).
+ * - `diseaseHasDose`: the disease has a dose, so a new record that none was
+ *   given, or that it is not remembered, is not stored (F04.6).
  */
 export type GuestStoreErrorKind =
   | "storage"
@@ -16,7 +18,8 @@ export type GuestStoreErrorKind =
   | "blocked"
   | "notFound"
   | "doseNotFound"
-  | "selfExists";
+  | "selfExists"
+  | "diseaseHasDose";
 
 /** The only error of the store. */
 export class GuestStoreError extends Error {

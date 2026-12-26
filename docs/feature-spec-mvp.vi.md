@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Phiên bản** | 1.14 |
-| **Ngày** | 2026-12-25 |
-| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134). v1.10: hồ sơ khách trên thiết bị (Phụ lục K, #144). v1.11: lịch sử tiêm của khách trên thiết bị (Phụ lục L, #145). v1.12: khách ghi việc đang mang thai hoặc dự định mang thai (Phụ lục M, #148). v1.13: các câu chữ của một gợi ý (F05.13, Phụ lục N, #149). v1.14: miễn trừ trách nhiệm và trang gợi ý cho khách (F05.14, Phụ lục O, #150) |
+| **Phiên bản** | 1.15 |
+| **Ngày** | 2026-12-26 |
+| **Trạng thái** | Đã chốt bước tính năng (2 vòng rà soát, Phụ lục A). v1.1: chỉnh theo SAD (xem Phụ lục B). v1.2: chốt ngữ nghĩa bộ máy gợi ý (Phụ lục C). v1.3: các điểm làm rõ bộ máy gợi ý và các issue sau S8 #53, #56, #62, #63, #64 (Phụ lục D). v1.4: các bản sửa bộ máy gợi ý #46 và #61 (Phụ lục E). v1.5: các bản sửa bộ máy gợi ý và xác nhận hồ sơ người lớn (Phụ lục F), cách tính tuổi người lớn ở F03.5 và chốt số quyết định (#115). v1.6 bổ sung khai báo theo bệnh và tình trạng mang thai vào API tài khoản (Phụ lục G, #120). v1.7: khoảng nhìn lại vaccine sống không còn bị rút ngắn khi bật cờ mang thai muộn (Phụ lục H, #117). v1.8: nội dung của tệp "Tải dữ liệu của tôi" (Phụ lục I, #131). v1.9: trang chủ, giao diện sáng và trình duyệt tối thiểu (Phụ lục J, #134). v1.10: hồ sơ khách trên thiết bị (Phụ lục K, #144). v1.11: lịch sử tiêm của khách trên thiết bị (Phụ lục L, #145). v1.12: khách ghi việc đang mang thai hoặc dự định mang thai (Phụ lục M, #148). v1.13: các câu chữ của một gợi ý (F05.13, Phụ lục N, #149). v1.14: miễn trừ trách nhiệm và trang gợi ý cho khách (F05.14, Phụ lục O, #150). v1.15: khách ghi nhận về một bệnh điều không phải là mũi tiêm (F04.6, Phụ lục P, #155) |
 | **Tài liệu liên quan** | [`docs/research/2026-11-10-feature-research.md`](research/2026-11-10-feature-research.md), [`docs/sad.md`](sad.md), [`GLOSSARY.md`](../GLOSSARY.md) |
 
 > Tài liệu này chỉ mô tả **tính năng** (làm gì, quy tắc nghiệp vụ, phạm vi). Kiến trúc, công nghệ, hạ tầng thuộc SAD.
@@ -120,7 +120,7 @@ Các mục có trong §6 được thiết kế sẵn để bổ sung dễ; các 
   - Lưu không được thì nội dung đã nhập vẫn còn: "Chưa lưu được. Nội dung bạn nhập vẫn còn trên trang này. Hãy thử lại." Xoá không được thì hộp xác nhận báo "Chưa xoá được. Hãy thử lại."
   - Đọc không được thì hiện trang "Không đọc được dữ liệu trên thiết bị này" với nút "Thử lại". Trang chủ vẫn mở được.
   - Khi một thẻ đang chạy bản VaxBook cũ không nhả dữ liệu, bản mới hơn không cập nhật được cách lưu. Mọi trang đọc dữ liệu khi đó ghi "VaxBook đang mở ở một thẻ khác với bản cũ. Hãy đóng các thẻ VaxBook khác rồi thử lại.", kèm "Thử lại", thay vì để trang trống. Biểu mẫu không lưu được vì lý do này đặt "Chưa lưu được." trước câu đó và giữ nội dung đã nhập, còn hộp thoại xoá đặt "Chưa xoá được." trước câu đó. Trang chủ vẫn mở được.
-  - Khi một bản VaxBook mới hơn đã mở dữ liệu ở thẻ (tab) khác: "VaxBook đã có bản mới. Hãy tải lại trang để tiếp tục." Biểu mẫu ghi thêm "Chưa lưu được." ở trước, hoặc "Chưa xoá được." trong hộp xoá; biểu mẫu hồ sơ, mũi tiêm và mang thai còn ghi "Nội dung bạn nhập trên trang này sẽ mất khi tải lại." Trang không đọc được dữ liệu có nút "Tải lại trang". App không bao giờ tự tải lại, nên nội dung đã nhập vẫn còn trên trang cho đến khi người dùng tải lại.
+  - Khi một bản VaxBook mới hơn đã mở dữ liệu ở thẻ (tab) khác: "VaxBook đã có bản mới. Hãy tải lại trang để tiếp tục." Biểu mẫu ghi thêm "Chưa lưu được." ở trước, hoặc "Chưa xoá được." trong hộp xoá; biểu mẫu hồ sơ, mũi tiêm, mang thai và ghi nhận về một bệnh còn ghi "Nội dung bạn nhập trên trang này sẽ mất khi tải lại." Trang không đọc được dữ liệu có nút "Tải lại trang". App không bao giờ tự tải lại, nên nội dung đã nhập vẫn còn trên trang cho đến khi người dùng tải lại.
 - Không trang nào tự thay đổi vì một thẻ khác: trang mở tiếp theo sẽ thấy thay đổi đó. Ngoại lệ duy nhất là trang gợi ý (F05.14): trang đọc lại thiết bị khi được hiện lại; ở đó không có gì để nhập nên không mất gì (F05.9).
 
 **F01.3 Chuyển dữ liệu khách sang tài khoản**
@@ -174,7 +174,7 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
    - Bảng theo độ tuổi bản công khai (F06) và danh mục (F07) **không cần tick**; bản cá nhân hoá F06 và các gợi ý chỉ hiển thị sau khi đã tick.
    - Văn bản miễn trừ có **số phiên bản**; khi phiên bản đổi, user (kể cả khách) phải tick lại trước khi xem gợi ý.
    - Chỉ cần tick trước khi xem gợi ý cá nhân, không cần trước khi tạo hồ sơ: có thể nhập hồ sơ (F03) và lịch sử tiêm (F04) trước khi tick.
-   - Trang gợi ý (F05.14) hiện miễn trừ thay cho gợi ý cho đến khi phiên bản hiện hành được chấp nhận. Miễn trừ không có địa chỉ riêng, và hồ sơ cùng mũi tiêm vẫn mở được khi chưa tick.
+   - Trang gợi ý (F05.14) hiện miễn trừ thay cho gợi ý cho đến khi phiên bản hiện hành được chấp nhận. Miễn trừ không có địa chỉ riêng, và hồ sơ, mũi tiêm cùng trang của một bệnh (F04.6) vẫn mở được khi chưa tick.
    - Tiêu đề là "Trước khi xem gợi ý". Có ô chưa tick sẵn, ghi câu ở trên, và nút "Xem gợi ý".
    - Bấm tiếp khi chưa tick thì hiện "Hãy đánh dấu ô này để xem gợi ý." ở ô đó. Không lưu được việc tick thì báo như với một nút lưu (F01.2), "Chưa lưu được. Hãy thử lại.", và không hiện gợi ý.
    - Với khách, một lần tick áp dụng cho cả thiết bị, không riêng hồ sơ nào: thiết bị giữ phiên bản đã chấp nhận cho đến khi "Xoá toàn bộ" (F01.2) xoá nó.
@@ -240,6 +240,7 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
   2. **"Không nhớ lịch sử thời nhỏ"** → F04.5.
   3. **"Chưa tiêm mũi nào"** → bộ máy coi là chưa tiêm, tính bình thường.
 - **Hồ sơ người lớn đã qua tuổi phác đồ thơ ấu, ở lựa chọn 1 hoặc 2** (người lớn: hôm nay từ 18 tuổi trở lên tính từ ngày sinh muộn nhất có thể) (lựa chọn 3 tính bình thường, có thể có 🔴): với mốc đã qua của các bệnh còn trong độ tuổi tiêm và chưa có bản ghi, hiện ⚪ "Bạn đã từng tiêm chưa?" (ở lựa chọn 1 thay cho nhãn "Chưa nhập"; ở lựa chọn 2 nằm trong nhóm "Nên hỏi bác sĩ hoặc xét nghiệm" của F04.5) kèm nút nhanh **Đã tiêm / Chưa tiêm / Không nhớ**. Chỉ thành 🔴 khi user chọn "Chưa tiêm". "Đã tiêm" tạo mũi mức 4; "Không nhớ" tạo khai báo theo bệnh "chưa rõ" (mức 5); "Chưa tiêm" tạo khai báo theo bệnh **"đã xác nhận chưa tiêm"** → bộ máy tính bình thường (có thể 🔴). Huỷ được như ghi nhận F04.6. Hai khai báo này là **khai báo về lịch sử** (F04.6): khi bệnh đó có mũi tiêm thì dữ liệu mũi tiêm được ưu tiên; ngược lại, chúng được ưu tiên hơn tình trạng lịch sử. Các bệnh chắc chắn đã quá tuổi (ví dụ Rota, Hib ở người lớn) không có nút nhanh và vào khối "Không còn trong độ tuổi tiêm" (F05.11). Khi chưa có nút nhanh, mục ⚪ của người lớn ở lựa chọn 1 ghi "Chưa nhập — kiểm tra sổ tiêm", không kèm câu hỏi (F05.13).
+- Cũng ghi được "Chưa tiêm mũi nào" cho một bệnh, trên trang của một bệnh (F04.6), với mọi hồ sơ. Uốn ván của người lớn đang 🟠 vì giả định đã tiêm đủ mũi cơ bản (F05.12) không bao giờ có nút nhanh, nên thiếu cách này thì không ai sửa được giả định đó.
 - Đổi được lựa chọn này trong cài đặt hồ sơ. Biểu mẫu sửa hồ sơ có ba lựa chọn trên, và chỉ có thêm "Tôi đã nhập xong" khi đó là tình trạng đang lưu.
 - Với khách, "Tôi đã nhập xong" là một nút trên trang "Lịch sử tiêm" của hồ sơ (F04.1), chỉ hiện khi hồ sơ đang "Chưa nhập xong". Nút này lưu trạng thái mới cùng ngày hôm nay theo giờ Việt Nam, và app báo "Đã lưu hồ sơ “Bé Na”." Nút không ghi đè tình trạng mà một thẻ khác vừa đổi. Lưu không được thì trang báo "Chưa lưu được. Hãy thử lại."; khi đã có bản mới thì báo như biểu mẫu (F01.2) nhưng không có câu về nội dung đã nhập, vì trang này không có gì để nhập. Biểu mẫu sửa hồ sơ đặt lại tình trạng được, nên lỡ bấm vẫn hoàn lại được.
 - Khi chưa có việc tự động thoát, chỉ có nút này đưa hồ sơ ra khỏi "Chưa nhập xong". Trang gợi ý (F05.14) cho biết hồ sơ đang ở trạng thái này: "Hồ sơ này ở trạng thái “Chưa nhập xong”, nên mũi còn thiếu chỉ hiện là “Chưa nhập”, kể cả khi đã quá hạn. Khi đã nhập đủ các mũi, hãy chọn “Tôi đã nhập xong” trong “Lịch sử tiêm”."
@@ -274,9 +275,9 @@ Khi khách đăng ký / đăng nhập mà trình duyệt còn dữ liệu khách
 | 2 | Chỉ nhớ tháng/năm | Coi là **cuối tháng** (không quá hôm nay) khi tính mũi kế tiếp |
 | 3 | Chỉ nhớ năm | Coi là **cuối năm** (không quá hôm nay) khi tính mũi kế tiếp |
 | 4 | Không nhớ thời gian, chắc chắn đã tiêm | Tính là đã có mũi. Nếu đây có thể là mũi gần nhất thì không tính được hạn mũi sau → ⚪ "{mũi}: cần kiểm tra sổ tiêm / hỏi bác sĩ" ({mũi} gọi tên mũi đó, F05.13), trừ khi bệnh chắc chắn đã quá tuổi (F05.11). Với mũi nhắc lại định kỳ sau một mũi cuối ở mức 4, áp dụng hành vi của quy tắc khi mũi cuối không rõ (F05.12). Mũi có ngày tiêm sau nó được tin là hợp lệ (F05.10) |
-| 5 | Không nhớ đã tiêm hay chưa | Không tạo bản ghi mũi tiêm; tạo **khai báo theo bệnh = "chưa rõ"** cho hồ sơ (một khai báo về lịch sử, F04.6; DiseaseDeclaration, §5) → gợi ý kèm ghi chú "Chưa rõ đã tiêm hay chưa — bác sĩ có thể chỉ định xét nghiệm kháng thể hoặc tiêm bù". Khai báo chỉ áp dụng cho các mốc có ngày đến hạn **trước ngày tạo khai báo**; các mốc sau được tính bình thường |
+| 5 | Không nhớ đã tiêm hay chưa | Không tạo bản ghi mũi tiêm; tạo **khai báo theo bệnh = "chưa rõ"** cho hồ sơ (một khai báo về lịch sử, F04.6; DiseaseDeclaration, §5) → gợi ý kèm ghi chú "Chưa rõ đã tiêm hay chưa — bác sĩ có thể chỉ định xét nghiệm kháng thể hoặc tiêm bù". Khai báo chỉ áp dụng cho các mốc có ngày đến hạn **trước ngày tạo khai báo**. Các mốc sau chỉ được tính bình thường khi mũi 1 đến hạn đúng ngày đó hoặc sau đó: bệnh chưa có mũi nào mà mũi 1 đã đến hạn trước ngày đó thì vẫn ⚪ cả khi một mũi sau của phác đồ đến hạn, trừ mũi nhắc lại của người lớn (F05.12). Khi đang mang thai, ghi chú là câu khác (F05.13) |
 
-Ngày của một mũi tiêm được chọn và gõ như ngày sinh (F03.1): "Đủ ngày, tháng, năm" (mức 1, được chọn sẵn), "Chỉ tháng và năm" (mức 2), "Chỉ năm" (mức 3) hoặc "Không nhớ ngày, nhưng chắc chắn đã tiêm" (mức 4). Mức 5 không phải ngày của một mũi tiêm mà là một khai báo theo bệnh, nên biểu mẫu mũi tiêm không có; mức này có khi làm khai báo (F04.6).
+Ngày của một mũi tiêm được chọn và gõ như ngày sinh (F03.1): "Đủ ngày, tháng, năm" (mức 1, được chọn sẵn), "Chỉ tháng và năm" (mức 2), "Chỉ năm" (mức 3) hoặc "Không nhớ ngày, nhưng chắc chắn đã tiêm" (mức 4). Mức 5 không phải ngày của một mũi tiêm mà là một khai báo theo bệnh, nên biểu mẫu mũi tiêm không có; mức này được nhập trên trang của một bệnh (F04.6).
 
 Một gợi ý gắn nhãn **"⚠️ dựa trên thông tin ước lượng"** đúng khi bộ máy đánh dấu `estimated`: gợi ý dựa trên ngày sinh không đầy đủ hoặc không nhập, trên một mũi mức 2–4 hay mũi ngầm định của bệnh, hoặc trên một phác đồ được tính là đã đủ dù có mũi ghi tên vaccine ngoài danh mục (`PRODUCT_NOT_IN_CATALOG`), hoặc là mũi nhắc lại được coi là đến hạn vì mũi cuối không rõ (F05.12). Khai báo mức 5 không thêm nhãn: nó cho một mục ⚪ tự nói điều đó. Mục đang tạm ngưng không hiện nhãn (F05.13).
 
@@ -328,7 +329,56 @@ Khai báo theo bệnh có **hai loại**, với thứ tự ưu tiên khác nhau:
 | Tôi chọn không tiêm lúc này | Chuyển vào khối "Đã ghi nhận"; **hỏi lại sau 12 tháng** (qua trung tâm thông báo). Mục ở lại khối cho tới khi user trả lời lần hỏi lại; không tự quay lại |
 - Mục đã ghi nhận không gửi email, không tính vào mức độ cần chú ý.
 - Huỷ ghi nhận được bất cứ lúc nào → mục quay lại nhóm theo bộ máy gợi ý.
-- Mỗi hồ sơ lưu một khai báo cho mỗi bệnh (DiseaseDeclaration, §5). Máy chủ ghi thời điểm tạo và trả về ngày theo giờ Việt Nam. Khi thay khai báo bằng cùng loại, thời điểm đó và mốc cắt của mức 5 được giữ nguyên. Khi đổi loại, máy chủ ghi thời điểm mới.
+- Mỗi hồ sơ lưu một khai báo cho mỗi bệnh (DiseaseDeclaration, §5). Máy chủ ghi thời điểm tạo và trả về ngày theo giờ Việt Nam. Khi thay khai báo bằng cùng loại, thời điểm đó và mốc cắt của mức 5 được giữ nguyên. Khi đổi loại, máy chủ ghi thời điểm mới. Với khách, thiết bị ghi ngày đó (ngày theo giờ Việt Nam) theo cùng quy tắc.
+- Cho đến khi có F08.1, không ai được nhắc hay được hỏi lại: cả vào ngày hoãn đến, lẫn 12 tháng sau "Tôi chọn không tiêm lúc này". Biểu mẫu nói rõ điều này.
+
+**Trang của một bệnh.** Khách ghi cả sáu loại khai báo trên một trang riêng, ở `/ho-so/:id/benh/:disease`, mở bằng link trên mục (F05.14). Trang không cần tick miễn trừ, như các trang hồ sơ và mũi tiêm (F02.2), và không tải bộ máy. Từ trên xuống:
+1. Tiêu đề "Ghi nhận về một bệnh", bên dưới là biệt danh của hồ sơ và tên bệnh.
+2. "Nếu có mũi đã tiêm mà chưa nhập, hãy thêm mũi tiêm." kèm link "Thêm mũi tiêm".
+3. Một nhóm nút radio, mỗi nút có dòng của nó bên dưới, và "Lưu", "Huỷ".
+
+| Lựa chọn | Dòng bên dưới |
+|---|---|
+| "Chưa tiêm mũi nào" | "Gợi ý tính như chưa tiêm mũi nào phòng bệnh này, nên có thể hiện là quá hạn." |
+| "Không nhớ đã tiêm hay chưa" | "Mũi đến hạn trước khi ghi nhận không còn hiện là quá hạn, và các mũi sau có thể không hiện. Hãy hỏi bác sĩ, hoặc thêm mũi tiêm khi tìm được sổ tiêm." |
+| "Đã có miễn dịch (xét nghiệm / đã mắc)" | "Bệnh này không còn hiện là đến hạn hay quá hạn, cho đến khi bạn xoá ghi nhận." |
+| "Bác sĩ khuyên không tiêm" | như trên |
+| "Hoãn đến một ngày" | "Bệnh này không còn hiện là đến hạn hay quá hạn cho đến ngày đó. Khi đó VaxBook tính lại nhưng không nhắc bạn, và có thể đã quá độ tuổi tiêm. Hãy hỏi bác sĩ trước khi hoãn." |
+| "Tôi chọn không tiêm lúc này" | câu như ở miễn dịch, rồi "VaxBook không hỏi lại. Một số vaccine có giới hạn tuổi tiêm, nên hãy hỏi bác sĩ." |
+| "Xoá ghi nhận này", chỉ khi đã có ghi nhận | "Gợi ý cho bệnh này tính như khi chưa ghi nhận gì, nên có thể hiện là quá hạn." |
+
+- Ghi nhận đã lưu được chọn sẵn; chưa có thì không chọn gì. Với "Hoãn đến một ngày", biểu mẫu có "Hoãn đến ngày" gồm các ô ngày, tháng, năm, ngay bên dưới lựa chọn đó.
+- **Bệnh có những lựa chọn nào** suy ra từ bộ quy tắc và hồ sơ, và link (F05.14) cùng biểu mẫu theo cùng một quy tắc:
+  - Bệnh chỉ thông tin (`scheduling` là `infoOnly` hoặc `pregnancyInfoOnly`) không có lựa chọn nào. Bộ máy không bao giờ dùng ghi nhận trên loại thứ nhất, và trên loại thứ hai chỉ dùng trong thai kỳ.
+  - Bệnh có quy tắc nhắc lại định kỳ, bất kể thời gian hiệu lực, không có "Đã có miễn dịch".
+  - Bệnh đã có bản ghi mũi tiêm không có "Chưa tiêm mũi nào" và "Không nhớ đã tiêm hay chưa". Bên cạnh một mũi tiêm, cả hai không có tác dụng riêng, nhưng vẫn tắt "Chưa nhập" (F03.6) của bệnh đó, nên một mũi chưa nhập có thể hiện là quá hạn. API tài khoản vẫn nhận; chỉ web app không đưa ra.
+- Ghi nhận đã lưu luôn hiện và luôn xoá được: cả loại không còn được đưa ra, ghi nhận của bệnh mà bộ quy tắc không có, và khi không có danh sách bệnh. Ghi nhận đã lưu mà không được đưa ra vẫn là một lựa chọn, không có dòng bên dưới. Trên bệnh không có lựa chọn nào, "Xoá ghi nhận này" không có dòng.
+- **Mỗi bệnh một ghi nhận.** Lưu là thay ghi nhận đã có, và biểu mẫu nói trước điều đó. Hồ sơ không giữ lại dấu vết của ghi nhận cũ, nên sau khi hết hạn hoặc bị xoá, app nói gợi ý tính như khi chưa ghi nhận gì. Câu đó đúng dù trước đó có ghi nhận hay không.
+- **Ngày của ghi nhận** là `createdAt`. Cùng loại thì giữ ngày, cả khi chỉ đổi ngày hoãn đến; loại khác thì lấy hôm nay theo giờ Việt Nam. Muốn "Không nhớ" có ngày mới thì xoá rồi ghi lại.
+- **Ngày hoãn đến** phải sau hôm nay theo giờ Việt Nam, và muộn nhất là trong năm 2199, năm cuối bộ máy nhận. Không có giới hạn nào khác, như máy chủ. Dòng thông báo và mục gợi ý nêu ngày đó, nên gõ nhầm năm là thấy được. Ngày không hiện trên biểu mẫu thì không lưu và không kiểm tra. Lưu bị từ chối thì giữ nội dung đã gõ, nói bằng chữ cần làm gì và đưa focus tới ô sai đầu tiên.
+- **Sau "Lưu" hoặc "Huỷ"** app đi tới trang gợi ý của hồ sơ (F05.14).
+- **Khi không có danh sách bệnh**, trang báo như biểu mẫu mũi tiêm (F04.1), kèm "Thử lại". Cho đến khi có danh sách, chỉ chọn được ghi nhận đã lưu và "Xoá ghi nhận này", và đổi được ngày của một ghi nhận hoãn đã lưu; chưa có ghi nhận nào thì không có lựa chọn và không có "Lưu". Khi đó ghi nhận hoãn và "Xoá ghi nhận này" vẫn có dòng bên dưới. Ghi nhận khác đã lưu thì không có, vì tác dụng của nó tuỳ theo bệnh.
+- **Không có gì để hiện:** khi đã có danh sách, địa chỉ của một bệnh không tồn tại hoặc chỉ thông tin mà không có ghi nhận nào thì ra trang không tìm thấy.
+- Danh sách lấy từ bộ quy tắc hiện hành, như tên bệnh trên biểu mẫu mũi tiêm. Bản sao của trang có thể cũ hơn bản của bộ máy. Với gợi ý, trường hợp xấu nhất là một "Đã có miễn dịch" mà bộ máy bỏ qua, và khi đó mục gợi ý nói rõ (F05.13). Bệnh mà chỉ bộ quy tắc mới hơn tính lịch thì ra trang không tìm thấy cho đến khi người dùng tải lại.
+- **Nhiều thẻ.** Lưu hoặc xoá một ghi nhận chỉ đổi ghi nhận của bệnh đó và giữ nguyên mũi tiêm cùng tình trạng mang thai; lưu mũi tiêm và mang thai cũng giữ nguyên ghi nhận. Hai thẻ ghi hai bệnh khác nhau thì giữ cả hai; cùng một bệnh thì lần lưu sau cùng được tính, như tình trạng mang thai. "Không nhớ" hoặc "Chưa tiêm mũi nào" mới bị từ chối khi lúc lưu bệnh đã có mũi tiêm; lưu lại đúng loại đang lưu thì không bị. Máy chủ không kiểm tra điều này, nên đây là quy tắc của web app. Xoá một ghi nhận đã mất không phải lỗi. Hồ sơ đã bị xoá không quay lại. Bấm đúp vào link hay vào "Lưu" không đổi gì ngoài một lần lưu.
+
+| Khi nào | Câu |
+|---|---|
+| đã có ghi nhận, phía trên các lựa chọn | "Mỗi bệnh chỉ có một ghi nhận. Ghi nhận mới thay thế ghi nhận cũ. Khi ghi nhận mới hết hạn hoặc bị xoá, ghi nhận cũ không trở lại." |
+| bệnh có quy tắc nhắc lại | "Bệnh này có thể cần mũi nhắc lại, nên không ghi được “Đã có miễn dịch”." Đúng cả với quy tắc đã hết hiệu lực hoặc chưa bắt đầu |
+| bệnh đã có bản ghi mũi tiêm | "Bệnh này đã có mũi tiêm trong “Lịch sử tiêm”, nên không ghi được “Chưa tiêm mũi nào” và “Không nhớ đã tiêm hay chưa”." |
+| bệnh chỉ thông tin, đã có ghi nhận | "VaxBook không tính lịch cho bệnh này, nên không ghi thêm được gì." Câu này không nói ghi nhận không được dùng: trong thai kỳ, bộ máy có dùng ghi nhận trên bệnh `pregnancyInfoOnly` |
+| bộ quy tắc không có bệnh, đã có ghi nhận | "Không còn trong danh mục" làm tên, rồi "Ghi nhận này không được dùng cho gợi ý nào." |
+| chưa chọn gì | "Hãy chọn một mục." |
+| ngày để trống hoặc điền dở | "Hãy nhập đủ ngày, tháng, năm." |
+| ngày không có thật; năm không đủ 4 chữ số, hoặc trước 1900 | như trang mang thai (F05.7): "Ngày này không có thật. Hãy kiểm tra lại."; "Năm cần đủ 4 chữ số, từ 1900 trở đi." |
+| ngày là hôm nay hoặc trước đó, hoặc sau 2199 | "Ngày hoãn phải sau hôm nay và trước năm 2200." |
+| đã lưu | "Đã lưu ghi nhận về Sởi."; với ghi nhận hoãn: "Đã lưu ghi nhận về Sởi: hoãn đến 01/03/2027." |
+| như trên, với một khai báo ghi nhận mà bệnh đưa ra | thêm "Bệnh này nằm trong nhóm “Đã ghi nhận” ở phần cuối trang gợi ý." |
+| khai báo về lịch sử mới, nhưng thẻ khác vừa thêm một mũi tiêm | "Chưa lưu được vì bệnh này đã có mũi tiêm trong “Lịch sử tiêm”." |
+| đã xoá | "Đã xoá ghi nhận về Sởi. Gợi ý cho bệnh này tính như khi chưa ghi nhận gì." Với bệnh không có lựa chọn nào thì chỉ câu đầu |
+| đã lưu hoặc đã xoá mà không nêu tên, vì thiếu danh sách hoặc thiếu bệnh | "Đã lưu ghi nhận.", "Đã xoá ghi nhận." |
+| hồ sơ đã bị xoá, lỗi lưu trữ | các câu của biểu mẫu mang thai (F01.2, F01.4) |
 
 ### F05 — Bộ máy gợi ý
 
@@ -395,8 +445,10 @@ Mỗi mũi kế tiếp thuộc **đúng một** nhóm ở bảng trên hoặc m�
 | Chưa tới lịch tiêm | Chưa tiêm mũi nào và ngày đến hạn của mũi 1 còn **hơn 6 tháng** sau hôm nay. Nhãn mục: "Chưa tới tuổi tiêm — dự kiến MM/YYYY" khi hôm nay < ngày sớm nhất được phép; ngược lại "Theo lịch khuyến cáo — dự kiến MM/YYYY, hiện đã có thể tiêm". Hồ sơ đang mang thai: xem F05.7 |
 | Không còn trong độ tuổi tiêm — hỏi bác sĩ | Quá tuổi tối đa bắt đầu, hoặc phác đồ dang dở đã quá tuổi tối đa hoàn thành, **hoặc mũi kế tiếp không còn tiêm kịp trước tuổi tối đa** (max(hôm nay, ngày sớm nhất được phép) sau hạn chót, F05.4b) (ví dụ Rota ở bé 7 tháng; Hib sau 5 tuổi) — chỉ khi **chắc chắn** quá tuổi, tức là ở đầu trẻ của khoảng ngày sinh và tính từ ngày sớm nhất có thể của các mũi đã tiêm (P1, F05.4b). Khi không có bản ghi mũi tiêm nào ngoài những mũi được tách ra vì chắc chắn là mũi bổ sung (SAD §5.3 bước 2), khối này có nghĩa là không phác đồ nào của bệnh, kể cả phác đồ của sản phẩm đã ngừng, còn phủ độ tuổi đó, hoặc các phác đồ phủ độ tuổi này đã quá tuổi bắt đầu và không nhóm tuổi bắt đầu nào phía trên của cùng nhóm sản phẩm còn nhận được mũi 1. |
 | Chỉ lưu trữ — không nhắc lịch | Mọi bệnh chỉ thông tin / không tính lịch (ví dụ dại), có hay chưa có mũi đã ghi, để mỗi bệnh đều hiện đúng một lần |
-| Đã ghi nhận | Các mục có khai báo ghi nhận đang hiệu lực (F04.6) |
+| Đã ghi nhận | Các mục có khai báo ghi nhận đang hiệu lực (F04.6). Xem bên dưới mục như vậy nói gì |
 | Hoãn trong thai kỳ / Trong thai kỳ | Xem F05.7 |
+
+**Điều che mất việc gấp thì phải nói ra** trong khối "Đã ghi nhận", còn khối vẫn thu gọn: chỉ ghi chú vaccine sống mới mở khối. Với "Hoãn đến một ngày" hoặc "Tôi chọn không tiêm lúc này", mục nói rằng có thể đã quá tuổi khi `OUT_OF_AGE` nằm trong các lý do. Nếu không thì nói rằng bệnh có giới hạn tuổi khi có phác đồ nào của bệnh trong bộ quy tắc có `maxAgeStart`, `maxAgeComplete` hoặc `startAge` có `max`: đó là một sự kiện của bộ quy tắc, không chép lại quy tắc nào của bộ máy. Với bất kỳ khai báo nào trong bốn khai báo ghi nhận, mục có `IN_PREGNANCY` còn hiện câu về thai kỳ, để một ghi nhận làm từ nhiều năm trước không che mất. Câu chữ ở F05.13.
 
 Các trạng thái "Không còn trong độ tuổi tiêm" **dựa trên tuổi** — quá tuổi tối đa bắt đầu hoặc hoàn thành — được ánh xạ sang ô **"Không khuyến cáo"** trong bảng theo độ tuổi (F06) để bảng và gợi ý không lệch nhau. Trạng thái còn phụ thuộc vào ngày tiêm của chính hồ sơ (mũi kế tiếp không còn kịp trước tuổi tối đa) không có ô tương ứng trong bảng, vì bảng không biết lịch sử tiêm.
 
@@ -506,7 +558,7 @@ Sau đó, với mũi kế tiếp k, đặt **F** = max(hôm nay, ngày sớm nh�
 Khi nhiều trạng thái cùng áp dụng cho một mũi kế tiếp, tầng đầu tiên áp dụng (từ cao xuống thấp) quyết định nhóm hoặc khối. Lý do từ các tầng bị che vẫn được giữ kèm đánh giá.
 1. Bệnh chỉ thông tin → khối "Chỉ lưu trữ".
 2. Khai báo ghi nhận đang hiệu lực (F04.6: đã có miễn dịch, bác sĩ khuyên không tiêm, hoãn đến ngày, chọn không tiêm lúc này) → khối "Đã ghi nhận".
-3. Tạm ngưng bệnh, phác đồ hoặc quy tắc (F11.8) → ⚪ "Tạm ngưng tính lịch — tham khảo bác sĩ". Mục chỉ hiện dòng này, và ghi chú vaccine sống khi có: bộ máy vẫn giữ các lý do bị che, nhưng chúng dựa trên phần đã tạm ngưng.
+3. Tạm ngưng bệnh, phác đồ hoặc quy tắc (F11.8) → ⚪ "Tạm ngưng tính lịch — tham khảo bác sĩ". Mục chỉ hiện dòng này, và ghi chú vaccine sống khi có: bộ máy vẫn giữ các lý do bị che, nhưng chúng dựa trên phần đã tạm ngưng. Mục vẫn giữ link tới trang của một bệnh (F05.14).
 4. Đang mang thai và bệnh nằm trong danh sách "được cân nhắc trong thai kỳ" → khối "Trong thai kỳ" (F05.7).
 5. **Chắc chắn đã quá tuổi** (F05.4a, xét ở đầu trẻ của khoảng ngày sinh và tính từ ngày sớm nhất có thể của các mũi đã tiêm, F05.4b; với mũi trước ở mức 4: hôm nay ≥ tuổi tối đa hoàn thành, bất kể ngày của các mũi trước) → khối "Không còn trong độ tuổi tiêm". Tầng này thắng các mặc định theo tình trạng lịch sử (lựa chọn 1 kể cả nút nhanh cho người lớn, lựa chọn 2), thắng mũi trước ở mức 4, và thắng tính hợp lệ của mũi khi phác đồ vẫn chưa đủ kể cả khi tính mọi mũi đang bị nghi vấn (nếu tính mũi bị nghi vấn sẽ làm đủ phác đồ thì giữ ⚪ — P1). Lý do: F04.5 ưu tiên những việc làm được ngay, và hỏi người 45 tuổi về Rota hay Hib chỉ gây nhiễu (P5). Khối này không bao giờ tô đỏ, và thu gọn trừ khi ghi chú vaccine sống làm nó mở sẵn (F05.4a).
 6. Mặc định theo tình trạng lịch sử: ⚪ "Chưa nhập" (F03.6 lựa chọn 1, kể cả nút nhanh cho người lớn "Bạn đã từng tiêm chưa?"), ⚪ "Nên hỏi bác sĩ hoặc xét nghiệm" (lựa chọn 2, F04.5).
@@ -548,7 +600,7 @@ Bộ máy trả về nhóm hoặc khối, các ngày, sản phẩm và mã lý d
 | `pregnancyDeferred` | "Hoãn trong thai kỳ — hỏi bác sĩ" |
 | `inPregnancy` | "Trong thai kỳ — hỏi bác sĩ về thời điểm" |
 
-**Ngày, sản phẩm và nhãn.** Mục ⚪ và mục của khối khác "Chưa tới lịch tiêm" không hiện ngày mũi kế tiếp hay hạn chót, kể cả ngày mà một lý do mang theo; các ngày user đã ghi, trong {mũi} và trong một lần hoãn, vẫn hiện. Tháng là tháng của ngày đến hạn của mũi kế tiếp.
+**Ngày, sản phẩm và nhãn.** Mục ⚪ và mục của khối khác "Chưa tới lịch tiêm" không hiện ngày mũi kế tiếp hay hạn chót, kể cả ngày mà một lý do mang theo; các ngày user đã ghi, trong {mũi}, trong một lần hoãn và trong dòng về ghi nhận đã lưu, vẫn hiện. Tháng là tháng của ngày đến hạn của mũi kế tiếp.
 
 | Khi nào | Câu chữ |
 |---|---|
@@ -572,7 +624,7 @@ Bộ máy trả về nhóm hoặc khối, các ngày, sản phẩm và mã lý d
 - **Nơi hiện** của một lý do: "⚪" chỉ trên mục chưa rõ; "có ngày" là trên 🔴 🟠 🟡 ✅ và "Chưa tới lịch tiêm"; "cả hai" là trên mục ⚪ và mục có ngày.
 - **{mũi}** là mũi đã lưu mà lý do nêu: "Mũi tiêm ngày 15/03/2020", "Mũi tiêm tháng 03/2020", "Mũi tiêm năm 2020" hoặc "Mũi tiêm không nhớ ngày". Khi hai mũi của bệnh có cùng ngày, tên vaccine đã gõ được ghi thêm trong ngoặc, nếu có. Lý do về một mũi bắt đầu bằng mũi đó, vì "mũi này" không có nghĩa trên một mục nói về một bệnh.
 - Mục ⚪ hiện mọi lý do mà bảng cho hiện trên nó, theo thứ tự của bộ máy, câu chữ giống nhau chỉ một lần: không quy tắc nào nói lý do nào là chính.
-- Bệnh đang tạm ngưng chỉ hiện việc tạm ngưng, và `LIVE_VACCINE_BEFORE_PREGNANCY` khi có.
+- Bệnh đang tạm ngưng chỉ hiện việc tạm ngưng, và `LIVE_VACCINE_BEFORE_PREGNANCY` khi có. Link tới trang của một bệnh vẫn còn (F05.14).
 
 | Mã | Nơi hiện | Tham số dùng | Câu chữ |
 |---|---|---|---|
@@ -599,7 +651,7 @@ Bộ máy trả về nhóm hoặc khối, các ngày, sản phẩm và mã lý d
 | `RULE_CHANGE_PENDING` | ⚪ | không | "Khuyến cáo sắp thay đổi — hỏi bác sĩ". Khi có `BIRTH_DATE_IMPRECISE`: "Khuyến cáo có thể sắp thay đổi — hỏi bác sĩ" |
 | `NOT_ENTERED` | ⚪ | không | "Chưa nhập — kiểm tra sổ tiêm", hoặc khi bệnh đã có mũi được ghi: "Chưa nhập mũi tiếp theo — kiểm tra sổ tiêm"; cả khi có `variant: everVaccinated`: câu hỏi của F03.6 đi cùng các nút nhanh |
 | `FORGOT_CHILDHOOD` | ⚪ | không | không có dòng: tiêu đề nhóm của nó đã nói |
-| `DECLARED_UNKNOWN` | ⚪ | không | "Chưa rõ đã tiêm hay chưa — bác sĩ có thể chỉ định xét nghiệm kháng thể hoặc tiêm bù" |
+| `DECLARED_UNKNOWN` | ⚪ | không | "Chưa rõ đã tiêm hay chưa — bác sĩ có thể chỉ định xét nghiệm kháng thể hoặc tiêm bù". Khi đang mang thai: "Chưa rõ đã tiêm hay chưa — đang mang thai, hãy hỏi bác sĩ trước khi tiêm": với vaccine sống, câu đầu sẽ nói "tiêm bù" với người đang mang thai |
 | `SUSPENDED` | ⚪ | không | "Tạm ngưng tính lịch — tham khảo bác sĩ" |
 | `DUE_CAPPED_BY_MAX_AGE` | cả hai | `lastDay` | "Hạn chót 23/07/2026". Trên mục ⚪ không có `BIRTH_DATE_IMPRECISE` thì không có ngày: "Bệnh này có giới hạn tuổi tiêm, có thể sắp hết — hỏi bác sĩ sớm" |
 | `SERIES_MAY_NOT_COMPLETE` | cả hai | `lastDay` | Trên mục ⚪ như dòng trên. Còn lại: "Có thể không kịp đủ phác đồ — hỏi bác sĩ sớm. Mũi này chỉ còn tiêm được đến hết ngày 12/08/2026". Không gọi là "Hạn chót": đó là ngày cuối còn đủ thời gian hoàn thành phác đồ. Khi đang mang thai và có `POSTPARTUM_ASK_DOCTOR`, chỉ còn câu đầu, "Có thể không kịp đủ phác đồ — hỏi bác sĩ sớm.", vì câu sau mang một ngày |
@@ -614,17 +666,32 @@ Bộ máy trả về nhóm hoặc khối, các ngày, sản phẩm và mã lý d
 | `IMPLIED_EARLIER_DOSES` | cả hai | `numbers` | "Tính như đã tiêm mũi 1, 2 dù chưa có trong lịch sử — kiểm tra lại số thứ tự mũi" |
 | `SWITCHED_PRODUCT` | cả hai | không | "Đổi loại vaccine giữa chừng — hỏi bác sĩ" |
 | `LIVE_VACCINE_BEFORE_PREGNANCY` | mọi mục, ở mọi nhóm | không | "Có thể đã tiêm vaccine sống gần hoặc trong thai kỳ — hỏi bác sĩ". Nhóm của mục được đánh dấu để mở sẵn |
-| `IN_PREGNANCY` | "Chỉ lưu trữ" | không | "Trong thai kỳ — hỏi bác sĩ về thời điểm". Trong khối riêng của nó thì tiêu đề đã nói |
+| `IN_PREGNANCY` | "Chỉ lưu trữ", "Đã ghi nhận" | không | "Trong thai kỳ — hỏi bác sĩ về thời điểm". Trong khối riêng của nó thì tiêu đề đã nói |
 | `DECLARED_IMMUNE` | "Đã ghi nhận" | không | "Đã có miễn dịch (xét nghiệm / đã mắc)" |
 | `DECLARED_DOCTOR_ADVISED_AGAINST` | "Đã ghi nhận" | không | "Bác sĩ khuyên không tiêm" |
 | `DECLARED_POSTPONED_UNTIL` | "Đã ghi nhận" | không | "Hoãn đến 01/03/2027", với ngày của khai báo đã lưu |
 | `DECLARED_DECLINED` | "Đã ghi nhận" | không | "Tôi chọn không tiêm lúc này" |
 | `COMPLETE` | không bao giờ | không | tiêu đề đã nói |
 | `ON_TRACK` | không bao giờ | không | dòng của mũi kế tiếp đã nói |
-| `OUT_OF_AGE` | không bao giờ | không | tiêu đề đã nói. Mục ⚪ có thể mang mã này chỉ với một số ngày sinh |
+| `OUT_OF_AGE` | "Đã ghi nhận" | không | với ghi nhận hoãn hoặc "Tôi chọn không tiêm lúc này": "Có thể đã quá độ tuổi tiêm — hỏi bác sĩ". Nơi khác không có dòng: tiêu đề đã nói. Mục ⚪ có thể mang mã này chỉ với một số ngày sinh |
 | `INFO_ONLY` | không bao giờ | không | tiêu đề đã nói |
 | `PREGNANCY_DEFERRED` | không bao giờ | không | tiêu đề đã nói |
 | `FIRST_DOSE_DATE_ASSUMED` | không bao giờ | không | nhãn ước lượng, luôn đi cùng mã này |
+
+**Ghi nhận đã lưu.** Mục gợi ý nói gì về khai báo đã lưu của bệnh đó (F04.6). Dòng đầu tiên khớp được tính; dòng có "thêm" bổ sung câu của nó vào các dòng phía trên. Một khai báo ghi nhận có còn hiệu lực hay không luôn đọc từ khối mà bộ máy trả về, không bao giờ từ ngày.
+
+| Đã lưu | Câu trên mục |
+|---|---|
+| một khai báo ghi nhận, mục ở "Đã ghi nhận" | dòng của mã `DECLARED_*` ở trên |
+| ghi nhận hoãn hoặc "Tôi chọn không tiêm lúc này" ở đó, có `OUT_OF_AGE` | thêm "Có thể đã quá độ tuổi tiêm — hỏi bác sĩ" |
+| như trên, trường hợp còn lại, bệnh có giới hạn tuổi (F05.4a) | thêm "Bệnh này có giới hạn tuổi tiêm — hỏi bác sĩ sớm", không kèm ngày |
+| một trong bốn khai báo ghi nhận ở đó, có `IN_PREGNANCY` | thêm "Trong thai kỳ — hỏi bác sĩ về thời điểm" |
+| ghi nhận bất kỳ, trên mục đang hiện tạm ngưng | không thêm gì: mục chỉ hiện việc tạm ngưng (F05.11), và link. Khai báo ghi nhận thắng tạm ngưng nên thuộc các dòng trên |
+| ghi nhận bất kỳ, trên mục của "Chỉ lưu trữ"; "Đã có miễn dịch" mà bộ máy bỏ qua | "Ghi nhận “Đã có miễn dịch (xét nghiệm / đã mắc)” không được dùng cho bệnh này." Tên trong ngoặc kép là tên của ghi nhận đã lưu |
+| ghi nhận hoãn, từ ngày hoãn đến trở đi | "Ghi nhận “Hoãn đến 01/03/2027” đã hết hạn. Gợi ý cho bệnh này tính như khi chưa ghi nhận gì." |
+| "Không nhớ", trên mục ⚪ có `DECLARED_UNKNOWN` | dòng của mã đó ở trên |
+| "Không nhớ" ở trường hợp còn lại, hoặc "Chưa tiêm mũi nào", bệnh chưa có bản ghi mũi tiêm | "Đã ghi ngày 26/12/2026: không nhớ đã tiêm hay chưa." hoặc "Đã ghi ngày 26/12/2026: chưa tiêm mũi nào." |
+| một trong hai loại đó, bệnh đã có bản ghi mũi tiêm | cùng dòng đó, rồi "Bệnh này đã có mũi tiêm, nên gợi ý tính theo các mũi đã nhập." Ở "Chưa nhập xong" thêm "Nếu còn mũi chưa nhập, hãy xoá ghi nhận này." |
 
 **F05.14 Trang gợi ý**
 
@@ -633,7 +700,7 @@ Mỗi hồ sơ có một trang gợi ý ở `/ho-so/:id`, mở bằng link "Gợ
 Từ trên xuống:
 1. Tiêu đề "Gợi ý tiêm", bên dưới là biệt danh của hồ sơ, để không ai đọc nhầm gợi ý của trẻ khác.
 2. Các link "Lịch sử tiêm", "Sửa hồ sơ" và "Về danh sách hồ sơ". Các link này cũng có khi đang hiện miễn trừ, khi đang tải và sau mọi lỗi.
-3. Các dòng áp dụng: các dòng trong bảng dưới, dòng về mang thai (F05.7), dòng về "Chưa nhập xong" (F03.6) và dòng về bệnh không còn trong danh mục (F04.1). Sang ngày mới còn có dòng của F05.9. Khi có lỗi thì không có gợi ý nào để các dòng này nói tới, nên trang chỉ hiện lỗi.
+3. Các dòng áp dụng: các dòng trong bảng dưới, dòng về mang thai (F05.7), dòng về "Chưa nhập xong" (F03.6) và các dòng về bệnh không còn trong danh mục (F04.1, và ghi nhận ở bên dưới). Sang ngày mới còn có dòng của F05.9. Khi có lỗi thì không có gợi ý nào để các dòng này nói tới, nên trang chỉ hiện lỗi.
 4. Các nhóm của F05.13. Năm nhóm kết quả được mở, "Nên hỏi bác sĩ hoặc xét nghiệm" nằm trong ⚪. Các khối được thu gọn, mỗi khối mở bằng một nút cho biết nó có bao nhiêu bệnh, "Xem 5 bệnh", và tên tiếp cận (accessible name) của nút thêm tiêu đề khối, "Xem 5 bệnh, Chưa tới lịch tiêm"; khối có ghi chú vaccine sống được mở sẵn, và tự mở nếu ghi chú đó xuất hiện khi trang đang mở. Mục nào cũng có dòng miễn trừ chuẩn (F05.4a). Không câu nào nói rằng không có gì đến hạn.
 
 | Khi nào | Câu |
@@ -641,6 +708,10 @@ Từ trên xuống:
 | bộ quy tắc là dữ liệu minh hoạ | "Đây là dữ liệu minh hoạ, chưa được kiểm chứng. Không dùng để quyết định tiêm." |
 | đang tải | "Đang tính gợi ý… Lần đầu có thể mất một lúc." |
 | luôn có, cùng gợi ý | "Tính cho ngày 25/12/2026, theo bộ quy tắc illustrative-vn-s2." |
+
+**Link tới ghi nhận.** Mục của bệnh ghi nhận được hoặc đã có ghi nhận (F04.6), ở mọi nhóm, đều có link tới trang của bệnh đó: "Ghi nhận", hoặc "Sửa ghi nhận" khi đã có ghi nhận. Tên tiếp cận thêm tên bệnh, "Ghi nhận, Sởi", "Sửa ghi nhận, Sởi". Trong khối thu gọn, link hiện khi khối đã mở. Trang lịch sử tiêm không có link này.
+
+**Ghi nhận của bệnh không còn trong danh mục** không sinh ra mục gợi ý. Bên cạnh dòng về mũi tiêm của bệnh như vậy (F04.1), trang ghi "Có ghi nhận cho bệnh không còn trong danh mục, nên không được dùng cho gợi ý nào." và liệt kê từng ghi nhận kèm link: "Xem ghi nhận “Bác sĩ khuyên không tiêm”, ghi ngày 26/12/2026". Hồ sơ không giữ tên của bệnh như vậy, nên khi có nhiều hơn một thì các link được đánh số: "Xem ghi nhận 1: “…”, ghi ngày …".
 
 **Lỗi.** Khi có lỗi, không nhóm nào được hiện, kể cả nhóm cũ. Ngày mới mà tải lỗi thì không tính là lỗi (F05.9): gợi ý đó là cho hôm nay. App không bao giờ tự tải lại.
 
@@ -918,7 +989,7 @@ Các điểm then chốt:
 ## 9. Ra mắt
 
 - **Beta kín** theo lời mời (vài chục gia đình quen biết): AI rà soát + admin duyệt là đủ.
-- **Public**: khuyến nghị thêm một lần bác sĩ hoặc dược sĩ kiểm tra bộ quy tắc, các câu chữ của một gợi ý (F05.13) và câu chữ của trang gợi ý (F05.14). Chủ dự án quyết định thời điểm.
+- **Public**: khuyến nghị thêm một lần bác sĩ hoặc dược sĩ kiểm tra bộ quy tắc, các câu chữ của một gợi ý (F05.13), câu chữ của trang gợi ý (F05.14) và của trang một bệnh (F04.6). Chủ dự án quyết định thời điểm.
 
 ---
 
@@ -1190,3 +1261,15 @@ F11.4 thêm hai thông điệp admin tiếng Việt cho các lỗi kiểm tra m�
 | Bốn dòng về mang thai và ai thấy chúng. "Lưu" và "Huỷ" trên trang mang thai dẫn tới trang gợi ý | #150 | F05.6, F05.7 |
 | Gợi ý được tính lại khi sang ngày mới và khi trang được hiện lại, và trang cho biết khi bộ quy tắc là của ngày trước | #150 | F05.9 |
 | Trang gợi ý: địa chỉ, thứ tự, các dòng và các lỗi. Câu chữ của trang được đưa đi rà soát trước khi ra mắt | #150 | F05.14 (mới), §9 |
+
+## Phụ lục P — Các thay đổi trong v1.15
+
+| Thay đổi | Căn cứ | Mục |
+|---|---|---|
+| Khách ghi, đổi và xoá khai báo của một bệnh trên một trang riêng, với câu chữ của trang. Không cần tick miễn trừ | #155 | F01.2, F02.2, F03.6, F04.2, F04.6 |
+| Bệnh có những lựa chọn nào: bệnh chỉ thông tin không có, có quy tắc nhắc lại thì không có "Đã có miễn dịch", đã có mũi tiêm thì không có khai báo về lịch sử. Ghi nhận đã lưu luôn hiện và xoá được | #155 | F04.6 |
+| Mỗi bệnh một ghi nhận, ngày của ghi nhận, ngày hoãn đến, và khai báo về lịch sử mới bị từ chối khi thẻ khác đã thêm mũi tiêm | #155 | F04.6 |
+| Cho đến khi có F08.1, không ai được nhắc hay được hỏi lại, và biểu mẫu nói rõ | #155 | F04.6 |
+| Khai báo "chưa rõ" có thể che cả các mũi sau của một bệnh chưa có mũi nào | #155 | F04.2 |
+| Mục gợi ý nói gì về ghi nhận đã lưu. Trong "Đã ghi nhận", mục cho biết khi có thể đã quá tuổi hoặc bệnh có giới hạn tuổi, và về thai kỳ. Câu của mức 5 có dạng riêng khi mang thai | #155 | F05.4a, F05.13 |
+| Mỗi mục có link tới trang, kể cả mục đang tạm ngưng, và ghi nhận của bệnh không còn trong danh mục được liệt kê. Câu chữ mới được đưa đi rà soát trước khi ra mắt | #155 | F05.11, F05.14, §9 |

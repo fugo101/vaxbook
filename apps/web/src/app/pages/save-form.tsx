@@ -8,9 +8,17 @@ import { focusFirstWrong } from "../focus-first-wrong";
 /**
  * A form whose page saves it, or returns `errors` or a `failure`. The boxes keep
  * their own text, so a refused save leaves them as typed. `cancel` is the page
- * that "Huỷ" leads to.
+ * that "Huỷ" leads to. Without `canSave` there is nothing to save yet.
  */
-export function SaveForm({ cancel, children }: { cancel: string; children: ReactNode }) {
+export function SaveForm({
+  cancel,
+  canSave = true,
+  children,
+}: {
+  cancel: string;
+  canSave?: boolean;
+  children: ReactNode;
+}) {
   const answer = useActionData<{ failure?: string }>();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -30,9 +38,11 @@ export function SaveForm({ cancel, children }: { cancel: string; children: React
       <div>
         {answer?.failure && <ErrorText>{answer.failure}</ErrorText>}
         <div className="mt-4 flex flex-wrap gap-3">
-          <button type="submit" className={`${primaryButton} grow sm:grow-0`}>
-            Lưu
-          </button>
+          {canSave && (
+            <button type="submit" className={`${primaryButton} grow sm:grow-0`}>
+              Lưu
+            </button>
+          )}
           <Link to={cancel} className={`${secondaryButton} grow sm:grow-0`}>
             Huỷ
           </Link>

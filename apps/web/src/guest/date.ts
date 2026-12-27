@@ -35,7 +35,7 @@ function whollyBefore(a: string, b: string) {
 }
 
 /** The stored form of a typed date that exists and that the engine takes. */
-function readDate(
+export function readDate(
   precision: keyof typeof partsOf,
   typed: DateParts,
 ): { value: string } | { error: DueDateError } {

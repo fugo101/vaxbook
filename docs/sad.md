@@ -121,7 +121,7 @@ vaxbook/
   - `build:wasm`: builds `engine.wasm` and copies the toolchain's `wasm_exec.js` next to it, into `apps/web/src/engine/build`, which is not committed. `scripts/build-wasm.sh` is the one recipe; the Dockerfile runs it too.
   - `web:build`: runs `build:wasm`, then the Vite build, which adds the brotli copy of the engine and fails when that is over the size budget (§5.5). Type check, lint and unit tests need neither.
   - `build`: builds the web app (`web:build`), then the binary that embeds it with `go:embed`, producing a single binary.
-  - `test`: `test:go`, then `web:test` (Vitest). `test:go` runs the Go tests (including golden) and ends with `test:wasm`, which runs the engine and `ruleset` tests again under `GOOS=js GOARCH=wasm` with Node.
+  - `test`: `test:go`, then `web:test` (Vitest). `test:go` runs the Go tests (including golden) and ends with `test:wasm`, which runs the engine and `ruleset` tests again under `GOOS=js GOARCH=wasm` with Node, in four processes at once.
   - `lint`: documentation citations, golangci-lint, then `web:lint` (type check, oxlint, oxfmt).
   - `e2e`: builds the binary and runs Playwright against it and a throwaway Postgres. CI splits the tests over several jobs (`ci.yml`).
   - `bench`: the engine benchmark, native and under Node, then the size and the start of the engine in Chromium (§5.5). Not run in CI.

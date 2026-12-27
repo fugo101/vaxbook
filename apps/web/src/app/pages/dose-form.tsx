@@ -1,6 +1,13 @@
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import { useActionData } from "react-router";
-import { doseVaccineName, notInCatalog, vaccineNotInCatalog } from "../../advice";
+import {
+  doseVaccineName,
+  informationOnlyAnnouncement,
+  informationOnlyDiseases,
+  informationOnlyNotice,
+  notInCatalog,
+  vaccineNotInCatalog,
+} from "../../advice";
 import type { Snapshot } from "../../contracts/ruleset.gen";
 import type { GuestDose } from "../../guest";
 import { Choice } from "../choice";
@@ -135,9 +142,29 @@ export function DoseForm({
     return dose?.freeProduct ? { kind: "typed" } : { kind: "none" };
   });
   const [edits, setEdits] = useState<ReturnType<typeof initialDiseaseChanges>>();
+  const [liveNotice, setLiveNotice] = useState("");
   const changes = edits ?? initialDiseaseChanges(dose, products);
   const chosen = doseDiseases(dose, products, choice, changes);
   const offered = diseases && withMissing(diseases, own);
+  const noticed = informationOnlyDiseases(chosen, diseases);
+
+  function announceChanges(nextChoice: VaccineChoice, nextChanges: typeof changes) {
+    const next = doseDiseases(dose, products, nextChoice, nextChanges);
+    const line = informationOnlyAnnouncement(chosen, next, diseases);
+    if (line !== undefined) setLiveNotice(line);
+  }
+
+  function chooseVaccine(next: VaccineChoice) {
+    announceChanges(next, changes);
+    setChoice(next);
+  }
+
+  function toggleDisease(id: string, checked: boolean) {
+    const next = changeDisease(changes, choice, id, checked);
+    announceChanges(choice, next);
+    setEdits(next);
+  }
+
   const field = (name: "place" | "lot") => ({
     id: name,
     name,
@@ -148,7 +175,7 @@ export function DoseForm({
   return (
     <SaveForm cancel={historyOf(profileId)} layout={layout}>
       {children}
-      <VaccineField dose={dose} snapshot={snapshot} choice={choice} onChange={setChoice} />
+      <VaccineField dose={dose} snapshot={snapshot} choice={choice} onChange={chooseVaccine} />
       <fieldset
         aria-describedby="diseases-hint"
         // Takes the focus while there is no box to tick.
@@ -161,22 +188,42 @@ export function DoseForm({
         </p>
         {errors.diseases && <ErrorText id="diseases-error">{errors.diseases}</ErrorText>}
         {notice}
-        {offered?.map(({ id, name }) => (
-          <Choice
-            key={id}
-            type="checkbox"
-            name="disease"
-            value={id}
-            checked={chosen.includes(id)}
-            onChange={(event) =>
-              setEdits(changeDisease(changes, choice, id, event.currentTarget.checked))
-            }
-            aria-invalid={errors.diseases ? true : undefined}
-            aria-describedby={errors.diseases && "diseases-error"}
-          >
-            {name}
-          </Choice>
-        ))}
+        {offered && (
+          <p aria-live="polite" aria-atomic="true" className="sr-only">
+            {liveNotice}
+          </p>
+        )}
+        {offered?.map(({ id, name }) => {
+          const noticeId = noticed.some((disease) => disease.id === id)
+            ? `disease-notice-${id}`
+            : undefined;
+          const describedBy = [errors.diseases && "diseases-error", noticeId]
+            .filter(Boolean)
+            .join(" ");
+          return (
+            <Fragment key={id}>
+              <Choice
+                type="checkbox"
+                name="disease"
+                value={id}
+                checked={chosen.includes(id)}
+                onChange={(event) => toggleDisease(id, event.currentTarget.checked)}
+                aria-invalid={errors.diseases ? true : undefined}
+                aria-describedby={describedBy || undefined}
+              >
+                {name}
+              </Choice>
+              {noticeId && (
+                <p
+                  id={noticeId}
+                  className="mb-2 rounded-xl border-l-4 border-primary bg-secondary px-4 py-3 text-base leading-relaxed wrap-anywhere"
+                >
+                  {informationOnlyNotice}
+                </p>
+              )}
+            </Fragment>
+          );
+        })}
         {/* Without the names a stored dose can still be saved, with the diseases it has. */}
         {!offered &&
           own.map((id) => (

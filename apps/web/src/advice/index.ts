@@ -4,6 +4,13 @@
  * clock nor the network.
  */
 export { type AdviceGroup, type AdviceItem, groupAdvice } from "./groups";
+export {
+  informationOnlyAnnouncement,
+  informationOnlyDiseases,
+  informationOnlyLine,
+  informationOnlyNotice,
+  isInformationOnly,
+} from "./information-only";
 export { toInput } from "./input";
 export { doseVaccineName, notInCatalog, vaccineNotInCatalog } from "./item";
 export {

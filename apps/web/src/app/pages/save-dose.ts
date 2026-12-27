@@ -1,4 +1,5 @@
 import { replace } from "react-router";
+import { informationOnlyDiseases, informationOnlyLine } from "../../advice";
 import { type DoseInput, type GuestDose, getProfile, type Judge, type Judged } from "../../guest";
 import { announce } from "../status";
 import { failed, saveFailure } from "../store-failure";
@@ -6,6 +7,7 @@ import { judgedSave } from "./judged-save";
 import { keptEngine } from "./load-engine";
 import { readDose } from "./read-dose";
 import { refused } from "./read-form";
+import { knownSnapshot } from "./use-diseases";
 
 export const historyOf = (profileId: string) => `/ho-so/${profileId}/mui-tiem`;
 
@@ -23,7 +25,13 @@ export async function saveDose(
     const { judge, tell } = judgedSave(keptEngine, { signal, doseId });
     const saved = await store(read.dose, judge);
     // Else a later page would show it.
-    if (!signal.aborted) announce(tell("Đã lưu mũi tiêm.", saved));
+    if (!signal.aborted) {
+      const line = informationOnlyLine(
+        informationOnlyDiseases(saved.diseases, knownSnapshot()?.diseases),
+      );
+      const confirmation = "Đã lưu mũi tiêm.";
+      announce(tell(line ? `${confirmation}\n${line}` : confirmation, saved));
+    }
   } catch (error) {
     return failed(error, saveFailure);
   }

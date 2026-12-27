@@ -1,5 +1,6 @@
 import type { Snapshot } from "../contracts/ruleset.gen";
 import type { DeclarationKind, GuestDeclaration, GuestProfile } from "../guest";
+import { isInformationOnly } from "./information-only";
 import {
   beforePregnancy,
   dateText,
@@ -53,8 +54,8 @@ export function recordChoices(
 ): RecordChoices {
   const found = diseases.find(({ id }) => id === disease);
   if (!found) return { offered: [], missing: ["notInCatalog"] };
-  const { name, scheduling = "scheduled" } = found;
-  if (scheduling !== "scheduled") return { name, offered: [], missing: ["infoOnly"] };
+  const { name } = found;
+  if (isInformationOnly(found)) return { name, offered: [], missing: ["infoOnly"] };
   // Whatever the window of the rule, as `Engine.applies` in engine/engine.go.
   const hasBooster = rules.some((rule) => rule.kind === "booster" && rule.disease === disease);
   // With a dose they would only stop "Chưa nhập" ("Not entered") from showing.

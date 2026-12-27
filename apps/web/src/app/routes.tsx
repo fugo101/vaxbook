@@ -9,6 +9,7 @@ import { HomePage } from "./pages/home";
 import * as newDose from "./pages/new-dose";
 import * as newProfile from "./pages/new-profile";
 import { NotFoundPage } from "./pages/not-found";
+import * as openData from "./pages/open-data-file";
 import * as pregnancy from "./pages/pregnancy";
 import * as profiles from "./pages/profiles";
 import * as record from "./pages/record";
@@ -28,6 +29,11 @@ export const routes: RouteObject[] = [
           { path: "/bat-dau", ...start },
           { path: "/ho-so", ...profiles },
           { path: dataFilePath, loader: downloadLoader, action: download },
+          {
+            path: openData.openDataFilePath,
+            Component: openData.Component,
+            action: openData.action,
+          },
           { path: "/ho-so/moi", ...newProfile },
           { path: "/ho-so/:id", ...advice },
           { path: "/ho-so/:id/sua", ...editProfile },

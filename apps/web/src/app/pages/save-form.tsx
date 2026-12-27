@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef } from "react";
-import { Form, Link, useActionData, useSubmit } from "react-router";
+import { Form, Link, useActionData, useNavigation, useSubmit } from "react-router";
 import { primaryButton, secondaryButton } from "../button";
 import { doubleTap, useTakesTaps } from "../double-tap";
 import { ErrorText } from "../error-text";
@@ -15,16 +15,25 @@ export function SaveForm({
   cancel,
   canSave = true,
   layout,
+  label = "Lưu",
+  multipart,
   children,
 }: {
   cancel: string;
   canSave?: boolean;
   layout?: string;
+  label?: string;
+  multipart?: { action: string; body: (form: HTMLFormElement) => Promise<FormData> };
   children: ReactNode;
 }) {
   const answer = useActionData<{ failure?: string }>();
   const form = useRef<HTMLFormElement>(null);
   const saving = useRef(false);
+  const { state } = useNavigation();
+  const staying = useRef(state === "idle");
+  useEffect(() => {
+    staying.current = state === "idle";
+  }, [state]);
   useEffect(() => {
     if (!answer) return;
     saving.current = false;
@@ -37,7 +46,19 @@ export function SaveForm({
     if (saving.current) return;
     saving.current = true;
     try {
-      await submit(target);
+      if (multipart) {
+        const body = await multipart.body(target);
+        // A read can finish after leaving or while the next page still loads.
+        if (form.current === target && staying.current) {
+          await submit(body, {
+            action: multipart.action,
+            method: "post",
+            encType: "multipart/form-data",
+          });
+        }
+      } else {
+        await submit(target);
+      }
     } finally {
       // The browser's Back can have broken the save off, which gives no answer. Not at
       // once: after a save this form is still here for a moment.
@@ -67,7 +88,7 @@ export function SaveForm({
         <div className="mt-4 flex flex-wrap gap-3">
           {canSave && (
             <button type="submit" className={`${primaryButton} grow sm:grow-0`}>
-              Lưu
+              {label}
             </button>
           )}
           <Link to={cancel} className={`${secondaryButton} grow sm:grow-0`}>

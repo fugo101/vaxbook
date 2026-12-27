@@ -864,6 +864,8 @@ test("only the history and the forms of a dose request the rule set, and no page
 
   await open(page, "/", "VaxBook");
   await open(page, "/bat-dau", step1);
+  await page.getByRole("link", { name: "Mở tệp dữ liệu" }).click();
+  await expectArrival(page, "Mở tệp dữ liệu");
   await open(page, newMe, meForm);
   await addFamily(page, "Bé Na");
   await edit(page, "Bé Na").click();

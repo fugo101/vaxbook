@@ -172,6 +172,8 @@ export function DoseForm({
     defaultValue: dose?.[name],
     className: "field mt-2 w-full",
   });
+  const numbers = new Map(Object.entries(dose?.doseNumbers ?? {}));
+  const numberErrors = new Map(Object.entries(errors.doseNumbers ?? {}));
   return (
     <SaveForm cancel={historyOf(profileId)} layout={layout}>
       {children}
@@ -229,7 +231,7 @@ export function DoseForm({
           own.map((id) => (
             <span key={id}>
               <input type="hidden" name="disease" value={id} />
-              <input type="hidden" name={numberBox(id)} value={dose?.doseNumbers?.[id] ?? ""} />
+              <input type="hidden" name={numberBox(id)} value={numbers.get(id) ?? ""} />
             </span>
           ))}
       </fieldset>
@@ -238,7 +240,7 @@ export function DoseForm({
 
       {offered?.map(({ id, name }) => {
         const box = numberBox(id);
-        const error = errors.doseNumbers?.[id];
+        const error = numberErrors.get(id);
         const shown = chosen.includes(id);
         // Hidden and not gone, so that a disease ticked again has its number. The
         // action does not read that of an unticked one.
@@ -253,7 +255,7 @@ export function DoseForm({
               name={box}
               inputMode="numeric"
               autoComplete="off"
-              defaultValue={dose?.doseNumbers?.[id]}
+              defaultValue={numbers.get(id)}
               aria-invalid={error ? true : undefined}
               aria-describedby={error && `${box}-error`}
               className="field mt-2 block w-24"

@@ -89,10 +89,11 @@ export function Component() {
 
   function namesOf({ diseases: own, doseNumbers }: GuestDose) {
     if (!diseases) return undefined;
+    const numbers = new Map(Object.entries(doseNumbers ?? {}));
     return withMissing(diseases, own)
       .filter((disease) => own.includes(disease.id))
       .map((disease) => {
-        const number = doseNumbers?.[disease.id];
+        const number = numbers.get(disease.id);
         return number ? `${disease.name} (mũi ${number})` : disease.name;
       })
       .join(", ");

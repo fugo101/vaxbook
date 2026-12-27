@@ -37,8 +37,9 @@ function fields(input: DoseInput): Omit<GuestDose, "id"> {
   const { precision, value } = input.date;
   const diseases = [...new Set(input.diseases)].toSorted();
   // Only a chosen disease has a number.
+  const entered = new Map(Object.entries(input.doseNumbers ?? {}));
   const numbers = diseases.flatMap((disease) => {
-    const number = input.doseNumbers?.[disease];
+    const number = entered.get(disease);
     return number === undefined ? [] : [[disease, number] as const];
   });
   const dose: Omit<GuestDose, "id"> = {

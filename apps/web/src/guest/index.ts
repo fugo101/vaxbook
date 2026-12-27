@@ -33,6 +33,7 @@ export {
   updateDose,
 } from "./doses";
 export { GuestStoreError, type GuestStoreErrorKind } from "./errors";
+export { type FileOwner, type OpenedDataFile, openDataFile } from "./open-data-file";
 export { type PregnancyInput, removePregnancy, savePregnancy } from "./pregnancy";
 export {
   cleanText,

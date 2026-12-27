@@ -6,6 +6,7 @@ import { useTakesTaps } from "../double-tap";
 import { DownloadButton, DownloadResult, useDownload } from "../download-button";
 import { Page } from "../page";
 import { deleteAllField } from "./delete-all";
+import { openDataFilePath, openDataFileTitle } from "./open-data-file";
 import { historyOf } from "./save-dose";
 import { StorageNotice } from "./storage-notice";
 
@@ -77,6 +78,9 @@ export function Component() {
             <DownloadResult result={download.result} />
           </div>
         )}
+        <Link to={openDataFilePath} className={`${textLink} mt-3`}>
+          {openDataFileTitle}
+        </Link>
         <div className="mt-6">
           <ConfirmDialog
             button="Xoá toàn bộ dữ liệu trên thiết bị này"

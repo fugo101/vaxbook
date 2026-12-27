@@ -3,17 +3,20 @@ import {
   type ActionFunctionArgs,
   data,
   Form,
+  Link,
   type LoaderFunctionArgs,
   redirect,
   useActionData,
 } from "react-router";
 import { listProfiles } from "../../guest";
-import { primaryButton } from "../button";
+import { primaryButton, textLink } from "../button";
 import { Choice } from "../choice";
+import { useTakesTaps } from "../double-tap";
 import { ErrorText } from "../error-text";
 import { focusFirstWrong } from "../focus-first-wrong";
 import { Page } from "../page";
 import { redirectOnward } from "../redirect-onward";
+import { openDataFilePath, openDataFileTitle } from "./open-data-file";
 import { StorageNotice } from "./storage-notice";
 
 /**
@@ -37,6 +40,7 @@ const title = "Bạn muốn theo dõi lịch tiêm cho ai?";
 /** Step 1 of getting started (spec F02). */
 export function Component() {
   const refused = useActionData<typeof action>();
+  const ready = useTakesTaps();
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (refused) focusFirstWrong(form.current);
@@ -59,6 +63,12 @@ export function Component() {
           Tiếp tục
         </button>
       </Form>
+      <Link
+        to={openDataFilePath}
+        className={`${textLink} mt-4 ${ready ? "" : "pointer-events-none"}`}
+      >
+        {openDataFileTitle}
+      </Link>
       <StorageNotice />
     </Page>
   );

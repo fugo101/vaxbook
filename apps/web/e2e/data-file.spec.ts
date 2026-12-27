@@ -345,6 +345,7 @@ test("a direct visit to the download address opens the profile list without a fi
 
 test("an empty device and a dose delete dialog have no download button", async ({ page }) => {
   await open(page, "/ho-so", list);
+  await expect(page.getByRole("link", { name: "Mở tệp dữ liệu" })).toBeVisible();
   await expect(button(page, downloadMyData)).toHaveCount(0);
   await button(page, deleteEverything).click();
   const dialog = page.getByRole("dialog");

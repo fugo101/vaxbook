@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { forceCloseDatabase, IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { openDB } from "idb";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { DoseInput, DoseVaccine, GuestDose, GuestProfile, NewProfile } from "../src/guest";
 
@@ -197,6 +198,102 @@ describe("reading", () => {
   });
 });
 
+const profileWithText = (text: string): GuestProfile => ({
+  ...storedFamily,
+  id: `profile-${text}`,
+  nickname: `Bé Na ${text} 💉`,
+  birth: { precision: "day", value: `2024-05-${text}` },
+  historyStatusAt: `2025-04-${text}`,
+  doses: [
+    {
+      id: `dose-${text}`,
+      date: { precision: "day", value: `2025-01-${text}` },
+      diseases: [`disease-${text}`],
+      product: `product-${text}`,
+      freeProduct: `vaccine-${text}`,
+      place: `place-${text}`,
+      lot: `lot-${text}`,
+      note: `note-${text}`,
+    },
+  ],
+  declarations: [
+    {
+      disease: `other-disease-${text}`,
+      kind: "postponedUntil",
+      createdAt: `2024-08-${text}`,
+      until: `2025-09-${text}`,
+    },
+  ],
+  pregnancy: { status: "pregnant", setAt: `2025-03-${text}`, dueDate: `2025-10-${text}` },
+});
+
+describe("making the data file", () => {
+  test("includes every stored profile in ID order without the disclaimer", async () => {
+    const profile: GuestProfile = {
+      ...storedFamily,
+      historyStatusAt: "2025-04-15",
+      doses: [
+        {
+          id: id(7),
+          product: "removed-product",
+          diseases: ["removed-disease"],
+          date: { precision: "day", value: "2023-05-06" },
+          doseNumbers: { "removed-disease": 2 },
+          place: "VNVC",
+          lot: "A1",
+          note: "Sốt nhẹ",
+        },
+        {
+          id: id(8),
+          freeProduct: "Tên tự nhập",
+          diseases: ["measles"],
+          date: { precision: "unknown" },
+        },
+      ],
+      declarations: [
+        { disease: "measles", kind: "immune", createdAt: "2025-04-16" },
+        {
+          disease: "removed-disease",
+          kind: "postponedUntil",
+          createdAt: "2025-04-18",
+          until: "2026-06-01",
+        },
+      ],
+      pregnancy: { status: "pregnant", setAt: "2025-12-03", dueDate: "2026-06-01" },
+    };
+    const other = await guest.createProfile(id(2), me);
+    await seed(profile);
+    await guest.acceptDisclaimer();
+
+    const { text } = await guest.makeDataFile();
+    expect(JSON.parse(text)).toStrictEqual({
+      schemaVersion: 1,
+      exported_at: "2026-02-28T18:00:00.000Z",
+      profiles: [profile, other],
+    });
+  });
+
+  test("uses the server's data file version", async () => {
+    const path = new URL("../../api/internal/profiles/export.go", import.meta.url);
+    const version = readFileSync(path, "utf8").match(/^const DataFileVersion\s*=\s*(\d+)$/m);
+    const { text } = await guest.makeDataFile();
+    expect(JSON.parse(text)).toMatchObject({ schemaVersion: Number(version?.[1]) });
+  });
+
+  test("names the file for its export day in Vietnam", async () => {
+    const now = new Date("2026-12-31T17:00:00Z");
+    const { name, text } = await guest.makeDataFile(now);
+    expect(name).toBe("vaxbook-2027-01-01.json");
+    expect(JSON.parse(text)).toMatchObject({ exported_at: "2026-12-31T17:00:00.000Z" });
+  });
+
+  test("replaces lone surrogates in every text value and keeps valid pairs", async () => {
+    await seed(profileWithText("\uD800x\uDC00"));
+    const { text } = await guest.makeDataFile();
+    expect(JSON.parse(text)).toMatchObject({ profiles: [profileWithText("\uFFFDx\uFFFD")] });
+  });
+});
+
 describe("updating a profile", () => {
   const changes = { nickname: " Na ", birth: { precision: "year", value: "2023" } } as const;
 
@@ -270,6 +367,39 @@ describe("deleting", () => {
     await expect(guest.deleteAll()).rejects.toMatchObject(failure("storage"));
     expect(await records()).toHaveLength(2);
     expect(await guest.hasAcceptedDisclaimer()).toBe(true);
+  });
+});
+
+async function postToProfileList(body?: URLSearchParams) {
+  const { action } = await import("../src/app/pages/delete-all");
+  return action({ request: new Request("http://localhost/ho-so", { method: "POST", body }) });
+}
+
+describe("posting to the profile list", () => {
+  beforeEach(async () => {
+    await guest.createProfile(id(1), family);
+    await guest.acceptDisclaimer();
+  });
+
+  test("refuses a POST without the dialog field and keeps both stores", async () => {
+    const result = await postToProfileList(new URLSearchParams({ deleted: "Bé Na" }));
+    expect(result).toMatchObject({ init: { status: 400 } });
+    expect(await guest.listProfiles()).toStrictEqual([storedFamily]);
+    expect(await guest.hasAcceptedDisclaimer()).toBe(true);
+  });
+
+  test("refuses a POST without a body and keeps both stores", async () => {
+    expect(await postToProfileList()).toMatchObject({ init: { status: 400 } });
+    expect(await guest.listProfiles()).toStrictEqual([storedFamily]);
+    expect(await guest.hasAcceptedDisclaimer()).toBe(true);
+  });
+
+  test("deletes both stores and returns home with the dialog field", async () => {
+    const result = await postToProfileList(new URLSearchParams({ deleteAll: "" }));
+    if (!(result instanceof Response)) throw new Error("the action did not redirect");
+    expect(result.headers.get("Location")).toBe("/");
+    expect(await guest.listProfiles()).toStrictEqual([]);
+    expect(await guest.hasAcceptedDisclaimer()).toBe(false);
   });
 });
 

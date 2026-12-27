@@ -3,6 +3,7 @@
  * IndexedDB. Every failure of its store is a `GuestStoreError`.
  */
 export { type HistoryAnswer, type Question, saveAnswer } from "./answers";
+export { makeDataFile } from "./data-file";
 export {
   type BirthDate,
   certainlyUnder10,

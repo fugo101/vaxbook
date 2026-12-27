@@ -2,6 +2,7 @@ import { type ReactNode, useId, useRef } from "react";
 import { useFetcher } from "react-router";
 import { primaryButton, secondaryButton } from "./button";
 import { isSecondTap, useTakesTaps } from "./double-tap";
+import { DownloadButton, DownloadResult, useDownload } from "./download-button";
 import { ErrorText } from "./error-text";
 
 /**
@@ -14,6 +15,7 @@ export function ConfirmDialog(props: {
   title: string;
   text: string;
   confirm: string;
+  downloadFirst?: boolean;
   children?: ReactNode;
 }) {
   const id = useId();
@@ -22,6 +24,8 @@ export function ConfirmDialog(props: {
   const openedAt = useRef(0);
   // The opener can lie where "Lưu" was on the page before.
   const ready = useTakesTaps();
+  const download = useDownload(openedAt);
+  const resultSettled = useTakesTaps(download.result);
   // Not the page's own <Form>: its answer would replace the errors of that form.
   const fetcher = useFetcher<{ failure: string }>();
   return (
@@ -33,6 +37,7 @@ export function ConfirmDialog(props: {
         onClick={() => {
           // The error of an earlier try. Not on close: that would stop a running delete.
           if (fetcher.state === "idle") fetcher.reset();
+          if (props.downloadFirst && !download.busy) download.reset();
           openedAt.current = performance.now();
           dialog.current?.showModal();
         }}
@@ -62,7 +67,13 @@ export function ConfirmDialog(props: {
           // The confirm button can lie over the opener, where the second click of a
           // double click would confirm a question nobody has read.
           onSubmit={(event) => {
-            if (isSecondTap(openedAt.current)) event.preventDefault();
+            // The download result can move the delete button under the finger.
+            if (
+              isSecondTap(openedAt.current) ||
+              (props.downloadFirst && (download.busy || !resultSettled))
+            ) {
+              event.preventDefault();
+            }
           }}
           className="mt-6 flex flex-wrap gap-3"
         >
@@ -75,10 +86,14 @@ export function ConfirmDialog(props: {
           >
             Huỷ
           </button>
+          {props.downloadFirst && (
+            <DownloadButton download={download} label="Tải về trước" className="grow" />
+          )}
           <button type="submit" className={`${primaryButton} grow`}>
             {props.confirm}
           </button>
         </fetcher.Form>
+        {props.downloadFirst && <DownloadResult result={download.result} />}
       </dialog>
     </>
   );

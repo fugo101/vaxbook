@@ -69,6 +69,7 @@ export function Component() {
           title={`Xoá hồ sơ “${nickname}”?`}
           text="Toàn bộ lịch sử tiêm của hồ sơ này sẽ bị xoá và không khôi phục được."
           confirm="Xoá hồ sơ"
+          downloadFirst
         >
           <input type="hidden" name="deleted" value={nickname} />
         </ConfirmDialog>

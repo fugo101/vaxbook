@@ -31,9 +31,14 @@ export const deleteFailure = {
   reload: `Chưa xoá được. ${newVersion}`,
   blocked: `Chưa xoá được. ${oldTab}`,
 };
+export const downloadFailure = {
+  storage: "Chưa tạo được tệp. Hãy thử lại.",
+  reload: `Chưa tạo được tệp. ${newVersion}`,
+  blocked: `Chưa tạo được tệp. ${oldTab}`,
+};
 
 /**
- * The answer of an action whose write failed. It is returned and not thrown: an
+ * The answer of an action whose store call failed. It is returned and not thrown: an
  * error page would replace the form with what was typed in it.
  */
 export function failed(error: unknown, texts: Partial<Record<GuestStoreErrorKind, string>>) {

@@ -1,6 +1,7 @@
 import type { RouteObject } from "react-router";
 import { Layout } from "./layout";
 import * as advice from "./pages/advice";
+import { action as download, dataFilePath, loader as downloadLoader } from "./pages/data-file";
 import * as doses from "./pages/doses";
 import * as editDose from "./pages/edit-dose";
 import * as editProfile from "./pages/edit-profile";
@@ -26,6 +27,7 @@ export const routes: RouteObject[] = [
         children: [
           { path: "/bat-dau", ...start },
           { path: "/ho-so", ...profiles },
+          { path: dataFilePath, loader: downloadLoader, action: download },
           { path: "/ho-so/moi", ...newProfile },
           { path: "/ho-so/:id", ...advice },
           { path: "/ho-so/:id/sua", ...editProfile },

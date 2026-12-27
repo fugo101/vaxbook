@@ -561,16 +561,25 @@ test.describe("deleting", () => {
   });
 
   test("a double click on the button that asks deletes nothing", async ({ page }) => {
-    // Here the confirm button lies over the one that opens the dialog.
     await page.setViewportSize({ width: 1440, height: 900 });
     await addFamily(page, "Bé Na");
     // Without the status line, which moves the page down.
     await open(page, "/ho-so", list);
     const opener = button(page, deleteEverything);
     const dialog = page.getByRole("dialog");
+    const openerBox = await opener.boundingBox();
+    await opener.click();
+    const remove = dialog.getByRole("button", { name: "Xoá toàn bộ" });
+    const deleteBox = await remove.boundingBox();
+    await dialog.getByRole("button", { name: "Huỷ" }).click();
+    if (!openerBox || !deleteBox) throw new Error("a button has no box");
+    // Centre the dialog's delete button at the height of the opener.
+    const height =
+      900 + Math.round(2 * (openerBox.y - deleteBox.y) + openerBox.height - deleteBox.height);
+    await page.setViewportSize({ width: 1440, height });
     const below = await opener.boundingBox();
     await opener.click();
-    const above = await dialog.getByRole("button", { name: "Xoá toàn bộ" }).boundingBox();
+    const above = await remove.boundingBox();
     await dialog.getByRole("button", { name: "Huỷ" }).click();
     if (!below || !above) throw new Error("a button has no box");
     const left = Math.max(below.x, above.x);
@@ -580,6 +589,8 @@ test.describe("deleting", () => {
     expect(right - left).toBeGreaterThan(2);
     expect(bottom - top).toBeGreaterThan(2);
 
+    // Past the guards that the dialogs opened above have started.
+    await page.waitForTimeout(600);
     await page.mouse.dblclick((left + right) / 2, (top + bottom) / 2, { delay: 50 });
     await expect(dialog).toBeVisible();
     // Time for a deletion to show, if there was one.

@@ -72,6 +72,28 @@ tasks:
 
   test:wasm:
     desc: Run the engine and ruleset tests under js/wasm with Node
+    preconditions:
+      - sh: command -v node
+        msg: test:wasm needs Node 26 on PATH (README › Backend development)
+    cmds:
+      # The entry point is js-tagged, so the native vet never sees it (lint:wasm
+      # covers lint).
+      - GOOS=js GOARCH=wasm go vet ./engine/wasm/...
+      - task: test:wasm:parts
+
+  # Go runs on one thread under js/wasm, so four processes share the tests. The
+  # patterns leave none out: each property goes by its next letter, and the first
+  # part takes every other test. If one part becomes much slower, move a letter.
+  test:wasm:parts:
+    internal: true
+    deps:
+      - {task: test:wasm:part, vars: {TESTS: "-skip='^TestProperty.'"}}
+      - {task: test:wasm:part, vars: {TESTS: "-run='^TestProperty[A-L]'"}}
+      - {task: test:wasm:part, vars: {TESTS: "-run='^TestProperty[M-S]'"}}
+      - {task: test:wasm:part, vars: {TESTS: "-run='^TestProperty[^A-S]'"}}
+
+  test:wasm:part:
+    internal: true
     env:
       GOOS: js
       GOARCH: wasm
@@ -80,14 +102,8 @@ tasks:
       # or a CI runner can exceed, so the test binary gets PATH (for Node) only.
       WASM_EXEC:
         sh: echo "env -i 'PATH=$(dirname "$(command -v node)"):/usr/bin:/bin' '$(go env GOROOT)/lib/wasm/go_js_wasm_exec'"
-    preconditions:
-      - sh: command -v node
-        msg: test:wasm needs Node 26 on PATH (README › Backend development)
     cmds:
-      # The entry point is js-tagged, so the native vet never sees it (lint:wasm
-      # covers lint).
-      - go vet ./engine/wasm/...
-      - go test -count=1 -exec="{{.WASM_EXEC}}" ./engine/... ./ruleset/...
+      - go test -count=1 {{.TESTS}} -exec="{{.WASM_EXEC}}" ./engine/... ./ruleset/...
 
   bench:
     desc: Run the engine benchmark natively and under js/wasm, then measure its size and its start in Chromium (not run in CI; needs what e2e needs)

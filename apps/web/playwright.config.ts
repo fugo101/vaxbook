@@ -5,6 +5,11 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "e2e",
   globalSetup: "./e2e/server.ts",
+  // Tests share nothing but the server, and mostly wait: a page takes no taps for
+  // its first half second. So those of one file run together too, and the four
+  // processors of a CI runner take more than the default of two workers.
+  fullyParallel: true,
+  workers: process.env.CI ? 4 : "50%",
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? "github" : "list",
   // e2e/server.ts sets the variable; each worker loads this file after it.

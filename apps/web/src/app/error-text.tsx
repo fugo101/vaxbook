@@ -1,11 +1,23 @@
 /**
  * What went wrong and what to do. Marked by an icon and bold text, because red
- * belongs to a recommendation bucket (app.css). An alert, because a refused form
- * whose wrong field has focus already moves no focus that would tell of it.
+ * belongs to a recommendation bucket (app.css). An alert by default, so a
+ * refused form can announce an error with focus already on the wrong field.
  */
-export function ErrorText({ id, children }: { id?: string; children: string }) {
+export function ErrorText({
+  id,
+  children,
+  announce = true,
+}: {
+  id?: string;
+  children: string;
+  announce?: boolean;
+}) {
   return (
-    <p id={id} role="alert" className="mt-2 flex gap-2 leading-snug font-bold">
+    <p
+      id={id}
+      role={announce ? "alert" : undefined}
+      className="mt-2 flex gap-2 leading-snug font-bold"
+    >
       <svg
         viewBox="0 0 24 24"
         aria-hidden="true"

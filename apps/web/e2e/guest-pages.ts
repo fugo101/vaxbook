@@ -39,7 +39,11 @@ export const edit = (page: Page, nickname: string) =>
 /** The key that moves the focus. In Safari, Tab alone passes over links and buttons. */
 export const nextControl = (browserName: string) => (browserName === "webkit" ? "Alt+Tab" : "Tab");
 
-/** The page after a navigation: focus on its heading, its title, its status line. */
+/**
+ * The page after a navigation: focus on its heading, its title, its status line.
+ * Before typing there too: in WebKit, text typed while the heading takes the focus
+ * is lost.
+ */
 export async function expectArrival(page: Page, heading: string, status = "") {
   await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeFocused();
   await expect(page).toHaveTitle(heading === "VaxBook" ? heading : `${heading} – VaxBook`);

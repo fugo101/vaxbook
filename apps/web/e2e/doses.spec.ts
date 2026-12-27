@@ -990,6 +990,7 @@ test("a disease that the rule set no longer has stays with its dose", async ({ p
   await page.getByRole("link", { name: "Huỷ" }).click();
 
   await editDose(page).click();
+  await expectArrival(page, editDoseForm);
   await expect(disease(page, noLonger)).toBeChecked();
   await expect(box(page, `Mũi thứ mấy, ${noLonger}`)).toHaveValue("2");
   await box(page, "Số lô").fill("A1");

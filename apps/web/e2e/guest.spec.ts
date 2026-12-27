@@ -457,6 +457,7 @@ test.describe("editing a profile", () => {
     await addFamily(page, "Bé Na");
     await rewrite(page, { historyStatus: "finished", historyStatusAt: day });
     await edit(page, "Bé Na").click();
+    await expectArrival(page, editForm);
     await expect(radio(page, "Tôi đã nhập xong")).toBeChecked();
     await box(page, "Biệt danh").fill("Na");
     await save(page);
@@ -469,6 +470,7 @@ test.describe("editing a profile", () => {
   test("does not undo a status that another tab changed", async ({ page, context }) => {
     await addFamily(page, "Bé Na");
     await edit(page, "Bé Na").click();
+    await expectArrival(page, editForm);
     await box(page, "Biệt danh").fill("Na");
 
     const other = await context.newPage();
@@ -491,6 +493,7 @@ test.describe("editing a profile", () => {
   }) => {
     await addFamily(page, "Bé Na");
     await edit(page, "Bé Na").click();
+    await expectArrival(page, editForm);
     await box(page, "Biệt danh").fill("Na đang gõ dở");
     const adding = await context.newPage();
     await open(adding, newFamily, familyForm);
@@ -634,14 +637,15 @@ test.describe("deleting", () => {
 test.describe("when the store fails", () => {
   test("a failed save keeps the form and says that it is not saved", async ({ page }) => {
     await addFamily(page, "Bé Na");
-    for (const [method, nickname, path] of [
-      ["add", "Bé Bi", "+ Thêm người thân"],
-      ["put", "Na", "Sửa hồ sơ “Bé Na”"],
+    for (const [method, nickname, path, form] of [
+      ["add", "Bé Bi", "+ Thêm người thân", familyForm],
+      ["put", "Na", "Sửa hồ sơ “Bé Na”", editForm],
     ] as const) {
       // oxlint-disable no-await-in-loop -- one after the other
       const before = await stored(page);
       await breakStore(page, method);
       await page.getByRole("link", { name: path }).click();
+      await expectArrival(page, form);
       await fillIn(page, nickname);
       await save(page);
       await expect(page.getByRole("alert")).toHaveText(notSaved);
@@ -720,6 +724,7 @@ test.describe("when the store fails", () => {
   }) => {
     await addFamily(page, "Bé Na");
     await page.getByRole("link", { name: "+ Thêm người thân" }).click();
+    await expectArrival(page, familyForm);
     await fillIn(page, "Bé Bi");
     await openNewerLayout(context);
 
@@ -780,6 +785,7 @@ test.describe("axe finds nothing and nothing scrolls sideways", () => {
       await open(page, "/ho-so", list);
       await breakStore(page, "add");
       await page.getByRole("link", { name: "+ Thêm người thân" }).click();
+      await expectArrival(page, familyForm);
       await fillIn(page, long);
       await save(page);
       await expect(page.getByRole("alert")).toBeVisible();

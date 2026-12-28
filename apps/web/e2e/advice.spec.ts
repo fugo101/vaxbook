@@ -685,8 +685,13 @@ test.describe("axe finds nothing and nothing scrolls sideways", () => {
       await expect(page.getByRole("alert")).toBeVisible();
     },
     "while loading": async (page) => {
+      await storeProfile(page, { nickname });
+      await storeAcceptance(page, "1");
+      await open(page, "/ho-so", list);
       await page.route(engineModule, () => undefined);
-      await openAdvice(page, { nickname });
+      // Not by its address: WebKit counts the code as part of loading the page.
+      await adviceLink(page, nickname).click();
+      await expectArrival(page, advicePage);
       await expect(page.getByText(loadingLine)).toBeVisible();
     },
     "with all groups filled and the blocks open": async (page) => {
